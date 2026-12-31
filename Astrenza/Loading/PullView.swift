@@ -44,7 +44,7 @@ final class PullView: UIView {
     guard window != nil, !planet.beginsAsTheIcon else { return }
     let fade = CATransition()
     fade.duration = 0.3
-    layer.add(fade, forKey: "turns into another")
+    layer.add(fade, forKey: "turning")
   }
 
   /// Where the drawing under the finger has the planet and its moon, if not where the planet turns.

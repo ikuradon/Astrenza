@@ -10,6 +10,8 @@ import TimelineSources
 struct ComposerToolBar: View {
   let model: ComposerModel
   let focus: FocusState<ComposerField?>.Binding
+  /// Takes what the system's paste button hands over.
+  let paste: ([NSItemProvider]) -> Void
   /// Goes on with another draft; nil: the composer is there for one reply.
   let openDraft: ((DraftPlace) -> Void)?
   /// Where pictures are being picked.
@@ -65,7 +67,8 @@ struct ComposerToolBar: View {
         .accessibilityIdentifier("composer.hashtag")
       Spacer(minLength: 4)
       ComposerLength(length: model.length)
-      ComposerMenu(model: model, canAddPictures: canAddPictures, pick: pick, openDraft: openDraft)
+      ComposerMenu(
+        model: model, canAddPictures: canAddPictures, pick: pick, paste: paste, openDraft: openDraft)
     }
     .padding(.horizontal, 6)
     // As the system's own bars: a larger one would take the room to write.

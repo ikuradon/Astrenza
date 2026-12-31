@@ -780,8 +780,8 @@ The first thing after the first release. An account opened with an npub stays re
 
 | # | Behaviour |
 | --- | --- |
-| W1 | **A button on Home opens the composer**: a sheet with the text, the account's avatar, and Post. Without a text or a picture there is nothing to post. |
-| W2 | **Reply** opens it with the answered post above the text. The people of the conversation are told (`p` tags), and the reply names its root and its parent (NIP-10). |
+| W1 | **A button on Home opens the composer**: a sheet right above the keyboard with the text, the account's avatar, and Post. Without a text or a picture there is nothing to post. |
+| W2 | **Reply** opens it saying whom it answers, with the answered post above the text once there is room. The people of the conversation are told (`p` tags), and the reply names its root and its parent (NIP-10). |
 | W3 | **The heart reacts at once** and fills; a second tap takes that reaction back, not one with another emoji. Those are given in the post's detail, and with a long press on the heart. |
 | W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back. |
 | W5 | **A post of one's own can be deleted**, after a question. It leaves every list at once. |
@@ -833,7 +833,10 @@ The first thing after the first release. An account opened with an npub stays re
   always, and the app asks iOS for the time to finish when it is left. A post that failed leaves the composer open with
   its text and the reason. A private key in the text or in the reason of a warning is left out of the draft.
 - Home goes on behind the composer: one that followed the newest post still does, and shows the new post at once.
-- A reply shows up to five lines of the post it answers, or its content warning, and the name of its author.
+- A line above the text of a reply names whom it answers. Once the composer was pulled to full it also shows up to five
+  lines of that post, or its content warning. One that grew to full by itself has no room for them. They take none from
+  the writing: beside a picture, a warning or a message over the keyboard there are fewer of them, or none. On a phone
+  held sideways one line shows where there is room.
 - A quote ends with the quoted post's `nostr:` address on a line of its own, where other apps look for it, and tells its
   author. Without a text it is not posted: that is a repost.
 - A follow list is changed only when at least half of the account's write relays (the first five are asked, also in
@@ -866,9 +869,16 @@ The first thing after the first release. An account opened with an npub stays re
 
 ### The composer
 
+- **It opens low, right above the keyboard**, so that Post, at its top right, is near the thumb: the title, room for three
+  lines, and the tools. That is so for a new post, a reply and a quote, whose quoted post makes it higher.
+- **It grows with what is written**, up to the whole screen: with another line, pictures, a warning, the other posts of a
+  thread. The line being written is always in sight. It does not get lower again while somebody writes.
+- **It can be pulled**: up it is full, down from full it is low, and down from low it closes and keeps the draft. What the
+  hand chose stays until the composer closes.
+- What is behind it stands dimmed and does not move.
 - **A row of tools stands on the keyboard**: pictures, an emoji, a content warning, a mention, a hashtag, how many
-  characters there are, and a menu with the rest: a photo from the camera, pictures from Files, the posts of a thread and
-  the drafts. A sign goes in where the cursor is, with a space before it where it needs one.
+  characters there are, and a menu with the rest: a photo from the camera, pictures from Files, what was copied, the
+  posts of a thread and the drafts. A sign goes in where the cursor is, with a space before it where it needs one.
 - **A content warning covers the post** until its reader wants to see it (NIP-36). Its button opens a line above the text
   for the reason, which may stay empty. A second tap takes the warning away.
 - **While a name, a hashtag or an emoji is written, what fits it takes the row's place**: people, the followed ones
@@ -885,6 +895,17 @@ The first thing after the first release. An account opened with an npub stays re
 
 **Chosen here:**
 
+- Low is as high as what is around the text and three lines of it need. A pull up from anywhere leads to full and a pull
+  down to low, however far it goes, and a short one goes back. The composer stays full or low also when it goes on with
+  another draft.
+- A tap on what is behind it closes it with its draft too. While a post goes out it cannot be closed.
+- The handle at the top is the app's own, as the system's does nothing on a sheet over the keyboard (decision 0016): a tap
+  on it goes to full and back to low, and VoiceOver reads it as "Height of the composer".
+- A pull that begins on the text moves the composer too. A text longer than its room scrolls first, a finger on the
+  cursor or on selected words moves those, and one that rested on the text takes the cursor along.
+- On a phone held sideways it is always full. So it is where low would be about as high, as at the largest text sizes with
+  a quote; it has no handle then.
+- A picture opened large takes the whole screen, and the composer is as high as before when it closes.
 - A name that is typed without picking somebody stays plain text, and nobody is told.
 - A picked person counts for as long as their "@name" is in the text, and not where it goes on into a longer word: "@ali"
   is not in "@alice". Japanese goes on right after a name, as in "@花子さん". When two picked names fit, the longer one
@@ -1007,8 +1028,15 @@ The first thing after the first release. An account opened with an npub stays re
 - The composer's row of tools has a button for pictures, in a new post, a reply and a quote. It opens the system's photo
   picker, which needs no permission; a post takes up to four. They show as thumbnails under the text, each with a button
   to remove it and one to describe it for people who cannot see it.
-- **They also come from the camera, from Files and from what was copied**: the first two are in the composer's menu, a
-  copied picture is pasted into the text.
+- **They also come from the camera, from Files and from what was copied**: all three are in the composer's menu.
+- **What was copied is pasted with one tap.** While a picture is on the clipboard and the post has neither text nor
+  picture, a button "Paste" stands at the end of the empty text, also in the low composer. The menu over the text, the
+  keyboard's own suggestion and Command-V do the same. Several pictures come at once, in their order, also those copied
+  as files.
+- **The app reads what was copied at that tap and never by itself.** Before it, it only asks iOS whether there is
+  something, and whether a picture, which iOS answers without a question or a notice.
+- **Words go into the text, pictures to the pictures**: a part of a web page brings both. What is neither, such as a
+  video, a document or a folder, is left out, and the composer says so.
 - **A tap shows a picture large**, as those in a timeline, with nothing over it but its description and the buttons to
   close and to the other pictures of the post. It fades in and out and is loaded from nowhere. Held, it can be moved to
   another place: that is the order in the post.
@@ -1034,7 +1062,14 @@ The first thing after the first release. An account opened with an npub stays re
 - "Remind me to describe pictures" in Settings, under "Writing posts", off at first: Post then asks when a picture has no
   description, and leads to it or posts all the same.
 - The longest side is 2,048 pixels at most and a file 5 MB. It is a JPEG, or a PNG when one can see through it. A moving
-  picture (GIF) loses its movement: its first picture is posted. Colours are those of sRGB.
+  picture (GIF) loses its movement: its first picture is posted, and "Still" stands on it in the composer, or a sign for
+  it where the picture is narrow. Colours are those of sRGB.
+- "Paste" stands in the menu for whatever was copied and is grey when there is nothing. Words can be pasted beside four
+  pictures too. The button at the empty text is for pictures alone, and is looked at again when the app comes back to the
+  screen.
+- The address that comes with a picture copied in a browser stays out of the text, and so does the name of a file. Of the
+  pictures in a part of a web page those smaller than 100 pixels on a side stay out: they are emoji and icons.
+- A picture that is let go over the text is taken as a pasted one is.
 - Pictures without a text can be posted, also as a quote. The same picture twice is one.
 - A picture that cannot be read, or has more than 67 million pixels, is left out, and the app says so. The others stay.
 - The blurred picture is four parts by three, made on the device. Where one can see through a picture, it is white

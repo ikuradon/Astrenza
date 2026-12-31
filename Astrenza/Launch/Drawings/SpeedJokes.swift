@@ -49,7 +49,8 @@ final class RaceJoke: LaunchDrawing {
     for index in 0..<8 {
       let dot = stage.dot(4, .band)
       let angle = Double(index) / 8 * 2 * .pi
-      let left = { (time: Double) in time < arrival ? 0 : (time - arrival).part(0.2, 0) }
+      // Only where it is seen to arrive: after a slow start it was at the moon before the cover came.
+      let left = { (time: Double) in arrival == 0 || time < arrival ? 0 : (time - arrival).part(0.2, 0) }
       stage.fade(dot, all, left)
       stage.move(dot, all) { time in
         let away = 26 + (1 - left(time)) * 12

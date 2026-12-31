@@ -35,6 +35,8 @@ enum WriteProblem: Error, Hashable {
   case noRoomForDraft
   /// More were picked than a post takes.
   case tooManyPictures
+  /// What was copied is neither a picture nor a text.
+  case notPasted
   case cameraDenied
   /// Its file is not on this device any more.
   case pictureGone
@@ -109,6 +111,7 @@ enum WriteProblem: Error, Hashable {
     case .noRoomForDraft: String(localized: "There is not enough room on this device for another draft.")
     case .tooManyPictures:
       String(localized: "A post takes up to \(ComposerPictures.limit) pictures. The others were left out.")
+    case .notPasted: String(localized: "Only pictures and text can be pasted into a post.")
     case .cameraDenied:
       String(localized: "Astrenza may not use the camera. You can allow it in the Settings app, under Astrenza.")
     case .pictureGone: String(localized: "A picture is not on this device any more. Remove it and add it again.")

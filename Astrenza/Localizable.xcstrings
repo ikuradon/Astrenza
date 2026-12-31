@@ -14507,6 +14507,70 @@
         }
       },
       "comment" : "Relay diagnostics, value of \"Filled by itself\": how many, and from when to when"
+    },
+    "Height of the composer" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿画面の高さ"
+          }
+        }
+      }
+    },
+    "Full height" : {
+      "comment" : "How high the composer is, read by VoiceOver",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全体に表示"
+          }
+        }
+      }
+    },
+    "Low" : {
+      "comment" : "How high the composer is, read by VoiceOver",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低く表示"
+          }
+        }
+      }
+    },
+    "Only pictures and text can be pasted into a post." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿にペーストできるのは、画像とテキストだけです。"
+          }
+        }
+      }
+    },
+    "Still" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "静止画"
+          }
+        }
+      },
+      "comment" : "On the thumbnail of a moving picture (GIF), of which only the first picture is posted"
+    },
+    "Posted without its movement" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動きのない画像として投稿されます"
+          }
+        }
+      },
+      "comment" : "A moving picture (GIF), read by VoiceOver"
     }
   },
   "version" : "1.0"

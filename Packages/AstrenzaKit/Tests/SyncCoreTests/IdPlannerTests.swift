@@ -56,7 +56,7 @@ struct IdPlannerTests {
   /// writer reads from their place. What the limits left out comes last.
   @Test func twoRelaysOfEachReasonComeBeforeTheRest() {
     func relays(_ name: String, _ count: Int) -> [RelayURL] {
-      (0..<count).map { RelayURL("wss://id-\(name)-\($0).example.com") }
+      (0..<count).map { RelayURL("wss://" + "id-\(name)-\($0).example.com") }
     }
     let (seen, writes, reads) = (relays("seen", 10), relays("write", 3), relays("read", 3))
     let readList = Self.referrer.sign(

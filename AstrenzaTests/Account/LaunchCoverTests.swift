@@ -14,8 +14,7 @@ struct LaunchCoverTests {
   @Test func aQuickStartShowsNothingButThePlainBackground() {
     var cover = LaunchCover()
     #expect(cover.update(over: .opening, at: .zero) == Times.planet)
-    #expect(cover.update(over: .opened(isSettled: true), at: .milliseconds(700)) == nil)
-    #expect(cover.look == .gone)
+    expectToFade(&cover, over: .opened(isSettled: true), at: .milliseconds(700))
   }
 
   @Test func aSlowOneSaysMoreAndMoreAndGivesWayInTheEnd() {
@@ -24,8 +23,7 @@ struct LaunchCoverTests {
     #expect(cover.look == .planet)
     #expect(cover.update(over: .opening, at: Times.words) == Times.longest)
     #expect(cover.look == .words)
-    #expect(cover.update(over: .opening, at: Times.longest) == nil)
-    #expect(cover.look == .gone)
+    expectToFade(&cover, over: .opening, at: Times.longest)
   }
 
   @Test func aPlanetThatJustCameDoesNotFlash() {
@@ -34,8 +32,7 @@ struct LaunchCoverTests {
     let end = Times.planet + Times.planetStays
     #expect(cover.update(over: .opened(isSettled: true), at: Times.planet + .milliseconds(20)) == end)
     #expect(cover.look == .planet)
-    #expect(cover.update(over: .opened(isSettled: true), at: end) == nil)
-    #expect(cover.look == .gone)
+    expectToFade(&cover, over: .opened(isSettled: true), at: end)
   }
 
   @Test func thePostsWaitOnlyAMomentForWhatStandsAroundThem() {
@@ -44,17 +41,24 @@ struct LaunchCoverTests {
     #expect(cover.update(over: .opened(isSettled: false), at: .milliseconds(500)) == end)
     #expect(cover.update(over: .opened(isSettled: false), at: .milliseconds(600)) == end)
     #expect(cover.look == .plain)
-    #expect(cover.update(over: .opened(isSettled: false), at: end) == nil)
-    #expect(cover.look == .gone)
+    expectToFade(&cover, over: .opened(isSettled: false), at: end)
   }
 
   @Test func whatWantsToBeSeenEndsItAtOnce() {
     var cover = LaunchCover()
     _ = cover.update(over: .opening, at: Times.planet)
-    #expect(cover.update(over: .wanted, at: Times.planet + .milliseconds(1)) == nil)
-    #expect(cover.look == .gone)
-    _ = cover.update(over: .opening, at: Times.planet + .milliseconds(2))
+    expectToFade(&cover, over: .wanted, at: Times.planet + .milliseconds(1))
+    _ = cover.update(over: .opening, at: Times.words)
     #expect(cover.look == .gone, "it came back")
+  }
+
+  /// It holds no tap back from now on, and is taken away once nothing of it is to be seen.
+  private func expectToFade(_ cover: inout LaunchCover, over under: LaunchCover.Under, at time: Duration) {
+    let end = time + .milliseconds(200)
+    #expect(cover.update(over: under, at: time) == end)
+    #expect(cover.look == .going(under == .wanted ? .fading : .opening))
+    #expect(cover.update(over: under, at: end) == nil)
+    #expect(cover.look == .gone)
   }
 
   // MARK: - With a start screen

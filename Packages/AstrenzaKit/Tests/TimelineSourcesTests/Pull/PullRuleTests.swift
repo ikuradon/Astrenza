@@ -114,7 +114,7 @@ struct PullRuleTests {
   /// The planet's orbit shows it. What is not known is not said: until a relay answered, and once the pull is over.
   @Test func aPullTellsWhichRelaysAnsweredUntilItIsOver() async {
     let pulls = ListPulls(clock.host)
-    let relays = (1...3).map { RelayURL("wss://relay-\($0).example.com") }
+    let relays = (1...3).map { RelayURL("wss://\($0).relay.example.com") }
     let round = pulls.begin()
     round.tell(RelayAnswers(asked: Set(relays)))
     #expect(pulls.relays.answers == nil)

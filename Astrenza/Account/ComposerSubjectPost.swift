@@ -6,6 +6,8 @@ import TimelineSources
 /// The post a reply answers or a quote shows: its author and the start of its text, to be read and not tapped.
 struct ComposerSubjectPost: View {
   let subject: ComposerModel.Subject
+  /// The most lines of its text there may be.
+  let room: Int
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -13,7 +15,7 @@ struct ComposerSubjectPost: View {
   /// Fewer where they would leave no room to write: with a large text, and on a phone held sideways.
   private var lines: Int {
     if verticalSizeClass == .compact { return 1 }
-    return dynamicTypeSize.isAccessibilitySize ? 2 : 5
+    return min(room, dynamicTypeSize.isAccessibilitySize ? 2 : 5)
   }
 
   var body: some View {

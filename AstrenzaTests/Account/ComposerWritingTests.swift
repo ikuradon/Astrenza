@@ -34,12 +34,15 @@ struct ComposerWritingTests {
   }
 
   /// The composer on the screen, its text view with the keyboard.
-  func show(_ model: ComposerModel) async throws -> (window: UIWindow, text: UITextView) {
+  func show(
+    _ model: ComposerModel, clipboard: UIPasteboard = .withUniqueName()
+  ) async throws -> (window: UIWindow, text: UITextView) {
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
-    window.rootViewController = UIHostingController(rootView: ComposerView(model: model))
+    window.rootViewController = UIHostingController(rootView: ComposerView(model: model, clipboard: clipboard))
     window.makeKeyAndVisible()
-    await eventually { Self.textView(in: window)?.isFirstResponder == true }
+    // From then on the composer shows its posts there itself.
+    await eventually { Self.textView(in: window)?.pasteDelegate is ComposerEditor }
     return (window, try #require(Self.textView(in: window)))
   }
 
@@ -59,6 +62,7 @@ struct ComposerWritingTests {
     let (window, text) = try await show(model)
     defer { window.isHidden = true }
     text.insertText("今日は👋＠")
+    try await Self.rest()
     for marked in ["ｈ", "は", "はｎ", "はな", "はなこ"] {
       text.setMarkedText(marked, selectedRange: NSRange(location: marked.utf16.count, length: 0))
       try await Self.rest()
@@ -77,6 +81,8 @@ struct ComposerWritingTests {
     await eventually { text.selectedRange == NSRange(location: ("今日は👋@ハナコ " as NSString).length, length: 0) }
     // The writing goes on there.
     text.deleteBackward()
+    // The keyboard of the test's language answers a change later on, and would end what is marked by then.
+    try await Self.rest()
     text.setMarkedText("さん", selectedRange: NSRange(location: 2, length: 0))
     try await Self.rest()
     #expect(text.markedTextRange != nil)

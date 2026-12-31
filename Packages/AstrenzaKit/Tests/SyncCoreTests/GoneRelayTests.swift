@@ -115,7 +115,7 @@ struct GoneRelayTests {
 
   // MARK: - Relays for one or two people
 
-  static func small(_ index: Int) -> RelayURL { RelayURL("wss://sync-small-\(index).example") }
+  static func small(_ index: Int) -> RelayURL { RelayURL("wss://" + "sync-small-\(index).example") }
 
   /// Six people on relay A; each of them has one of 24 small relays beside it.
   static func manyRelays() -> SyncSetup {

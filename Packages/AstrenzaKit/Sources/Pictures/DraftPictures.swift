@@ -12,6 +12,8 @@ public struct DraftPicture: Codable, Hashable, Identifiable, Sendable {
   public let height: Int
   /// `PreparedPicture.blurhash`; nil: a draft from before the app made one.
   public let blurhash: String?
+  /// Nil too in a draft from before the app noted it.
+  public let lost: PreparedPicture.Loss?
   /// What it shows, for people who cannot see it.
   public var alt = ""
   /// Where it is since it was uploaded: it is not uploaded to this server again.
@@ -33,7 +35,7 @@ public struct DraftPicture: Codable, Hashable, Identifiable, Sendable {
   public init(_ picture: PreparedPicture, post: String = "") {
     postID = post.isEmpty ? nil : post
     (sha256, mediaType, width, height) = (picture.sha256, picture.mediaType, picture.width, picture.height)
-    blurhash = picture.blurhash
+    (blurhash, lost) = (picture.blurhash, picture.lost)
   }
 
   /// Its address on this server; nil: it was not uploaded there.

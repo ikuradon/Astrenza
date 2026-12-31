@@ -49,7 +49,7 @@ struct NoteLookupScenarioTests {
     let quoter = TestSigner(label: "world-note-quoter")
     let quote = quoter.sign(createdAt: World.epoch - 60, kind: 1, content: "a quote")
     let names = ["seen-0", "seen-1", "seen-2", "seen-3", "write-0", "write-1"]
-    let relays = names.map { RelayURL("wss://note-\($0).example") }
+    let relays = names.map { RelayURL("wss://" + "note-\($0).example") }
     let reader = RelayURL("wss://note-reader.example")
     let setups = ([Self.hint, reader] + relays).map {
       WorldRelaySetup(

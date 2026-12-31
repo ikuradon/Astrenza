@@ -3,6 +3,15 @@ import NostrKit
 import SwiftUI
 import TimelineSources
 
+extension ComposerModel {
+  /// Takes the pictures of what was pasted, or let go over the text; `isMore`: something was among it that a post cannot
+  /// have, which is said when there is nothing else to say.
+  func paste(_ picks: [ComposerPictures.Pick], isMore: Bool) async {
+    if !picks.isEmpty { await addPictures(picks) }
+    if isMore, picks.isEmpty || problem == nil { refuse(.notPasted) }
+  }
+}
+
 /// Writing at the cursor (docs/spec.md, "The composer"). Nothing but a tap changes the text here: while a word is being
 /// converted from kana, a change by the app would break the keyboard's own.
 extension ComposerModel {

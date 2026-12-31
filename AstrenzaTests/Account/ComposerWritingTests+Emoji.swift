@@ -98,7 +98,6 @@ extension ComposerWritingTests {
     let model = ComposerModel(writer: try await writer(), place: .newPost)
     let (window, text) = try await show(model)
     defer { window.isHidden = true }
-    await eventually { text.pasteDelegate is ComposerEditor }
     let photo = try #require(FixturePictures.photo(1))
     let copied = NSItemProvider()
     copied.registerDataRepresentation(for: .jpeg, visibility: .all) { done in

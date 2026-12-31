@@ -38,17 +38,54 @@ extension UITextView {
   }
 
   @objc fileprivate func meetComposer(_ editor: ComposerEditor) { editor.met(self) }
+
+  /// A text view says that it can paste for a text alone, whatever its paste configuration takes (iOS 27.3). A copied
+  /// picture had no "Paste" in the menu over the text, and neither the keyboard's own suggestion nor Command-V brought it.
+  /// SwiftUI makes this text view, so that it cannot be of a class of the app's: this one alone gets one, as observing a
+  /// value of it does (decision 0014).
+  fileprivate func offersPasteOfAnything() {
+    let (action, paste) = (#selector(canPerformAction(_:withSender:)), #selector(paste(_:)))
+    guard let made: AnyClass = object_getClass(self), made == classForCoder,
+      let method = class_getInstanceMethod(made, action)
+    else { return }
+    let name = "ComposerPaste_" + String(cString: class_getName(made))
+    if let known = objc_lookUpClass(name) {
+      object_setClass(self, known)
+      return
+    }
+    guard let new: AnyClass = objc_allocateClassPair(made, name, 0) else { return }
+    let old = unsafeBitCast(
+      method_getImplementation(method), to: (@convention(c) (UITextView, Selector, Selector, Any?) -> Bool).self)
+    let can: @convention(block) (UITextView, Selector, Any?) -> Bool = { view, wanted, sender in
+      if old(view, action, wanted, sender) { return true }
+      guard wanted == paste else { return false }
+      return MainActor.assumeIsolated { view.isEditable && (view.pasteDelegate as? ComposerEditor)?.hasCopied == true }
+    }
+    class_addMethod(new, action, imp_implementationWithBlock(can), method_getTypeEncoding(method))
+    objc_registerClassPair(new)
+    object_setClass(self, new)
+  }
 }
 
 /// The text view inside SwiftUI's editor, for what the app has to tell it itself (decisions 0013 and 0014).
 @MainActor
 final class ComposerEditor: NSObject, UITextPasteDelegate {
-  private let add: ([ComposerPictures.Pick]) async -> Void
+  private let clipboard: UIPasteboard
+  /// Takes the pictures of a paste, and whether something else was among it.
+  private let add: ([ComposerPictures.Pick], Bool) async -> Void
+  /// How high the text is; asked for whenever it has another line, also one that is still being converted.
+  private let measured: (CGFloat) -> Void
+  private var measuring: NSKeyValueObservation?
   private weak var view: UITextView?
-  /// The pictures of one paste, which come one by one.
-  private var pasted: [ComposerPictures.Pick] = []
+  /// The things of one paste, which come one by one.
+  private var pasted: [@Sendable () async -> [ComposerPictures.Pick]?] = []
 
-  init(add: @escaping ([ComposerPictures.Pick]) async -> Void) { self.add = add }
+  init(
+    clipboard: UIPasteboard, add: @escaping ([ComposerPictures.Pick], Bool) async -> Void,
+    measured: @escaping (CGFloat) -> Void
+  ) {
+    (self.clipboard, self.add, self.measured) = (clipboard, add, measured)
+  }
 
   /// Finds the text view that has the keyboard, or will in a moment.
   func attach() async {
@@ -61,11 +98,29 @@ final class ComposerEditor: NSObject, UITextPasteDelegate {
   }
 
   fileprivate func met(_ view: UITextView) {
-    self.view = view
+    if self.view !== view {
+      self.view = view
+      // Before it is observed, which gives it another class, too.
+      view.offersPasteOfAnything()
+      measuring = view.observe(\.contentSize, options: [.initial, .new]) { [weak self] _, _ in
+        // It changes while the text view is laid out, where nothing else may be changed.
+        Task { @MainActor in self?.measure() }
+      }
+    }
     view.pasteDelegate = self
-    let configuration = UIPasteConfiguration(forAccepting: NSString.self)
-    configuration.addAcceptableTypeIdentifiers([UTType.image.identifier])
-    view.pasteConfiguration = configuration
+    // Files and folders of any kind, but no bare "item": that is a picture of the post while it is moved to another place,
+    // and it may come over the text.
+    view.pasteConfiguration = UIPasteConfiguration(
+      acceptableTypeIdentifiers: [UTType.data, .directory].map(\.identifier))
+  }
+
+  private func measure() {
+    if let view { measured(view.contentSize.height) }
+  }
+
+  /// The line being written stays in sight when there is less room: the text view sees to that only while it is typed.
+  func showCursor() {
+    if let view, view.isFirstResponder { view.scrollRangeToVisible(view.selectedRange) }
   }
 
   /// Another post of a thread is written from now on. SwiftUI's editor goes on showing the one before while it has the
@@ -76,19 +131,38 @@ final class ComposerEditor: NSObject, UITextPasteDelegate {
     view.undoManager?.removeAllActions()
   }
 
-  /// A picture becomes one of the post; the editor itself takes text alone.
+  /// Something was copied. This tells no more, and iOS neither asks nor says anything.
+  fileprivate var hasCopied: Bool { clipboard.numberOfItems > 0 }
+
+  /// What the system's paste button hands over goes the way of the menu over the text.
+  func paste(_ providers: [NSItemProvider]) { view?.paste(itemProviders: providers) }
+
+  /// Every way a paste can take ends here, and something let go over the text, too. A picture becomes one of the post, and
+  /// the editor itself takes text alone.
   func textPasteConfigurationSupporting(
     _ textPasteConfigurationSupporting: any UITextPasteConfigurationSupporting, transform item: any UITextPasteItem
   ) {
     let provider = item.itemProvider
-    guard provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) else { return item.setDefaultResult() }
-    item.setNoResult()
-    pasted.append(ComposerPictureSource.pasted(provider))
+    let thing = CopiedThing(provider)
+    switch thing {
+    case .text, .picture(_, hasWords: true): item.setDefaultResult()
+    case .address(let address):
+      // As a finished text: what the text view is told later to load itself does not always come (iOS 27.3).
+      Task {
+        if case .words(let words) = await address.value { item.setResult(string: words) } else { item.setNoResult() }
+      }
+    default: item.setNoResult()
+    }
+    pasted.append(thing.pictures(from: provider))
     guard pasted.count == 1 else { return }
     Task {
-      let all = pasted
+      let things = pasted
       pasted = []
-      await add(all)
+      var (pictures, isMore): ([ComposerPictures.Pick], Bool) = ([], false)
+      for thing in things {
+        if let found = await thing() { pictures += found } else { isMore = true }
+      }
+      if isMore || !pictures.isEmpty { await add(pictures, isMore) }
     }
   }
 }

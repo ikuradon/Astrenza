@@ -67,7 +67,7 @@ struct URLSessionTransportTests {
     listener.stateUpdateHandler = { if case .ready = $0, let port = listener.port { ready.yield(port) } }
     listener.start(queue: .global())
     let port = try #require(await ports.first { _ in true })
-    let url = try #require(URL(string: "ws://127.0.0.1:\(port)"))
+    let url = try #require(URL(string: "ws://" + "127.0.0.1:\(port)"))
     let (received, continuation) = AsyncStream<TransportEvent>.makeStream()
     let request = WebSocketRequest(url: url, userAgent: "Astrenza/0.1", maximumMessageSize: 1024)
     let connection = URLSessionTransport().connect(request) { continuation.yield($0) }

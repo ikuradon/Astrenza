@@ -13,32 +13,22 @@ enum ComposerPictureSource {
   case camera
   case files
 
-  /// One that was pasted into the text: it is asked for at once, while it is what was copied last.
-  static func pasted(_ provider: NSItemProvider) -> ComposerPictures.Pick {
-    let (pasted, load) = AsyncStream.makeStream(of: Data?.self)
-    _ = provider.loadDataRepresentation(for: .image) { data, _ in
-      load.yield(data)
-      load.finish()
-    }
-    return {
-      for await data in pasted { return prepared(data) }
-      return .failure(.unreadable)
-    }
-  }
-
-  /// One in the Files app, which stays as it is. It may have to be fetched first.
+  /// One in the Files app, which stays as it is. It may have to be fetched first. A copy of it is drawn, which costs no
+  /// room beside it: the file itself can become shorter while it is read, and one of any size is not to be held in memory.
   static func file(_ url: URL) -> ComposerPictures.Pick {
     {
-      let data = await withCheckedContinuation { (done: CheckedContinuation<Data?, Never>) in
+      await withCheckedContinuation { done in
         DispatchQueue.global(qos: .userInitiated).async {
           let isOpened = url.startAccessingSecurityScopedResource()
           defer { if isOpened { url.stopAccessingSecurityScopedResource() } }
-          var data: Data?
-          NSFileCoordinator().coordinate(readingItemAt: url, error: nil) { data = try? Data(contentsOf: $0) }
-          done.resume(returning: data)
+          let copy = URL.temporaryDirectory.appending(path: UUID().uuidString)
+          NSFileCoordinator().coordinate(readingItemAt: url, error: nil) {
+            try? FileManager.default.copyItem(at: $0, to: copy)
+          }
+          done.resume(
+            returning: Result { () throws(PictureProblem) in try PreparedPicture(consuming: copy) })
         }
       }
-      return prepared(data)
     }
   }
 
@@ -47,7 +37,7 @@ enum ComposerPictureSource {
     { prepared(photo.jpegData(compressionQuality: 0.95)) }
   }
 
-  private static func prepared(_ data: Data?) -> Result<PreparedPicture, PictureProblem> {
+  static func prepared(_ data: Data?) -> Result<PreparedPicture, PictureProblem> {
     guard let data else { return .failure(.unreadable) }
     return Result { () throws(PictureProblem) in try PreparedPicture(redrawing: data) }
   }

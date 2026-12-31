@@ -85,6 +85,13 @@ struct LaunchDrawingTests {
     }
   }
 
+  /// The light of the race was at the moon before the cover came.
+  @Test func theRaceAfterASlowStartBeginsPlain() throws {
+    let stage = stage(Self.sizes[0], at: 0)
+    _ = RaceJoke(stage, ahead: 3, least: 0.8, face: 3, round: 1)
+    #expect(try colors(of: stage.layer, Self.sizes[0]) == [0xFFFF_FFFF])
+  }
+
   @Test(arguments: LaunchOpening.allCases, sizes) func anOpeningLeavesNothing(_ opening: LaunchOpening, _ size: CGSize)
     throws
   {

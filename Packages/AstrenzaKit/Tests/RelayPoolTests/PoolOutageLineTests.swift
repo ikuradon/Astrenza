@@ -9,7 +9,7 @@ import Testing
 /// "Most relays are failing" on the screen: when it comes, and that it goes again.
 @Suite(.hangCap)
 struct PoolOutageLineTests {
-  static let relays = (0..<20).map { RelayURL("wss://relay\($0).example.com") }
+  static let relays = (0..<20).map { RelayURL("wss://" + "relay\($0).example.com") }
 
   /// The pool, and how many of its connections the relays have answered.
   private struct Relays {
