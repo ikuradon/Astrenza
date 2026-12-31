@@ -50,14 +50,19 @@ final class ComposerHeightUITests: XCTestCase {
     XCTAssertGreaterThan(bar.frame.minY, 100, "more than the text needs")
     attach(app, "height-grown")
 
-    pull(app, bar, by: -250)
+    let handle = app.buttons["composer.height"]
+    pull(bar, by: -250)
     XCTAssertLessThan(bar.frame.minY, 100, "not full")
     attach(app, "height-full")
-    pull(app, bar, by: 250)
+    pull(handle, by: 250)
     XCTAssertGreaterThan(post.frame.minY, screen / 3, "not low")
     XCTAssertLessThan(text.frame.height, low + 20)
     XCTAssertEqual(row.frame, place)
-    pull(app, bar, by: 200)
+    pull(handle, by: -250)
+    XCTAssertLessThan(bar.frame.minY, 100, "not full")
+    pull(bar, by: 250)
+    XCTAssertGreaterThan(post.frame.minY, screen / 3, "not low")
+    pull(handle, by: 200)
     XCTAssertTrue(text.waitForNonExistence(timeout: 5), "it did not close")
     XCTAssertEqual((compose(app).value as? String)?.hasSuffix("Line 6"), true)
   }
@@ -84,8 +89,8 @@ final class ComposerHeightUITests: XCTestCase {
   }
 
   @MainActor
-  private func pull(_ app: XCUIApplication, _ bar: XCUIElement, by distance: CGFloat) {
-    let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+  private func pull(_ element: XCUIElement, by distance: CGFloat) {
+    let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)))
   }
 

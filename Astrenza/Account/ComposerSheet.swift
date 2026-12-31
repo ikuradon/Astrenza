@@ -176,9 +176,10 @@ private struct ComposerSheetStand: ViewModifier {
       }
       .onChange(of: line, initial: true) { sheet.measured(line: line) }
       .onChange(of: verticalSizeClass, initial: true) { sheet.turn(sideways: verticalSizeClass == .compact) }
+      // Before the pulls, which begin on it too.
+      .overlay(alignment: .top) { if sheet.canMove { ComposerSheetHandle(sheet: sheet) } }
       .gesture(ComposerSheetPull(sheet: sheet))
       .gesture(ComposerSheetPull(sheet: sheet) { if mayClose { close() } })
-      .overlay(alignment: .top) { if sheet.canMove { ComposerSheetHandle(sheet: sheet) } }
       .modifier(ComposerSheetDetent(height: sheet.height, sheet: sheet))
       // Its own one is of no use with one height.
       .presentationDragIndicator(.hidden)
