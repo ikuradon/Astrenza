@@ -67,6 +67,7 @@ public final class FakeConnection: WebSocketConnection, Sendable {
   private let transport: FakeTransport
   private let events: @Sendable (TransportEvent) async -> Void
   private let closedCode = Mutex<Int?>(nil)
+  private let agreed = Mutex<MessageCompression?>(nil)
 
   init(
     transport: FakeTransport, index: Int, request: WebSocketRequest,
@@ -90,6 +91,11 @@ public final class FakeConnection: WebSocketConnection, Sendable {
     closedCode.withLock { $0 = code }
     transport.record(.close(connection: index, code: code))
   }
+
+  public var compression: MessageCompression? { agreed.withLock { $0 } }
+
+  /// What the relay answers about compression, before it opens.
+  public func compress(_ answer: String) { agreed.withLock { $0 = MessageCompression(answer: answer) } }
 
   /// The code the client closed this connection with, if it did.
   public var closedByClient: Int? { closedCode.withLock { $0 } }

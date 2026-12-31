@@ -39,8 +39,9 @@ public struct RelayPurposes: OptionSet, Hashable, Sendable {
   public static let wallet = RelayPurposes(rawValue: 1 << 6)
 }
 
-/// What was counted of one source on one network. The sizes of a relay's messages are those of their text: a relay may
-/// compress them, and URLSession says of a WebSocket neither how much it received nor how much it sent.
+/// What was counted of one source on one network. The sizes of a relay's messages are those of their text, or, where the
+/// relay compresses them, about what that leaves (`WireSizes`): URLSession says of a WebSocket neither how much it
+/// received nor how much it sent.
 public struct DataUseCount: Hashable, Sendable {
   public var down: Int64 = 0
   public var up: Int64 = 0

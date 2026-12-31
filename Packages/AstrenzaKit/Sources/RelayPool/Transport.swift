@@ -36,8 +36,14 @@ public struct WebSocketRequest: Hashable, Sendable {
 public protocol WebSocketConnection: Sendable {
   func send(_ text: String)
   func sendPing()
+  /// How its messages are compressed, once it opened; nil when they are not.
+  var compression: MessageCompression? { get }
   /// Closes with this code. Events after this are not needed (the pool drops them by socket generation).
   func close(code: Int)
+}
+
+extension WebSocketConnection {
+  public var compression: MessageCompression? { nil }
 }
 
 /// Opens WebSockets. `events` receives the connection's events one at a time, each awaited before the next, so the

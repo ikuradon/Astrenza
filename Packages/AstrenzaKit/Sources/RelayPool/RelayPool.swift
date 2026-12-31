@@ -24,7 +24,9 @@ public actor RelayPool {
     let role: RelayRole
     /// Grows on every open and close; frames of an older socket are dropped.
     var generation = 0
-    var connection: (any WebSocketConnection)?
+    var connection: (any WebSocketConnection)? { didSet { sizes = nil } }
+    /// What its messages come to on the network, of a connection that compresses them.
+    var sizes: WireSizes?
     /// The status last reported.
     var status: SessionStatus?
     /// The socket neither opened nor failed yet, and the ledger waits to hear which.
