@@ -49,8 +49,8 @@ final class CollectionTimelineController: UIViewController {
   var restoredReference: Reference?
   /// Rows measured before they scroll into view: this many viewport heights above and below.
   let prefetchScreens: CGFloat = 1
-  var aheadLink: CADisplayLink?
-  var aheadTarget: CollectionFrameTarget?
+  let aheadFrames = DisplayLinkFrameDriver()
+  private(set) lazy var aheadRest = FrameRest(aheadFrames)
   var lastAheadOffset: CGFloat = .nan
   let diagnostics = CollectionDiagnostics.fromLaunchArguments()
   /// The momentum hold's latch, which also holds while a finger pulls the list and while a refresh's band closes
@@ -145,6 +145,7 @@ final class CollectionTimelineController: UIViewController {
     super.viewDidLoad()
     let collectionView = TimelineCollectionView(frame: view.bounds, collectionViewLayout: layout)
     collectionView.laidOut = { [weak self] in self?.placeProfileTop() }
+    collectionView.touched = { [weak self] in self?.wakeFrames() }
     collectionView.contentInsetAdjustmentBehavior = .never
     collectionView.backgroundColor = .systemBackground
     collectionView.alwaysBounceVertical = true
@@ -183,6 +184,7 @@ final class CollectionTimelineController: UIViewController {
   /// or a width change is in place before the first frame shows any row.
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    wakeFrames()
     extendUnderBars()
     guard let collectionView, collectionView.bounds.width > 0 else { return }
     let key = RowHeightCache.Key(

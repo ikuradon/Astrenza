@@ -29,6 +29,7 @@ struct PostThreadRowsTests {
     let source = PostThreadSource()
     let rows: PostThreadRows
     let hold = FakeHold()
+    let frames = ManualFrameDriver()
     let placement = Placement()
     private let feed: PostThreadFeed
     private let opened: EventID
@@ -38,7 +39,7 @@ struct PostThreadRowsTests {
       store = PostThreadSourceTests.SharedStore([opened] + others)
       feed = PostThreadFeed(store: store)
       self.opened = opened.id
-      rows = PostThreadRows(source, host: .manual())
+      rows = PostThreadRows(source, host: .manual(frames))
       rows.addApplyObserver { [weak self] in self?.batches.append($0) }
       rows.growthHold = hold
       rows.rowPlacement = placement
@@ -46,9 +47,14 @@ struct PostThreadRowsTests {
     }
 
     func take(_ events: [Event] = []) async throws {
+      try await arrive(events)
+      rows.tick(now: 1)
+    }
+
+    /// They are stored and read, and no frame came since.
+    func arrive(_ events: [Event]) async throws {
       store.add(events)
       source.take(try await feed.read(opened))
-      rows.tick(now: 1)
     }
 
     /// The user moved the list, which shows the post `offset` points below its top now.
@@ -177,6 +183,20 @@ struct PostThreadRowsTests {
     try await detail.take([chain[2]])
     #expect(detail.rows.rowIDs.prefix(5) == [PostThreadRows.earlierID] + chain[3...].map(row))
     #expect(detail.rows.row(PostThreadRows.earlierID)?.threadRow == .earlier(count: 2))
+  }
+
+  /// The frames rest under an opened post while nothing comes, and a reply that arrives wakes them before the next one.
+  @Test func framesRestUntilAReplyArrives() async throws {
+    let opened = note(100)
+    let detail = try await Detail(opened)
+    detail.rows.didRestore()
+    detail.rows.start()
+    for frame in 1...FrameRest.quietTicks { detail.frames.fire(at: Double(frame) / 60) }
+    #expect(detail.frames.isResting)
+    try await detail.arrive([note(200, to: opened)])
+    #expect(!detail.frames.isResting)
+    detail.frames.fire(at: 1)
+    #expect(detail.rows.rowIDs.contains(row(note(200, to: opened))))
   }
 
   /// "Replying to" names the person, by their stored profile when the post itself is not there.

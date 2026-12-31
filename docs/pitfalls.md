@@ -94,6 +94,9 @@ Every change that moves rows goes through the container's batches. The rules (de
   first measurement just before it scrolls into view (`ensureMeasured()`), which must have its height before it shows.
   The decision is latched per momentum (and per closing band): deciding per frame releases held growth mid-fling, which
   stutters.
+- **The frames rest while nothing happens** (`FrameRest`, decision 0018). What gives a source's tick something to do, or
+  moves the list by a way of its own, wakes them (`rest.wake()`, `wakeFrames()`); what a tick polls to its end belongs in
+  `isAtRest`. One that is forgotten comes a tenth of a second late, which looks like a stutter and fails no test.
 - **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top, unless no
   post is left below and the nearest post above would end at or above the ruler where the rows then stand (with no
   row between them: the removed top is at or above the ruler), or every row left below would end at or above the ruler

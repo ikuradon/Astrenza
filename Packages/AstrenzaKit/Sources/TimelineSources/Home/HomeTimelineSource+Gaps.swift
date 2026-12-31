@@ -34,9 +34,10 @@ extension HomeTimelineSource {
     _ gaps: [ClosedRange<Int64>], unreachable: [[ClosedRange<Int64>]] = [], reached: [ClosedRange<Int64>]? = nil,
     jumps: [TimeAway] = []
   ) {
-    (parting.reached, gapJumps.reported) = (reached, jumps)
+    let old = (reportedGaps, unreachableGaps, gapJumps.reported)
+    (parting.reached, gapJumps.reported, unreachableGaps) = (reached, jumps, unreachable)
     report(gaps)
-    unreachableGaps = unreachable
+    if old != (reportedGaps, unreachableGaps, gapJumps.reported) { rest.wake() }
   }
 
   /// A rebuilt timeline takes over the gap loads of the one it replaces (call before its first page applies): a load
@@ -44,9 +45,8 @@ extension HomeTimelineSource {
   /// end's parked posts stay behind: the rebuilt list reads what was stored from the store, and parks what arrives
   /// after.
   public func takeGapLoads(from shown: HomeTimelineSource) {
-    loadingGaps = shown.loadingGaps
+    (loadingGaps, finishingGapLoads) = (shown.loadingGaps, shown.finishingGapLoads)
     (failedGaps, gapJumps.opened) = (shown.failedGaps, shown.gapJumps.opened)
-    finishingGapLoads = shown.finishingGapLoads
     gapEnds = shown.gapEnds.takenOver(keepingTokens: mutant == .tokenSurvivesRebuild)
     if mutant == .tokenSurvivesRebuild { tapTokens.live = shown.tapTokens.live }
   }

@@ -32,18 +32,18 @@ public final class HomeTimelineSource: TimelineSource {
     }
   }
   /// The count behind the pill (`HomeUnread`).
-  @ObservationIgnored var unread = HomeUnread()
+  @ObservationIgnored var unread = HomeUnread() { didSet { countChanged() } }
   /// The unread posts above the reader, shown or held (the pill, "↑ N").
   public private(set) var unreadCount = 0
   /// The pill was tapped: the next tick that holds no top insert jumps to the newest post.
-  @ObservationIgnored var jumpRequested = false
+  @ObservationIgnored var jumpRequested = false { didSet { rest.wake() } }
   /// The post to save for the last reading position the list reported: the post itself, or for a row that is not saved
   /// (a gap row) the post `placedPost(near:)` picked then.
   @ObservationIgnored var readPost: (id: EventID, offset: CGFloat)?
   /// Where the list lays out a row now: the offset of the post saved for a reading position that is not saved itself.
   @ObservationIgnored public weak var rowPlacement: (any TimelineRowPlacement)?
   /// Anchor to restore when its row shows (a relaunch, `restore(_:)`), cleared by `didRestore()`.
-  public private(set) var pendingRestore: TimelineAnchor?
+  public private(set) var pendingRestore: TimelineAnchor? { didSet { rest.wake() } }
   /// Set before the list shows, by who opens it knowing that no place was saved.
   @ObservationIgnored var opening = Opening.none
   @ObservationIgnored public private(set) var pendingRestoreHolds = false
@@ -61,12 +61,15 @@ public final class HomeTimelineSource: TimelineSource {
   public let pulls: ListPulls?
   @ObservationIgnored var pull: HomePull?
   @ObservationIgnored public weak var growthHold: (any TimelineGrowthHold)? {
-    didSet { changes.holdChanged() }
+    didSet {
+      changes.holdChanged()
+      rest.wake()
+    }
   }
 
-  @ObservationIgnored public internal(set) var materializer: HomeMaterializer
+  @ObservationIgnored public internal(set) var materializer: HomeMaterializer { didSet { countChanged() } }
   /// Materialized updates not applied yet (applied in the next tick).
-  @ObservationIgnored var pending: [HomeUpdate] = []
+  @ObservationIgnored var pending: [HomeUpdate] = [] { didSet { if !pending.isEmpty { rest.wake() } } }
   @ObservationIgnored var modelsByID: [TimelineRowID: TimelineRowModel] = [:]
   @ObservationIgnored var indexByID: [TimelineRowID: Int] = [:]
   @ObservationIgnored private var observers: [Int: @MainActor (TimelineApplyBatch) -> Void] = [:]
@@ -75,6 +78,10 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored public var mutes: HomeMutes
   /// What the source takes from the app that shows it: its frames, their clock, a layout constant (`HomeSourceHost`).
   @ObservationIgnored let host: HomeSourceHost
+  /// Lets `host`'s frames go slow while nothing happens (`HomeTimelineSource+Frames.swift`).
+  @ObservationIgnored let rest: FrameRest
+  /// The posts, the read marker or the span changed since the unread posts were counted.
+  @ObservationIgnored var countIsStale = true
   @ObservationIgnored public private(set) var currentTime: Double
   @ObservationIgnored var refreshTask: Task<Void, Never>?
 
@@ -91,7 +98,7 @@ public final class HomeTimelineSource: TimelineSource {
   /// Why the last load of a gap failed, by its lower bound, until it is tapped again.
   @ObservationIgnored var failedGaps: [Int64: String] = [:]
   /// Gap loads that ended, with why they failed, to end in the next tick (after the posts they stored).
-  @ObservationIgnored public internal(set) var finishingGapLoads: [Int64: String?] = [:]
+  @ObservationIgnored public internal(set) var finishingGapLoads: [Int64: String?] = [:] { didSet { rest.wake() } }
   /// Older-end gap loads, the rows' spans and the loads cut short (`HomeGapEnds`).
   @ObservationIgnored var gapEnds = HomeGapEnds()
   /// Gap loads that ended: when the sync no longer reports the gap, its row leaves at once.
@@ -108,7 +115,7 @@ public final class HomeTimelineSource: TimelineSource {
   // The window (decision 0005, "Restore is an anchor plus a window read around it";
   // `HomeTimelineSource+Window.swift`).
   /// The span's unread count, the scan row's load and the reads of the span's counts.
-  @ObservationIgnored var span = HomeSpanState()
+  @ObservationIgnored var span = HomeSpanState() { didSet { countChanged() } }
   /// Reads the scan row's next page (`HomeFeed.scan`): the app's model, or a workload. It calls `scanLoaded` with
   /// what it read, or `scanFailed`.
   @ObservationIgnored public var scanLoadRequested: (@MainActor (HomeScanRequest) -> Void)?
@@ -164,7 +171,7 @@ public final class HomeTimelineSource: TimelineSource {
   /// Rows a late insert (R11) brought, for the checks of the simulation and the probe.
   @ObservationIgnored public internal(set) var lateInsertedIDs: Set<TimelineRowID> = []
   /// A bounded list's end row, and a profile's header (`HomeTimelineSource+Profile.swift`); `nil` for the home timeline.
-  @ObservationIgnored public var profile: ProfileListState?
+  @ObservationIgnored public var profile: ProfileListState? { didSet { rest.wake() } }
   /// What the account's lists learned of pages, pictures and addresses (`HomeLinkMemory`). Set before the first page:
   /// the list starts from it, so its first measure has every card's form and aspect, and it records what it learns.
   @ObservationIgnored public var links: HomeLinkMemory? {
@@ -213,6 +220,7 @@ public final class HomeTimelineSource: TimelineSource {
       self.materializer.windowMutant = mutant?.windowMutant
     #endif
     self.host = host
+    rest = FrameRest(host.frames)
     pictureReady = host.pictureReady
     pulls = ListPulls(host.pulls)
     currentTime = host.clock()
@@ -301,23 +309,7 @@ public final class HomeTimelineSource: TimelineSource {
       })
     let count = unread.unreadCount + spanUnreadCount + unread.rangeCountAbove
     if unreadCount != count { unreadCount = count }
-  }
-
-  // MARK: Frames
-
-  public func start() {
-    host.frames.start { [weak self] now in self?.tick(now: now) }
-  }
-
-  public func stop() {
-    host.frames.stop()
-    refreshTask?.cancel()
-    forgetPull()
-    // A list whose frames stopped shows no row: the backfill may load what it showed.
-    if !toldGapsOnScreen.isEmpty {
-      toldGapsOnScreen = []
-      gapsOnScreenChanged?([])
-    }
+    countIsStale = false
   }
 
   // MARK: Tick
@@ -326,17 +318,8 @@ public final class HomeTimelineSource: TimelineSource {
   /// height declared, and held during a momentum), then top inserts and gap loads (released by the hold or not held),
   /// then the late changes R11 releases, then gap rows, then appends below the last row.
   public func tick(now: Double) {
-    // After the batch and the resolvers, whatever the tick applied.
-    defer {
-      sayWhatThePullBrought()
-      tellGapsOnScreen()
-      requestSpanCounts()
-      requestRangeCount()
-      loadNearby()
-      #if DEBUG
-        tickEnded?()
-      #endif
-    }
+    var isIdle = false
+    defer { endTick(isIdle: isIdle) }
     currentTime = now
     changes.beginTick()
     joinGaps()
@@ -357,8 +340,9 @@ public final class HomeTimelineSource: TimelineSource {
     let jumps = jumpRequested && !changes.holdsStructure
     guard !work.isEmpty || !late.isEmpty || jumps || scanRowPending || endRowPending else {
       retargetGoneRestore()
-      recount()
+      if countIsStale { recount() }
       feedResolvers(changed: nil)
+      isIdle = true
       return
     }
     var builder = HomeBatchBuilder()

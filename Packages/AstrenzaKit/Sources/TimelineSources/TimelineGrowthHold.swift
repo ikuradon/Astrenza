@@ -33,6 +33,8 @@ public protocol TimelineGrowthHold: AnyObject {
   func screens(to row: TimelineRowID) -> Double?
   /// The list rests at its top and scrolls to every post that comes in there (decision 0002, "Following").
   var isFollowing: Bool { get }
+  /// Nothing moves the list, and it waits for nothing its polls would end: the frames may rest (`FrameRest`).
+  var isAtRest: Bool { get }
 }
 
 /// The rows the resolvers serve: the visible rows from the top, then the rows near them, nearest the visible rows first
@@ -61,6 +63,9 @@ extension TimelineGrowthHold {
   func screens(to row: TimelineRowID) -> Double? { nil }
   /// A hold without a list (test fakes) follows nothing.
   public var isFollowing: Bool { false }
+
+  /// A hold without a list (test fakes) has only its scroll state to say so.
+  public var isAtRest: Bool { scrollState == .atRest }
 
   /// The list is decelerating with no finger on it: a release now is a release mid-momentum.
   public var isDecelerating: Bool { scrollState.isCoasting }

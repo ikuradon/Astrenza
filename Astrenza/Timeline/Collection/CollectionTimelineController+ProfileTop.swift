@@ -2,9 +2,16 @@ import TimelineSources
 import UIKit
 
 /// Says when it was laid out, which every change of its offset, its insets and its rows' heights leads to within the
-/// same frame.
+/// same frame, and when a finger comes down on it.
 final class TimelineCollectionView: UICollectionView {
   var laidOut: () -> Void = {}
+  /// Before anything moves. A recognizer of its own for this would take part in who gets the touch.
+  var touched: () -> Void = {}
+
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    touched()
+    return super.hitTest(point, with: event)
+  }
 
   override func layoutSubviews() {
     super.layoutSubviews()

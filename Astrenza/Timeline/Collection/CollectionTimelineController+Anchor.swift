@@ -163,6 +163,7 @@ extension CollectionTimelineController {
 
   /// Applies one store batch in one step, synchronously inside the store's display-link tick.
   func apply(_ batch: TimelineApplyBatch) {
+    aheadRest.wake()
     guard let heightCache, collectionView != nil else {
       // Not laid out yet: only follow the row order; the first layout measures what it shows.
       ids = batch.rowIDs

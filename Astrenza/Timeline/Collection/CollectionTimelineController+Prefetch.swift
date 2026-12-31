@@ -1,4 +1,3 @@
-import QuartzCore
 import TimelineSources
 import TimelineSpikeKit
 import UIKit
@@ -10,38 +9,37 @@ extension CollectionTimelineController {
   static let aheadScreens: CGFloat = 3
 
   func startMeasuringAhead() {
-    guard aheadLink == nil else { return }
-    let target = CollectionFrameTarget { [weak self] in self?.measureAhead() }
-    let link = CADisplayLink(target: target, selector: #selector(CollectionFrameTarget.step(_:)))
-    link.add(to: .main, forMode: .common)
-    aheadLink = link
-    aheadTarget = target
+    aheadFrames.start { [weak self] _ in
+      guard let self else { return }
+      let mayGoOn = measureAhead()
+      aheadRest.ticked(isIdle: !mayGoOn)
+    }
+    aheadRest.wake()
   }
 
-  func stopMeasuringAhead() {
-    aheadLink?.invalidate()
-    aheadLink = nil
-    aheadTarget = nil
-  }
+  func stopMeasuringAhead() { aheadFrames.stop() }
 
   /// One slice per frame: re-checks one stale row near the viewport, else measures the unmeasured row
   /// nearest the viewport (below and above alternately). Any height difference is compensated. Called by
-  /// the display link; the container simulation calls it once per simulated frame instead.
-  func measureAhead() {
-    guard let collectionView, let motion = scrollMotion else { return }
+  /// the display link; the container simulation calls it once per simulated frame instead. False once the list rests and
+  /// every row near it is measured.
+  @discardableResult
+  func measureAhead() -> Bool {
+    guard let collectionView, let motion = scrollMotion else { return false }
     // Only while the list rests: during a drag, a fling, a scripted scroll or a closing refresh band every frame
     // counts.
     let offset = collectionView.contentOffset.y
     defer { lastAheadOffset = offset }
-    guard !motion.tracking, !motion.decelerating, !momentum.isHolding, offset == lastAheadOffset else { return }
+    guard !motion.tracking, !motion.decelerating, !momentum.isHolding, offset == lastAheadOffset else { return true }
     guard let heightCache, collectionView.bounds.height > 0, layout.count == ids.count,
       let index = nextRowToMeasure(in: collectionView, heightCache), let row = source.row(ids[index])
-    else { return }
+    else { return false }
     let old = heightCache.isMeasured(ids[index]) ? heightCache.height(ids[index]) : nil
     let new = heightCache.measure(row)
-    guard new != old else { return }
+    guard new != old else { return true }
     log("measureAhead", delta: new - (old ?? heightCache.estimate), rows: [ids[index]])
     preservingAnchor { layout.updateHeights([index: new]) }
+    return true
   }
 
   private func nextRowToMeasure(in collectionView: UICollectionView, _ heightCache: RowHeightCache) -> Int? {
@@ -134,19 +132,5 @@ extension CollectionTimelineController {
         0
       }
     return (distance, index)
-  }
-}
-
-/// `CADisplayLink` needs an Objective-C target; this one forwards to a closure.
-@MainActor
-final class CollectionFrameTarget: NSObject {
-  private let handler: @MainActor () -> Void
-
-  init(handler: @escaping @MainActor () -> Void) {
-    self.handler = handler
-  }
-
-  @objc func step(_ link: CADisplayLink) {
-    handler()
   }
 }
