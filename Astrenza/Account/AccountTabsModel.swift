@@ -87,6 +87,8 @@ final class AccountTabsModel {
   var isShowingSettings = false
   /// Their pages that are open, for `showSettings(_:)`.
   var settingsPath: [SettingsPage] = []
+  /// Counts the notifications that were tapped: a picture over the tabs makes way for what they open.
+  var openedAlerts = 0
   /// The screens pushed on each tab's navigation stack.
   var homePath: [PushedRoute] = [] { didSet { dropPopped() } }
   var mentionsPath: [PushedRoute] = [] { didSet { dropPopped() } }

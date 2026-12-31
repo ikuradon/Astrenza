@@ -101,6 +101,11 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async
   func retryAuth() async
   func stop() async
+  /// The three a look for news has beside a query (`AlertLook`; `Sync+Look`): the account's own relays are known from
+  /// here on; stops, with the mark after all that was stored; and what such a look stored, for the screens of this one.
+  func knowOwnRelays() async
+  func stopStored() async -> Int
+  func tell(stored events: [Event]) async
   func setNetworkPath(_ status: NetworkPathStatus) async
   /// `picturesWait`: pictures wait for a tap there; not when the account's preview server hands them over. `settles`: the
   /// network changed, and how many relays are read follows a while later.
@@ -204,6 +209,12 @@ extension AccountSync {
   func setSigner(_ signer: (any EventSigner)?) async {}
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}
   func retryAuth() async {}
+  func knowOwnRelays() async {}
+  func stopStored() async -> Int {
+    await stop()
+    return await markStored()
+  }
+  func tell(stored events: [Event]) async {}
   func networkChanged(isMobileData on: Bool) async { await setMobileData(on, picturesWait: on, settles: true) }
   func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport? { nil }
 
@@ -284,6 +295,8 @@ protocol AccountBackend: AnyObject {
   /// The account's direct messages (docs/spec.md, "Direct messages"), a new one at each call. A Keychain that cannot be
   /// asked throws.
   func messageBox(for account: PublicKey) throws -> MessageBox
+  /// Seals what was decrypted for the account. A Keychain that cannot be asked throws.
+  func vault(for account: PublicKey) throws -> MessageVault
   /// Deletes what was decrypted of the account's messages, and the key it is kept under: with the account's key they can
   /// be read again. No box of the account may be open. Nothing happens when the Keychain refuses.
   func forgetMessages(of account: PublicKey) throws(AccountKeyError)
@@ -344,6 +357,9 @@ extension AccountBackend {
   func messageBox(for account: PublicKey) throws -> MessageBox {
     MessageBox(account: account, store: try GRDBStore(), vault: InMemoryVaultStore().vault(for: account))
   }
+
+  /// Nor anything else that was decrypted: nothing opens under the next one.
+  func vault(for account: PublicKey) throws -> MessageVault { InMemoryVaultStore().vault(for: account) }
 
   func forgetMessages(of account: PublicKey) throws(AccountKeyError) {}
 

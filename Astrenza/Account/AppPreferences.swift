@@ -24,6 +24,8 @@ final class AppPreferences {
     case swipes
     case haptics
     case developerMode
+    /// Read and written by `Alerts`, which there is without a screen too.
+    case alertWay
   }
 
   /// The tabs in the user's order (`TabOrder`).

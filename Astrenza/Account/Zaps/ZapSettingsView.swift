@@ -176,6 +176,7 @@ private struct ConnectWalletSection: View {
         .keyboardType(.asciiCapable)
         .submitLabel(.done)
         .onSubmit(connect)
+        .holdsWriting(!entry.isEmpty || isConnecting)
         .privacySensitive()
         .accessibilityLabel("Wallet address")
         .accessibilityIdentifier("zaps.address")

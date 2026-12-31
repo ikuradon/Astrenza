@@ -78,6 +78,7 @@ private struct PeopleListView: View {
           TextField("Name", text: $title)
             .submitLabel(.done)
             .onSubmit { rename(list) }
+            .holdsWriting(title != list.title ?? "")
             .accessibilityIdentifier("list.name")
           if let new = PeopleListsModel.title(title), new != list.title {
             Button("Save") { rename(list) }

@@ -32,6 +32,7 @@
 		A1000000000000000000B024 /* Zaps in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C024 /* Zaps */; };
 		A1000000000000000000B030 /* DirectMessages in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C030 /* DirectMessages */; };
 		A1000000000000000000B031 /* MediaServerCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C031 /* MediaServerCore */; };
+		A1000000000000000000B032 /* AlertCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C032 /* AlertCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -104,6 +105,7 @@
 				A1000000000000000000B012 /* Pictures in Frameworks */,
 				A1000000000000000000B030 /* DirectMessages in Frameworks */,
 				A1000000000000000000B031 /* MediaServerCore in Frameworks */,
+				A1000000000000000000B032 /* AlertCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -198,6 +200,7 @@
 				A1000000000000000000C012 /* Pictures */,
 				A1000000000000000000C030 /* DirectMessages */,
 				A1000000000000000000C031 /* MediaServerCore */,
+				A1000000000000000000C032 /* AlertCore */,
 			);
 			productName = Astrenza;
 			productReference = A10000000000000000000201 /* Astrenza.app */;
@@ -791,6 +794,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
 			productName = MediaServerCore;
+		};
+		A1000000000000000000C032 /* AlertCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = AlertCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

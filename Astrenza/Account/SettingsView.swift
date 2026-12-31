@@ -34,6 +34,7 @@ private struct SettingsFirstPage: View {
         SettingsLink(.display, "Display", systemImage: "textformat.size")
         AppIconLink()
         SettingsLink(.tabs, "Tabs", systemImage: "dock.rectangle")
+        AlertSettingsLink(alerts: app.alerts)
         SettingsLink(.writing, "Writing posts", systemImage: "square.and.pencil")
         SettingsLink(.gestures, "Gestures and feedback", systemImage: "hand.draw")
         SettingsLink(.links, "Links", systemImage: "safari")

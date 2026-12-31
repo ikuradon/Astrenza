@@ -41,6 +41,8 @@ struct SignerConnectView: View {
         }
       }
     }
+    // Its user is on the way to the signer or back.
+    .holdsWriting(true)
     .onAppear { model.start() }
     .onChange(of: scenePhase) { _, phase in
       // Not `inactive`: the Control Centre and a system question interrupt no connection.

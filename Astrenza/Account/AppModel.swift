@@ -5,8 +5,12 @@ import Observation
 import Sync
 
 /// The accounts of this device: the tabs of the one shown, or the entry screen while there is none. The one place that
-/// starts an account's session or its outbox sender, so that no account ever has two syncs: one opens only once nothing
-/// else of it runs (`free`). The changes, a switch, an account added or removed, run one after another.
+/// starts an account's session or its outbox sender: one opens only once nothing else of it runs (`free`). The changes, a
+/// switch, an account added or removed, run one after another.
+///
+/// So an account has one sync, but for one case: while the app is away and the sync of the account shown is paused, a look
+/// for news may ask that account's relays over another (`AlertCheck`). It asks three questions, plans nothing, and hands
+/// what it stored to the paused one. No session starts and no account is left or removed before it ended.
 @MainActor @Observable
 final class AppModel {
   /// What a change could not do; an alert says it once.
@@ -35,18 +39,24 @@ final class AppModel {
   /// What all this takes on the device, and what cleans it: it goes on when its page closes.
   let storage: StorageModel
   let dataUse: DataUseModel
+  @ObservationIgnored let alerts: Alerts
+  @ObservationIgnored let sheets = OpenSheets()
   var videos: VideoParts { backend.videos }
   /// One for the app: what an entry drops must be gone before the next one looks the same account up.
   @ObservationIgnored private(set) lazy var entry = EntryModel(
     backend: backend, shownWriter: { [weak self] in self?.tabs?.session.writer },
     openListed: { [weak self] in await self?.openListed($0) }, confirmed: { [weak self] in await self?.open($0) })
   @ObservationIgnored private var launched = false
+  /// The first account's session starts, or the entry screen shows: from now on another one may be opened.
+  @ObservationIgnored private(set) var isOpen = false
   /// The account tapped last: a switch that finds another one here gives way to it.
   @ObservationIgnored private var wanted: PublicKey?
   @ObservationIgnored private var lastChange: Task<Void, Never>?
   /// The accounts left whose session has not stopped yet, and those whose outbox is being sent.
   @ObservationIgnored var closing: [PublicKey: (signer: RemoteSignerModel, end: Task<Void, Never>)] = [:]
   @ObservationIgnored private var senders: [PublicKey: OutboxSender] = [:]
+  /// The accounts whose sender starts again once the app is in front.
+  @ObservationIgnored private var sendersDue: Set<PublicKey> = []
   @ObservationIgnored private var refreshes = 0
   /// The accounts not shown that write just now, and the composer that is open for one of them (`OtherAccounts`).
   @ObservationIgnored var guests: [PublicKey: GuestAccount] = [:]
@@ -54,8 +64,11 @@ final class AppModel {
   /// Whose composers are closing.
   @ObservationIgnored var repliedGuests: [GuestAccount] = []
 
-  init(backend: any AccountBackend) {
-    self.backend = backend
+  convenience init(backend: any AccountBackend) { self.init(alerts: Alerts(backend: backend)) }
+
+  init(alerts: Alerts) {
+    self.alerts = alerts
+    backend = alerts.backend
     preferences = AppPreferences(store: backend.preferences)
     AppPreferences.shared = preferences
     storage = StorageModel(backend: backend)
@@ -65,6 +78,8 @@ final class AppModel {
     // One whose store cannot be opened leaves the place to the next.
     for account in [backend.currentAccount].compactMap(\.self) + listed where tabs == nil { tabs = makeTabs(account) }
     storage.app = self
+    alerts.app = self
+    sheets.areDone = { [alerts] in alerts.openTapped() }
   }
 
   /// Starts the session of the account the app opens with (once; the root view calls it when it appears), then the
@@ -72,7 +87,10 @@ final class AppModel {
   func launch() async {
     guard !launched else { return }
     launched = true
+    await alerts.lookEnded()
     tabs?.session.writer.others = self
+    isOpen = true
+    alerts.openTapped()
     if let tabs { await Self.start(tabs.session, launches: true) }
     await change { [self] in
       for account in backend.accounts { send(for: account) }
@@ -84,6 +102,7 @@ final class AppModel {
   /// Shows another account of this device, as a launch does.
   func switchTo(_ account: PublicKey) async {
     wanted = account
+    await alerts.lookEnded()
     await change { [self] in
       guard wanted == account, tabs?.session.account != account, backend.accounts.contains(account) else { return }
       changing = account
@@ -118,6 +137,7 @@ final class AppModel {
 
   /// Takes the account off this device. The one shown makes place for the next on the list, or for the entry screen.
   func remove(_ account: PublicKey) async {
+    await alerts.lookEnded()
     await change { [self] in
       guard backend.accounts.contains(account) else { return }
       changing = account
@@ -173,10 +193,13 @@ final class AppModel {
   /// It confirmed a new account, whose session runs since the lookup.
   private func open(_ session: AccountSession) async {
     wanted = session.account
+    await alerts.lookEnded()
     pictures.added(session.account)
     await change { [self] in
       await leaveShown()
-      show(AccountTabsModel(session: session), launches: false)
+      // From here on what comes is news.
+      _ = alerts.books.book(of: session.account, at: alerts.now())
+      show(makeTabs(session), launches: false)
       closeEntry()
     }
   }
@@ -200,7 +223,14 @@ final class AppModel {
   }
 
   private func makeTabs(_ account: PublicKey) -> AccountTabsModel? {
-    (try? AccountSession(account: account, backend: backend)).map(AccountTabsModel.init)
+    (try? AccountSession(account: account, backend: backend)).map(makeTabs)
+  }
+
+  private func makeTabs(_ session: AccountSession) -> AccountTabsModel {
+    let made = AccountTabsModel(session: session)
+    made.mentions.wasRead = { [alerts] in alerts.read(upTo: $0, of: session.account) }
+    made.messages.wasSeen = { [alerts] in alerts.readMessages(of: session.account) }
+    return made
   }
 
   private func show(_ next: AccountTabsModel, launches: Bool) {
@@ -305,10 +335,30 @@ final class AppModel {
     do {
       try backend.removeAccount(account)
       backend.draftKeepers.forget(account)
+      alerts.removed(account)
       return true
     } catch {
       problem = .keyNotRemoved
       return false
+    }
+  }
+}
+
+// MARK: - Sending after a look for news
+
+extension AppModel {
+  /// After a look for news, from the change it ran in. While the app is away nothing is sent, but a sender would have the
+  /// account's remote signer encrypt what is not yet: another device would light up at every look.
+  func sendInFront(for account: PublicKey) {
+    if alerts.isInFront() { send(for: account) } else { sendersDue.insert(account) }
+  }
+
+  /// The app is in front again.
+  func sendWhatIsDue() async {
+    guard !sendersDue.isEmpty else { return }
+    await change { [self] in
+      for account in sendersDue { send(for: account) }
+      sendersDue = []
     }
   }
 }

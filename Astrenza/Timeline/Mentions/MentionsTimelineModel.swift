@@ -38,6 +38,8 @@ final class MentionsTimelineModel {
   @ObservationIgnored var feed: MentionsFeed?
   @ObservationIgnored var sync: (any AccountSync)?
   @ObservationIgnored private var isOnScreen = false
+  /// Hears up to which second the tab was read.
+  @ObservationIgnored var wasRead: ((Int64) -> Void)?
   @ObservationIgnored private var asking: Task<Void, Never>?
   /// The newest entry while the list shows it.
   @ObservationIgnored private var newestShown: HomeOrder?
@@ -258,6 +260,7 @@ final class MentionsTimelineModel {
       ? TimelineCursor.above(second: now) : TimelineCursor(createdAt: newestShown.createdAt, id: newestShown.id)
     guard newest.lists(before: seen) else { return }
     save(newest)
+    wasRead?(newest.createdAt)
     Task { await count() }
   }
 
@@ -325,16 +328,5 @@ final class MentionsTimelineModel {
     self.pull = nil
     pull.hear(.ended)
     await pull.over()
-  }
-}
-
-extension TimelineCursor {
-  /// The place right above everything of `second`, and the one right below it.
-  static func above(second: Int64) -> TimelineCursor { TimelineCursor(createdAt: second, id: edge("0")) }
-  static func below(second: Int64) -> TimelineCursor { TimelineCursor(createdAt: second, id: edge("f")) }
-
-  private static func edge(_ digit: String) -> EventID {
-    guard let id = EventID(hex: String(repeating: digit, count: 64)) else { preconditionFailure("an event id's edge") }
-    return id
   }
 }

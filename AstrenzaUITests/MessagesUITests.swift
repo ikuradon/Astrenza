@@ -126,7 +126,9 @@ final class MessagesUITests: XCTestCase {
     // The first one also takes the keyboard away.
     let area = app.scrollViews["conversation"]
     drag(area)
-    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    // One that went while the test typed is still counted, below the screen.
+    let (keyboard, screen) = (app.keyboards.firstMatch, app.windows.firstMatch.frame)
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5) || keyboard.frame.minY >= screen.maxY)
     for _ in 0..<40 {
       let shown = try shownMessages(app)
       if shown.contains(where: { $0.label.contains("less private") }) { break }

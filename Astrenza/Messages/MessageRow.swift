@@ -106,6 +106,7 @@ struct MessageRow: View {
       }
     }
     .sheet(isPresented: $showsEvent) { MessageEventView(message: message, model: model) }
+    .makesWay { (showsAll, showsEvent) = (false, false) }
   }
 
   private var menu: [[PostMenuItem]] {

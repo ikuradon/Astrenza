@@ -13,8 +13,15 @@ public protocol AccountKeyStore: Sendable {
   /// What signs for the account, reads what it encrypted to itself, and writes and reads its messages; nil when no key is kept for it. It reads the key
   /// again every time, so one removed meanwhile signs and decrypts nothing more.
   func signer(for account: PublicKey) throws(AccountKeyError) -> (any AccountSigner)?
+  /// Whether a key is kept that can be used right now: not while the device is locked. The key is read and dropped.
+  func canSign(for account: PublicKey) -> Bool
   /// Forgets the account's key; nothing happens when none is kept.
   func remove(for account: PublicKey) throws(AccountKeyError)
+}
+
+extension AccountKeyStore {
+  /// For a store that says nothing of its keys while they cannot be used.
+  public func canSign(for account: PublicKey) -> Bool { (try? hasKey(for: account)) == true }
 }
 
 public enum AccountKeyError: Error, Hashable, Sendable {

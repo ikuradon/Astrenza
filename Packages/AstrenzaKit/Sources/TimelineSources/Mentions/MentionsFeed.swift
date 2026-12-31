@@ -8,9 +8,9 @@ import ZapCore
 /// account or did with its posts, with what showing it needs and the verdict of the mutes. One rule says what counts
 /// (`members(_:)`), for the list and for the badge alike.
 public actor MentionsFeed {
-  private let store: any EventStore & Sendable
-  private let account: PublicKey
-  private var mutes: MuteRules
+  let store: any EventStore & Sendable
+  let account: PublicKey
+  private(set) var mutes: MuteRules
   /// What the account's zaps are checked against; nil: nothing is known of its address yet, and no zap is listed.
   private var zaps: ZapReceiver?
   /// The receipts that were checked against it, those that count with their payment: a signature is checked once.
@@ -72,13 +72,19 @@ public actor MentionsFeed {
     (zaps, checkedZaps, zapRows) = (receiver, [:], [:])
   }
 
-  /// How many entries came after `seen`, `cap` at most: those the list shows, so not the muted ones and not those their
-  /// authors deleted. One dated after `now` counts once its time came: nobody could see past it until then.
+  /// How many entries came after `seen`, `cap` at most: those the list shows.
   public func newCount(after seen: TimelineCursor, now: Int64, cap: Int) throws -> Int {
+    try newEntries(after: seen, now: now, cap: cap).count
+  }
+
+  /// The entries after `seen`, the newest first, `cap` at most: those the list shows, so not the muted ones and not
+  /// those their authors deleted. The one rule for the badge and for what a notification tells (`news`). One dated after
+  /// `now` counts once its time came: nobody could see past it until then.
+  func newEntries(after seen: TimelineCursor, now: Int64, cap: Int) throws -> [Event] {
     dispatchPrecondition(condition: .notOnQueue(.main))
     var cursor: TimelineCursor?
-    var (count, more) = (0, true)
-    while more, count < cap {
+    var (new, more): ([Event], Bool) = ([], true)
+    while more, new.count < cap {
       let read = try events(below: cursor, since: seen.createdAt, until: now)
       cursor = read.last.map { TimelineCursor($0) }
       more = read.count == Self.pageLimit
@@ -86,9 +92,9 @@ public actor MentionsFeed {
       guard !entries.isEmpty else { continue }
       let context = try HomeStoreReads.context(for: entries, in: store, activity: true) { _ in true }
       let muted = mutes.muted(amongMentions: entries + context)
-      count += entries.filter { !muted.contains($0.id) && !HomeStoreReads.isDeleted($0, by: context) }.count
+      new += entries.filter { !muted.contains($0.id) && !HomeStoreReads.isDeleted($0, by: context) }
     }
-    return min(count, cap)
+    return Array(new.prefix(cap))
   }
 
   private func events(below: TimelineCursor?, since: Int64?, until: Int64? = nil) throws -> [Event] {

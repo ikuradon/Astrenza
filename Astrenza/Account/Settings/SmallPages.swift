@@ -83,6 +83,7 @@ struct SigningSettingsView: View {
 
   var body: some View {
     Form { PrivateKeySection(model: model) }
+      .holdsWriting(!model.entry.isEmpty)
       .navigationTitle("Private key or signer")
       .navigationBarTitleDisplayMode(.inline)
       // Here, not on the button that opens it: that one goes with the change.

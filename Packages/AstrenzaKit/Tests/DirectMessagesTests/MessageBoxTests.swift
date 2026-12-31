@@ -51,6 +51,27 @@ struct MessageBoxTests {
     #expect(file.range(of: Data(Bed.me.publicKey.hex.utf8)) != nil, "this looked at the wrong bytes")
   }
 
+  /// What a notification is made of: by whom something new came, but not the account itself or somebody muted, and only
+  /// the event it came in. A stranger's is a request.
+  @Test func whatIsNewIsTheLastOfEachPerson() async throws {
+    let bed = try await Bed()
+    try await bed.receive("to alice", from: Bed.me, to: [Bed.alice], at: start + 5)
+    try await bed.receive("first", at: start + 10)
+    let last = try await bed.receive("second", at: start + 20)
+    let stranger = try await bed.receive("hello", from: Bed.bob, at: start + 15)
+    bed.clock.set(start + 100)
+    try await bed.openAll()
+    let summaries = await bed.box.summaries(without: [])
+    #expect(summaries.flatMap(\.new).map(\.event) == [last.id, stranger.id])
+    #expect(summaries.map { $0.isRequest(to: Bed.me.publicKey, following: []) } == [false, true])
+    #expect(summaries.map { $0.isRequest(to: Bed.me.publicKey, following: [Bed.bob.publicKey]) } == [false, false])
+    #expect(await bed.box.summaries(without: [Bed.bob.publicKey]).flatMap(\.new).map(\.event) == [last.id])
+    // The account answered, perhaps on another device.
+    try await bed.receive("an answer", from: Bed.me, to: [Bed.alice], at: start + 30)
+    try await bed.openAll()
+    #expect(await bed.box.summaries(without: [Bed.bob.publicKey]).flatMap(\.new) == [])
+  }
+
   /// A device that lost the vault's key opens everything again from the events.
   @Test func withoutItsVaultTheMessagesAreOpenedAgain() async throws {
     let bed = try await Bed()

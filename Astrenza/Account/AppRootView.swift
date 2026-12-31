@@ -2,7 +2,6 @@ import SwiftUI
 
 /// The tabs of the account shown, or the entry screen while there is none.
 struct AppRootView: View {
-  let makeBackend: @MainActor () -> any AccountBackend
   /// Made once, when the view first appears: making it opens the remembered account's store and sync.
   @State private var model: AppModel?
 
@@ -14,7 +13,7 @@ struct AppRootView: View {
     .looks(as: model?.preferences ?? .shared)
     .task {
       guard model == nil else { return }
-      let model = AppModel(backend: makeBackend())
+      let model = AppModel(alerts: AppParts.alerts)
       self.model = model
       await model.launch()
     }
@@ -36,11 +35,20 @@ private struct AppScreen: View {
       }
     }
     .modifier(AppDialogs(app: app, isCovered: app.tabs?.isShowingSettings == true))
+    // For the sheets too.
+    .environment(\.openSheets, app.sheets)
     // Leaving the app cancels it between two steps.
     .task(id: scenePhase) { if scenePhase == .active { await app.storage.cleanUpDaily() } }
     .task(id: scenePhase) { await app.dataUse.follow(isActive: scenePhase == .active) }
     // Whoever was told to make room does it outside the app, or leaves the app after it.
-    .onChange(of: scenePhase) { app.backend.draftKeepers.retry() }
+    .onChange(of: scenePhase) {
+      app.backend.draftKeepers.retry()
+      switch scenePhase {
+      case .active: Task { await app.alerts.appCame() }
+      case .background: Task { await app.alerts.appLeft() }
+      default: break
+      }
+    }
   }
 }
 
@@ -127,7 +135,9 @@ struct AccountTabs: View {
     }
     .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.open($0) })
     .overlay { MediaViewerOverlay(presenter: viewer) }
+    .onChange(of: tabs.openedAlerts) { viewer.close() }
     .environment(\.showSettings, ShowSettings { [tabs] in tabs.showSettings($0) })
+    .environment(\.alerts, app.alerts)
     .presentsWriting(of: tabs.session.writer, isCovered: tabs.isShowingSettings) { tabs.showSettings($0) }
     .sheet(isPresented: $tabs.isShowingSettings) {
       SettingsView(app: app, tabs: tabs)
@@ -137,7 +147,10 @@ struct AccountTabs: View {
     .presentsGuestReply(of: app)
     .announcesTimelines(tabs.timelines, isCovered: tabs.isShowingSettings) { tabs.showHome($0) }
     .onChange(of: scenePhase) { _, phase in
-      if phase == .background { Task { await tabs.session.keptLinks.save() } }
+      if phase == .background {
+        Task { await tabs.session.keptLinks.save() }
+        Task { await tabs.messages.appLeft() }
+      }
       guard phase == .active else { return }
       tabs.session.mediaServer.appBecameActive()
       tabs.mentions.appBecameActive()

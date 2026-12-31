@@ -97,6 +97,8 @@ private struct ComposerPage: View {
     // The keyboard is on its way out by then, and nothing at the top of a sheet keeps the buttons from its round corner.
     .overlay { MediaViewerOverlay(presenter: viewer).safeAreaPadding(.top, 12).ignoresSafeArea(.keyboard) }
     .interactiveDismissDisabled(model.isPosting || viewer.item != nil)
+    // A switch of accounts waits for the composer of another account until it is closed.
+    .holdsWriting(isGuest || model.isWritten)
     .task { await model.open() }
     // The text takes nothing before its draft is here.
     .onChange(of: model.isOpen, initial: true) { _, isOpen in

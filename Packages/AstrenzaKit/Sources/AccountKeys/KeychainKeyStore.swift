@@ -27,9 +27,12 @@
       try hasKey(for: account) ? KeychainSigner(publicKey: account, store: self) : nil
     }
 
+    /// That there is one can be asked on a locked device too.
+    public func canSign(for account: PublicKey) -> Bool { (try? key(of: account)) != nil }
+
     public func remove(for account: PublicKey) throws(AccountKeyError) { try items.remove(account) }
 
-    /// The account's key; only `KeychainSigner` asks for it, and drops it once it is used.
+    /// The account's key; only `KeychainSigner` and `canSign` ask for it, and drop it at once.
     fileprivate func key(of account: PublicKey) throws(AccountKeyError) -> SecretKey {
       guard let data = try items.data(of: account) else { throw .noKey }
       guard let key = SecretKey(bytes: Array(data)), key.publicKey == account else { throw .keychain(errSecDecode) }

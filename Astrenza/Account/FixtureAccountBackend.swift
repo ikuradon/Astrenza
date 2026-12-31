@@ -25,8 +25,8 @@ import TimelineSources
   /// `account-offline` (one confirmed, its sync paused with no network) or `account-split-refresh` (one confirmed, and
   /// a refresh stores its posts in two batches, newer first, as two relays answering apart do) or
   /// `account-late-refresh` (one confirmed, and a refresh ends with nothing stored, its posts coming from the live
-  /// stream 100 ms later) or `account-bounce-refresh` (the same, with a 0.3 s refresh, which ends during the pull's
-  /// bounce) or `account-live` (the same, its posts coming 3 s after the refresh) or
+  /// stream 100 ms later) or `account-quick-refresh` (the same, with a 0.3 s refresh, so that they come
+  /// before the pull ends) or `account-live` (the same, its posts coming 3 s after the refresh) or
   /// `account-nothing-new` (the same, an hour after it). A launch runs discovery first in these modes; in
   /// `account-snapshot` it starts from a stored discovery result whose background discovery never ends, in
   /// `account-no-snapshot` it has none and its discovery never ends (the loading card stays), and in `account-swap` the
@@ -40,7 +40,8 @@ import TimelineSources
   /// with a signer on this iPhone instead, which says no to the first three questions about a message.
   /// A remote signer (`FixtureSigner`) that holds the same key takes the app's code in every mode, as an app on this phone
   /// would. It signs a post after three seconds, and wants a page opened before it signs a reaction.
-  /// In `account-two` the account that writes is on the device beside the one shown.
+  /// In `account-two` the account that writes is on the device beside the one shown, in `account-alerts` too, where a look
+  /// for news brings something (`looksWhenLeft`).
   /// In `account-reactions` and `account-writer-reactions` people reacted to a post (`FixtureReactions`).
   /// In `account-writer-rows` another one that signs is beside it, and the newest posts are of every sort
   /// (`FixtureTimeline.rows`).
@@ -172,7 +173,7 @@ import TimelineSources
         searches: mode != "account-no-search",
         messages: ["account-writer-messages", "account-signer-messages"].contains(mode) ? FixtureMessages() : nil,
         positionFile: positionFile(arguments))
-      if mode == "account-two" {
+      if ["account-two", "account-alerts"].contains(mode) {
         try? backend.keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
         backend.accounts.append(FixtureData.writerKey.publicKey)
       }
@@ -210,6 +211,9 @@ import TimelineSources
 
     private func addsUnusualPosts(_ mode: String) {
       guard let account = currentAccount else { return }
+      if mode == "account-alerts" {
+        for account in accounts { store(for: account).add([FixtureTimeline.relayList(of: account)].compactMap(\.self)) }
+      }
       if mode == "account-strange" { store(for: account).add(FixtureTimeline.strange(for: account)) }
       if mode == "account-kinds" {
         store(for: account).add(FixtureTimeline.otherKinds)

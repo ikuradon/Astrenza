@@ -47,7 +47,7 @@ public struct MuteQuestion: Hashable, Sendable {
 }
 
 /// What the account mutes (docs/spec.md, "Mutes"): the items made on this device and those of its NIP-51 list, compiled
-/// into the rules the timelines apply. The list's private items are kept in memory only.
+/// into the rules the timelines apply. Here the list's private items are in memory only.
 @MainActor @Observable
 public final class MuteModel {
   public let account: PublicKey

@@ -61,6 +61,20 @@ public struct SpamRules: Sendable {
     return signs
   }
 
+  /// Those among `events` that a list of all of them would show as one line, whichever comes first being the whole one.
+  public func folded(among events: [Event]) -> Set<EventID> {
+    var list = ListedSpam()
+    list.learn(signs(in: events))
+    let posts = events.compactMap { $0.kind == 1 ? HomePost(event: $0) : nil }
+      .sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+    return Set(
+      posts.compactMap { post in
+        let isHeld = list.first(sayingTheSameAs: post.id).map { _ in true } ?? false
+        let nearby = list.whole(near: post).count
+        return list.reason(for: post, isFirstHeld: isHeld, wholeNearby: nearby).map { _ in post.id }
+      })
+  }
+
   /// Its tags and the hashtags in its text, each once.
   private func hasManyHashtags(_ event: Event, _ content: NoteContent) -> Bool {
     let written = content.parts.compactMap { part in

@@ -78,9 +78,16 @@ final class MessagesModel {
   @ObservationIgnored private var hasUnopened = false
   /// The events looked at in this run.
   @ObservationIgnored private(set) var opened = 0
+  /// The conversation on screen with its newest message in sight, and whether the app is behind another one.
+  @ObservationIgnored private var inSight: Conversation?
+  @ObservationIgnored private var isAway = false
+  /// The list, and each conversation, that is on screen.
+  @ObservationIgnored private var watching = 0
+  /// Hears that the messages are before the user's eyes.
+  @ObservationIgnored var wasSeen: (() -> Void)?
 
   /// Events opened at once at most, each time something came: a stranger can send any number.
-  private static let openLimit = 1_000
+  static let openLimit = 1_000
   /// So many events in one run and older ones only come on a tap.
   static let loadsAloneLimit = 5_000
 
@@ -101,12 +108,10 @@ final class MessagesModel {
   /// Conversations the account or somebody it follows wrote in.
   var conversations: [ConversationSummary] { summaries.filter { !isRequest($0) } }
 
-  /// The others: anybody can write to anybody, and name whom they like as the others in a group.
   var requests: [ConversationSummary] { summaries.filter(isRequest) }
 
   private func isRequest(_ summary: ConversationSummary) -> Bool {
-    !summary.conversation.people.isEmpty && !summary.writers.contains(session.account)
-      && summary.writers.isDisjoint(with: session.ownActivity.follows)
+    summary.isRequest(to: session.account, following: session.ownActivity.follows)
   }
 
   /// The tab's badge: conversations with something new. Requests have none.
@@ -159,9 +164,16 @@ final class MessagesModel {
     }
   }
 
-  /// The conversation on screen with its newest message in sight, or nil: what is in it is read.
+  /// The conversation on screen with its newest message in sight, or nil: what is in it is read, while the app is in
+  /// front. Whoever left the app in a conversation did not see what comes there meanwhile.
   func show(_ conversation: Conversation?) async {
-    if (try? await box?.show(conversation)) == true { await refresh() }
+    inSight = conversation
+    if (try? await box?.show(isAway ? nil : conversation)) == true { await refresh() }
+  }
+
+  func appLeft() async {
+    isAway = true
+    await show(inSight)
   }
 
   func refresh() async {
@@ -240,12 +252,15 @@ final class MessagesModel {
   // MARK: - What the app says
 
   func appBecameActive() {
+    isAway = false
+    if watching > 0 { wasSeen?() }
     guard problem == nil else {
       Task { await run() }
       return
     }
     openWaiting()
     Task {
+      await show(inSight)
       await deliver()
       await look(.recent)
     }
@@ -253,6 +268,9 @@ final class MessagesModel {
 
   /// The list or a conversation is on screen, until the task is cancelled.
   func watch(every pause: Duration) async {
+    watching += 1
+    defer { watching -= 1 }
+    if !isAway { wasSeen?() }
     while !Task.isCancelled {
       await deliver()
       await look(.recent)

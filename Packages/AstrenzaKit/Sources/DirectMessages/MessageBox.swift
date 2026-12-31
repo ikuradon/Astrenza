@@ -275,15 +275,19 @@ extension MessageBox {
   /// Every conversation, the newest first, without the people the account mutes: a conversation with one of them alone
   /// is left out, and in a group what they wrote, also from what is new.
   public func summaries(without muted: Set<PublicKey>) -> [ConversationSummary] {
-    let unheard = Set(muted.map(\.hex))
-    return conversations.compactMap { conversation, entries in
+    conversations.compactMap { conversation, entries in
       guard !Self.isLeftOut(conversation, muted), let last = entries.last(where: { !muted.contains($0.author) })
       else { return nil }
+      let new = (marks.unread[conversation.name] ?? [:]).compactMap { writer, time in
+        PublicKey(hex: writer).flatMap { muted.contains($0) ? nil : (writer: $0, time: time) }
+      }
       return ConversationSummary(
         conversation: conversation,
         subject: Self.subject(of: conversation, entries, without: muted),
         last: shown(last, text: last.preview),
-        isUnread: marks.unread[conversation.name]?.keys.contains { !unheard.contains($0) } ?? false,
+        isUnread: !new.isEmpty,
+        new: new.compactMap { NewMessage(by: $0.writer, at: $0.time, in: entries) }
+          .sorted { ($0.time, $0.event) < ($1.time, $1.event) },
         writers: Set(entries.map(\.author)).subtracting(muted),
         hasFailed: outgoing.values.contains { $0.message.conversation == conversation && $0.hasFailed })
     }.sorted { $0.last.place > $1.last.place }

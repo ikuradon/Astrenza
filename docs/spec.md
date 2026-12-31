@@ -710,7 +710,8 @@ The first thing after the first release. An account opened with an npub stays re
   one.
 - A switch opens the other account as a launch does, without a relaunch: Home at its own last place (H1), then the newest
   posts (H2, H3).
-- An account that is not shown has no connection, except to finish sending what it wrote.
+- An account that is not shown has no connection, except to finish sending what it wrote and, for some seconds while the
+  app is not in front, to look for what it is notified of (see "Notifications").
 - Removing an account asks first and names its unsent posts and messages, its drafts, and a wallet or a preview server it
   is connected to. While the end of a payment is not known, it says to look in the wallet first. Its key, those
   connections, its posts, messages, drafts, mutes and settings are deleted from this device, and nothing from the relays.
@@ -1359,7 +1360,8 @@ The first thing after the first release. An account opened with an npub stays re
 - The list from other apps is read at launch and at a pull. Its private part needs the account's key: without it, and on
   a locked device until it is unlocked, only the public part counts, and that page says so. A remote signer is asked to
   decrypt it, one question at a time; until it has, the same holds. After a no, or no answer, it is asked again at the
-  next launch or pull; when it could not be reached, also when the app comes to the front.
+  next launch or pull; when it could not be reached, also when the app comes to the front. What it decrypted is kept on
+  this device, encrypted as messages are, so it is asked once for each version of the list.
 - Somebody that list mutes cannot be unmuted here. The app says so.
 - Posts muted for anything but their author still count in the unread pill until they are loaded.
 - A gap marker counts muted people like everybody else, so a tap on one can bring nothing to see.
@@ -1406,7 +1408,7 @@ The first thing after the first release. An account opened with an npub stays re
   tap on the card away, has the post's menu.
 - Only the account's own read relays are asked, where others send what is meant for it: up to 8, or 3 on mobile data.
   They are asked at launch, when the app comes back or the tab opens, on a pull, and every minute while the tab is on
-  screen. Nothing is asked for an account that is not shown.
+  screen. For an account that is not shown only a look for notifications asks (see "Notifications").
 - What each relay was asked for is kept, so one that was down, slow or left out on mobile data is asked later for what it
   was not asked for, however long that took. Unless the user pulls, the first relay may take as long as it sends: page
   after page is no silence. Once it is through, the others hold the end of the list back for three seconds at most.
@@ -1448,7 +1450,7 @@ The first thing after the first release. An account opened with an npub stays re
   to whom and when. The app never writes that kind.
 - What was decrypted is encrypted again on this device, with a key of its own that is in the Keychain. It is deleted with
   the account, and with its private key or the connection to its signer. None of it is in a log, a notification or an
-  error.
+  error: a notification says "New message" and nothing more (see "Notifications").
 - **A remote signer reads and writes them too.** It is asked about one message at a time, the newest first, and once for
   each. When it says no to three in a row, or nothing, the app stops asking until "Read messages" is tapped in the tab,
   which says why the messages stay closed and what to do.
@@ -1475,7 +1477,7 @@ The first thing after the first release. An account opened with an npub stays re
   get the message all the same, and "Not sent" names who did not. A message to more than 50 other people is left out.
 - The relays of the account's list are asked, up to five of them, or the relays it reads from while it has none: at
   launch, when the app comes back, on a pull, every minute while the tab is on screen and every 30 seconds in a
-  conversation. Nothing is asked for an account that is not shown.
+  conversation. For an account that is not shown only a look for notifications asks.
 - A message is dated up to two days before it was sent, so that nobody learns when that was, and its writer's app may
   try to send it for three more. Each look therefore asks again for the last five days. A launch reaches 30 days back, and
   older ones come at the end of the list, by themselves until 5,000 were opened since the launch, or on a tap.
@@ -1487,7 +1489,8 @@ The first thing after the first release. An account opened with an npub stays re
   thousands from a stranger hold up nothing. What cannot be opened is left out and only counted, in the relay
   diagnostics, and so are files, reactions and other kinds.
 - Nothing that was there when the account's messages were first opened on this device counts as new. A message is read
-  once it was on screen in its conversation, or when the account wrote something after it, with another app too.
+  once it was on screen in its conversation, or when the account wrote something after it, with another app too. What
+  comes to a conversation that is open while the app is not in front is new until the app is back.
 - A message from the future shows the time it came.
 - The name and the picture of somebody this device knows nothing of are asked for as in Home, once a screen shows them.
 - Links in a message open on a tap. Neither they nor a picture's address load anything by themselves, and there are no
@@ -1511,7 +1514,7 @@ The first thing after the first release. An account opened with an npub stays re
   shown again where the other person's relays want their senders to sign in: nobody can be asked about that meanwhile.
 - The list of message relays is changed under the rule of the relay list: the newest one is asked for first, and without
   an answer nothing is changed. The app adds up to three.
-- Files, reactions to messages, editing, messages that disappear and notifications are not there yet.
+- Files, reactions to messages, editing and messages that disappear are not there yet.
 
 ## Zaps
 
@@ -1574,6 +1577,76 @@ The first thing after the first release. An account opened with an npub stays re
 - One switch in the code (`ZapFeature.isOn`) turns all of it off: no post has a bolt then.
 - Not part of it: splits (a post that names several receivers pays its author alone), zap goals, private zaps, and a
   wallet of the app's own.
+
+## Notifications
+
+- Replies, mentions, quotes and zaps come as notifications of iOS while the app is not in front. They are off until the
+  user turns them on, in Settings under "Notifications".
+- **iOS wakes Astrenza**, now and then, and the app asks the account's own relays itself. No server is involved. iOS
+  decides when: sometimes every hour, sometimes a few times a day, not in Low Power Mode, and not after the app was closed
+  in the app switcher. The page says so, and when the last look was.
+- iOS asks for its permission when this is turned on, and never elsewhere. Without it notifications stay off, and a line
+  leads to the settings of the iPhone. When the permission or Background App Refresh is taken away later, the page and the
+  row that leads there say so. They also do on a new iPhone, where a backup brings the choice but not the permission: the
+  page has a button that asks for it.
+- **Each account chooses for itself**, whether it is shown or not: on or off, which of replies, mentions, quotes, zaps,
+  reposts, reactions and direct messages, and from everyone or only from the people it follows. All of it counts at once.
+  Reposts, reactions and messages are off at first.
+- **New posts of chosen people**: "Notify me of new posts" in the menu of a profile, for somebody the account does not
+  follow too. A filled bell stands on the profile while it is on. The account's page lists them, up to 20, and takes them
+  off. Replies and reposts are not told of. The list stays on this device: a relay sees only whose posts it is asked for.
+- **A direct message is only "New message"**: not who wrote it, or what, or to which account. Several are one. It comes
+  when the account's key is on this iPhone and can be read at that moment, so not while the phone is locked: then the
+  next look tells of it. With a remote signer it never comes, and the account's page says so.
+- A notification says who did what, and the text of the post. A post with a content warning shows the warning alone. With
+  two accounts or more that are told of, it names the account.
+- **Nothing is told that the badges of Mentions and Messages do not count as new**, but for the posts of chosen people, and
+  nothing twice. What came before notifications were turned on is not told.
+- A tap opens the post on the Mentions tab of its account, whichever account was shown, a zap for the person opens
+  the tab, and a message opens Messages.
+- In front nothing is shown: the badge on the tab says it. What the tab showed leaves the notification centre, messages
+  once Messages or a conversation is on screen, and with a removed account everything of it.
+
+**Chosen here:**
+
+- A look tells of four things one by one at most, and of the others in one line: "8 more in Mentions", or "8 more" with
+  posts of chosen people among them. A tap on that line opens Mentions, or Home when it is about such posts alone.
+  "New message" comes beside them. Reactions to one post are one notification, and so are reposts of one post, named after
+  the last person and the number of the others. A zap always has its own.
+- "From" is about what Mentions lists. A message is told of as the badge of Messages counts it, and a chosen person's
+  posts whether the account follows them or not.
+- The first one of a look makes a sound. Reposts and reactions make none and do not light up the screen.
+- What the timelines fold as spam is not told, though Mentions shows it. Something dated later than now is told when its
+  time has come, and a post past its end is not.
+- A look asks three of the first eight relays the account reads on, the first two always and the others in turn, for one
+  page: what is dated since the app itself asked them last, and ten minutes before that, but nothing from before
+  notifications were turned on. So a reply that reaches a relay days after its date is told all the same. A look does not
+  count as asking: the tab later asks for all of it itself, for what did not fit and what came late too. An account whose
+  relay list this device does not have is not asked for, and in Low Data Mode nobody is.
+- It lasts 25 seconds at most, 8 for an account, and the account asked longest ago comes first. The next one comes 15
+  minutes later at the earliest.
+- The chosen people's posts are asked for on the same three relays, and on up to two more for those whose relay list
+  names none of the three: the relays that most of them write to. With "My relays only" these two are left out.
+- A chosen person's post is news when it is newer than their bell and than the last time the app was in front. One that
+  names the account is told of as a mention, once. Mutes and content warnings hold for them, and nothing of theirs is
+  folded as spam. Their notifications stay until they are tapped or cleared: no tab lists them.
+- The bell can be set while notifications are off, and a message says that it counts once they are on.
+- Messages are asked for on the first two relays the account takes them on, as far back as in the tab ("Direct messages"),
+  up to 200 on each. An account that named no such relay is not asked for. The account's own copies, muted people and
+  requests from strangers are not told of, as in the badge.
+- A relay that wants to know who is reading gets the account's sign-in only when its key is on this iPhone and can be read
+  at that moment, so not while the phone is locked. A remote signer is never asked for anything by a look, nor for a
+  message that is still to be sent: it would light up another device at night.
+- Whoever is muted is not told of. The private part of the account's mute list cannot be read while the phone is locked,
+  so somebody who is only there can come through then, and the account's page says so. With a remote signer what it
+  decrypted last counts.
+- Changing what an account is told of begins anew: what came until then is not told.
+- What came while the app was in front, and was not looked at in the tab, is told at the next look.
+- What is open over the tabs makes way for what a tap opens, unless something is being written there, a payment is on its
+  way or a signer is being connected: then everything stays, and the post is behind it. A tap for another account waits
+  until that is done, since its screens take the place of these.
+- There is no number on the app's icon: with looks that iOS allows a few times a day it would mostly be wrong.
+- "Send a test notification" shows one at once, also while the app is in front.
 
 ## Search and hashtags
 
@@ -1740,7 +1813,8 @@ page from its own site, and it suggests none.
 ## Settings
 
 A first page that is quickly read, and a page for each thing. What belongs to one account is on that account's page, and
-what counts for the whole app is under "General": no setting is in both.
+what counts for the whole app is under "General": no setting is in both. "Notifications" alone has a page for each account
+below the one for the whole app, since one looks for all of it in one place.
 
 - **Not sent** comes first, only while something is not sent, with how many there are ("Posting").
 - **Accounts**: a row for each account on this device, with its picture, its name, a check on the one shown, and a line
@@ -1750,8 +1824,9 @@ what counts for the whole app is under "General": no setting is in both.
   data" (where posts are read from, how many relays, mobile data mode, the bootstrap relays), "Mutes and spam",
   "Timelines", "Preview server", "Upload server", "Wallet and zaps", and "Remove from this device". The page of an
   account that is not shown has "Show this account" and the removal.
-- **General**: "Display", "App icon", "Tabs", "Writing posts" (the reminder to describe pictures), "Gestures and
-  feedback", "Links", "Language", "Storage" and "Data use".
+- **General**: "Display", "App icon", "Tabs", "Notifications" (with a page for each account, whether it is shown or not),
+  "Writing posts" (the reminder to describe pictures), "Gestures and feedback", "Links", "Language", "Storage" and "Data
+  use".
 - **About**: "Advanced" with the relay diagnostics and "Developer mode", and "About Astrenza" with the version, where
   the source is, and the licences of the code by others in the app.
 - **What is chosen counts at once.** Only a change that connects the relays anew or publishes something, and the address

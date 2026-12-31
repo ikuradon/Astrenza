@@ -973,7 +973,7 @@
       }
     },
     "%lld more" : {
-      "comment" : "VoiceOver, on the last picture of a post: how many more there are",
+      "comment" : "VoiceOver, on the last picture of a post: how many more there are. A notification: more came than are told of one by one",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -14571,6 +14571,426 @@
         }
       },
       "comment" : "A moving picture (GIF), read by VoiceOver"
+    },
+    "%lld more in Mentions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知にほか%lld件"
+          }
+        }
+      },
+      "comment" : "A notification: more came than are told of one by one"
+    },
+    "%@ replied to you" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんが返信しました"
+          }
+        }
+      },
+      "comment" : "A notification"
+    },
+    "%@ quoted your post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんが投稿を引用しました"
+          }
+        }
+      },
+      "comment" : "A notification"
+    },
+    "%@ mentioned you" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんが投稿でメンションしました"
+          }
+        }
+      },
+      "comment" : "A notification"
+    },
+    "Notifications" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知の受け取り方"
+          }
+        }
+      },
+      "comment" : "Settings: how the notifications of iOS come. The tab Mentions is 通知 already"
+    },
+    "iOS wakes Astrenza" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOSがAstrenzaを起動"
+          }
+        }
+      },
+      "comment" : "Settings: one way notifications come"
+    },
+    "iOS decides when: sometimes every hour, sometimes a few times a day. Not in Low Power Mode, and not after you close Astrenza in the app switcher. No server is involved." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新着をいつ確認するかはiOSが決めます。1時間ごとのときも、1日に数回のときもあります。低電力モードのときや、アプリスイッチャーでAstrenzaを終了したあとは届きません。サーバは使いません。"
+          }
+        }
+      }
+    },
+    "Last look: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後の確認: %@"
+          }
+        }
+      },
+      "comment" : "When the app looked for news in the background, a time"
+    },
+    "iOS does not allow notifications" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOSで通知が許可されていません"
+          }
+        }
+      }
+    },
+    "Background App Refresh is off" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリのバックグラウンド更新がオフです"
+          }
+        }
+      },
+      "comment" : "The name iOS has for this setting"
+    },
+    "Open iPhone Settings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhoneの設定を開く"
+          }
+        }
+      }
+    },
+    "Send a test notification" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テスト通知を送る"
+          }
+        }
+      }
+    },
+    "Test notification" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テスト通知"
+          }
+        }
+      }
+    },
+    "This is what a notification looks like." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知はこのように表示されます。"
+          }
+        }
+      }
+    },
+    "Notify me about this account" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントの通知"
+          }
+        }
+      }
+    },
+    "Notify me of" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知する内容"
+          }
+        }
+      },
+      "comment" : "The heading over replies, mentions, quotes, zaps, reposts and reactions"
+    },
+    "alerts.mentions" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mentions"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メンション"
+          }
+        }
+      },
+      "comment" : "Posts that name the account",
+      "extractionState" : "extracted_with_value"
+    },
+    "Quotes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用"
+          }
+        }
+      }
+    },
+    "Reactions and reposts come without a sound and without lighting up the screen." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションとリポストの通知では、音は鳴らず、画面も点灯しません。"
+          }
+        }
+      }
+    },
+    "alerts.from" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "From"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知する相手"
+          }
+        }
+      },
+      "comment" : "Settings: whose replies are told of",
+      "extractionState" : "extracted_with_value"
+    },
+    "Everyone" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全員"
+          }
+        }
+      }
+    },
+    "People I follow" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォロー中の人"
+          }
+        }
+      }
+    },
+    "%@ posted" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんが投稿しました"
+          }
+        }
+      },
+      "comment" : "A notification: somebody the user chose"
+    },
+    "alerts.newMessage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "New message"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいメッセージが届きました"
+          }
+        }
+      },
+      "comment" : "A notification: a direct message came",
+      "extractionState" : "extracted_with_value"
+    },
+    "Not possible this way: only your signer can open them." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この方法では通知できません。メッセージを復号できるのは署名アプリだけです。"
+          }
+        }
+      },
+      "comment" : "Settings, notifications: under Messages, for an account with a remote signer"
+    },
+    "It only says “New message”, not who wrote it or what. Messages cannot be opened while the iPhone is locked: you are notified after a look while it is unlocked." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「新しいメッセージが届きました」とだけ表示し、送った人や内容は表示しません。iPhoneがロックされている間はメッセージを復号できないため、ロックを解除しているときに確認できたら通知します。"
+          }
+        }
+      }
+    },
+    "New posts of" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿を通知するユーザ"
+          }
+        }
+      },
+      "comment" : "Settings, notifications: the heading over the people chosen on their profiles"
+    },
+    "Choose up to %lld people with “Notify me of new posts” in the menu of their profile. Replies and reposts are left out. The list stays on this device: relays only see whose posts they are asked for." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールのメニューの「新しい投稿を通知」で、最大%lld人まで選べます。返信とリポストは通知しません。リストはこのiPhoneにだけ保存します。リレーに伝わるのは、だれの投稿を問い合わせたかだけです。"
+          }
+        }
+      }
+    },
+    "Notify me of new posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿を通知"
+          }
+        }
+      },
+      "comment" : "The menu of a profile"
+    },
+    "Stop notifying me of new posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿の通知をやめる"
+          }
+        }
+      },
+      "comment" : "The menu of a profile"
+    },
+    "Notifies you of new posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿を通知中"
+          }
+        }
+      },
+      "comment" : "VoiceOver, the bell on a profile"
+    },
+    "No more people" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これ以上は選べません"
+          }
+        }
+      },
+      "comment" : "The title over: You can be notified of the new posts of 20 people"
+    },
+    "Notifications are off" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知がオフになっています"
+          }
+        }
+      }
+    },
+    "You will be notified of this person's new posts once notifications are on." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知をオンにすると、この人の新しい投稿を通知します。"
+          }
+        }
+      }
+    },
+    "You can be notified of the new posts of %lld people. Take somebody off first." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿を通知できるのは%lld人までです。先にほかの人を外してください。"
+          }
+        }
+      }
+    },
+    "Notifications are not allowed yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知がまだ許可されていません"
+          }
+        }
+      }
+    },
+    "Allow notifications" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知を許可"
+          }
+        }
+      }
+    },
+    "People you muted are left out. Somebody muted privately in another app can still come through while the iPhone is locked." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミュートした人の通知は届きません。ただし、ほかのアプリで非公開でミュートした人の通知は、iPhoneのロック中に届くことがあります。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

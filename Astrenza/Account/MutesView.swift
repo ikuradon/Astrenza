@@ -141,6 +141,7 @@ private struct NewMuteSection: View {
           .autocorrectionDisabled()
           .submitLabel(.done)
           .onSubmit(add)
+          .holdsWriting(!entry.isEmpty)
           .accessibilityLabel(kind.title)
           .accessibilityIdentifier("mutes.entry")
       }

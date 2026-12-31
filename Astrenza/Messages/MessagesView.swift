@@ -79,6 +79,7 @@ struct MessagesView: View {
     .sheet(isPresented: $isWritingNew) {
       NewMessageView(messages: model) { open?.handler($0) }
     }
+    .makesWay { isWritingNew = false }
     .task { await model.watch(every: .seconds(60)) }
   }
 

@@ -59,6 +59,7 @@ private struct ConnectMediaServerSection: View {
         .submitLabel(.done)
         .focused($isTyping)
         .onSubmit(connect)
+        .holdsWriting(!address.isEmpty)
         .accessibilityLabel("Server address")
         .accessibilityIdentifier("mediaServer.address")
       Button(action: connect) {

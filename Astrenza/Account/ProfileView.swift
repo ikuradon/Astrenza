@@ -17,6 +17,8 @@ struct ProfileView: View {
   @Environment(\.accountWriter) private var writer
   @Environment(\.openConversation) private var openConversation
   @Environment(\.showSettings) private var showSettings
+  @Environment(\.alerts) private var alerts
+  @State private var bellProblem: Alerts.BellProblem?
 
   var body: some View {
     Group {
@@ -47,6 +49,14 @@ struct ProfileView: View {
               .accessibilityIdentifier("profile.zap")
           }
         }
+        if let alerts, writer.account != author, alerts.hasBell(author, for: writer.account) {
+          ToolbarItem(placement: .topBarTrailing) {
+            Menu("Notifies you of new posts", systemImage: "bell.fill") {
+              PostBellButton(alerts: alerts, person: author, account: writer.account, problem: $bellProblem)
+            }
+            .accessibilityIdentifier("profile.hasBell")
+          }
+        }
         ToolbarItem(placement: .topBarTrailing) {
           if writer.account != author {
             menu(of: author, writer)
@@ -63,6 +73,7 @@ struct ProfileView: View {
         }
       }
     }
+    .saysWhyNoBell($bellProblem, alerts: alerts, account: writer?.account, showSettings: showSettings)
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }
   }
@@ -95,6 +106,9 @@ struct ProfileView: View {
           writer.lists.choosing = ListedPerson(id: author, name: model.shownName(of: author))
         }
         .accessibilityIdentifier("profile.addToList")
+      }
+      if let alerts {
+        PostBellButton(alerts: alerts, person: author, account: writer.account, problem: $bellProblem)
       }
       Button(
         isMuted ? "Unmute this person" : "Mute this person", systemImage: isMuted ? "speaker.wave.2" : "speaker.slash"

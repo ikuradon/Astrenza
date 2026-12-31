@@ -76,6 +76,7 @@ struct PictureServerView: View {
         }
       }
     }
+    .holdsWriting(model.isEdited)
     // Return put the keyboard away, and there is something to correct.
     .onChange(of: model.problem) { if model.problem != nil { isTyping = true } }
     .task {

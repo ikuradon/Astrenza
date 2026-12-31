@@ -3,6 +3,8 @@ import SwiftUI
 
 @main
 struct AstrenzaApp: App {
+  @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+
   init() {
     // First of all: a start says how long it took.
     LaunchClock.begin()
@@ -14,5 +16,6 @@ struct AstrenzaApp: App {
     WindowGroup {
       ContentView()
     }
+    .backgroundTask(.appRefresh(AlertSchedule.identifier)) { await AppParts.alerts.wake() }
   }
 }

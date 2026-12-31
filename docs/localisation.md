@@ -107,6 +107,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | settings | 設定 | |
 | Private key or signer, Reading and data, Mutes and spam (pages of the settings) | 秘密鍵・署名アプリ, 読み込みと通信, ミュートとスパム | a text that sends somebody there names the page in 「」 |
 | storage, data use | ストレージ, 通信量 | |
+| notification (of iOS) | 通知 | the settings' page "Notifications" is 通知の受け取り方, since the tab is 通知 already |
 | Undo, Cancel, Done, Save, Edit, Copy, Share, Open | 取り消す, キャンセル, 完了, 保存, 編集, コピー, 共有, 開く | as in iOS |
 
 Relative times in a row, where they are short: 「たった今」 (under 5 seconds), 「12秒」「5分」「3時間」「2日」, older ones 「12/11」,

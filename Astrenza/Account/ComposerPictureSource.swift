@@ -87,6 +87,8 @@ private struct PicturePicking: ViewModifier {
           if let photo { add([ComposerPictureSource.taken(photo)]) }
         }
         .ignoresSafeArea()
+        // The composer is not on the screen behind it.
+        .holdsWriting(true)
       }
       .onChange(of: source) { _, new in
         guard new == .camera else { return }

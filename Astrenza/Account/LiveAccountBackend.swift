@@ -252,8 +252,10 @@ final class LiveAccountBackend: AccountBackend {
   func records(for account: PublicKey) throws -> any AccountRecords { try store(for: account) }
 
   func messageBox(for account: PublicKey) throws -> MessageBox {
-    MessageBox(account: account, store: try store(for: account), vault: try vaults.vault(for: account))
+    MessageBox(account: account, store: try store(for: account), vault: try vault(for: account))
   }
+
+  func vault(for account: PublicKey) throws -> MessageVault { try vaults.vault(for: account) }
 
   /// The vault's key first: what the store could not delete cannot be read any more.
   func forgetMessages(of account: PublicKey) throws(AccountKeyError) {
@@ -305,9 +307,18 @@ final class LiveAccountBackend: AccountBackend {
     return store
   }
 
+  /// iOS may start the app in the background before the phone was unlocked for the first time since it started. Nothing of
+  /// the app can be read then, the list of accounts neither: it looks empty, and every store like one nobody wants.
+  private var canReadStores: Bool {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? []
+    guard let store = names.first(where: { $0.hasSuffix(".sqlite") }) else { return true }
+    return (try? FileHandle(forReadingFrom: directory.appending(path: store))) != nil
+  }
+
   /// The stores, with their journals, and the pictures and links of the accounts not on the list. Only files named for a
   /// key are touched.
   private func removeUnconfirmedStores() {
+    guard canReadStores else { return }
     let listed = Set(accounts.map(\.hex))
     for folder in [directory, caches] {
       let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []

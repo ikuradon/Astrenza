@@ -61,6 +61,7 @@ struct NewListField: View {
         TextField("Name of a new list", text: $title)
           .submitLabel(.done)
           .onSubmit(make)
+          .holdsWriting(!title.isEmpty)
           .accessibilityIdentifier("lists.new")
         if model.isMaking {
           ProgressView()

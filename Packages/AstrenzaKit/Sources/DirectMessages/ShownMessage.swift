@@ -53,10 +53,32 @@ public struct ConversationSummary: Hashable, Sendable, Identifiable {
   public let last: ShownMessage
   /// Something came that was not on screen yet.
   public let isUnread: Bool
+  /// The last of it by each person, the oldest first.
+  public let new: [NewMessage]
   /// Who wrote in it, the account too when it did.
   public let writers: Set<PublicKey>
   /// Somebody did not get something the account wrote here.
   public let hasFailed: Bool
 
   public var id: Conversation { conversation }
+
+  /// Neither the account nor somebody it follows wrote in it. Anybody can write to anybody, and name whom they like as the
+  /// others in a group.
+  public func isRequest(to account: PublicKey, following follows: Set<PublicKey>) -> Bool {
+    !conversation.people.isEmpty && !writers.contains(account) && writers.isDisjoint(with: follows)
+  }
+}
+
+/// A message that was not on screen yet: nothing of what it says.
+public struct NewMessage: Hashable, Sendable {
+  /// What it came in, encrypted, as the relays have it.
+  public let event: EventID
+  public let time: Int64
+
+  /// Nil: it is not there any more.
+  init?(by writer: PublicKey, at time: Int64, in entries: [MessageBox.Entry]) {
+    let entry = entries.last { $0.place.time == time && $0.author == writer }
+    guard case .event(let event) = entry?.source else { return nil }
+    (self.event, self.time) = (event, time)
+  }
 }

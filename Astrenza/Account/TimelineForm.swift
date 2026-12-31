@@ -98,6 +98,7 @@ struct TimelineForm: View {
           .accessibilityIdentifier("timelines.save")
       }
     }
+    .holdsWriting(true)
     .onAppear(perform: timelines.readSearchList)
     // Not on the rows of the lists: they come and go with the question, which would end with them.
     .task(id: origin) { if origin == .list, timeline == nil { await timelines.lists?.open() } }
@@ -310,5 +311,7 @@ private struct LanguageChoice: View {
     }
     .navigationTitle("Language")
     .navigationBarTitleDisplayMode(.inline)
+    // The form it lies over.
+    .holdsWriting(true)
   }
 }
