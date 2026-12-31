@@ -160,6 +160,22 @@ public final class MuteModel {
 
   public func remove(_ item: MuteItem) { save(items.filter { $0 != item }) }
 
+  /// The user hid one post (docs/spec.md, "Mutes"), on this device and for this account alone. False when it could not be
+  /// saved.
+  @discardableResult
+  public func hide(_ post: EventID) -> Bool {
+    isHidden(post) || save(items + [MuteItem(kind: .post, value: post.hex)])
+  }
+
+  public func showAgain(_ post: EventID) { save(items.filter { $0.kind != .post || $0.value != post.hex }) }
+
+  public func isHidden(_ post: EventID) -> Bool { rules.posts.contains(post) }
+
+  /// The hidden posts, the one hidden last first.
+  public var hiddenPosts: [EventID] {
+    items.reversed().filter { $0.kind == .post }.compactMap { EventID(hex: $0.value) }
+  }
+
   public func isMuted(_ person: PublicKey) -> Bool { rules.people.contains(person) }
 
   /// "Mute" or "Unmute" was tapped for a person: asks for how long, or unmutes them, or says why it cannot.

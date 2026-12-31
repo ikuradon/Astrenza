@@ -14,6 +14,8 @@ public struct MuteItem: Hashable, Sendable {
     case regex
     /// An event id in hexadecimal digits: that post, and what is written under it.
     case conversation
+    /// An event id in hexadecimal digits: that post alone, which the user hid. Only ever kept on the device.
+    case post
   }
 
   public let kind: Kind
@@ -39,6 +41,8 @@ public struct MuteRules: Sendable {
   public let version: Int
   /// The muted people, never the account itself.
   public let people: Set<PublicKey>
+  /// The posts hidden one by one.
+  public let posts: Set<EventID>
   private let account: PublicKey?
   private let conversations: Set<EventID>
   private let words: [MutedWord]
@@ -53,6 +57,7 @@ public struct MuteRules: Sendable {
     for item in items where !item.hasEnded(at: time) { values[item.kind, default: []].append(item.value) }
     people = Set((values[.person] ?? []).compactMap(PublicKey.init(hex:))).filter { $0 != account }
     conversations = Set((values[.conversation] ?? []).compactMap(EventID.init(hex:)))
+    posts = Set((values[.post] ?? []).compactMap(EventID.init(hex:)))
     words = (values[.word] ?? []).compactMap(MutedWord.init)
     hashtags = (values[.hashtag] ?? []).map { MuteText($0).scalars }.filter { !$0.isEmpty }
     patterns = (values[.regex] ?? []).compactMap { try? MutePattern($0) }
@@ -121,12 +126,13 @@ public struct MuteRules: Sendable {
 
   private func isMuted(_ repost: Repost, by reposter: PublicKey) -> Bool {
     people.contains(reposter) || repost.targetAuthor.map(people.contains) == true
-      || (repost.target?.id).map(conversations.contains) == true
+      || (repost.target?.id).map { conversations.contains($0) || posts.contains($0) } == true
   }
 
-  /// Muted for its author or its conversation.
+  /// Muted for its author or its conversation, or hidden: what answers a hidden post stays.
   private func isMutedUnread(_ event: Event) -> Bool {
-    people.contains(event.pubkey) || (!conversations.isEmpty && isInMutedConversation(event))
+    people.contains(event.pubkey) || posts.contains(event.id)
+      || (!conversations.isEmpty && isInMutedConversation(event))
   }
 
   private func mentionsMuted(_ event: Event) -> Bool {

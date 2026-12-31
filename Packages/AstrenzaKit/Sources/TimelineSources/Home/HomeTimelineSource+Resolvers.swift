@@ -83,6 +83,7 @@ extension HomeTimelineSource {
     case .load(let job): resolverFeed?.send(.tapped(job))
     case .revealPost(let id): resolved(materializer.revealPost(of: id))
     case .revealQuote(let id): resolved(materializer.revealQuote(of: id))
+    case .hide(let note, let row): hide(note, in: row)
     case .expandBio, .showTab, .showPins, .showPeople: performProfile(action)
     case .conversation: break
     }

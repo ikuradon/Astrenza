@@ -16,7 +16,7 @@ struct ListedPost: View {
     VStack(spacing: 0) {
       HomePostRowContent(post: post)
         .listedPostPadding(of: post, look)
-        .contextMenu { PostMenuButtons(post: post, writer: writer, open: actions.openNote) }
+        .contextMenu { PostMenuButtons(post: post, writer: writer, actions: actions) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
       Divider()

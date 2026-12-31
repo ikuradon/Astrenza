@@ -57,6 +57,15 @@ struct MuteRulesTests {
     #expect(!isMuted(note("after"), by: rules(item, at: 200)))
   }
 
+  @Test func aHiddenPostIsMutedAloneAndSoAreItsReposts() {
+    let post = note("hidden")
+    let answer = note("an answer", tags: [["e", post.id.hex, "", "root"], ["p", alice.publicKey.hex]])
+    let repost = bob.sign(
+      createdAt: 110, kind: 6, tags: [["e", post.id.hex], ["p", alice.publicKey.hex]], content: "")
+    let rules = rules(MuteItem(kind: .post, value: post.id.hex))
+    #expect(rules.muted(among: [post, answer, repost, note("another")]) == [post.id, repost.id])
+  }
+
   @Test func aMutedConversationCoversItsReplies() {
     let start = note("the start")
     let answer = note("an answer", by: bob, tags: [["e", start.id.hex, "", "root"]])

@@ -10,6 +10,8 @@ struct MutesView: View {
   let folding: SettingsModel
   /// The names of the people in the lists whose profile is stored.
   @State private var names: [PublicKey: String] = [:]
+  /// What is still stored of the hidden posts.
+  @State private var hidden: [EventID: HiddenPost] = [:]
 
   private var mutes: MuteModel { writer.mutes }
   private var people: Set<PublicKey> {
@@ -21,7 +23,7 @@ struct MutesView: View {
       // First, since the lists below it grow.
       FoldingSection(model: folding)
       Section {
-        ForEach(mutes.items, id: \.self) { item in
+        ForEach(mutes.items.filter { $0.kind != .post }, id: \.self) { item in
           MuteRow(item: item, names: names) {
             Button("Remove", systemImage: "minus.circle.fill", role: .destructive) { mutes.remove(item) }
               .labelStyle(.iconOnly)
@@ -39,11 +41,13 @@ struct MutesView: View {
           """)
       }
       NewMuteSection(mutes: mutes)
+      HiddenPostsSection(mutes: mutes, posts: hidden)
       listed
     }
     .navigationTitle("Mutes and spam")
     .navigationBarTitleDisplayMode(.inline)
     .task(id: people) { names = await writer.names(of: people) }
+    .task(id: mutes.hiddenPosts) { hidden = await writer.hiddenPosts(mutes.hiddenPosts) }
   }
 
   /// Why the private part is not in the list; nil when it is, or there is none. The key reads it at once, a signer may
@@ -108,7 +112,7 @@ private struct MuteRow<Trailing: View>: View {
   private var value: String {
     switch item.kind {
     case .person: item.person.map { names[$0] ?? HomeKeyLabel.short($0) } ?? ""
-    case .conversation: EventID(hex: item.value).map(HomeKeyLabel.short) ?? ""
+    case .conversation, .post: EventID(hex: item.value).map(HomeKeyLabel.short) ?? ""
     case .hashtag: NotSentSection.line("#\(item.value)")
     case .word, .regex: NotSentSection.line(item.value)
     }
@@ -184,6 +188,7 @@ extension MuteItem.Kind {
     case .hashtag: String(localized: "Hashtag")
     case .regex: String(localized: "Pattern")
     case .conversation: String(localized: "Conversation")
+    case .post: String(localized: "Post")
     }
   }
 
@@ -191,7 +196,7 @@ extension MuteItem.Kind {
     switch self {
     case .hashtag: String(localized: "#hashtag")
     case .regex: String(localized: "Regular expression")
-    case .person, .word, .conversation: String(localized: "A word or several")
+    case .person, .word, .conversation, .post: String(localized: "A word or several")
     }
   }
 }

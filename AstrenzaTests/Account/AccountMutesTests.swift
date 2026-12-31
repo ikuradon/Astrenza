@@ -127,6 +127,27 @@ struct AccountMutesTests {
     #expect(dayLater.items == [MuteItem(kind: .word, value: "spoiler")])
   }
 
+  /// Hidden from the menu of a repost: the row it was tapped on goes, and the post stays hidden at the next launch.
+  @Test func aHiddenPostStaysHiddenAfterARelaunch() async throws {
+    let theirs = try post("theirs")
+    let repost = Self.bob.sign(createdAt: 200, kind: 6, tags: [["e", theirs.id.hex]], content: "").id
+    let (session, _) = try await session()
+    await session.mutes.load()
+    var asked: [TimelineRowAction] = []
+    func menu() -> PostMenu {
+      PostMenu(post: theirs, row: repost, writer: session.writer, open: nil) { asked.append($0) }
+    }
+    try #require(menu().more.first?.first).perform()
+    #expect(asked == [.hide(theirs.id, row: repost)])
+    let (later, _) = try await self.session()
+    await later.mutes.load()
+    #expect(later.mutes.hiddenPosts == [theirs.id] && later.mutes.rules.posts == [theirs.id])
+    let again = try #require(PostMenu(post: theirs, writer: later.writer, open: nil).more.first?.first)
+    #expect(again.title == "Show again")
+    again.perform()
+    #expect(later.mutes.items.isEmpty)
+  }
+
   @Test func theMenuMutesOthersOnly() async throws {
     let (session, _) = try await session()
     await session.mutes.load()

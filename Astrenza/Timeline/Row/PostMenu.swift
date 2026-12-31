@@ -41,19 +41,23 @@ struct PostMenu {
   let writer: AccountWriter
   /// Opens the post's detail; nil where that is open.
   let open: (@MainActor (EventID) -> Void)?
+  /// What the list the row is in does itself.
+  var perform: @MainActor (TimelineRowAction) -> Void = { _ in }
 
   private var id: EventID { post.id }
   private var isOwn: Bool { post.author == writer.account }
 
   /// The menu button's. What stands on a button of its own is not in it.
   var more: [[PostMenuItem]] {
-    filled([[relays], [translate], [copyAddress, browser], [details], isOwn ? [delete] : [mute], [event]])
+    filled([
+      [hide], [relays], [translate], [copyAddress, browser], [details], isOwn ? [delete] : [mute], [event],
+    ])
   }
 
   /// A long press on the post.
   var whole: [[PostMenuItem]] {
     filled([
-      [reply, repost, quote, react, chooseEmoji, zap], links, [relays],
+      [reply, repost, quote, react, chooseEmoji, zap], links, [hide], [relays],
       [translate, copyText, copyAddress, share, browser], isOwn ? [delete] : [mute], [event],
     ])
   }
@@ -224,6 +228,22 @@ struct PostMenu {
     PostMenuItem.showEvent { writer.showingEvent = .post(undrawn, row: row) }.map { [[$0]] }
   }
 
+  /// The post alone, for this account on this device (docs/spec.md, "Mutes"); its own can be deleted. The row it was
+  /// tapped on follows at once, everything else as after a mute.
+  private var hide: PostMenuItem? {
+    guard !isOwn else { return nil }
+    let row = row ?? id
+    guard writer.mutes.isHidden(id) else {
+      return PostMenuItem(title: String(localized: "Hide post"), symbol: "eye.slash") {
+        if writer.mutes.hide(id) { perform(.hide(id, row: row)) }
+      }
+    }
+    return PostMenuItem(title: String(localized: "Show again"), symbol: "eye") {
+      writer.mutes.showAgain(id)
+      if post.mute.isOneLine { perform(.revealPost(row)) }
+    }
+  }
+
   private var mute: PostMenuItem {
     let name = NotSentSection.line(post.profile?.name ?? HomeKeyLabel.short(post.author))
     let isMuted = writer.mutes.isMuted(post.author)
@@ -283,9 +303,11 @@ struct PostMenuButtons: View {
 
   init(_ menu: PostMenu?, at place: PostBarPlace? = nil) { (self.menu, self.place) = (menu, place) }
 
-  init(post: HomePost, writer: AccountWriter?, open: (@MainActor (EventID) -> Void)?) {
+  init(post: HomePost, writer: AccountWriter?, actions: TimelineRowActions) {
     menu = writer.flatMap { writer in
-      post.drawn.map { PostMenu(post: $0, row: post.id, writer: writer, open: open) }
+      post.drawn.map {
+        PostMenu(post: $0, row: post.id, writer: writer, open: actions.openNote, perform: actions.perform)
+      }
     }
   }
 

@@ -133,7 +133,7 @@ extension HomeTimelineSource {
     case .showTab(let tab): profile?.actions?(.showTab(tab))
     case .showPins: profile?.actions?(.showPins)
     case .showPeople(let post, let part): profile?.actions?(.showPeople(post, part))
-    case .load, .revealPost, .revealQuote, .conversation: break
+    case .load, .revealPost, .revealQuote, .hide, .conversation: break
     }
   }
 

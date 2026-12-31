@@ -328,8 +328,8 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - **The buttons stand at the same places on every post**, whoever wrote it: reply, repost, heart, zap, share and "…",
   even steps from the text's left edge to the right one, and under the opened post of a detail where they are under every
   other. The zap's place is empty for somebody who cannot be zapped and on the account's own posts.
-- **"…" opens the same menu on every post**: Relays, Translate, Copy address, Open in browser, View details (not where
-  they are open already), and at its end Mute, or Delete post on one's own. While a post is sent, a ring around
+- **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Copy address, Open in
+  browser, View details (not where they are open already), and at its end Mute, or Delete post on one's own. While a post is sent, a ring around
   "…" shows how many relays took it (see "How a post went out").
 - **Translate** shows the text in the user's language, for a post in another one. The phone translates it by itself: the
   text goes to no server.
@@ -1368,6 +1368,10 @@ The first thing after the first release. An account opened with an npub stays re
   lists everything that is muted and removes what was muted here.
 - What is muted leaves every list. Nothing on screen moves for it (H9): a new mute dims the posts shown, and they leave at
   the next pull or launch. Posts of a mute that ended or was removed come back then.
+- **"Hide post"** in a post's menu takes this one post out of every list of the account, on this device alone. Nothing is
+  written, nobody is told, and what others answer to it stays. The row it was tapped on goes at once, and the next post
+  takes its top. In a conversation the post is one line there, so its answers keep their place. "Mutes and spam" lists
+  what was hidden, the last one first, with "Show again".
 
 **Chosen here:**
 
@@ -1382,6 +1386,9 @@ The first thing after the first release. An account opened with an npub stays re
   nothing more in that load.
 - A private key pasted as a word or a pattern is taken out of the field and is not kept.
 - A muted conversation, which only other apps' lists have so far, covers the post and the replies to it.
+- A hidden post is muted for good and alone: its reposts go with it, a quote card of it says "Muted", and in a list where
+  it stands a second time it dims there until the next pull. Its menu says "Show again" wherever it still shows, as in a
+  conversation. Among the posts of somebody muted, on their own profile, it is one line like the others.
 - A repost of something muted is left out, the account's own too. The account's own posts are never muted, and nobody can
   mute themselves.
 - A quote card of a muted post says "Muted". In a conversation and on a muted person's own profile a muted post is one

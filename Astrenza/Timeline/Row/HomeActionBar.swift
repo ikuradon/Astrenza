@@ -77,7 +77,10 @@ private struct HomeActionButtons: View {
   }
 
   private var menu: PostMenu? {
-    writer.map { PostMenu(post: post, row: row, writer: $0, open: isOpened ? nil : actions.openNote) }
+    writer.map {
+      PostMenu(
+        post: post, row: row, writer: $0, open: isOpened ? nil : actions.openNote, perform: actions.perform)
+    }
   }
 
   @ViewBuilder private var zap: some View {
