@@ -1029,6 +1029,13 @@ The first thing after the first release. An account opened with an npub stays re
 - **All of that comes from this device.** No relay is asked for a word that is being written.
 - **The emoji button opens the sheet the reactions have**, with the same emoji: those used last, common ones, the account's
   own, and a search. A custom one stands in the text as `:name:` and is posted with its picture (NIP-30).
+- **A long press on that button puts the emoji in the keyboard's place**, to write several in a row: those used last, the
+  account's own in their sets, common ones. Below them stand a space, delete, a new line and a key that brings the keyboard
+  back. The composer does not move when one takes the other's place.
+- **Selected letters can look otherwise**: bold, italic, handwriting, typewriter and others, for apps that show a post
+  without such things. While Latin letters or digits are selected, "Aa" stands in the place of the number of characters.
+  It opens a strip with the styles, each shown on the selected word itself, and "Normal" to go back. The strip says that
+  screen readers may not read such letters.
 - **A picked person stands in the text as "@name"**, and is posted as their address (`nostr:nprofile…`). They are told.
 - **A line over the tools says whom the post tells**, once there is somebody: "Tells Ann, Ben and 3 more", with their
   pictures. In a reply they are the person it answers and the people of that conversation. Beside them stand the hashtags.
@@ -1092,7 +1099,14 @@ The first thing after the first release. An account opened with an npub stays re
 - A `:name:` that is typed and not picked is a custom emoji when it is one of the account's own. When two picked ones have
   the same name, the second gets a number: a post has one picture for each name.
 - The sets the account's list of emoji names are asked for once a day while the app runs, and the list itself each time,
-  when the sheet opens or the first ":name" is written ("Post detail" says where). The relays learn nothing of the word.
+  when the sheet or the emoji in the keyboard's place open or the first ":name" is written ("Post detail" says where).
+  The relays learn nothing of the word.
+- The emoji in the keyboard's place are as high as the keyboard was last, and those of the account that posts. The ones
+  used last are those the account reacted with, as in the sheet. They stay in their order while they are open. They go
+  when the writing goes on elsewhere, as in the line for the reason. VoiceOver has them as an action of the button.
+- The styles are letters of their own in Unicode, so every app shows them. There are only those a muted word and the
+  search still find, and none for Japanese. Links, picked names, hashtags, custom emoji, addresses and keys in the
+  selection stay as they are. The text stays selected, to try another style.
 - People come from the profiles on this device, by name and by NIP-05 address, twenty at most. The account's last 500
   posts say whom it wrote to and which hashtags it used. Their pictures load as in every other list of people.
 - The warning and its reason are kept with the draft. A warning without a reason is not kept when there is neither text
@@ -1100,7 +1114,7 @@ The first thing after the first release. An account opened with an npub stays re
 - "Mention" goes on with the draft of a new post when there is one: the person comes at its end. Closing the composer
   without writing more leaves that draft as it was.
 - At the largest text sizes the row stays as low as it is, so that there is room to write. A long press on a tool shows
-  it large.
+  it large, but for the emoji.
 
 ### Drafts
 

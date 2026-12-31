@@ -141,6 +141,27 @@ struct ComposerWritingTests {
     #expect(model.text == "これ #写真 見て")
   }
 
+  /// The styles are tried one after the other on what stays selected. What the post is found by stays as it was typed.
+  @Test func theSelectedLettersTakeAStyleAndGiveItBack() async throws {
+    let model = ComposerModel(writer: try await writer(), place: .newPost)
+    let (window, text) = try await show(model)
+    defer { window.isHidden = true }
+    text.insertText("写真 hello #tag you")
+    #expect(model.letterSample == nil)
+    text.selectedRange = NSRange(location: 3, length: 10)
+    await eventually { model.letterSample == "hello" }
+    model.write(in: .bold)
+    await eventually { model.text == "写真 𝗵𝗲𝗹𝗹𝗼 #tag you" && text.text == model.text }
+    await eventually { model.letterSample == "hello" }
+    model.write(in: .monospace)
+    await eventually { model.text == "写真 𝚑𝚎𝚕𝚕𝚘 #tag you" }
+    await eventually { text.selectedRange == NSRange(location: 3, length: 15) }
+    try await Self.rest()
+    model.write(in: nil)
+    await eventually { model.text == "写真 hello #tag you" }
+    #expect(text.selectedRange == NSRange(location: 3, length: 10))
+  }
+
   // MARK: The draft
 
   /// Off at each new post, and never lost with a draft: it would go out to everybody.

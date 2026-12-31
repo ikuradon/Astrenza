@@ -164,7 +164,7 @@ private struct ComposerPage: View {
       ComposerSignerNote(model: model)
     }
     if verticalSizeClass != .compact { ComposerPeopleLine(model: model) }
-    ComposerToolBar(model: model, focus: $focus, paste: textView.paste, openDraft: isGuest ? nil : openDraft)
+    ComposerToolBar(model: model, focus: $focus, editor: textView, openDraft: isGuest ? nil : openDraft)
       .padding(.horizontal, -ComposerSheet.margin)
   }
 

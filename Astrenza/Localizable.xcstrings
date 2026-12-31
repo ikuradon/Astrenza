@@ -17515,6 +17515,201 @@
         }
       }
     },
+    "Normal" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標準"
+          }
+        }
+      },
+      "comment" : "Letters as they are typed, to take a style of letters back"
+    },
+    "Screen readers may not read these letters." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面の読み上げでは読まれないことがあります。"
+          }
+        }
+      }
+    },
+    "Styles of letters" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字のスタイル"
+          }
+        }
+      }
+    },
+    "Emoji in place of the keyboard" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーボードの場所に絵文字を表示"
+          }
+        }
+      }
+    },
+    "Keyboard" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーボード"
+          }
+        }
+      },
+      "comment" : "The key that brings the keyboard back in place of the emoji"
+    },
+    "Space" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空白"
+          }
+        }
+      },
+      "comment" : "The space key of a keyboard"
+    },
+    "New line" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改行"
+          }
+        }
+      },
+      "comment" : "The return key of a keyboard"
+    },
+    "Bold" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太字"
+          }
+        }
+      },
+      "comment" : "A style of letters, read by VoiceOver"
+    },
+    "Italic" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "斜体"
+          }
+        }
+      },
+      "comment" : "A style of letters, read by VoiceOver"
+    },
+    "Bold italic" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "太字の斜体"
+          }
+        }
+      },
+      "comment" : "A style of letters, read by VoiceOver"
+    },
+    "Bold with serifs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セリフ体の太字"
+          }
+        }
+      },
+      "comment" : "A style of letters, read by VoiceOver"
+    },
+    "Italic with serifs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セリフ体の斜体"
+          }
+        }
+      },
+      "comment" : "A style of letters, read by VoiceOver"
+    },
+    "Handwriting" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "筆記体"
+          }
+        }
+      },
+      "comment" : "A style of letters, read by VoiceOver"
+    },
+    "Blackletter" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラックレター"
+          }
+        }
+      },
+      "comment" : "A style of letters, read by VoiceOver"
+    },
+    "Outlined" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "白抜き"
+          }
+        }
+      },
+      "comment" : "A style of letters, read by VoiceOver"
+    },
+    "Typewriter" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等幅"
+          }
+        }
+      },
+      "comment" : "A style of letters, read by VoiceOver"
+    },
+    "In circles" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "丸囲み"
+          }
+        }
+      },
+      "comment" : "A style of letters, read by VoiceOver"
+    },
+    "Wide" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全角"
+          }
+        }
+      },
+      "comment" : "A style of letters, read by VoiceOver"
+    },
     "Only on your own relays. People you answer see it only there." : {
       "localizations" : {
         "ja" : {

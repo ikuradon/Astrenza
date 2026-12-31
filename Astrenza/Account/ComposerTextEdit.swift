@@ -9,14 +9,19 @@ final class ComposerTextEdit: NSObject {
   fileprivate let text: String
   fileprivate let range: NSRange
   fileprivate let new: String
+  /// The new text is selected after it; else the cursor stands behind it.
+  fileprivate let staysSelected: Bool
 
-  private init(text: String, range: NSRange, new: String) {
-    (self.text, self.range, self.new) = (text, range, new)
+  private init(text: String, range: NSRange, new: String, staysSelected: Bool) {
+    (self.text, self.range, self.new, self.staysSelected) = (text, range, new, staysSelected)
   }
 
   /// Nothing happens unless `text` is written at this moment.
-  static func replace(_ range: Range<String.Index>, in text: String, with new: String) {
-    let edit = ComposerTextEdit(text: text, range: NSRange(range, in: text), new: new)
+  static func replace(
+    _ range: Range<String.Index>, in text: String, with new: String, staysSelected: Bool = false
+  ) {
+    let edit = ComposerTextEdit(
+      text: text, range: NSRange(range, in: text), new: new, staysSelected: staysSelected)
     UIApplication.shared.sendAction(#selector(UITextView.carryOutInComposer(_:)), to: nil, from: edit, for: nil)
   }
 
@@ -34,7 +39,23 @@ extension UITextView {
       let range = textRange(from: start, to: end)
     else { return }
     replace(range, withText: edit.new)
-    selectedRange = NSRange(location: edit.range.location + (edit.new as NSString).length, length: 0)
+    let length = (edit.new as NSString).length
+    let behind = NSRange(location: edit.range.location + length, length: 0)
+    guard edit.staysSelected else {
+      selectedRange = behind
+      return
+    }
+    let selection = NSRange(location: edit.range.location, length: length)
+    selectedRange = selection
+    // Something puts the cursor behind it a moment later when it is the end of the text (iOS 27.3).
+    let changed = text
+    Task { [weak self] in
+      for _ in 0..<4 {
+        do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+        guard let self, self.text == changed else { return }
+        if selectedRange == behind { selectedRange = selection }
+      }
+    }
   }
 
   @objc fileprivate func meetComposer(_ editor: ComposerEditor) { editor.met(self) }
@@ -76,7 +97,8 @@ final class ComposerEditor: NSObject, UITextPasteDelegate {
   /// How high the text is; asked for whenever it has another line, also one that is still being converted.
   private let measured: (CGFloat) -> Void
   private var measuring: NSKeyValueObservation?
-  private weak var view: UITextView?
+  private(set) weak var view: UITextView?
+  let keyboard = KeyboardHeight()
   /// The things of one paste, which come one by one.
   private var pasted: [@Sendable () async -> [ComposerPictures.Pick]?] = []
 

@@ -1,6 +1,7 @@
 import XCTest
 
-/// Protected posts (docs/spec.md, "Protected posts"), on the fixture account that writes. No network.
+/// Emoji in the keyboard's place, letters that look otherwise and protected posts (docs/spec.md, "The composer" and
+/// "Protected posts"), on the fixture account that writes. No network.
 final class ComposerWritingUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -40,6 +41,112 @@ final class ComposerWritingUITests: XCTestCase {
     text.tap()
     XCTAssertTrue(app.keyboards.keys.firstMatch.waitForExistence(timeout: 5))
     sleep(1)
+  }
+
+  @MainActor
+  private func emoji(_ app: XCUIApplication, _ label: String) -> XCUIElement {
+    app.buttons.matching(identifier: "composer.panel.emoji").matching(NSPredicate(format: "label == %@", label))
+      .firstMatch
+  }
+
+  /// Several in a row without leaving the text, and the composer stands still when the keyboard goes and comes.
+  @MainActor
+  func testEmojiInARowInTheKeyboardsPlace() {
+    let app = launch(.inEnglish())
+    let text = compose(app)
+    let (tool, post) = (app.buttons["composer.emoji"], app.buttons["composer.post"])
+    let (toolPlace, postPlace, textPlace) = (tool.frame, post.frame, text.frame)
+    attach(app, "panel-before")
+    tool.press(forDuration: 0.8)
+    let panel = app.descendants(matching: .any)["composer.panel"]
+    XCTAssertTrue(panel.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.navigationBars["Emoji"].exists, "a long press is no tap")
+    sleep(2)
+    attach(app, "panel-light")
+    XCTAssertEqual(tool.frame, toolPlace)
+    XCTAssertEqual(post.frame, postPlace)
+    XCTAssertEqual(text.frame, textPlace)
+    let (cat, space) = (emoji(app, "synthetic_cat"), app.buttons["composer.panel.space"])
+    XCTAssertTrue(cat.waitForExistence(timeout: 5))
+    cat.tap()
+    cat.tap()
+    app.buttons["composer.panel.return"].tap()
+    cat.tap()
+    space.tap()
+    XCTAssertEqual(text.value as? String, ":synthetic_cat::synthetic_cat:\n:synthetic_cat: ")
+    app.buttons["composer.panel.delete"].tap()
+    XCTAssertEqual(text.value as? String, ":synthetic_cat::synthetic_cat:\n:synthetic_cat:")
+    app.buttons["composer.panel.delete"].tap()
+    XCTAssertEqual(text.value as? String, ":synthetic_cat::synthetic_cat:\n", "an emoji goes as a whole")
+    attach(app, "panel-written")
+    app.buttons["composer.panel.keyboard"].tap()
+    XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.keyboards.keys.firstMatch.waitForExistence(timeout: 5))
+    sleep(1)
+    // A tap opens the sheet, as before.
+    tool.tap()
+    XCTAssertTrue(app.buttons["emoji.close"].waitForExistence(timeout: 5))
+  }
+
+  @MainActor
+  func testTheEmojiPanelInTheDarkInJapaneseAndWithTheLargestText() {
+    XCUIDevice.shared.appearance = .dark
+    for (name, app, size) in [
+      ("japanese", XCUIApplication.inJapanese(), "L"), ("largest", XCUIApplication.inEnglish(), "AccessibilityXXXL"),
+    ] {
+      let app = launch(app, size: size)
+      _ = compose(app)
+      app.buttons["composer.emoji"].press(forDuration: 0.8)
+      XCTAssertTrue(emoji(app, "synthetic_cat").waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["composer.panel.delete"].isHittable)
+      sleep(1)
+      attach(app, "panel-\(name)")
+      if name == "japanese" {
+        // Held sideways the keyboard is lower, and so are they.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(app.descendants(matching: .any)["composer.panel"].waitForNonExistence(timeout: 5))
+        sleep(2)
+        app.buttons["composer.emoji"].press(forDuration: 0.8)
+        XCTAssertTrue(emoji(app, "synthetic_cat").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["composer.post"].isHittable)
+        sleep(1)
+        attach(app, "panel-sideways")
+        XCUIDevice.shared.orientation = .portrait
+      }
+      app.terminate()
+    }
+  }
+
+  /// A word is written in bold, then in another style, and is plain again.
+  @MainActor
+  func testLettersOfASelectionTakeAStyle() {
+    for (name, app) in [("english", XCUIApplication.inEnglish()), ("japanese", .inJapanese())] {
+      XCUIDevice.shared.appearance = name == "japanese" ? .dark : .light
+      let app = launch(app)
+      let text = compose(app)
+      text.typeText("hello")
+      XCTAssertFalse(app.buttons["composer.letters"].exists)
+      showKeyboard(app, text)
+      text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 25, dy: 18)).doubleTap()
+      let letters = app.buttons["composer.letters"]
+      XCTAssertTrue(letters.waitForExistence(timeout: 5))
+      sleep(1)
+      attach(app, "letters-\(name)-selected")
+      letters.tap()
+      let style = app.buttons.matching(identifier: "composer.letters.style").firstMatch
+      XCTAssertTrue(style.waitForExistence(timeout: 5))
+      style.tap()
+      XCTAssertEqual(text.value as? String, "𝗵𝗲𝗹𝗹𝗼")
+      sleep(1)
+      attach(app, "letters-\(name)-bold")
+      app.buttons.matching(identifier: "composer.letters.style").element(boundBy: 1).tap()
+      XCTAssertEqual(text.value as? String, "𝘩𝘦𝘭𝘭𝘰")
+      app.buttons["composer.letters.normal"].tap()
+      XCTAssertEqual(text.value as? String, "hello")
+      app.buttons["composer.letters.close"].tap()
+      XCTAssertTrue(app.buttons["composer.emoji"].waitForExistence(timeout: 5))
+      app.terminate()
+    }
   }
 
   /// The post is protected, which the composer says; then nobody reposts it, and every place says why.

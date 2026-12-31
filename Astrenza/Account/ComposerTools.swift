@@ -6,32 +6,41 @@ import SwiftUI
 import TimelineSources
 
 /// The row on the keyboard (docs/spec.md, "The composer"): what can be put into the post, how long it is, and everything
-/// else in a menu. While a name, a hashtag or an emoji is written, those found for it take its place, as high as it is.
+/// else in a menu. While a name, a hashtag or an emoji is written, those found for it take its place, as high as it is,
+/// and so do the styles for the letters that are selected.
 struct ComposerToolBar: View {
   let model: ComposerModel
   let focus: FocusState<ComposerField?>.Binding
-  /// Takes what the system's paste button hands over.
-  let paste: ([NSItemProvider]) -> Void
+  let editor: ComposerEditor
   /// Goes on with another draft; nil: the composer is there for one reply.
   let openDraft: ((DraftPlace) -> Void)?
   /// Where pictures are being picked.
   @State private var picking: ComposerPictureSource?
   @State private var isChoosingEmoji = false
+  @State private var isChoosingLetters = false
+  /// The word the styles are shown on.
+  @State private var lastSample: String?
+  /// Counts how often the emoji took the keyboard's place.
+  @State private var panels = 0
   /// The one chosen in the sheet, which has the keyboard until it has closed.
   @State private var chosen: ReactionEmoji?
   /// A change of the text that waits for the text to get the keyboard.
   @State private var waiting: (() -> Void)?
   @Environment(\.verticalSizeClass) private var verticalSizeClass
+  @Environment(\.pictureRoute) private var route
 
   static let height: CGFloat = 48
 
   var body: some View {
     let question = ComposerSuggestions.Question(focus.wrappedValue == .warning ? nil : model.word)
+    let sample = focus.wrappedValue == .warning ? nil : model.letterSample
     Group {
       if let found = model.author.suggestions.found(for: question) {
         ComposerSuggestionStrip(model: model, found: found, write: write)
+      } else if isChoosingLetters, let sample = sample ?? lastSample {
+        ComposerLetterStrip(model: model, sample: sample, write: write) { isChoosingLetters = false }
       } else {
-        tools
+        tools(hasLetters: sample != nil)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -40,9 +49,21 @@ struct ComposerToolBar: View {
     .disabled(!model.isOpen || model.isPosting)
     .task(id: question) { await model.author.suggestions.look(for: question) }
     .onChange(of: focus.wrappedValue) { _, field in
-      if field == .text { waiting?() }
+      if field == .text { waiting?() } else { editor.showLetters() }
       waiting = nil
     }
+    .task(id: sample) {
+      if let sample {
+        lastSample = sample
+        return
+      }
+      // The selection is gone for a moment whenever its letters change.
+      do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+      isChoosingLetters = false
+    }
+    // The keyboard of the other side is of another height.
+    .onChange(of: verticalSizeClass) { editor.showLetters() }
+    .tapFeedback(panels)
     .picksPictures(for: model, from: $picking)
     .sheet(isPresented: $isChoosingEmoji, onDismiss: writeChosen) {
       EmojiPicker(emoji: model.writer.emoji, activity: model.writer.activity, post: nil) { emoji in
@@ -52,13 +73,20 @@ struct ComposerToolBar: View {
     }
   }
 
-  private var tools: some View {
+  private func tools(hasLetters: Bool) -> some View {
     HStack(spacing: 0) {
       tool("Add pictures", symbol: "photo.on.rectangle") { pick(.photos) }
         .disabled(!canAddPictures)
         .accessibilityIdentifier("composer.addPictures")
-      tool("Emoji", symbol: "face.smiling") { isChoosingEmoji = true }
-        .accessibilityIdentifier("composer.emoji")
+      HoldButton {
+        isChoosingEmoji = true
+      } hold: {
+        showEmoji()
+      } label: {
+        ComposerToolLabel(title: "Emoji", symbol: "face.smiling")
+      }
+      .accessibilityAction(named: Text("Emoji in place of the keyboard"), showEmoji)
+      .accessibilityIdentifier("composer.emoji")
       tool("Content warning", symbol: warningSymbol, action: toggleWarning)
         .accessibilityAddTraits(model.isCovered ? .isSelected : [])
         .accessibilityIdentifier("composer.warning")
@@ -74,13 +102,19 @@ struct ComposerToolBar: View {
       } else {
         Spacer(minLength: 4).layoutPriority(-1)
       }
-      ComposerLength(length: model.length).fixedSize()
+      if hasLetters {
+        // The count is back with the end of the selection.
+        tool("Styles of letters", symbol: "textformat") { isChoosingLetters = true }
+          .accessibilityIdentifier("composer.letters")
+      } else {
+        ComposerLength(length: model.length).fixedSize()
+      }
       // At the count, away from the avatar and its menu: a thumb would hit the wrong one of the two there.
       tool("Add a post", symbol: "plus.circle") { model.addPost() }
         .disabled(!model.canAddPost)
         .accessibilityIdentifier("composer.addPost")
       ComposerMenu(
-        model: model, canAddPictures: canAddPictures, pick: pick, paste: paste, openDraft: openDraft)
+        model: model, canAddPictures: canAddPictures, pick: pick, paste: editor.paste, openDraft: openDraft)
     }
     .padding(.horizontal, 6)
     // As the system's own bars: a larger one would take the room to write.
@@ -90,6 +124,11 @@ struct ComposerToolBar: View {
   private func tool(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) -> some View {
     Button(action: action) { ComposerToolLabel(title: title, symbol: symbol) }
       .accessibilityShowsLargeContentViewer()
+  }
+
+  private func showEmoji() {
+    panels += 1
+    write { editor.showEmoji(for: model, pictures: route) }
   }
 
   private var canAddPictures: Bool { model.pictures.adding == 0 && model.pictures.room(in: model.draft.id) > 0 }
@@ -129,6 +168,43 @@ struct ComposerToolBar: View {
     guard focus.wrappedValue != .text else { return change() }
     waiting = change
     focus.wrappedValue = .text
+  }
+}
+
+/// A tool that does something else when it is held. No large picture of it comes then, as of the others.
+private struct HoldButton<Label: View>: View {
+  let tap: () -> Void
+  let hold: () -> Void
+  @ViewBuilder let label: Label
+  /// The finger that is lifted next held it already.
+  @State private var isHeld = false
+
+  var body: some View {
+    Button {
+      if isHeld { isHeld = false } else { tap() }
+    } label: {
+      label
+    }
+    .buttonStyle(
+      HoldButtonStyle { isDown in
+        guard isDown else { return }
+        isHeld = false
+        do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+        isHeld = true
+        hold()
+      })
+  }
+}
+
+private struct HoldButtonStyle: ButtonStyle {
+  let pressed: (Bool) async -> Void
+  @Environment(\.isEnabled) private var isEnabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .foregroundStyle(isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+      .opacity(configuration.isPressed ? 0.4 : 1)
+      .task(id: configuration.isPressed) { await pressed(configuration.isPressed) }
   }
 }
 
