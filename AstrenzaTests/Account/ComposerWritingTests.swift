@@ -62,6 +62,7 @@ struct ComposerWritingTests {
     for marked in ["ｈ", "は", "はｎ", "はな", "はなこ"] {
       text.setMarkedText(marked, selectedRange: NSRange(location: marked.utf16.count, length: 0))
       try await Self.rest()
+    try await Self.rest()
       let range = try #require(text.markedTextRange, "the conversion of \(marked) was ended")
       #expect(text.text(in: range) == marked)
       #expect(model.text == "今日は👋＠" + marked && text.text == model.text)
@@ -80,6 +81,8 @@ struct ComposerWritingTests {
     text.setMarkedText("さん", selectedRange: NSRange(location: 2, length: 0))
     try await Self.rest()
     #expect(text.markedTextRange != nil)
+    // The keyboard of the test's language answers a change later on, and would end what is marked by then.
+    try await Self.rest()
     text.unmarkText()
     text.insertText("と")
     await eventually { model.text == "今日は👋@ハナコさんと" }
