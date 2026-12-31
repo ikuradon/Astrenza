@@ -81,10 +81,16 @@ private struct List {
     return refusals
   }
 
+  /// Such a list could not be saved, though the one now could: the only relay for a use goes once there is a second one,
+  /// which `alone()` offers.
+  private func blocksSaving(_ changed: [RelayListEntry]) -> Bool {
+    OwnRelays.problem(with: changed).map { $0 != OwnRelays.problem(with: entries) } ?? false
+  }
+
   func silent() -> [RelayAdvice] {
     entries.compactMap { entry -> (days: Int, advice: RelayAdvice)? in
       let (days, left) = (silentDays(entry), entries.filter { $0 != entry })
-      guard let relay = relay(entry), days >= RelayAdvice.silentDays else { return nil }
+      guard let relay = relay(entry), days >= RelayAdvice.silentDays, !blocksSaving(left) else { return nil }
       return (days, RelayAdvice(reason: .silent(relay, days: days), changed: left, id: "silent \(relay.string)"))
     }
     .sorted { $0.days > $1.days }.map(\.advice)
@@ -93,7 +99,8 @@ private struct List {
   func refusing() -> [RelayAdvice] {
     entries.compactMap { entry -> (posts: Int, advice: RelayAdvice)? in
       let left = without(\.write, in: [entry])
-      guard let relay = relay(entry), let refusals = refusals(entry), silentDays(entry) < RelayAdvice.silentDays
+      guard let relay = relay(entry), let refusals = refusals(entry), silentDays(entry) < RelayAdvice.silentDays,
+        !blocksSaving(left)
       else { return nil }
       return (
         refusals.posts,
@@ -140,8 +147,10 @@ private struct List {
       reason: .unread(relay, people: count), changed: with(relay, read: true, write: false), id: "unread")
   }
 
-  /// The first ones stay: other apps send to those. One that does not answer or refuses goes before any other.
+  /// The first ones stay: other apps send to those. One that does not answer or refuses goes before any other. With "My
+  /// relays only" none is one too many to read from: whom only that one brings is read nowhere else (`unread()`).
   func many(_ use: RelayAdvice.Use) -> RelayAdvice? {
+    guard use == .writing || !record.readsOwnRelays else { return nil }
     let path: KeyPath<RelayListEntry, Bool> = use == .reading ? \.read : \.write
     let named = entries.filter { relay($0) != nil && $0[keyPath: path] }
     guard named.count > RelayAdvice.enough else { return nil }

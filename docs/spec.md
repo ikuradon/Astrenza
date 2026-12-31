@@ -1152,7 +1152,10 @@ The first thing after the first release. An account opened with an npub stays re
   it is one of the bootstrap relays. One that names a price, asks who one is, bounds who writes, refused a post or did
   not answer is not. Of those that are left it is the one most of the followed people write to, and how many is said.
 - Of more than four relays for writing or for reading the first four stay, but for those that do not answer or refuse:
-  other apps read the list from the top.
+  other apps read the list from the top. With "My relays only" there are never too many to read from, since whom only
+  the fifth brings is read nowhere else.
+- The only relay to write to or to read from is not suggested to go: a list without one cannot be saved. The second one
+  is suggested first, and then the first may go.
 - Two reasons are not given, because they would be wrong. "This relay brings little new": new is what came first, so a
   slow relay looks useless. "Many of the people you follow write there": they are read there anyway, and it matters only
   with "My relays only", from three people on.

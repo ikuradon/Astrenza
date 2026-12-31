@@ -53,6 +53,25 @@ struct RelayAdviceTests {
     #expect(Self.lines(list + [Self.entry("e")]) { ($0.writers, $0.offered) = (writers, [Self.url("d")]) }.isEmpty)
   }
 
+  /// The only relay to write to does not answer, or refuses: without it the list could not be saved, so a second one comes
+  /// first.
+  @Test(arguments: [true, false])
+  func theOnlyRelayGoesOnceThereIsASecondOne(isSilent: Bool) {
+    let list = [Self.entry("a", read: false), Self.entry("b", write: false), Self.entry("c", write: false)]
+    let record: (inout RelayRecord) -> Void = {
+      if isSilent { $0.silent = [Self.url("a"): 9] } else { $0.refusals = [Self.url("a"): .init(posts: 4, words: "")] }
+      ($0.writers, $0.offered) = ([[Self.url("x")]], [Self.url("x")])
+    }
+    let first = Self.lines(list, record)
+    #expect(first.map(\.reason) == [.alone(.writing, offered: Self.url("x"), people: 1)])
+    let second = Self.lines(first.first?.changed ?? [], record)
+    #expect(
+      second.map(\.reason)
+        == [isSilent ? .silent(Self.url("a"), days: 9) : .refuses(Self.url("a"), posts: 4, words: "")])
+    let last = second.first?.changed ?? []
+    #expect(OwnRelays.problem(with: last) == nil && Self.lines(last, record).isEmpty)
+  }
+
   /// Everybody is read where they write, so only "My relays only" misses anybody.
   @Test func whereThePeopleWriteIsAReasonWithTheOwnRelaysAlone() {
     let list = [Self.entry("a"), Self.entry("b")]
@@ -67,6 +86,19 @@ struct RelayAdviceTests {
     }
     #expect(lines.map(\.reason) == [.unread(Self.url("x"), people: 3)])
     #expect(lines.first?.changed == list + [Self.entry("x", write: false)])
+  }
+
+  /// With the own relays alone, one more to read from brings people who are read nowhere else: it is not taken back.
+  @Test func aRelayAddedForThePeopleOnItStays() {
+    let list = ["a", "b", "c", "d"].map { Self.entry($0) }
+    let record: (inout RelayRecord) -> Void = {
+      ($0.writers, $0.offered) = (Array(repeating: [Self.url("x")], count: 3), [Self.url("x")])
+      $0.readsOwnRelays = true
+    }
+    let lines = Self.lines(list, record)
+    #expect(lines.map(\.reason) == [.unread(Self.url("x"), people: 3)])
+    let taken = Self.lines(lines.first?.changed ?? [], record)
+    #expect(taken.isEmpty)
   }
 
   /// The first four of the list stay, unless one of them does not answer.
