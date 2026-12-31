@@ -41,7 +41,11 @@ final class ComposerAccountUITests: XCTestCase {
     XCTAssertTrue(pill.waitForExistence(timeout: 5))
     let first = pill.value as? String
     XCTAssertNotEqual(first, "Second Example")
-    let (place, room) = (post.frame, text.frame)
+    // The keyboard has its bar of words again after the typing.
+    sleep(1)
+    let (place, top) = (post.frame, text.frame.minY)
+    // iOS mostly takes that bar away while a menu is open, and the sheet stands on the keyboard (decision 0016).
+    let bar: CGFloat = 28
     attach(app, "account-pill")
 
     let second = app.buttons["Second Example"]
@@ -57,24 +61,28 @@ final class ComposerAccountUITests: XCTestCase {
     XCTAssertTrue(second.waitForExistence(timeout: 5))
     sleep(1)
     attach(app, "account-menu")
-    XCTAssertEqual(text.frame, room, "the sheet moved under the menu")
+    XCTAssertEqual(text.frame.minY, top, accuracy: bar, "the sheet moved under the menu")
     second.tap()
     XCTAssertTrue(pill.waits(forValue: "Second Example"))
     attach(app, "account-changing")
     sleep(1)
     attach(app, "account-changed")
     XCTAssertEqual(post.frame, place)
-    XCTAssertEqual(text.frame, room)
+    XCTAssertEqual(text.frame.minY, top)
     text.typeText(" and more")
     XCTAssertEqual(text.value as? String, "Some words and more")
 
+    // The typing of a test sends the keyboard away for a moment, and it would come back over the menu.
+    sleep(3)
+    XCTAssertEqual(post.frame, place)
     // The avatar stands left of the text.
     text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: -30, dy: 24)).tap()
     let back = app.buttons[first ?? ""]
     XCTAssertTrue(back.waitForExistence(timeout: 5))
     sleep(1)
     attach(app, "account-avatar-menu")
-    XCTAssertEqual(text.frame, room, "the sheet moved under the menu")
+    XCTAssertTrue(back.isHittable)
+    XCTAssertEqual(text.frame.minY, top, accuracy: bar, "the sheet moved under the menu")
     back.tap()
     XCTAssertTrue(pill.waits(forValue: first ?? ""))
     XCTAssertEqual(text.value as? String, "Some words and more")

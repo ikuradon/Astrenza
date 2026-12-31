@@ -51,5 +51,8 @@ So the sheet has one detent at any time, and the app changes its number:
 
 - With a new iOS, look at the composer on the keyboard first: whether it stands on it, and whether several detents hold by
   then. The two numbers above have no name in the SDK.
-- The menus of the pill in the title and of the avatar do not move the sheet: they leave the keyboard where it is.
+- A menu in the composer leaves the keyboard where it is, and the sheet with it. But iOS mostly takes the bar of words off
+  the keyboard while a menu is open: the sheet goes 27 points down with it, and back when the menu closes. Making the
+  sheet higher for that long was tried. A new height counts only once the keyboard has moved, so the sheet went down and
+  up again at the opening, and up and down at the closing.
 - What is added to the composer goes into one of the parts `ComposerSheet.Part` names, or the sheet is too low by it.
