@@ -70,6 +70,22 @@ struct PostMenuTests {
     #expect((menu.whole + menu.more).joined().allSatisfy { !$0.title.hasPrefix("View ") || $0.title == "View details" })
   }
 
+  /// It says why, in the menus and after a swipe, and never asks first.
+  @Test func aProtectedPostIsNotReposted() async throws {
+    let event = HomeFixtures.event(alice, 100, tags: [["-"]], content: "protected")
+    let post = try #require(HomePost(event: event))
+    let others = Others()
+    others.accounts = [AccountListEntry(account: HomeFixtures.key(8), name: "Bob", canWrite: true)]
+    let menu = menu(post, others: others)
+    let entries = try #require(menu.groups(at: .repost)).joined()
+    let refused = entries.filter { $0.refusal != nil }.map(\.title)
+    #expect(refused == ["Repost from Bob", "Repost"])
+    #expect(menu.whole.joined().filter { $0.refusal != nil }.map(\.title) == ["Repost"])
+    let writer = try await ComposerModelTests().writer()
+    PostMenu(post: post, writer: writer, open: nil).perform(.repost)
+    #expect(writer.reposting == nil && writer.problem == .refused(.protected))
+  }
+
   @Test func aLongPressOnAButtonOffersOnlyWhatWorks() throws {
     let post = try post(by: alice)
     // One account, a post that is open already, and somebody who cannot be zapped.

@@ -95,7 +95,7 @@ extension EventDraft {
   public static func repost(
     of event: Event, seenOn relay: RelayURL? = nil, createdAt: Int64
   ) throws(ComposeRefusal) -> EventDraft {
-    guard !event.tags.contains(where: { $0.name == "-" }) else { throw .protected }
+    guard !event.isProtected else { throw .protected }
     guard !event.hasEnded(at: createdAt) else { throw .ended }
     var tags = [reference(to: event, seenOn: relay), ["p", event.pubkey.hex]]
     if event.kind != 1 { tags += [kindTag(event)] + addressTags(event, seenOn: relay) }
@@ -107,8 +107,14 @@ extension EventDraft {
       kind: event.kind == 1 ? 6 : 16, content: signed.rawJSONString, tags: tags, createdAt: createdAt)
   }
 
+  /// Marked as protected (NIP-70): relays that keep to it take it from its author alone.
+  public var protected: EventDraft {
+    EventDraft(kind: kind, content: content, tags: tags + [Event.protectionTag], createdAt: createdAt)
+  }
+
   /// Asks the relays to delete events of `account` (NIP-09, kind 5): a post, or the reactions or reposts taken back. It
-  /// names the people those events were for, since that is how it finds the relays they went to.
+  /// names the people those events were for, since that is how it finds the relays they went to. A protected one went to
+  /// none of theirs, and they would learn of it only now.
   public static func deletion(
     of events: [Event], by account: PublicKey, createdAt: Int64
   ) throws(ComposeRefusal) -> EventDraft {
@@ -117,7 +123,8 @@ extension EventDraft {
     var tags = events.map { Tag(["e", $0.id.hex]) } + events.flatMap { addressTags($0, seenOn: nil) }
     for tag in events.map(kindTag) where !tags.contains(tag) { tags.append(tag) }
     var told: Set<PublicKey> = [account]
-    for case let person? in events.flatMap({ $0.tags(named: "p") }).map({ $0.value.flatMap(PublicKey.init(hex:)) })
+    let people = events.filter { !$0.isProtected }.flatMap { $0.tags(named: "p") }
+    for case let person? in people.map({ $0.value.flatMap(PublicKey.init(hex:)) })
     where told.insert(person).inserted {
       tags.append(["p", person.hex])
     }

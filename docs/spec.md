@@ -318,8 +318,8 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 ### A post in a list
 
 - Two lines beside the avatar. The first: the display name, then in a fainter colour the `@name` when it says something
-  else, and the time at the right edge. The second: the NIP-05 address, else the short npub. Then the text, media, link
-  card and quote, then the buttons.
+  else, and the time at the right edge, with a small shield before it on a protected post ("Protected posts"). The
+  second: the NIP-05 address, else the short npub. Then the text, media, link card and quote, then the buttons.
 - **A reply says whom and what it answers**: above its text stand "Replying to" with the name and one line of that post,
   in every list. A tap opens the post answered.
 - The time is an age ("20s", "9m", "3h", "2d") that counts on by itself, and the date after a week. Settings, "Date
@@ -993,7 +993,7 @@ The first thing after the first release. An account opened with an npub stays re
   16,384 bytes (about 5,400 Japanese characters) and 500 links, mentions and hashtags; a longer one is refused and stays
   in the composer.
 - A reply tells the answered post's author, the people its text names and, up to 50 people in all, those the answered
-  post named. A post its author marked as protected (NIP-70) cannot be reposted.
+  post named. A post its author protected cannot be reposted ("Protected posts").
 - The heart sends "+", and is filled by a red heart from another app too. A custom emoji is sent with its picture and the
   set it is from.
 - Share offers the post's `nostr:` address, on read-only accounts too. The other buttons of a read-only account say that
@@ -1163,7 +1163,7 @@ The first thing after the first release. An account opened with an npub stays re
 - **Broadcast** sends a post to more relays, whoever wrote it: to those that lack it, or to picked ones, twenty at most.
   It goes on after a relaunch, as one's own posts do.
 - A broadcast signs nothing and works on a read-only account: the relays get the post as its author signed it. Posts that
-  others marked as protected (NIP-70) and messages are not sent on.
+  others protected and messages are not sent on.
 
 **Chosen here:**
 
@@ -1189,6 +1189,26 @@ The first thing after the first release. An account opened with an npub stays re
   lists are not in it.
 - A relay that asks who is writing is answered as for one's own posts: the account's own relays without a question, others
   never. Their refusal stands on the page.
+
+### Protected posts
+
+- **"Protect this post" in the composer's menu** marks a post as one that only its author may hand to a relay (NIP-70). The
+  switch says what that means, and a line in the composer says that it is on.
+- **It goes to the account's own write relays and to nobody else's**, whoever it answers, names or quotes. They hear of it
+  only where they read those relays, which the switch says too. That stays so when it is sent again, after a relaunch, and
+  on the page of its relays, which has no field for another one there.
+- **A small shield stands before the time** of a protected post, whoever wrote it, also where it is quoted. An opened one
+  says "Protected" beside its date.
+- **Nobody reposts it**: the button is grey, and a tap on it says why and offers a quote. In the menus the entry is grey,
+  with the reason under it.
+
+**Chosen here:**
+
+- The switch is off at each new post and is kept with a draft that has something in it. The next post of a thread begins as
+  the one before it.
+- No relay is asked where the people in it read, as that would tell whom it is for. Its deletion names nobody either.
+- It is no secret: whoever reads those relays can read it, and not every relay and app keeps to the mark.
+- A quote is a link and holds nothing of the post, so it stays possible.
 
 ### Pictures in a post
 

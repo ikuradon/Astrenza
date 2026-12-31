@@ -52,6 +52,7 @@ struct ComposerAccountTests {
     let composer = await open(writer, .reply(to: post.id))
     #expect(composer.author.choices.map(\.account) == [shown.publicKey, other.publicKey])
     composer.text = "an answer"
+    composer.isProtected = true
     await composer.addPictures(ComposerPicturesTests.picks(1, 2))
     let server = backend.base.pictures.server
     server.refuse(2, with: .status(413))
@@ -69,7 +70,7 @@ struct ComposerAccountTests {
     await eventually { app.guests.isEmpty && app.closing.isEmpty }
     let sent = try #require(backend.published.first)
     #expect(backend.published.count == 1 && sent.pubkey == other.publicKey && sent.mediaAttachments.count == 2)
-    #expect(sent.tags(named: "e").map(\.value) == [post.id.hex])
+    #expect(sent.tags(named: "e").map(\.value) == [post.id.hex] && sent.isProtected)
     #expect(backend.doubled.isEmpty && app.problem == nil)
     #expect(await open(writer, .reply(to: post.id)).toKeep.isEmpty)
   }

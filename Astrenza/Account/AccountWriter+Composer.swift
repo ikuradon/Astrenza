@@ -93,7 +93,7 @@ extension AccountWriter {
     }
     return FinishedPost(
       text: draft.written(seenOn: relays), emoji: draft.emoji + own, warning: draft.contentWarning,
-      notTold: draft.notTold)
+      notTold: draft.notTold, isProtected: draft.isProtected)
   }
 
   func draft(at place: DraftPlace) async -> ThreadDraft { await drafts.draft(at: place) }
@@ -144,6 +144,8 @@ struct FinishedPost {
   var warning: String?
   /// People it names, or whose conversation it is part of, and does not tell.
   var notTold: Set<PublicKey> = []
+  /// It goes to the account's own relays alone (NIP-70).
+  var isProtected = false
 }
 
 /// Whether a post stands alone, answers one or quotes one, which can be found on that relay.
@@ -153,6 +155,12 @@ enum PostKind {
   case quote(of: Event, seenOn: RelayURL?)
 
   func draft(of post: FinishedPost, by account: PublicKey, createdAt: Int64) throws(ComposeRefusal) -> EventDraft {
+    let draft = try open(post, by: account, createdAt: createdAt)
+    return post.isProtected ? draft.protected : draft
+  }
+
+  private func open(_ post: FinishedPost, by account: PublicKey, createdAt: Int64) throws(ComposeRefusal) -> EventDraft
+  {
     switch self {
     case .alone:
       try .note(

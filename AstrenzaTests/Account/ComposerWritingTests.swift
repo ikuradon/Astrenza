@@ -143,6 +143,27 @@ struct ComposerWritingTests {
 
   // MARK: The draft
 
+  /// Off at each new post, and never lost with a draft: it would go out to everybody.
+  @Test func aProtectedPostStaysSoAndTheNextOneIsNot() async throws {
+    let writer = try await writer()
+    let model = await composer.open(.newPost, writer)
+    #expect(!model.isProtected)
+    model.isProtected = true
+    model.keepDraft()
+    #expect(await !composer.open(.newPost, writer).isProtected, "nothing was written")
+    model.text = "for my own relays"
+    model.keepDraft()
+    let again = await composer.open(.newPost, writer)
+    #expect(again.isProtected)
+    // The rest of a thread is as protected as what it goes on from.
+    again.addPost()
+    again.text = "and more"
+    await again.post()
+    let posts = await composer.sync.published
+    #expect(posts.count == 2 && posts.allSatisfy { $0.tags.filter { $0 == ["-"] }.count == 1 })
+    #expect(await !composer.open(.newPost, writer).isProtected)
+  }
+
   @Test func namesAndTheWarningAreKeptAndPosted() async throws {
     let writer = try await writer()
     let model = await composer.open(.newPost, writer)

@@ -160,6 +160,7 @@ private struct ComposerPage: View {
     part(.after) {
       ComposerNeighbour(model: model, number: model.index + 1).dynamicTypeSize(...besideText)
       ComposerPictureStatus(model: model)
+      ComposerProtectedNote(model: model)
       ComposerSignerNote(model: model)
     }
     if verticalSizeClass != .compact { ComposerPeopleLine(model: model) }

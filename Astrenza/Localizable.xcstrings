@@ -17462,6 +17462,78 @@
         }
       },
       "comment" : "In the composer: how many people the post tells, two at least"
+    },
+    "Protected" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保護"
+          }
+        }
+      },
+      "comment" : "A post its author does not want others to pass on"
+    },
+    "%@  %@ Protected" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@  %2$@ 保護"
+          }
+        }
+      },
+      "comment" : "Under an opened post: its date, a small shield, and that its author does not want others to pass it on"
+    },
+    "Protect this post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この投稿を保護"
+          }
+        }
+      }
+    },
+    "Protected: sent to your own relays only." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保護: 自分の書き込み用リレーだけに送ります。"
+          }
+        }
+      }
+    },
+    "This post is protected, so it is sent to your own relays only." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保護された投稿のため、自分の書き込み用リレーだけに送ります。"
+          }
+        }
+      }
+    },
+    "Only on your own relays. People you answer see it only there." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のリレーだけに送ります。返信の相手も、そこでしか読めません。"
+          }
+        }
+      }
+    },
+    "Protected: sent to your own relays only. Whoever you answer or quote sees it only if they read there." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保護: 自分の書き込み用リレーだけに送ります。返信や引用の相手には、そのリレーを読んでいる場合だけ届きます。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

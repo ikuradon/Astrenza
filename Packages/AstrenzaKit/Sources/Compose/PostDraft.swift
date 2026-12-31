@@ -32,10 +32,12 @@ public struct PostDraft: Hashable, Identifiable, Sendable {
   /// People it does not tell, whether its text names them or the post it answers does. Of this post alone: another one of
   /// its thread has its own. Somebody whose name is taken out and written again is still among them.
   public var notTold: Set<PublicKey>
+  /// It is marked as protected (NIP-70), and goes to no relay but the account's own.
+  public var isProtected: Bool
 
   public init(
     _ text: String = "", id: String = "", mentions: [Mention] = [], emoji: [CustomEmoji] = [],
-    contentWarning: String? = nil, notTold: Set<PublicKey> = []
+    contentWarning: String? = nil, notTold: Set<PublicKey> = [], isProtected: Bool = false
   ) {
     self.id = id
     self.text = text
@@ -43,17 +45,20 @@ public struct PostDraft: Hashable, Identifiable, Sendable {
     self.emoji = emoji
     self.contentWarning = contentWarning
     self.notTold = notTold
+    self.isProtected = isProtected
   }
 
-  /// There is nothing to keep.
-  public var isEmpty: Bool { text.isEmpty && contentWarning == nil }
+  /// There is nothing to keep. A choice who may see the post, or hears of it, is something: its text may still come, or
+  /// be pictures, which are kept elsewhere.
+  public var isEmpty: Bool { text.isEmpty && contentWarning == nil && notTold.isEmpty && !isProtected }
 
   /// Blank space alone is nothing written.
   public var isBlank: Bool { text.allSatisfy(\.isWhitespace) }
 
-  /// An empty one to go on with after this one: as covered as it, and with its people and emoji.
+  /// An empty one to go on with after this one: as covered and as protected as it, and with its people and emoji.
   func following() -> PostDraft {
-    PostDraft(id: UUID().uuidString, mentions: mentions, emoji: emoji, contentWarning: contentWarning)
+    PostDraft(
+      id: UUID().uuidString, mentions: mentions, emoji: emoji, contentWarning: contentWarning, isProtected: isProtected)
   }
 
   /// A text that is cut out of one post of a thread and put into another keeps what it stands for.
@@ -123,7 +128,7 @@ public struct PostDraft: Hashable, Identifiable, Sendable {
   /// Where the text has the name of somebody picked, the longest one that fits. Not inside a word, an address or a
   /// link, and not as the start of a longer word: "@ali" is not in "@alice". A script without spaces goes on after a
   /// name, as in "@花子さん".
-  private var places: [(range: Range<String.Index>, key: PublicKey)] {
+  var places: [(range: Range<String.Index>, key: PublicKey)] {
     let longestFirst = mentions.sorted { $0.name.count > $1.name.count }
     guard !longestFirst.isEmpty else { return [] }
     var places: [(range: Range<String.Index>, key: PublicKey)] = []
@@ -182,7 +187,7 @@ extension PostDraft: ExpressibleByStringLiteral {
 /// have nothing but it.
 extension PostDraft: Codable {
   private enum CodingKeys: String, CodingKey {
-    case text, id, mentions, emoji, contentWarning, notTold
+    case text, id, mentions, emoji, contentWarning, notTold, isProtected
   }
 
   private struct KeptMention: Codable {
@@ -203,7 +208,8 @@ extension PostDraft: Codable {
       },
       emoji: (emoji ?? []).compactMap { CustomEmoji(tag: Tag($0)) },
       contentWarning: try? values.decodeIfPresent(String.self, forKey: .contentWarning),
-      notTold: Set((notTold ?? []).compactMap(PublicKey.init(hex:))))
+      notTold: Set((notTold ?? []).compactMap(PublicKey.init(hex:))),
+      isProtected: (try? values.decodeIfPresent(Bool.self, forKey: .isProtected)) ?? false)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -216,6 +222,7 @@ extension PostDraft: Codable {
     if !emoji.isEmpty { try values.encode(emoji.map(\.tag.fields), forKey: .emoji) }
     try values.encodeIfPresent(contentWarning, forKey: .contentWarning)
     if !notTold.isEmpty { try values.encode(notTold.map(\.hex).sorted(), forKey: .notTold) }
+    if isProtected { try values.encode(true, forKey: .isProtected) }
   }
 }
 

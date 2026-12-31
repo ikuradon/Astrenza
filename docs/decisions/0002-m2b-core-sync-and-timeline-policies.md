@@ -716,7 +716,8 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   took it as well. The relays get the stored JSON byte for byte. A relay that is recorded as `taken` starts over like
   the others, since relays lose posts; it keeps `mayHold` even when it refuses now, so a kind 5 goes there as before.
   `Broadcast.allows` refuses messages, ephemeral events and what others marked as protected (NIP-70), before the store
-  is written. A stored kind 5 of the author refuses it too, since the store keeps what was deleted; one that comes later
+  is written. A protected post of the account's goes to those of the picked relays that are its write relays, and
+  `PublishPlanner` plans no others for it: nobody's relay list is looked for. A stored kind 5 of the author refuses it too, since the store keeps what was deleted; one that comes later
   ends it. AUTH is as for any send: no relay is answered because of a broadcast. The call returns once
   `SyncState.outbox` shows the relays, so the page does not fall back to what was known before.
 - **A check** (`Sync.check`) is one REQ by id to one relay, over the outbox's sockets, with a deadline of 10 seconds. It
