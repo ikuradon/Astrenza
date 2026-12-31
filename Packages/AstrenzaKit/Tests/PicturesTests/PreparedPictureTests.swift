@@ -140,6 +140,8 @@ struct PreparedPictureTests {
     let picture = try Self.prepare(Self.encode(frames, .gif))
     let source = try #require(CGImageSourceCreateWithData(picture.file as CFData, nil))
     #expect(CGImageSourceGetCount(source) == 1 && picture.mediaType == "image/jpeg")
+    #expect(picture.lost == .movement)
+    #expect(try Self.prepare(Self.encode(frames, .tiff)).lost == nil, "two pages do not move")
     #expect(try Self.isRed(picture, 0.25, 0.25) && !Self.isRed(picture, 0.75, 0.75))
   }
 

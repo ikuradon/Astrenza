@@ -25,6 +25,12 @@ public struct PreparedPicture: Sendable {
   public static let maximumFileSize = 5 << 20
   private static let quality = 0.85
 
+  /// What the post does not show of the picked picture, and the composer says beside it.
+  public enum Loss: String, Codable, Sendable {
+    /// It moved, and this is the first of its pictures.
+    case movement
+  }
+
   public let file: Data
   public let mediaType: String
   public let width: Int
@@ -33,6 +39,7 @@ public struct PreparedPicture: Sendable {
   public let blurhash: String?
   /// Of `file`, in lowercase hex.
   public let sha256: String
+  public let lost: Loss?
 
   /// Of a file that is here for this alone, as the system's picker hands one over. It is deleted before it is drawn: that
   /// takes a while, and an app that is killed meanwhile would leave the original, with its place and date, on the disk.
@@ -57,6 +64,7 @@ public struct PreparedPicture: Sendable {
       let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
     else { throw .unreadable }
     guard width <= maximumPixels / height else { throw .tooLarge }
+    lost = Self.isMoving(source) ? .movement : nil
     var side = min(Self.longestSide, max(width, height))
     // A smaller one, for the rare picture whose file is still too big: a large one that is partly transparent.
     while true {
@@ -70,6 +78,12 @@ public struct PreparedPicture: Sendable {
       side = side * 3 / 4
       guard side >= 256 else { throw .tooLarge }
     }
+  }
+
+  /// Other files with more than one picture, such as an icon in several sizes, do not move.
+  private static func isMoving(_ source: CGImageSource) -> Bool {
+    guard CGImageSourceGetCount(source) > 1, let type = CGImageSourceGetType(source) else { return false }
+    return [UTType.gif, .png, .webP].map(\.identifier).contains(type as String)
   }
 
   private struct Drawn {

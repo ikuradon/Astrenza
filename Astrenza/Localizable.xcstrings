@@ -14539,6 +14539,28 @@
           }
         }
       }
+    },
+    "Still" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "静止画"
+          }
+        }
+      },
+      "comment" : "On the thumbnail of a moving picture (GIF), of which only the first picture is posted"
+    },
+    "Posted without its movement" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動きのない画像として投稿されます"
+          }
+        }
+      },
+      "comment" : "A moving picture (GIF), read by VoiceOver"
     }
   },
   "version" : "1.0"

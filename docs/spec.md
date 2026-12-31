@@ -1053,7 +1053,13 @@ The first thing after the first release. An account opened with an npub stays re
 - "Remind me to describe pictures" in Settings, under "Writing posts", off at first: Post then asks when a picture has no
   description, and leads to it or posts all the same.
 - The longest side is 2,048 pixels at most and a file 5 MB. It is a JPEG, or a PNG when one can see through it. A moving
-  picture (GIF) loses its movement: its first picture is posted. Colours are those of sRGB.
+  picture (GIF) loses its movement: its first picture is posted, and "Still" stands on it in the composer, or a sign for
+  it where the picture is narrow. Colours are those of sRGB.
+- "Paste" stands in the menu for whatever was copied and is grey when there is nothing. The button at the empty text is
+  for pictures alone, and is looked at again when the app comes back to the screen.
+- The address that comes with a picture copied in a browser stays out of the text, and so does the name of a file. Of the
+  pictures in a part of a web page those smaller than 100 pixels on a side stay out: they are emoji and icons.
+- A picture that is let go over the text is taken as a pasted one is.
 - Pictures without a text can be posted, also as a quote. The same picture twice is one.
 - A picture that cannot be read, or has more than 67 million pixels, is left out, and the app says so. The others stay.
 - The blurred picture is four parts by three, made on the device. Where one can see through a picture, it is white

@@ -87,12 +87,20 @@ private struct ComposerPictureTile: View {
       if let moveLater { Button("Move later", action: moveLater) }
     }
     .accessibilityLabel(picture.alt.isEmpty ? Text("Picture \(number), not described") : Text(verbatim: picture.alt))
+    .accessibilityValue(
+      isStill
+        ? Text("Posted without its movement", comment: "A moving picture (GIF), read by VoiceOver") : Text(verbatim: "")
+    )
     .accessibilityIdentifier("composer.picture")
+    .overlay {
+      if isStill { GeometryReader { ComposerStillBadge(hasRoom: $0.size.width >= 92) }.allowsHitTesting(false) }
+    }
     .overlay(alignment: .bottomLeading) {
       Button(action: describe) {
         Label("ALT", systemImage: picture.alt.isEmpty ? "plus" : "checkmark")
           .font(.caption.weight(.semibold))
           .labelIconToTitleSpacing(3)
+          .fixedSize()
           .foregroundStyle(.white)
           .padding(.horizontal, 7)
           .padding(.vertical, 3)
@@ -124,8 +132,11 @@ private struct ComposerPictureTile: View {
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 
+  /// It moved, and does not in the post.
+  private var isStill: Bool { picture.lost == .movement }
+
   /// Its own shape, as far as the two buttons leave room. Four of them side by side get narrower, so that all are seen.
-  private var width: CGFloat { height * min(1.6, max(0.8, CGFloat(picture.width) / CGFloat(max(1, picture.height)))) }
+  private var width: CGFloat { max(77, height * min(1.6, CGFloat(picture.width) / CGFloat(max(1, picture.height)))) }
 }
 
 /// Over the tools: where the pictures will go. Without pictures there is nothing to say.
@@ -237,5 +248,30 @@ private struct PictureDescriptionView: View {
       if new.count > ComposerPictures.altLimit { text = String(new.prefix(ComposerPictures.altLimit)) }
       pictures.describe(picture, new)
     }
+  }
+}
+
+/// On the thumbnail of a picture that moved and will not in the post: a word, or a sign where a narrow picture has no room
+/// for it beside the button that removes it. VoiceOver reads it as the value of the picture.
+private struct ComposerStillBadge: View {
+  let hasRoom: Bool
+
+  var body: some View {
+    Group {
+      if hasRoom {
+        Text("Still", comment: "On the thumbnail of a moving picture (GIF), of which only the first picture is posted")
+      } else {
+        Image(systemName: "play.slash.fill")
+      }
+    }
+    .font(.caption.weight(.semibold))
+    .foregroundStyle(.white)
+    .padding(.horizontal, 7)
+    .padding(.vertical, 3)
+    .background(.black.opacity(0.65), in: .capsule)
+    .padding(5)
+    // Higher, it would reach the button below it.
+    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    .accessibilityHidden(true)
   }
 }
