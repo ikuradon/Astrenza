@@ -79,6 +79,31 @@ round the middle of a view and gives them their animations. One view for all of 
 - The stars of a pull (`PullStars`) are a function of how far the list is open, like its drawings, in a view of their own
   that lies under all of them. So they go out by themselves while the list goes back after the lift.
 
+## The page that plays with them
+
+"The far side of the moon" (docs/spec.md) sits on the lists above and has none of its own: `LaunchShow.all`,
+`LaunchOpening`, `PullDrawing.all`, `PlanetKind.all` and `SmallMoment` name what can be chosen and what can be found
+(`AppSurprise`), and a test fails when one of them is missing there. `FarSide` holds the choices. The four places that
+roll the dice ask it first (`LaunchMoment.plan`, `PlanetPick`, `PullDrawing.next`, `SmallMoment.next`), after the
+question whether anything may move at all.
+
+- **What was seen is told by the view that shows it.** A `MovingView` that comes on asks once, after its moment, whether
+  it is on the screen, and again each second while it waits below the end of a list; one whose surprise was found already
+  asks nothing. The start tells it when its cover is gone, a pull when the drawing is whole. The views on the page draw
+  the same things without telling anybody.
+- **The samples run only while their page is on the screen.** The planets and moments are the views of the app. The pulls
+  are a `TimelineView` with a `Canvas`, which this decision is against for a list that loads: here there are four of them
+  on a page that does nothing else, and a finger is played, so each step needs a new drawing anyway. They take 13 to 19%
+  of a core in a debug build on a simulator (2026-12-31), the planets on their page 5%. With "Reduce Motion" and in Low
+  Power Mode it is paused.
+- **The little pictures of "What was found"** are the drawings once more, each held at one moment (`LaunchStage` had that
+  for "Reduce Motion", `SurpriseDrawing.drawStill` is new), drawn into an image of 72 points when its cell is first seen
+  and kept while the page is open.
+- **A start that is played** is the same view in a full-screen cover with a clear background, so that it gives way to the
+  page as it does to Home. It has no `LaunchMoment`, and without one nothing is written down.
+- Another day is a date in the plan of a played start and a kind of planet. It is held in memory only, and the app's clock
+  is not touched: nothing else in the app has another day.
+
 ## The planet of a link card
 
 It lies over the plain card (`ComingPage`), in the room that is kept there for the button of mobile data, so no row

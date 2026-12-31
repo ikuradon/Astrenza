@@ -34,6 +34,7 @@ had no way to read a long post to its end. So:
 | [docs/spec.md](docs/spec.md) | What the app does. Changed in the same pull request as the behaviour |
 | [docs/pitfalls.md](docs/pitfalls.md) | Constraints by area: timeline rows, tests, build, relays, test data. Read the section your change touches |
 | [docs/localisation.md](docs/localisation.md) | How the app speaks Japanese: the style, the words, and how a text gets into the String Catalogs. Read it before adding or changing a text the user sees |
+| [docs/review-notes.md](docs/review-notes.md) | What Apple's review is told of anything that is not obvious in the app |
 | [docs/decisions/](docs/decisions/) | Why things are built the way they are, with the mechanics. A new dependency or a new use of UIKit gets a record; other changes do not need one |
 | [docs/plan/v1-plan.md](docs/plan/v1-plan.md) | The first plan, kept as background |
 | Commit message | Why the change was made |
@@ -101,6 +102,9 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   `LaunchPlan` chooses, `LaunchStage` turns each drawing in `Drawings/` into Core Animation layers (decision 0011), and
   `LaunchTaste` and `LaunchDiary` are what the user may set and what the phone remembers of its starts. When it goes is
   decided by `Account/LaunchCover.swift`.
+- `FarSide/`: "The far side of the moon", the page behind the planet of "About Astrenza": how the app starts and which
+  surprises come (`FarSide`, asked wherever chance picks one), and which this phone has shown (`AppSurprise`). A new
+  start, pull, planet or moment gets its name and hint there.
 - `Loading/`: what shows that something is on its way (decision 0011): the turning planet and those that turn in its
   place now and then (`Planets/`), and the pull of every list (`ListPull`) with its drawings (`PullDrawing`). `Moments/`:
   the small surprises that are no waiting, at the buttons under a post and in the quiet places.
