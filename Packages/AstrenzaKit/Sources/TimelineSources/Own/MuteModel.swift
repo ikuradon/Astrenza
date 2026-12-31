@@ -23,36 +23,13 @@ public struct MuteReadingRefused: Error {
   public init() {}
 }
 
-/// How long a mute made on this device lasts.
-public enum MuteLength: CaseIterable, Hashable, Sendable {
-  case day
-  case week
-  case forGood
-
-  func end(from now: Int64) -> Int64? {
-    switch self {
-    case .day: now + 86_400
-    case .week: now + 7 * 86_400
-    case .forGood: nil
-    }
-  }
-}
-
-/// The person the user is asked about: how long to mute them, or told that this app cannot unmute them.
-public struct MuteQuestion: Hashable, Sendable {
-  public let person: PublicKey
-  public let name: String
-  /// Muted by the account's list from other apps, which is never changed here.
-  public let isListed: Bool
-}
-
 /// What the account mutes (docs/spec.md, "Mutes"): the items made on this device and those of its NIP-51 list, compiled
 /// into the rules the timelines apply. Here the list's private items are in memory only.
 @MainActor @Observable
 public final class MuteModel {
   public let account: PublicKey
   /// The mutes made on this device.
-  public private(set) var items: [MuteItem] = []
+  public internal(set) var items: [MuteItem] = []
   /// The items of the account's list anyone can read, and those only its key can.
   public private(set) var publicItems: [MuteItem] = []
   public private(set) var privateItems: [MuteItem] = []
@@ -61,18 +38,22 @@ public final class MuteModel {
   public private(set) var isPrivatePartUnread = false
   /// It is being read, which takes a moment with a key and may take minutes with a remote signer.
   public private(set) var isReadingPrivatePart = false
-  /// The rules as compiled last: a mute whose time ran out since then still counts (`recompile()`). Each new set has a
-  /// higher version.
+  /// The rules as compiled last. A mute whose time runs out while the app is open is left out at that moment; one that
+  /// ran out while it stood still counts until `recompile()`. Each new set has a higher version.
   public private(set) var rules = MuteRules.none
-  /// What the user is asked before a person is muted, or told; a dialog shows it.
-  public var question: MuteQuestion?
+  /// Whom the user could not unmute; an alert says why.
+  public var notice: MuteNotice?
   /// The last change could not be saved, so nothing changed; an alert says it once.
   public var couldNotSave = false
 
-  @ObservationIgnored private let source: any MuteSource
-  @ObservationIgnored private let now: () -> Int64
+  @ObservationIgnored let source: any MuteSource
+  @ObservationIgnored let now: () -> Int64
+  /// Returns after that long; a test's returns when the test says so.
+  @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+  /// Waits for the next mute to end.
+  @ObservationIgnored private var ending: Task<Void, Never>?
   /// The mutes of this device were read: before, a change would be saved over them.
-  @ObservationIgnored private var readItems = false
+  @ObservationIgnored private(set) var readItems = false
   @ObservationIgnored private var list: Event?
   @ObservationIgnored private var loading: Task<Void, Never>?
   /// The reading of the private part that runs, and whether what it reads or who reads it changed since it began.
@@ -88,11 +69,17 @@ public final class MuteModel {
   /// How long a launch waits for the private part: reading it takes some milliseconds, unless the Keychain is slow.
   static let privatePartWait = Duration.milliseconds(500)
 
-  public init(account: PublicKey, source: any MuteSource, now: @escaping () -> Int64) {
+  public init(
+    account: PublicKey, source: any MuteSource, now: @escaping () -> Int64,
+    sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+  ) {
     self.account = account
     self.source = source
     self.now = now
+    self.sleep = sleep
   }
+
+  deinit { ending?.cancel() }
 
   // MARK: - For the timelines
 
@@ -115,18 +102,30 @@ public final class MuteModel {
     return stream
   }
 
-  /// Compiles the rules for now, without the items that ended: at every change, at launch and at a pull to refresh.
-  /// Nothing is told when they would say the same. Returns the rules now.
+  /// Compiles the rules for now, without the items that ended: at every change, when one ends, at launch and at a pull to
+  /// refresh. Nothing is told when they would say the same. Returns the rules now.
   @discardableResult
   public func recompile() -> MuteRules {
     let time = now()
     if items.contains(where: { $0.hasEnded(at: time) }) { items.removeAll { $0.hasEnded(at: time) } }
-    let all = items + publicItems + privateItems
+    waitForNextEnd()
+    let all = MuteItem.inForce(items, list: publicItems + privateItems)
     guard all != compiled else { return rules }
     compiled = all
     rules = MuteRules(all, account: account, at: time, version: rules.version + 1)
     for follower in followers.values { follower.yield(rules) }
     return rules
+  }
+
+  private func waitForNextEnd() {
+    ending?.cancel()
+    ending = nil
+    guard let end = items.compactMap(\.until).min() else { return }
+    let left = Duration.seconds(max(1, end - now()))
+    ending = Task { [weak self, sleep] in
+      try? await sleep(left)
+      if !Task.isCancelled { self?.recompile() }
+    }
   }
 
   // MARK: - The account's list
@@ -144,60 +143,10 @@ public final class MuteModel {
   public func keyChanged() async { await readPrivatePart(anew: true) }
 
   /// The app came to the front: a key that a locked device kept back can be read now, and a signer nobody reached may be
-  /// reached. Somebody who refused is left alone.
+  /// reached. Somebody who refused is left alone. A mute may have ended while the app stood still.
   public func appBecameActive() async {
-    if isPrivatePartUnread, !wasRefused { await readPrivatePart(anew: false) }
-  }
-
-  // MARK: - On this device
-
-  /// Mutes something typed in or a person. False when it could not be saved.
-  @discardableResult
-  public func mute(_ kind: MuteItem.Kind, _ entry: String, for length: MuteLength) throws(MuteRefusal) -> Bool {
-    let item = try MuteItem.checked(kind, entry, until: length.end(from: now()))
-    return save(items.filter { $0.kind != item.kind || $0.value != item.value } + [item])
-  }
-
-  public func remove(_ item: MuteItem) { save(items.filter { $0 != item }) }
-
-  /// The user hid one post (docs/spec.md, "Mutes"), on this device and for this account alone. False when it could not be
-  /// saved.
-  @discardableResult
-  public func hide(_ post: EventID) -> Bool {
-    isHidden(post) || save(items + [MuteItem(kind: .post, value: post.hex)])
-  }
-
-  public func showAgain(_ post: EventID) { save(items.filter { $0.kind != .post || $0.value != post.hex }) }
-
-  public func isHidden(_ post: EventID) -> Bool { rules.posts.contains(post) }
-
-  /// The hidden posts, the one hidden last first.
-  public var hiddenPosts: [EventID] {
-    items.reversed().filter { $0.kind == .post }.compactMap { EventID(hex: $0.value) }
-  }
-
-  public func isMuted(_ person: PublicKey) -> Bool { rules.people.contains(person) }
-
-  /// "Mute" or "Unmute" was tapped for a person: asks for how long, or unmutes them, or says why it cannot.
-  public func tapped(_ person: PublicKey, name: String) {
-    let own = items.filter { $0.kind == .person && $0.value == person.hex }
-    if !own.isEmpty, !save(items.filter { !own.contains($0) }) { return }
-    let isListed = isMuted(person)
-    if own.isEmpty || isListed { question = MuteQuestion(person: person, name: name, isListed: isListed) }
-  }
-
-  @discardableResult
-  private func save(_ new: [MuteItem]) -> Bool {
-    do {
-      guard readItems else { throw CocoaError(.fileReadUnknown) }
-      try source.save(try MuteItem.storedForm(of: new))
-    } catch {
-      couldNotSave = true
-      return false
-    }
-    items = new
     recompile()
-    return true
+    if isPrivatePartUnread, !wasRefused { await readPrivatePart(anew: false) }
   }
 
   // MARK: - Reading

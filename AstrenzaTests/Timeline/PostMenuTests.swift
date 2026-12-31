@@ -48,6 +48,9 @@ struct PostMenuTests {
     #expect(theirs == [["Hide post"]] + both + [["Mute @Alice"]])
     #expect(own == both + [["Pin to profile", "Delete post"]])
     #expect(titles(menu(try post(by: alice), opens: false).more)?.contains(views) == true)
+    let times = try #require(menu(try post(by: alice)).more.last?.first)
+    #expect(
+      times.children.map(\.title) == ["For 6 hours", "For 1 day", "For 1 week", "For 1 month", "For good"])
     let zapped = menu(try post(by: alice, zaps: true))
     #expect(titles(zapped.more)?.contains(views + ["View zaps", "View details"]) == true)
   }

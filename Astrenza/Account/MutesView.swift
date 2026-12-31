@@ -23,13 +23,8 @@ struct MutesView: View {
       // First, since the lists below it grow.
       FoldingSection(model: folding)
       Section {
-        ForEach(mutes.items.filter { $0.kind != .post }, id: \.self) { item in
-          MuteRow(item: item, names: names) {
-            Button("Remove", systemImage: "minus.circle.fill", role: .destructive) { mutes.remove(item) }
-              .labelStyle(.iconOnly)
-              .buttonStyle(.borderless)
-              .accessibilityIdentifier("mutes.remove")
-          }
+        ForEach(mutes.ownItems, id: \.muted) { item in
+          MuteRow(item: item, mutes: mutes, names: names) { mutes.remove(item) }
         }
       } header: {
         Text("Muted on this device")
@@ -37,7 +32,7 @@ struct MutesView: View {
         Text(
           """
           Mute people from the menu of a post or on their profile. Posts leave your lists, or come back, at the \
-          next refresh.
+          next refresh. How long a mute lasts and whether it is paused stays on this device.
           """)
       }
       NewMuteSection(mutes: mutes)
@@ -70,12 +65,8 @@ struct MutesView: View {
       if mutes.publicItems.isEmpty, mutes.privateItems.isEmpty, unreadPart == nil {
         Text("Nothing").foregroundStyle(.secondary)
       }
-      ForEach(mutes.publicItems, id: \.self) { MuteRow(item: $0, names: names) { EmptyView() } }
-      ForEach(mutes.privateItems, id: \.self) { item in
-        MuteRow(item: item, names: names) {
-          Image(systemName: "lock.fill").foregroundStyle(.secondary).accessibilityLabel("Private")
-        }
-      }
+      ForEach(mutes.publicItems, id: \.self) { MuteRow(item: $0, mutes: mutes, names: names) }
+      ForEach(mutes.privateItems, id: \.self) { MuteRow(item: $0, mutes: mutes, names: names, isPrivate: true) }
       if let unreadPart {
         Label(unreadPart, systemImage: "lock")
           .foregroundStyle(.secondary)
@@ -85,29 +76,49 @@ struct MutesView: View {
     } header: {
       Text("From your Nostr mute list")
     } footer: {
-      Text("Written by your other apps. Astrenza applies this list and never changes it.")
+      Text(
+        "Written by your other apps. Astrenza applies this list and never changes it. A pause counts on this device only."
+      )
     }
   }
 }
 
-/// One muted person, word, hashtag, pattern or conversation, and when it ends.
-private struct MuteRow<Trailing: View>: View {
+/// One muted person, word, hashtag, pattern or conversation, when it ends, and the buttons to pause it and to remove it.
+private struct MuteRow: View {
   let item: MuteItem
+  let mutes: MuteModel
   let names: [PublicKey: String]
-  @ViewBuilder let trailing: Trailing
+  var isPrivate = false
+  /// Nil for one of the account's list.
+  var remove: (() -> Void)?
 
   var body: some View {
-    HStack {
+    HStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: value).lineLimit(1)
+        Text(verbatim: value).lineLimit(1).foregroundStyle(isPaused ? .secondary : .primary)
         Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("mutes.item")
-      trailing
+      if isPrivate { Image(systemName: "lock.fill").foregroundStyle(.secondary).accessibilityLabel("Private") }
+      Group {
+        Button(isPaused ? "Mute again" : "Pause", systemImage: isPaused ? "play.circle" : "pause.circle") {
+          if isPaused { mutes.resume(item) } else { mutes.pause(item) }
+        }
+        .accessibilityIdentifier("mutes.pause")
+        if let remove {
+          Button("Remove", systemImage: "minus.circle.fill", role: .destructive, action: remove)
+            .accessibilityIdentifier("mutes.remove")
+        }
+      }
+      .labelStyle(.iconOnly)
+      .buttonStyle(.borderless)
+      .frame(minWidth: 44, minHeight: 32)
     }
   }
+
+  private var isPaused: Bool { mutes.isPaused(item) }
 
   private var value: String {
     switch item.kind {
@@ -119,9 +130,10 @@ private struct MuteRow<Trailing: View>: View {
   }
 
   private var detail: String {
-    guard let until = item.until else { return item.kind.title }
+    let kind = isPaused ? String(localized: "\(item.kind.title), paused") : item.kind.title
+    guard let until = item.until else { return kind }
     let end = Date(timeIntervalSince1970: TimeInterval(until)).formatted(date: .abbreviated, time: .shortened)
-    return String(localized: "\(item.kind.title), until \(end)")
+    return String(localized: "\(kind), until \(end)")
   }
 }
 
@@ -177,6 +189,8 @@ private struct NewMuteSection: View {
 }
 
 extension MuteItem {
+  /// What it mutes: the same row while it is paused.
+  fileprivate var muted: MuteItem { MuteItem(kind: kind, value: value) }
   fileprivate var person: PublicKey? { kind == .person ? PublicKey(hex: value) : nil }
 }
 

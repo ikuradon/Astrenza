@@ -4203,26 +4203,6 @@
         }
       }
     },
-    "Mute @%@?" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "@%@をミュートしますか？"
-          }
-        }
-      }
-    },
-    "Mute people from the menu of a post or on their profile. Posts leave your lists, or come back, at the next refresh." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ユーザをミュートするには、投稿のメニューかプロフィールを開きます。変更は、次に一覧を更新したときに反映されます。"
-          }
-        }
-      }
-    },
     "Mute this person" : {
       "localizations" : {
         "ja" : {
@@ -8463,16 +8443,6 @@
         }
       }
     },
-    "Their posts leave your lists at the next refresh. Only this device knows." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "次に一覧を更新すると、この人の投稿は表示されなくなります。ミュートしたことは、このiPhoneの外には伝わりません。"
-          }
-        }
-      }
-    },
     "There may be more replies" : {
       "comment" : "Under the button \"Load more replies\"",
       "localizations" : {
@@ -9772,16 +9742,6 @@
         }
       }
     },
-    "Written by your other apps. Astrenza applies this list and never changes it." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ほかのアプリで作ったリストです。Astrenzaでも適用しますが、書き換えることはありません。"
-          }
-        }
-      }
-    },
     "wss://relay.example.com" : {
       "localizations" : {
         "ja" : {
@@ -9871,16 +9831,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最新のプロフィールを読み取れなかったため、変更していません。このまま変更すると、ほかのアプリが保存した内容が失われます。"
-          }
-        }
-      }
-    },
-    "Your Nostr mute list, which other apps write, mutes them. Astrenza never changes it: unmute them there." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ほかのアプリで作ったNostrのミュートリストに入っています。Astrenzaはこのリストを書き換えないため、ミュートの解除はそのアプリで行ってください。"
           }
         }
       }
@@ -15475,6 +15425,118 @@
         }
       },
       "comment" : "VoiceOver, on the number of quotes under a post"
+    },
+    "For 6 hours" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "6時間"
+          }
+        }
+      }
+    },
+    "For 1 month" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1か月"
+          }
+        }
+      }
+    },
+    "Only this device knows" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの人には伝わりません"
+          }
+        }
+      },
+      "comment" : "Over the times to mute somebody for, in a menu: nobody is told and nothing is published."
+    },
+    "Pause the mute" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミュートを一時停止"
+          }
+        }
+      }
+    },
+    "Mute @%@ again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "@%@のミュートを再開"
+          }
+        }
+      }
+    },
+    "Mute this person again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミュートを再開"
+          }
+        }
+      }
+    },
+    "Mute again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミュートを再開"
+          }
+        }
+      }
+    },
+    "%@, paused" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@・一時停止中"
+          }
+        }
+      },
+      "comment" : "What is muted, such as \"Person\", and that the mute is paused."
+    },
+    "Your Nostr mute list, which other apps write, mutes them. Astrenza never changes it: unmute them there, or pause the mute on this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのアプリで作ったNostrのミュートリストに入っています。Astrenzaはこのリストを書き換えないため、ミュートの解除はほかのアプリで行ってください。このiPhoneだけでミュートを一時停止することもできます。"
+          }
+        }
+      }
+    },
+    "Mute people from the menu of a post or on their profile. Posts leave your lists, or come back, at the next refresh. How long a mute lasts and whether it is paused stays on this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ユーザをミュートするには、投稿のメニューかプロフィールを開きます。変更は、次に一覧を更新したときに反映されます。期間と一時停止は、このiPhoneだけに保存します。"
+          }
+        }
+      }
+    },
+    "Written by your other apps. Astrenza applies this list and never changes it. A pause counts on this device only." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのアプリで作ったリストです。Astrenzaでも適用しますが、書き換えることはありません。一時停止しても、このiPhoneだけに反映されます。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

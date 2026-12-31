@@ -85,7 +85,6 @@ struct ProfileView: View {
   }
 
   private func menu(of author: PublicKey, _ writer: AccountWriter) -> some View {
-    let isMuted = writer.mutes.isMuted(author)
     let isTimeline = timelines.shows(.home(of: author))
     // Names are read at the tap: the profile may arrive after the menu was made.
     return Menu("More", systemImage: "ellipsis") {
@@ -116,9 +115,9 @@ struct ProfileView: View {
       if let alerts {
         PostBellButton(alerts: alerts, person: author, account: writer.account, problem: $bellProblem)
       }
-      Button(
-        isMuted ? "Unmute this person" : "Mute this person", systemImage: isMuted ? "speaker.wave.2" : "speaker.slash"
-      ) { writer.mutes.tapped(author, name: model.shownName(of: author)) }
+      MenuItems {
+        [PersonMenu.mutes(of: author, as: .this { model.shownName(of: author) }, writer: writer)]
+      }
       if let event = showEvent(of: author, writer) { MenuItems { [[event]] } }
     }
     .accessibilityIdentifier("profile.menu")

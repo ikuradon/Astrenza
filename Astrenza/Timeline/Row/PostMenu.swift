@@ -5,31 +5,6 @@ import TimelineSources
 import UIKit
 import ZapCore
 
-/// One entry of a post's menus. The timelines and a post's detail show them as a menu of UIKit's, the lists SwiftUI draws
-/// (`ListedPost`) as one of SwiftUI's (`PostMenuButtons`).
-struct PostMenuItem {
-  let title: String
-  let symbol: String
-  var isDestructive = false
-  /// It opens these instead of doing something.
-  var children: [PostMenuItem] = []
-  var perform: @MainActor () -> Void = {}
-
-  /// The groups as UIKit shows them, a line between two.
-  @MainActor static func menu(_ groups: [[PostMenuItem]]) -> UIMenu {
-    UIMenu(
-      children: groups.map { group in
-        UIMenu(options: .displayInline, children: group.map(\.element))
-      })
-  }
-
-  @MainActor private var element: UIMenuElement {
-    let image = UIImage(systemName: symbol)
-    guard children.isEmpty else { return UIMenu(title: title, image: image, children: children.map(\.element)) }
-    return UIAction(title: title, image: image, attributes: isDestructive ? .destructive : []) { _ in perform() }
-  }
-}
-
 /// What a post's menus offer (docs/spec.md, W10), in groups: the menu button's, a long press on one of the buttons, and
 /// a long press on the post, which has it all. The same for everybody's posts, but for zapping, muting and deleting.
 @MainActor
@@ -51,7 +26,7 @@ struct PostMenu {
   var more: [[PostMenuItem]] {
     filled([
       [hide], [relays], [translate], [copyAddress, browser], PostList.allCases.map(view) + [details],
-      isOwn ? [pin, delete] : [mute], [event],
+      isOwn ? [pin, delete] : mutes, [event],
     ])
   }
 
@@ -60,7 +35,7 @@ struct PostMenu {
     filled([
       [reply, repost, quote, react, chooseEmoji, zap], links, [hide], [relays],
       [translate, copyText, copyAddress, share, browser], PostList.allCases.map(view),
-      isOwn ? [pin, delete] : [mute], [event],
+      isOwn ? [pin, delete] : mutes, [event],
     ])
   }
 
@@ -263,13 +238,9 @@ struct PostMenu {
     }
   }
 
-  private var mute: PostMenuItem {
+  private var mutes: [PostMenuItem?] {
     let name = NotSentSection.line(post.profile?.name ?? HomeKeyLabel.short(post.author))
-    let isMuted = writer.mutes.isMuted(post.author)
-    return PostMenuItem(
-      title: isMuted ? String(localized: "Unmute @\(name)") : String(localized: "Mute @\(name)"),
-      symbol: isMuted ? "speaker.wave.2" : "speaker.slash"
-    ) { writer.mutes.tapped(post.author, name: name) }
+    return PersonMenu.mutes(of: post.author, as: .named(name), writer: writer)
   }
 
   /// On the account's profile, where its notes can stand: not one that no relay has yet.
@@ -342,32 +313,6 @@ struct PostMenuButtons: View {
 
   var body: some View {
     MenuItems { menu.map { menu in place.flatMap(menu.groups) ?? menu.whole } ?? [] }
-  }
-}
-
-/// The groups of a menu as SwiftUI shows them. Asked for when the menu opens, not with every row.
-struct MenuItems: View {
-  let groups: () -> [[PostMenuItem]]
-
-  init(_ groups: @escaping () -> [[PostMenuItem]]) { self.groups = groups }
-
-  var body: some View {
-    ForEach(Array(groups().enumerated()), id: \.offset) { _, group in Section { items(group) } }
-  }
-
-  /// By their place: two accounts may have one name.
-  private func items(_ items: [PostMenuItem]) -> some View {
-    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-      if item.children.isEmpty {
-        Button(item.title, systemImage: item.symbol, role: item.isDestructive ? .destructive : nil) { item.perform() }
-      } else {
-        Menu(item.title, systemImage: item.symbol) {
-          ForEach(Array(item.children.enumerated()), id: \.offset) { _, child in
-            Button(child.title, systemImage: child.symbol) { child.perform() }
-          }
-        }
-      }
-    }
   }
 }
 

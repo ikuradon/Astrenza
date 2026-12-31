@@ -1397,14 +1397,18 @@ The first thing after the first release. An account opened with an npub stays re
 
 ## Mutes
 
-- People, words, hashtags and regular expressions can be muted, each for 1 day, for 1 week or for good. What is muted
-  here stays on this device and is never published. A read-only account can mute too.
+- People, words, hashtags and regular expressions can be muted, each for 6 hours, 1 day, 1 week, 1 month or for good.
+  What is muted here stays on this device and is never published. A read-only account can mute too.
+- A mute can be paused and go on again, without being removed: from the same menu, and in Settings.
+- **Times and pauses are this device's alone.** The list other apps share has neither: a mute of that list can be paused
+  here, and then counts on this device no more, while the list says what it said.
 - The account's mute list from other apps (NIP-51: people, words, hashtags and conversations, its public and its private
   part) is read and applied as well, and never changed.
 - A person is muted from the menu of a post or on their profile, the rest in Settings under "Mutes and spam", which
   lists everything that is muted and removes what was muted here.
 - What is muted leaves every list. Nothing on screen moves for it (H9): a new mute dims the posts shown, and they leave at
-  the next pull or launch. Posts of a mute that ended or was removed come back then.
+  the next pull or launch. Posts of a mute that ended, was paused or was removed come back then. A mute ends at its second
+  while the app is open, at the next look at the app otherwise, and for the notifications at the next look for news.
 - **"Hide post"** in a post's menu takes this one post out of every list of the account, on this device alone. Nothing is
   written, nobody is told, and what others answer to it stays. The row it was tapped on goes at once, and the next post
   takes its top. In a conversation the post is one line there, so its answers keep their place. "Mutes and spam" lists
@@ -1412,6 +1416,7 @@ The first thing after the first release. An account opened with an npub stays re
 
 **Chosen here:**
 
+- The menu entry opens the times at once, no question follows. A month is 30 days. The time of a paused mute runs on.
 - Of a post's text the first 16,384 characters are searched.
 - A word is found without regard to case and width. Where it begins or ends with a letter or digit of a script written
   with spaces, it must begin or end a word there: "art" is not found in "start", but "AI" is in "生成AIは". Japanese,
@@ -1435,7 +1440,7 @@ The first thing after the first release. An account opened with an npub stays re
   decrypt it, one question at a time; until it has, the same holds. After a no, or no answer, it is asked again at the
   next launch or pull; when it could not be reached, also when the app comes to the front. What it decrypted is kept on
   this device, encrypted as messages are, so it is asked once for each version of the list.
-- Somebody that list mutes cannot be unmuted here. The app says so.
+- Somebody that list mutes cannot be unmuted here. The app says so and offers the pause.
 - Posts muted for anything but their author still count in the unread pill until they are loaded.
 - A gap marker counts muted people like everybody else, so a tap on one can bring nothing to see.
 

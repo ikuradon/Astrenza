@@ -22,14 +22,27 @@ public struct MuteItem: Hashable, Sendable {
   public let value: String
   /// The end of the mute (Unix seconds); nil: it stays until it is removed.
   public var until: Int64?
+  /// The user paused it on this device: it mutes nothing until they say so, and its end comes meanwhile too.
+  public var isPaused: Bool
 
-  public init(kind: Kind, value: String, until: Int64? = nil) {
+  public init(kind: Kind, value: String, until: Int64? = nil, isPaused: Bool = false) {
     self.kind = kind
     self.value = value
     self.until = until
+    self.isPaused = isPaused
   }
 
   public func hasEnded(at time: Int64) -> Bool { until.map { $0 <= time } ?? false }
+
+  /// Whether both are about the same person, word or post, however long.
+  public func isSame(as other: MuteItem) -> Bool { kind == other.kind && value == other.value }
+
+  /// What mutes: the items of this device and those of the account's `list`, which is never changed. One that is paused
+  /// here counts nowhere, whoever wrote it.
+  public static func inForce(_ own: [MuteItem], list: [MuteItem]) -> [MuteItem] {
+    let paused = own.filter(\.isPaused)
+    return own.filter { !$0.isPaused } + list.filter { item in !paused.contains { $0.isSame(as: item) } }
+  }
 }
 
 /// The mutes of an account at one moment, compiled into one test. It says which events are muted and never why; the
@@ -49,12 +62,14 @@ public struct MuteRules: Sendable {
   private let hashtags: [[Unicode.Scalar]]
   private let patterns: [MutePattern]
 
-  /// `time`: items that ended by then are left out.
+  /// `time`: items that ended by then are left out, and so are those paused.
   public init(_ items: [MuteItem], account: PublicKey?, at time: Int64, version: Int) {
     self.version = version
     self.account = account
     var values: [MuteItem.Kind: [String]] = [:]
-    for item in items where !item.hasEnded(at: time) { values[item.kind, default: []].append(item.value) }
+    for item in items where !item.hasEnded(at: time) && !item.isPaused {
+      values[item.kind, default: []].append(item.value)
+    }
     people = Set((values[.person] ?? []).compactMap(PublicKey.init(hex:))).filter { $0 != account }
     conversations = Set((values[.conversation] ?? []).compactMap(EventID.init(hex:)))
     posts = Set((values[.post] ?? []).compactMap(EventID.init(hex:)))

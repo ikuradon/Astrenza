@@ -19,7 +19,7 @@ extension AccountWriter {
   func closeSheets() {
     (composing, isEditingProfile, zapping, lists.choosing) = (nil, false, nil, nil)
     (showingRelays, showingEvent, choosingEmoji, reacting) = (nil, nil, nil, nil)
-    (sharing, translating, reposting, deleting, discarding, mutes.question) = (nil, nil, nil, nil, nil, nil)
+    (sharing, translating, reposting, deleting, discarding, mutes.notice) = (nil, nil, nil, nil, nil, nil)
   }
 }
 

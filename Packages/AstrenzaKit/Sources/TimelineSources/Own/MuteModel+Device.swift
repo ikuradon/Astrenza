@@ -1,0 +1,104 @@
+import Foundation
+import HomeTimeline
+import NostrKit
+
+/// How long a mute made on this device lasts.
+public enum MuteLength: CaseIterable, Hashable, Sendable {
+  case sixHours
+  case day
+  case week
+  case month
+  case forGood
+
+  func end(from now: Int64) -> Int64? {
+    switch self {
+    case .sixHours: now + 6 * 3_600
+    case .day: now + 86_400
+    case .week: now + 7 * 86_400
+    // Of any length: the day of the month is nothing anybody waits for.
+    case .month: now + 30 * 86_400
+    case .forGood: nil
+    }
+  }
+}
+
+/// The person the user is told about: the account's list from other apps mutes them, which is never changed here.
+public struct MuteNotice: Hashable, Sendable {
+  public let person: PublicKey
+  public let name: String
+}
+
+/// The mutes made on this device, and what is paused on it.
+extension MuteModel {
+  /// Mutes something typed in or a person. False when it could not be saved.
+  @discardableResult
+  public func mute(_ kind: MuteItem.Kind, _ entry: String, for length: MuteLength) throws(MuteRefusal) -> Bool {
+    let item = try MuteItem.checked(kind, entry, until: length.end(from: now()))
+    return save(items.filter { !$0.isSame(as: item) } + [item])
+  }
+
+  public func remove(_ item: MuteItem) { save(items.filter { !$0.isSame(as: item) }) }
+
+  /// The user hid one post (docs/spec.md, "Mutes"), on this device and for this account alone. False when it could not be
+  /// saved.
+  @discardableResult
+  public func hide(_ post: EventID) -> Bool {
+    isHidden(post) || save(items + [MuteItem(kind: .post, value: post.hex)])
+  }
+
+  public func showAgain(_ post: EventID) { save(items.filter { $0.kind != .post || $0.value != post.hex }) }
+
+  public func isHidden(_ post: EventID) -> Bool { rules.posts.contains(post) }
+
+  /// The hidden posts, the one hidden last first.
+  public var hiddenPosts: [EventID] {
+    items.reversed().filter { $0.kind == .post }.compactMap { EventID(hex: $0.value) }
+  }
+
+  public func isMuted(_ person: PublicKey) -> Bool { rules.people.contains(person) }
+
+  /// "Unmute" was tapped for a person: unmutes them, or says why it cannot.
+  public func unmute(_ person: PublicKey, name: String) {
+    let item = MuteItem(kind: .person, value: person.hex)
+    if items.contains(where: item.isSame), !save(items.filter { !$0.isSame(as: item) }) { return }
+    if isMuted(person) { notice = MuteNotice(person: person, name: name) }
+  }
+
+  /// Pauses a mute, of this device or of the account's list, on this device alone: what it mutes comes back as after its
+  /// end, and the mute is still there.
+  public func pause(_ item: MuteItem) {
+    var paused = items.first(where: item.isSame) ?? item
+    paused.isPaused = true
+    // The list's goes on without an end.
+    if isListed(item) { paused.until = nil }
+    save(items.contains(where: item.isSame) ? items.map { $0.isSame(as: item) ? paused : $0 } : items + [paused])
+  }
+
+  /// It mutes again, as long as it did.
+  public func resume(_ item: MuteItem) {
+    // One of the list is on this device only for its pause.
+    guard !isListed(item) else { return remove(item) }
+    save(items.map { $0.isSame(as: item) ? MuteItem(kind: $0.kind, value: $0.value, until: $0.until) : $0 })
+  }
+
+  public func isPaused(_ item: MuteItem) -> Bool { items.contains { $0.isPaused && $0.isSame(as: item) } }
+
+  private func isListed(_ item: MuteItem) -> Bool { (publicItems + privateItems).contains(where: item.isSame) }
+
+  /// The mutes made here, without the hidden posts and what only pauses one of the list.
+  public var ownItems: [MuteItem] { items.filter { $0.kind != .post && !($0.isPaused && isListed($0)) } }
+
+  @discardableResult
+  private func save(_ new: [MuteItem]) -> Bool {
+    do {
+      guard readItems else { throw CocoaError(.fileReadUnknown) }
+      try source.save(try MuteItem.storedForm(of: new))
+    } catch {
+      couldNotSave = true
+      return false
+    }
+    items = new
+    recompile()
+    return true
+  }
+}
