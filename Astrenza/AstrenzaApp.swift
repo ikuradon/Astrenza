@@ -14,5 +14,6 @@ struct AstrenzaApp: App {
     WindowGroup {
       ContentView()
     }
+    .backgroundTask(.appRefresh(AlertSchedule.identifier)) { await AppParts.alerts.wake() }
   }
 }

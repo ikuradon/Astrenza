@@ -12,26 +12,53 @@ final class Alerts {
   @ObservationIgnored let books: AlertBooks
   /// The app's screens, once it has some.
   @ObservationIgnored weak var app: AppModel?
-  private(set) var way: AlertWay
+  private(set) var way = AlertWay.off
+  @ObservationIgnored private let schedule: AlertSchedule
   @ObservationIgnored let isInFront: () -> Bool
   @ObservationIgnored let now: () -> Int64
   @ObservationIgnored private var check: AlertCheck?
   @ObservationIgnored private var looking: Task<Void, Never>?
 
   init(
-    backend: any AccountBackend,
+    backend: any AccountBackend, schedule: AlertSchedule = AlertSchedule(),
     isInFront: @escaping () -> Bool = { UIApplication.shared.applicationState != .background },
     now: @escaping () -> Int64 = { Int64(Date.now.timeIntervalSince1970) }
   ) {
     self.backend = backend
     books = AlertBooks(backend: backend)
+    self.schedule = schedule
     self.isInFront = isInFront
     self.now = now
-    way = Self.storedWay(in: backend.preferences)
+    way = storedWay ?? .off
   }
 
-  private static func storedWay(in preferences: any PreferenceStore) -> AlertWay {
-    (preferences.object(forKey: AppPreferences.Name.alertWay.rawValue) as? String).flatMap(AlertWay.init) ?? .off
+  /// Nil: never chosen, or not to be read before the iPhone was unlocked for the first time.
+  private var storedWay: AlertWay? {
+    (backend.preferences.object(forKey: AppPreferences.Name.alertWay.rawValue) as? String).flatMap(AlertWay.init)
+  }
+
+  // MARK: When
+
+  func choose(_ way: AlertWay) {
+    self.way = way
+    backend.preferences.set(way.rawValue, forKey: AppPreferences.Name.alertWay.rawValue)
+    guard way == .off else { return }
+    schedule.cancel()
+    endLook()
+  }
+
+  /// The app went to the background: from now on iOS may wake it.
+  func appLeft() async { if way == .wake { await schedule.request() } }
+
+  /// iOS woke the app. The next time is asked for first of all: this one can be cut off at any moment.
+  func wake() async {
+    guard storedWay != .off else { return schedule.cancel() }
+    await schedule.request()
+    await withTaskCancellationHandler {
+      await look()
+    } onCancel: {
+      Task { @MainActor in self.endLook() }
+    }
   }
 
   // MARK: The look for news
@@ -40,7 +67,7 @@ final class Alerts {
   /// new.
   func look(limits: AlertCheck.Limits = .init()) async {
     // iOS may have started the app before anything could be read (`LiveAccountBackend.canReadStores`).
-    way = Self.storedWay(in: backend.preferences)
+    way = storedWay ?? .off
     guard way == .wake, !isInFront(), looking == nil else { return }
     let check = AlertCheck(backend: backend, app: { [weak self] in self?.app }, limits: limits, now: now)
     let looking = Task { await check.run { account, news in self.tell(news, of: account) } }

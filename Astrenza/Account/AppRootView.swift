@@ -41,7 +41,11 @@ private struct AppScreen: View {
     // Whoever was told to make room does it outside the app, or leaves the app after it.
     .onChange(of: scenePhase) {
       app.backend.draftKeepers.retry()
-      if scenePhase == .active { app.alerts.endLook() }
+      switch scenePhase {
+      case .active: app.alerts.endLook()
+      case .background: Task { await app.alerts.appLeft() }
+      default: break
+      }
     }
   }
 }
