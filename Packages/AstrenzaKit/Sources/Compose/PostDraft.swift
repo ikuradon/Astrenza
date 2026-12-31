@@ -29,16 +29,20 @@ public struct PostDraft: Hashable, Identifiable, Sendable {
   public private(set) var emoji: [CustomEmoji]
   /// The reason the post is covered for, which may be empty; `nil`: it is not covered.
   public var contentWarning: String?
+  /// People it does not tell, whether its text names them or the post it answers does. Of this post alone: another one of
+  /// its thread has its own. Somebody whose name is taken out and written again is still among them.
+  public var notTold: Set<PublicKey>
 
   public init(
     _ text: String = "", id: String = "", mentions: [Mention] = [], emoji: [CustomEmoji] = [],
-    contentWarning: String? = nil
+    contentWarning: String? = nil, notTold: Set<PublicKey> = []
   ) {
     self.id = id
     self.text = text
     self.mentions = mentions
     self.emoji = emoji
     self.contentWarning = contentWarning
+    self.notTold = notTold
   }
 
   /// There is nothing to keep.
@@ -178,7 +182,7 @@ extension PostDraft: ExpressibleByStringLiteral {
 /// have nothing but it.
 extension PostDraft: Codable {
   private enum CodingKeys: String, CodingKey {
-    case text, id, mentions, emoji, contentWarning
+    case text, id, mentions, emoji, contentWarning, notTold
   }
 
   private struct KeptMention: Codable {
@@ -190,6 +194,7 @@ extension PostDraft: Codable {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     let mentions = try? values.decodeIfPresent([KeptMention].self, forKey: .mentions)
     let emoji = try? values.decodeIfPresent([[String]].self, forKey: .emoji)
+    let notTold = try? values.decodeIfPresent([String].self, forKey: .notTold)
     self.init(
       try values.decode(String.self, forKey: .text),
       id: (try? values.decodeIfPresent(String.self, forKey: .id)) ?? "",
@@ -197,7 +202,8 @@ extension PostDraft: Codable {
         PublicKey(hex: kept.key).map { Mention(name: kept.name, key: $0) }
       },
       emoji: (emoji ?? []).compactMap { CustomEmoji(tag: Tag($0)) },
-      contentWarning: try? values.decodeIfPresent(String.self, forKey: .contentWarning))
+      contentWarning: try? values.decodeIfPresent(String.self, forKey: .contentWarning),
+      notTold: Set((notTold ?? []).compactMap(PublicKey.init(hex:))))
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -209,6 +215,7 @@ extension PostDraft: Codable {
     }
     if !emoji.isEmpty { try values.encode(emoji.map(\.tag.fields), forKey: .emoji) }
     try values.encodeIfPresent(contentWarning, forKey: .contentWarning)
+    if !notTold.isEmpty { try values.encode(notTold.map(\.hex).sorted(), forKey: .notTold) }
   }
 }
 

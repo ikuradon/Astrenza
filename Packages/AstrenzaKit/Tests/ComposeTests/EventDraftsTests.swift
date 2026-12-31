@@ -278,7 +278,7 @@ struct ReplyDraftTests {
       return Tag(["p", key.hex])
     }
     let draft = try EventDraft.reply("why", to: note(alice, "hey", crowd), by: me.publicKey, createdAt: now)
-    #expect(draft.tags.filter { $0.name == "p" }.count == EventDraft.peopleLimit)
+    #expect(draft.tags.filter { $0.name == "p" }.count == PostContext.peopleLimit)
   }
 
   @Test func onlyNotesAreAnswered() {
