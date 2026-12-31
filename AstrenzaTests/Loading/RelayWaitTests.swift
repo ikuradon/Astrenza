@@ -82,7 +82,7 @@ struct RelayWaitTests {
   /// Mentions and Messages ask each relay on, page after page, and one relay for more than one thing: it is there with
   /// the last of them.
   @Test func aRelayIsThereWithTheLastThatItWasAskedFor() async {
-    let relays = (1...3).map { RelayURL("wss://relay-\($0).example.com") }
+    let relays = (1...3).map { RelayURL("wss://\($0).relay.example.com") }
     let posts = [100, 200, 300].map { alice.sign(createdAt: $0, kind: 1, content: "note \($0)") }
     let sync = FakeSync()
     await sync.setAnswersPulls(true)
@@ -151,7 +151,7 @@ extension HomeTimelineModelTests {
     let (task, started) = await running(model)
     defer { task.cancel() }
     let first = try #require(started?.pulls?.first)
-    let relays = (1...4).map { RelayURL("wss://relay-\($0).example.com") }
+    let relays = (1...4).map { RelayURL("wss://\($0).relay.example.com") }
     var plan = OutboxPlan()
     plan.relays = relays
     let summary = PlanSummary(plan, routes: [:])
