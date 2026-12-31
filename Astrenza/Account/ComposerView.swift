@@ -4,6 +4,7 @@ import Pictures
 import Store
 import SwiftUI
 import TimelineSources
+import UIKit
 
 /// What is written in the composer.
 enum ComposerField: Hashable {
@@ -18,18 +19,20 @@ struct ComposerView: View {
   @State private var sheet = ComposerSheet()
   /// The account that writes is not the one shown: the title says which it is.
   private let isGuest: Bool
+  /// Where what was copied is; a test has its own.
+  private let clipboard: UIPasteboard
 
   init(writer: AccountWriter, place: DraftPlace, mentioning person: ComposedPerson? = nil, isGuest: Bool = false) {
     self.init(model: ComposerModel(writer: writer, place: place, mentioning: person), isGuest: isGuest)
   }
 
-  init(model: ComposerModel, isGuest: Bool = false) {
-    self.isGuest = isGuest
+  init(model: ComposerModel, isGuest: Bool = false, clipboard: UIPasteboard = .general) {
+    (self.isGuest, self.clipboard) = (isGuest, clipboard)
     _model = State(initialValue: model)
   }
 
   var body: some View {
-    ComposerPage(model: model, sheet: sheet, isGuest: isGuest) {
+    ComposerPage(model: model, sheet: sheet, isGuest: isGuest, clipboard: clipboard) {
       model = ComposerModel(writer: model.writer, place: $0)
     }
     .id(ObjectIdentifier(model))
@@ -43,6 +46,7 @@ private struct ComposerPage: View {
   @Bindable var model: ComposerModel
   let sheet: ComposerSheet
   let isGuest: Bool
+  let clipboard: UIPasteboard
   let openDraft: (DraftPlace) -> Void
   @State private var posting: Task<Void, Never>?
   /// Pictures nobody described yet: whether to post them so.
@@ -58,14 +62,16 @@ private struct ComposerPage: View {
   @Environment(\.verticalSizeClass) private var verticalSizeClass
   @Environment(\.scenePhase) private var scenePhase
 
-  init(model: ComposerModel, sheet: ComposerSheet, isGuest: Bool, openDraft: @escaping (DraftPlace) -> Void) {
-    self.model = model
-    self.sheet = sheet
-    self.isGuest = isGuest
-    self.openDraft = openDraft
+  init(
+    model: ComposerModel, sheet: ComposerSheet, isGuest: Bool, clipboard: UIPasteboard,
+    openDraft: @escaping (DraftPlace) -> Void
+  ) {
+    (self.model, self.sheet, self.isGuest) = (model, sheet, isGuest)
+    (self.clipboard, self.openDraft) = (clipboard, openDraft)
     _textView = State(
       initialValue: ComposerEditor(
-        add: { [weak model] in await model?.addPictures($0) }, measured: { [weak sheet] in sheet?.measured(text: $0) }))
+        clipboard: clipboard, add: { [weak model] in await model?.paste($0, isMore: $1) },
+        measured: { [weak sheet] in sheet?.measured(text: $0) }))
   }
 
   var body: some View {
@@ -162,7 +168,7 @@ private struct ComposerPage: View {
       ComposerPictureStatus(model: model)
       ComposerSignerNote(model: model)
     }
-    ComposerToolBar(model: model, focus: $focus, openDraft: isGuest ? nil : openDraft)
+    ComposerToolBar(model: model, focus: $focus, paste: textView.paste, openDraft: isGuest ? nil : openDraft)
       .padding(.horizontal, -ComposerSheet.margin)
   }
 
@@ -244,6 +250,9 @@ private struct ComposerPage: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+      }
+      .overlay(alignment: .bottomTrailing) {
+        ComposerPasteButton(model: model, clipboard: clipboard, paste: textView.paste)
       }
       // Its text would scroll over the line above it.
       .clipped()

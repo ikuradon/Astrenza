@@ -875,8 +875,8 @@ The first thing after the first release. An account opened with an npub stays re
   hand chose stays until the composer closes.
 - What is behind it stands dimmed and does not move.
 - **A row of tools stands on the keyboard**: pictures, an emoji, a content warning, a mention, a hashtag, how many
-  characters there are, and a menu with the rest: a photo from the camera, pictures from Files, the posts of a thread and
-  the drafts. A sign goes in where the cursor is, with a space before it where it needs one.
+  characters there are, and a menu with the rest: a photo from the camera, pictures from Files, what was copied, the
+  posts of a thread and the drafts. A sign goes in where the cursor is, with a space before it where it needs one.
 - **A content warning covers the post** until its reader wants to see it (NIP-36). Its button opens a line above the text
   for the reason, which may stay empty. A second tap takes the warning away.
 - **While a name, a hashtag or an emoji is written, what fits it takes the row's place**: people, the followed ones
@@ -1026,8 +1026,15 @@ The first thing after the first release. An account opened with an npub stays re
 - The composer's row of tools has a button for pictures, in a new post, a reply and a quote. It opens the system's photo
   picker, which needs no permission; a post takes up to four. They show as thumbnails under the text, each with a button
   to remove it and one to describe it for people who cannot see it.
-- **They also come from the camera, from Files and from what was copied**: the first two are in the composer's menu, a
-  copied picture is pasted into the text.
+- **They also come from the camera, from Files and from what was copied**: all three are in the composer's menu.
+- **What was copied is pasted with one tap.** While a picture is on the clipboard and the post has neither text nor
+  picture, a button "Paste" stands at the end of the empty text, also in the low composer. The menu over the text, the
+  keyboard's own suggestion and Command-V do the same. Several pictures come at once, in their order, also those copied
+  as files.
+- **The app reads what was copied at that tap and never by itself.** Before it, it only asks iOS whether there is
+  something, and whether a picture, which iOS answers without a question or a notice.
+- **Words go into the text, pictures to the pictures**: a part of a web page brings both. What is neither, such as a
+  video, a document or a folder, is left out, and the composer says so.
 - **A tap shows a picture large**, as those in a timeline, with nothing over it but its description and the buttons to
   close and to the other pictures of the post. It fades in and out and is loaded from nowhere. Held, it can be moved to
   another place: that is the order in the post.

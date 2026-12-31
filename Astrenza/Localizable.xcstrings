@@ -14540,6 +14540,16 @@
         }
       }
     },
+    "Only pictures and text can be pasted into a post." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿にペーストできるのは、画像とテキストだけです。"
+          }
+        }
+      }
+    },
     "Still" : {
       "localizations" : {
         "ja" : {

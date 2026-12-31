@@ -187,7 +187,7 @@ Every change that moves rows goes through the container's batches. The rules (de
   `ViewerAltText.swift`, decision 0009): its scroll views, taps and drag lie over the tabs, with no list in them.
   A fourth is the composer, a sheet without a list: its strip of suggestions scrolls sideways
   (`Account/ComposerTools.swift`), its pictures are moved with SwiftUI's `reorderContainer`, and it changes its text and
-  takes pasted pictures through the text view (`Account/ComposerTextEdit.swift`, decisions 0013 and 0014). Two pans on
+  takes what is pasted through the text view (`Account/ComposerTextEdit.swift`, decisions 0013 and 0014). Two pans on
   the whole sheet move and close it (`Account/ComposerSheetPull.swift`, decision 0016). The last is
   the text of an event (`Account/Events/EventText.swift`, decision 0015), in a sheet of its own.
   `scripts/tests/test_gesture_sources.py` fails on any other use (the app and `TimelineSources`). A media box opens the
@@ -238,6 +238,15 @@ The testing rule, verbatim:
 - **A UI test that waits a minute at every step after the composer opened** ("App animations complete notification not
   received"): about one opening in fifty over the keyboard leaves iOS 27.3 counting an animation as not ended, until the
   app is started anew. Nothing runs in the app then, and the test passes. The full sheet from before did not do it.
+- **A paste handed to a text view in a unit test says nothing of a phone**: `paste(itemProviders:)` worked for a picture
+  while no person could paste one, as the text view did not offer it (decision 0014). Ask `canPerformAction` too, and
+  paste once in a UI test: its runner is another app, whose copied things iOS guards as it does any other's. Unit tests
+  copy to a clipboard of their own (`UIPasteboard.withUniqueName()`).
+- **`UITextView.canPerformAction` for "Paste" looks at the general clipboard**, whatever the simulator has there. A test
+  can say that it is offered, not that it is not.
+- **Text marked at once after another change** (`setMarkedText` behind `deleteBackward`) is ended a moment later by the
+  keyboard, which answers the change then. Wait between the two.
+- **`UIPasteboard.contains(pasteboardTypes:)` looks at the first thing alone**; `hasImages` looks at all of them.
 - A regression test must fail on the code before the fix. The simulation and the checkers keep mutants (uncompensated,
   per-frame hold, stale anchor, ...) that must fail; a new rule gets one.
 

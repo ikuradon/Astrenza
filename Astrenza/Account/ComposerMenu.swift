@@ -1,11 +1,13 @@
 import Store
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// At the end of the row of tools: other ways to a picture, the posts of a thread, and the drafts.
+/// At the end of the row of tools: other ways to a picture, what was copied, the posts of a thread, and the drafts.
 struct ComposerMenu: View {
   let model: ComposerModel
   let canAddPictures: Bool
   let pick: (ComposerPictureSource) -> Void
+  let paste: ([NSItemProvider]) -> Void
   /// See `ComposerToolBar.openDraft`.
   let openDraft: ((DraftPlace) -> Void)?
   @State private var drafts: ComposerDraftList
@@ -18,9 +20,10 @@ struct ComposerMenu: View {
 
   init(
     model: ComposerModel, canAddPictures: Bool, pick: @escaping (ComposerPictureSource) -> Void,
-    openDraft: ((DraftPlace) -> Void)?
+    paste: @escaping ([NSItemProvider]) -> Void, openDraft: ((DraftPlace) -> Void)?
   ) {
-    (self.model, self.canAddPictures, self.pick, self.openDraft) = (model, canAddPictures, pick, openDraft)
+    (self.model, self.canAddPictures, self.pick) = (model, canAddPictures, pick)
+    (self.paste, self.openDraft) = (paste, openDraft)
     _drafts = State(initialValue: ComposerDraftList(writer: model.writer, besides: model.place))
   }
 
@@ -31,6 +34,8 @@ struct ComposerMenu: View {
           Button("Take a photo", systemImage: "camera") { pick(.camera) }
         }
         Button("Pictures from Files", systemImage: "folder") { pick(.files) }
+        // Of any kind: what a post cannot have gets a sentence, and not a grey line.
+        PasteButton(supportedContentTypes: [.item], payloadAction: paste)
       }
       .disabled(!canAddPictures)
       Section {
