@@ -138,19 +138,22 @@ struct SyncShellTests {
 
   // MARK: - Outage and reconnect
 
-  @Test func anUnreachableRelayKeepsItsGapUntilItReconnects() async throws {
+  /// No marker offers to load what a relay that does not open may have, but whose posts are missing is known.
+  @Test func anUnreachableRelaysPeopleAreMissingUntilItReconnects() async throws {
     let bed = try SyncWorld.make(notes: [0: Fix.notes(Fix.authors[0], count: 2)])
     bed.network.setReachable(Fix.relayA, false)
     await bed.discoverAndStart()
     var state = await bed.state
     #expect(state.relays[Fix.relayA]?.link == .waiting)
-    #expect(state.gaps == [Self.window], "an outage keeps the gap: \(state.gaps)")
+    #expect(state.gaps.isEmpty && state.authorsWithGaps == 1, "\(state.gaps)")
+    #expect(Array(state.unanswered.keys) == [Fix.authors[0].publicKey])
     bed.network.setReachable(Fix.relayA, true)
     await bed.advance(by: .seconds(40))
     state = await bed.state
     #expect(state.relays[Fix.relayA]?.link == .open)
     #expect(state.relays[Fix.relayA]?.liveSince != nil)
     #expect(state.gaps.isEmpty, "\(state.gaps) \(String(describing: state.relays[Fix.relayA]))")
+    #expect(state.authorsWithGaps == 0 && state.unanswered.isEmpty)
   }
 
   @Test func aDroppedRelayReconnectsAndStreamsAgain() async throws {

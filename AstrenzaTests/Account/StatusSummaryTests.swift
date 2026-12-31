@@ -102,6 +102,19 @@ struct StatusSummaryTests {
       ])
   }
 
+  /// A relay that fails has its people in the plan until it failed four times, and no marker says that they are missing.
+  @Test func whoIsReadFromRelaysThatAllFailIsAmongTheUnreachable() {
+    let relay = RelayURL("wss://relay.example.net")
+    let person = FixtureData.key(500)
+    var state = homeState
+    let known = DiagnosticsSummary(state).unrouted.first { $0.reason == .unreachable }?.people ?? []
+    state.unanswered = [person: [relay]]
+    #expect(DiagnosticsSummary(state).coverage == "109 of 120 follows covered (91%)")
+    let unreachable = DiagnosticsSummary(state).unrouted.first { $0.reason == .unreachable }?.people
+    #expect(known.count == 2)
+    #expect(unreachable == (known + [.init(key: person, relays: [relay])]).sorted { $0.key < $1.key })
+  }
+
   @Test func diagnosticsShowDegradedRelaysUntilTheirCooldownEnds() {
     let summary = DiagnosticsSummary(homeState)
     #expect(

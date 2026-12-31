@@ -21,7 +21,7 @@ struct HomeStatus: Equatable {
         plan.mode == .outbox
         ? String(localized: "\(plan.relays.count) relays, outbox mode")
         : String(localized: "\(plan.relays.count) relays, own relays mode")
-      coverage = DiagnosticsSummary.coverage(plan)
+      coverage = DiagnosticsSummary.coverage(plan, unanswered: state.unanswered.count)
     }
     newestEvents = state.relays.values.reduce(0) { $0 + $1.events }
     filled = state.ownFill.map { Self.describe($0) }
@@ -126,14 +126,14 @@ struct DiagnosticsSummary: Equatable {
 
   init(_ state: SyncState) {
     if let plan = state.plan {
-      coverage = Self.coverage(plan)
+      coverage = Self.coverage(plan, unanswered: state.unanswered.count)
       relays = plan.relays.map { relay in
         let diagnostics = state.relays[relay] ?? RelayDiagnostics()
         return RelayRow(
           relay: relay.string, authors: diagnostics.authors, link: Self.describe(diagnostics.link),
           events: diagnostics.events, failures: diagnostics.failures)
       }
-      unrouted = UnroutedPeople.groups(plan)
+      unrouted = UnroutedPeople.groups(plan, unanswered: state.unanswered)
       routeSources = plan.routeSources.sorted { $0.key < $1.key }.map {
         Count(label: Self.describe($0.key), count: $0.value)
       }
@@ -163,9 +163,12 @@ struct DiagnosticsSummary: Equatable {
     .sorted { $0.relay < $1.relay }
   }
 
-  static func coverage(_ plan: PlanSummary) -> String {
-    let share = plan.coveredShare.formatted(.percent.precision(.fractionLength(0)))
-    return String(localized: "\(plan.covered) of \(plan.follows) follows covered (\(share))")
+  /// `unanswered`: how many the plan covers with relays that are all tried in vain. They stand among the unreachable.
+  static func coverage(_ plan: PlanSummary, unanswered: Int) -> String {
+    let covered = plan.covered - unanswered
+    let share = plan.follows == 0 ? plan.coveredShare : Double(covered) / Double(plan.follows)
+    let percent = share.formatted(.percent.precision(.fractionLength(0)))
+    return String(localized: "\(covered) of \(plan.follows) follows covered (\(percent))")
   }
 
   static func describe(_ reason: UnroutedReason) -> String {

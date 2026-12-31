@@ -83,18 +83,22 @@ public struct FilterMask: Hashable, Sendable {
     return name
   }
 
-  /// Those of `relays` the machine does not read or does not reach now, and why; also those a search asks again.
+  /// Those of `relays` the machine does not read or tries in vain now, and why; also those a search asks again.
   public func leftOut(of relays: [RelayURL], by machine: SyncMachine) -> [RelayURL: LeftOutReason] {
     let read = Set(machine.plan.relays)
     let said = machine.search.saidBefore
-    let left = Set(relays).filter { !read.contains($0) || !machine.isReached($0) || said[$0] != nil }
+    let left = Set(relays).filter {
+      !read.contains($0) || !machine.isReached($0) || machine.isTriedInVain($0) || said[$0] != nil
+    }
     return Dictionary(
       uniqueKeysWithValues: left.map { relay in
         if read.contains(relay) {
           let status = machine.statuses[relay]
           let reaches = status.map { $0.failures == 0 || $0.link == .open } ?? true
           let before = reaches ? said[relay].map(LeftOutReason.init(cannotServe:)) : nil
-          return (relay, before ?? Self.notReached(status))
+          return (
+            relay, before ?? (machine.isTriedInVain(relay) ? .unrouted(.unreachable) : Self.notReached(status))
+          )
         }
         let reason = names[relay].flatMap { machine.plan.unrouted[$0] } ?? .outsideBudget
         return (relay, machine.cannotServe[relay].map(LeftOutReason.init(cannotServe:)) ?? .unrouted(reason))
@@ -103,8 +107,7 @@ public struct FilterMask: Hashable, Sendable {
 
   /// A relay the plan reads, and why nothing comes from it.
   private static func notReached(_ status: RelayStatus?) -> LeftOutReason {
-    guard let status, status.link != .open else { return status == nil ? .notConnected : .waitsForAuth }
-    return status.failures > 0 ? .unrouted(.unreachable) : .notConnected
+    status?.link == .open ? .waitsForAuth : .notConnected
   }
 
   /// What the store holds of the filter's coverage on these relays, as the machine reads it.

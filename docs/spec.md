@@ -62,9 +62,14 @@ app's planet and name stand before Home for a moment, and Home opens behind them
 - **On Wi-Fi, gaps up to a day fill by themselves** after a return, newest first and up to 1,000 posts, so a marker
   stays there only for what is more or older. On mobile data none fills by itself. "Relay diagnostics" says when the
   posts filled last are from and how many they were, or that nothing was missing.
+- **A marker says that there is something to load**: a relay the person is read from answered since the return and has
+  more than its newest posts. Until one answers there is no marker, whether the relay is still being asked, does not
+  open, refuses or drops again. Whose posts are missing without one stands in "Relay diagnostics".
 - The marker for the time the app was away stands right above the last post that came before, or above the newest post
-  read when the app was started anew. Its time begins a little earlier, and a tap loads that part too. What the relays
-  are still being asked for after a return gets no marker.
+  read when the app was started anew. Its time begins a little earlier, and a tap loads that part too. Somebody whose
+  posts were missing long before has a marker of their own, where that began: it names its own time and loads its own
+  part. **Chosen here:** what began at most five minutes before the app was left belongs to the absence, since a quiet
+  relay is heard only every two minutes.
 - Posts of one person that the device holds from much further back (a visited profile) appear only when the list has come
   down to their time, so Home never shows one person's past as everybody's.
 - The account's own posts, replies and reposts are in Home like those of the people it follows, whether or not it
@@ -588,10 +593,11 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - A quoted or answered post is looked for on the relays its reference names, on those that sent the reference, where its
   author writes and where whoever refers to it reads. When nobody has it and the author's relay list is not known, that
   list is looked for with the names, and the post once more when it comes.
-- **Relay diagnostics say how many followed people are read from no relay, and why**, and each reason opens who they
-  are: picture, name, and the relays their list names. A tap opens the profile, from the settings on the tab under them,
-  which close for it. **Chosen here:** the page shows them as they were when it was opened. A name nothing is stored of is
-  looked for like one in a list.
+- **Relay diagnostics say how many followed people are read from no relay that answers, and why**, and each reason opens
+  who they are: picture, name, and the relays their list names. A tap opens the profile, from the settings on the tab
+  under them, which close for it. **Chosen here:** the page shows them as they were when it was opened. A name nothing
+  is stored of is looked for like one in a list. Somebody is "unreachable for now" from the first try in vain on, and
+  while no relay opens at all nobody is, since that is the phone's own network.
 - **On a network that comes and goes the app does not tire the relays**: it connects to each one five times in a row at
   most and then once a minute, whatever asks for it and for all accounts together. A connection that reached nobody does
   not count, so a tunnel costs nothing. A pull connects all the same, once a minute. Signers, wallets and messages never
@@ -1188,7 +1194,7 @@ The first thing after the first release. An account opened with an npub stays re
   people from before, for Home or a profile, shows as the older posts load, so nothing stands where the others' posts are
   missing. When it opens again with more people or other relays than last time, a gap marker stands right above the post
   being read for what is missing from there up, once a relay that has it is reached; when the reader is further up by
-  then, right above the screen. What only relays that cannot be reached have is marked as in Home, not beside that post.
+  then, right above the screen. What only relays that cannot be reached have gets no marker, as in Home.
 - Someone's Home has their own posts too, as Home has the account's. It is asked for by an npub or a NIP-05
   address, and named after the person. This account's own Home cannot be added.
 - It reads as many relays as it takes for its people to be read from two, within the 60 it shares with Home, over the
@@ -1205,10 +1211,10 @@ The first thing after the first release. An account opened with an npub stays re
   the account follows itself.
 - A hashtag reads the first 8 of the account's read relays, 3 on mobile data. Anybody may have written anywhere, so what
   each of them still has to send is a gap, also when the others have nothing there, and so is what one missed while it
-  was away, once it is back. One that cannot be reached makes no new marker. A marker that leaves because relays went away
-  counts relays, not people. A rare hashtag is read a day at a time, so its last row soon waits for a tap as described
-  above. An author's deletion of a post cannot be asked for by its hashtag. Relay diagnostics say how many of the
-  account's read relays it is read from now, and name the others with the reason.
+  was away, once it is back. One that cannot be reached, or refuses, makes no new marker. A marker that leaves because
+  relays went away counts relays, not people. A rare hashtag is read a day at a time, so its last row soon waits for a
+  tap as described above. An author's deletion of a post cannot be asked for by its hashtag. Relay diagnostics say how
+  many of the account's read relays it is read from now, and name the others with the reason.
 - The timeline of somebody or of a hashtag that is muted has the muted posts as single lines, as their own list does. So
   has one whose filter names them.
 - A timeline of a list is read as someone's Home is, with the same numbers, and the last 1,000 people of a longer list.

@@ -1,22 +1,23 @@
 import HomeTimeline
+import SyncCore
 
-/// Where the list jumps after the reader was away (docs/spec.md, H3): the row of a gap that goes on past the moment the
-/// app stopped reading stands above what came before, not at the gap's oldest second among it.
+/// Where the list jumps after the reader was away (docs/spec.md, H3): the row of a gap that began when the app stopped
+/// reading stands above what came before, not at the gap's oldest second among it. The row of any other gap stands at
+/// its own beginning.
 struct HomeGapJumps {
-  /// The moments, oldest first (`SyncState.jumps`).
-  var reported: [Int64] = []
-  /// The newest post read when the list opened: what the run of the app before this one tells of it.
-  var opened: Int64?
+  /// The absences, oldest first (`SyncState.jumps`).
+  var reported: [ClosedRange<Int64>] = []
   /// The second such a gap's row sorts at, by lower bound. A row that shows keeps it, whatever is reported later.
   var seconds: [Int64: Int64] = [:]
 
-  /// Above everything up to the moment, and above the newest post read when that is later: whoever reads on upwards
-  /// comes to the row, and somebody's clock may be ahead.
+  /// Above everything up to the moment the app was left. After the last absence also above the newest post read of it:
+  /// whoever reads on upwards comes to the row, somebody's clock may be ahead, and a run of the app that was ended while
+  /// it read did not say up to when. What was read later moves no row: it would stand between two posts beside which
+  /// nothing is missing.
   func second(of gap: ClosedRange<Int64>, read: Int64?) -> Int64? {
-    guard let jump = reported.first(where: gap.contains) ?? opened.flatMap({ gap.contains($0) ? $0 : nil }) else {
-      return nil
-    }
-    let last = read.map { gap.contains($0) ? max($0, jump) : jump } ?? jump
+    guard let absence = reported.last(where: { SyncMachine.begins(gap, with: $0) }) else { return nil }
+    var last = absence.lowerBound
+    if absence == reported.last, let read, absence.contains(read), gap.contains(read) { last = read }
     return last == .max ? last : last + 1
   }
 }

@@ -29,10 +29,10 @@ import TimelineRows
 ///   below it for an older end.
 extension HomeTimelineSource {
   /// The sync's gaps now, the missing ranges of each author it lists as unreachable, the gaps of relays it reached and
-  /// where the list jumps (its `SyncState`): the rows follow in the next tick.
+  /// the absences at which the list jumps (its `SyncState`): the rows follow in the next tick.
   public func showGaps(
     _ gaps: [ClosedRange<Int64>], unreachable: [[ClosedRange<Int64>]] = [], reached: [ClosedRange<Int64>]? = nil,
-    jumps: [Int64] = []
+    jumps: [ClosedRange<Int64>] = []
   ) {
     (parting.reached, gapJumps.reported) = (reached, jumps)
     report(gaps)

@@ -12,20 +12,22 @@ public struct SyncState: Hashable, Sendable {
   /// The outbox plan, once the home sync started.
   public var plan: PlanSummary?
   public var relays: [RelayURL: RelayDiagnostics] = [:]
-  /// The gap rows of the home timeline (UX-3) from where the timeline starts to now, merged. The time since a relay's
-  /// live stream went out counts as covered while it runs on an open connection; the seconds before, back to its
-  /// resume, are paged (`SyncMachine.homeGaps`, `pageUpToLive`).
+  /// The gap rows of the home timeline (UX-3), merged: what relays that answered still have to send
+  /// (`SyncMachine.shownGaps`).
   public var gaps: [ClosedRange<Int64>] = []
   /// A timeline of its own (`TimelineSync.states()`): the part of `gaps` that relays reached in this run have to send.
   /// Nil: Home, or a sync that does not tell them apart.
   public var reachedGaps: [ClosedRange<Int64>]?
-  /// The moments inside `gaps` at which the app stopped reading, oldest first (`SyncMachine.jumps(in:)`): the marker of
-  /// such a gap stands above what came before.
-  public var jumps: [Int64] = []
+  /// When the app did not read, oldest first (`SyncMachine.jumps(in:)`): the marker of a gap that began with one stands
+  /// above what came before.
+  public var jumps: [ClosedRange<Int64>] = []
   /// What the app last filled by itself (`SyncMachine.ownFill`). Nil: nothing yet, as on a metered path.
   public var ownFill: OwnFill?
-  /// Followed authors with at least one gap.
+  /// Followed authors of whom something is missing, also what no marker stands for.
   public var authorsWithGaps = 0
+  /// The followed people whose relays are all tried in vain, though the plan still counts on one of them
+  /// (`SyncMachine.unanswered`), with what their relay list names, as `PlanSummary.unroutedRelays` has it.
+  public var unanswered: [PublicKey: [RelayURL]] = [:]
   /// The missing ranges of each author listed as unreachable (its relays were all down and none connected since): not
   /// gaps while listed; a gap row that leaves because of them says so (`GapReport.unreachable`).
   public var unreachableGaps: [[ClosedRange<Int64>]] = []

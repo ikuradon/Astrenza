@@ -17,7 +17,6 @@ extension HomeTimelineSource {
     unread.setRange(restore.unreadRange)
     unread.placed(at: restore.through)
     partGaps(at: restore.through)
-    if subject == nil { gapJumps.opened = restore.marker?.createdAt }
     heldPosition = materializer.post(restore.saved.post) == nil ? restore.saved : nil
     guard let anchor = restore.anchor(in: materializer, offByOne: mutant == .restoreOffByOne) else { return }
     requestRestore(anchor, holdsPosition: true)

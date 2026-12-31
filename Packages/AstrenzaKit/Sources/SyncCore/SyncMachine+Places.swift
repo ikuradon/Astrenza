@@ -45,24 +45,17 @@ extension SyncMachine {
     output.append(.cancelTimer(.steady))
   }
 
-  /// The gaps of the home timeline to show. What a relay has to send that waits for a steady network or is being asked
-  /// for its newest pages is not missing yet: a row would come at every return and leave again some seconds later.
-  public func shownGaps(unixNow: Int64) -> GapReport {
-    var report = homeGaps(unixNow: unixNow)
-    var asked: [RelayURL: Int64] = [:]
-    for relay in reach.late { asked[relay] = unixNow }
-    for relay in pathAvailable && foreground ? resumingRelays : [] {
-      // Its new stream counts from when it was sent, so what its pages still have to bring ends a second before.
-      let isPaged = !resumeQueue.contains(relay)
-      asked[relay] = isPaged ? relays[relay]?.pagedUntil.map { $0 - 1 } ?? unixNow : unixNow
-    }
-    for (relay, until) in asked {
-      for author in relays[relay]?.authors ?? [] {
-        guard var missing = report.missing[author] else { continue }
-        missing.removeAll { $0.upperBound >= until }
-        report.missing[author] = missing.isEmpty ? nil : missing
-      }
-    }
+  /// The gaps of the home timeline to show: a marker says that there is something to load. A relay says so when it
+  /// answers and has more than its newest pages. What no relay of somebody answered for since is still being asked for,
+  /// whether the relay waits for its turn, hangs, fails or drops again: a marker there would come at every return, and a
+  /// tap on it could bring nothing (docs/spec.md, H3).
+  public func shownGaps(unixNow: Int64) -> GapReport { shownGaps(of: homeGaps(unixNow: unixNow)) }
+
+  /// Those of `all` (`homeGaps`) to show.
+  public func shownGaps(of all: GapReport) -> GapReport {
+    var report = all
+    report.missing = all.answered
+    report.cuts = cuts(in: report)
     return report
   }
 

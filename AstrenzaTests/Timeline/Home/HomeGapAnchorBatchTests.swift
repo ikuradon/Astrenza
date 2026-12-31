@@ -139,7 +139,7 @@ struct HomeGapAnchorBatchTests {
     sim.begin("back", moving: false)
     sim.step {
       source.receive((0..<40).map { Fix.event(alice, 3_000 - 10 * Int64($0)) })
-      source.showGaps([missed], jumps: [1_002])
+      source.showGaps([missed], jumps: [1_002...3_000])
     }
     sim.idle(3)
     let index = try #require(source.index(of: read))

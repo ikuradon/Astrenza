@@ -20,19 +20,19 @@ struct OwnRelayGaps {
   /// The author's relay does not answer now. What it lacks is no gap the user could load, but not here either.
   func isAway(_ relays: [RelayURL]) -> Bool { isAlone && !relays.contains(where: open.contains) }
 
-  /// What these relays lack of the author's time in the window. One that never answered for the author has nothing to
-  /// measure a hole by, unless it is all there is and answers now.
+  /// What each of these relays lacks of the author's time in the window. One that never answered for the author has
+  /// nothing to measure a hole by, unless it is all there is and answers now.
   func missing(
     of author: PublicKey, on relays: [RelayURL], coverage: CoverageSnapshot, window: ClosedRange<Int64>
-  ) -> [ClosedRange<Int64>] {
-    relays.flatMap { relay -> [ClosedRange<Int64>] in
+  ) -> [(relay: RelayURL, holes: [ClosedRange<Int64>])] {
+    relays.compactMap { relay in
       let covered = coverage.covered(author, on: relay)
       let isOpen = open.contains(relay)
       let newest = isOpen && isAlone ? window.upperBound : covered.last?.upperBound
-      guard let newest, !down.contains(relay) else { return [] }
+      guard let newest, !down.contains(relay) else { return nil }
       let lower = lowerBounds[relay]?[author] ?? window.lowerBound
       let upper = isOpen ? window.upperBound : min(newest, window.upperBound)
-      return lower <= upper ? GapReport.subtract(covered, from: lower...upper) : []
+      return lower <= upper ? (relay, GapReport.subtract(covered, from: lower...upper)) : nil
     }
   }
 }

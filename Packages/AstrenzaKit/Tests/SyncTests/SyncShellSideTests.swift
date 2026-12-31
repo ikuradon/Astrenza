@@ -289,16 +289,18 @@ struct SyncShellSideTests {
     #expect(await bed.state.leftOut.isEmpty)
   }
 
-  /// Anybody may have written to the relay that said nothing: no other relay stands in for it.
-  @Test func aRelayThatRefusesTheHashtagLeavesAGap() async throws {
+  /// Anybody may have written to the relay that said nothing: no other relay stands in for it, so it is named. A marker
+  /// would offer to load what the relay does not give.
+  @Test func aRelayThatRefusesTheHashtagIsNamed() async throws {
     let bed = try World.make(
       notes: [Fix.own: [World.tagged(Fix.now - 100)], Fix.relayC: [World.tagged(Fix.now - 200)]],
       reads: [Fix.own, Fix.relayC], configure: [Fix.relayC: { $0.refuseAllReason = "error: busy" }])
     await bed.discoverAndStart()
     _ = await bed.open(.hashtag("nostr"))
     await bed.advance(by: .seconds(200))
-    let gaps = await bed.side.gaps
-    #expect(gaps.count == 1 && gaps[0].lowerBound <= Fix.now - 3000 && gaps[0].upperBound >= Fix.now, "\(gaps)")
+    let state = await bed.side
+    #expect(state.gaps.isEmpty && state.authorsWithGaps == 1, "\(state.gaps)")
+    #expect(state.leftOut == [Fix.relayC: .unrouted(.unreachable)], "\(state.leftOut)")
     let shape = Filter(kinds: [1], tagValues: ["t": ["nostr"]]).shape
     #expect(try bed.store.completedIntervals(relay: Fix.relayC, shape: shape, account: Fix.account.publicKey).isEmpty)
   }

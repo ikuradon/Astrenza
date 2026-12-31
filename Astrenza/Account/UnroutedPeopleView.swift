@@ -4,7 +4,7 @@ import SwiftUI
 import Sync
 import SyncCore
 
-/// The followed people no relay of the plan reads, for one reason. A page of them shows them as they were when it was
+/// The followed people who are read from no relay, for one reason. A page of them shows them as they were when it was
 /// opened: the plan changes with every relay that fails, and a list must not move under the finger.
 struct UnroutedPeople: Hashable, Identifiable {
   struct Person: Hashable {
@@ -19,13 +19,16 @@ struct UnroutedPeople: Hashable, Identifiable {
   var id: UnroutedReason { reason }
   var label: String { DiagnosticsSummary.describe(reason) }
 
-  /// The reason most people share first.
-  static func groups(_ plan: PlanSummary) -> [UnroutedPeople] {
-    plan.unrouted.map { reason, people in
-      UnroutedPeople(
-        reason: reason, people: people.map { Person(key: $0, relays: plan.unroutedRelays[$0] ?? []) })
+  /// The reason most people share first. `unanswered`: whom the plan reads from relays that are all tried in vain
+  /// (`SyncState.unanswered`). For the user they are as unreachable as those the plan gave up already.
+  static func groups(_ plan: PlanSummary, unanswered: [PublicKey: [RelayURL]] = [:]) -> [UnroutedPeople] {
+    var groups = plan.unrouted.mapValues { $0.map { Person(key: $0, relays: plan.unroutedRelays[$0] ?? []) } }
+    if !unanswered.isEmpty {
+      let people = unanswered.map { Person(key: $0.key, relays: $0.value) }
+      groups[.unreachable] = ((groups[.unreachable] ?? []) + people).sorted { $0.key < $1.key }
     }
-    .sorted { ($0.people.count, $1.label) > ($1.people.count, $0.label) }
+    return groups.map { UnroutedPeople(reason: $0.key, people: $0.value) }
+      .sorted { ($0.people.count, $1.label) > ($1.people.count, $0.label) }
   }
 }
 

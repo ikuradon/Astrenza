@@ -44,12 +44,17 @@ extension Sync {
 extension SyncState {
   /// What the timeline of `machine` shows of it.
   mutating func follow(_ machine: SyncMachine, unixNow: Int64) {
-    let report = machine.shownGaps(unixNow: unixNow)
+    let missing = machine.homeGaps(unixNow: unixNow)
+    let report = machine.shownGaps(of: missing)
     gaps = report.rows
     reachedGaps = machine.reachedRows(of: report)
     jumps = machine.jumps(in: report)
     ownFill = machine.ownFill
-    authorsWithGaps = report.missing.count
+    authorsWithGaps = missing.missing.count
+    unanswered = Dictionary(
+      uniqueKeysWithValues: machine.unanswered.map { person in
+        (person, machine.routes[person].flatMap { $0.source == .bootstrap ? nil : $0.relays } ?? [])
+      })
     unreachableGaps = report.unreachableRanges
     homeFloor = machine.homeFloor
     meteredPath = machine.meteredPath
