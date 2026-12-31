@@ -29,7 +29,7 @@ extension RequestMachine {
       commands.append(.diagnostic(.eventOutsideFilter(subscriptionID: id, event.id)))
       return
     }
-    if subscription.comparison != nil, subscriptions[id]?.comparison?.takes(event.id) != true { return }
+    if subscription.comparison != nil, subscriptions[id]?.comparison?.takes(event) != true { return }
     if let limit = subscription.searchLimit, !subscription.eoseReceived {
       // Past its limit nothing counts, not as progress either.
       guard subscription.taken < limit else { return }

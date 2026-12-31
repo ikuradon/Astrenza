@@ -56,7 +56,9 @@ struct RequestComparisonTests {
     output = harness.receive(.eose(subscriptionID: Self.id, hints: nil))
     #expect(RequestHarness.sent(output) == [.close(subscriptionID: Self.id)])
     let held = Self.notes[1..<3].map(\.id)
-    #expect(RequestHarness.finished(output)[RequestID("look")]?.ends == [.compared(held: held)])
+    #expect(
+      RequestHarness.finished(output)[RequestID("look")]?.ends == [.compared(held: held, rest: Self.notes[1].createdAt)]
+    )
     #expect(harness.machine.activeCount == 0)
   }
 

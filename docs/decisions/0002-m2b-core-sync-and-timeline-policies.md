@@ -560,8 +560,12 @@ lacks without naming what both have, so a relay that offers it is asked that way
   may name 5,000 ids and send 20 messages, so it can neither fill the memory nor talk for ever. Only an event that was
   asked for counts, once, and only when the question itself admits it: another author, kind or time is dropped, as for a
   REQ. A relay that sends fewer than half of the ids it named is asked plainly: some are missing at an honest one,
-  because they ended or were deleted meanwhile. One that keeps quiet about what it has cannot be told from one that has
-  nothing, no more than with a REQ. The look claims no coverage either way.
+  because they ended or were deleted meanwhile. One that keeps quiet about single posts it has cannot be told from one
+  that lacks them, no more than with a REQ. The look claims no coverage either way.
+- **A limit is not said.** A relay may compare only as many of its newest events as it sends for a REQ. A REQ is paged
+  past that and a comparison is not, so its word counts down to the oldest event it spoke of (`Comparison.end`). When
+  something older is stored here, or nothing at all, the time from there down is asked with REQs. That costs a few small
+  questions where a relay has less of somebody than others do.
 - **`event_seen`** notes the known events the relay said it has, as if it had sent them. Without that, "none of the relays
   they are read from is known to have them" would be wrong and `LearnedRelays` would add relays for nothing.
 - **Measured once** in a made-up world of 300 people over 120 relays, a third of which never open, with 98 % of the day

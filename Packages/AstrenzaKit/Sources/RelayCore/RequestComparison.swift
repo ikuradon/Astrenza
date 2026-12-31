@@ -27,13 +27,27 @@ struct Comparison: Hashable, Sendable {
   private(set) var asked: Set<EventID>?
   private var claimed = 0
   private var sent = 0
+  /// The date of the oldest event that came.
+  private var oldest = Int64.max
 
   init(known: [Negentropy.Item], frameLimit: Int) {
     (own, self.known) = (Negentropy(known, frameLimit: frameLimit), known)
   }
 
   /// What the relay has of the known ones.
-  var held: [EventID] { known.map(\.id).filter { !lacking.contains($0) } }
+  private var held: [Negentropy.Item] { known.filter { !lacking.contains($0.id) } }
+
+  /// How it ends once everything came.
+  ///
+  /// A relay may compare its newest events alone, as many as it sends for a REQ, and say nothing of the others. So its
+  /// word is good down to the oldest event it spoke of. When something older is known here, or nothing at all, whoever
+  /// asked has to ask for the rest with a REQ, which is paged past such a limit.
+  var end: ChunkEnd {
+    let held = held
+    let spokeOf = min(oldest, held.map(\.createdAt).min() ?? .max)
+    let isWhole = known.map(\.createdAt).min().map { spokeOf <= $0 } ?? false
+    return .compared(held: held.map(\.id), rest: isWhole ? nil : spokeOf)
+  }
 
   /// The answer to a message of the relay's: nil when all is said.
   mutating func answer(_ message: String) throws(Negentropy.Nonsense) -> [UInt8]? {
@@ -56,9 +70,9 @@ struct Comparison: Hashable, Sendable {
   }
 
   /// An event came: false when it was not asked for, or came before.
-  mutating func takes(_ id: EventID) -> Bool {
-    guard asked?.remove(id) != nil else { return false }
-    sent += 1
+  mutating func takes(_ event: Event) -> Bool {
+    guard asked?.remove(event.id) != nil else { return false }
+    (sent, oldest) = (sent + 1, min(oldest, event.createdAt))
     return true
   }
 
@@ -142,10 +156,10 @@ extension RequestMachine {
     // Quotes, a comma and 64 digits for each id.
     let fits = limits.maxMessageLength.map { max(1, ($0 - 400) / 67) } ?? .max
     let size = min(Comparison.batch, limits.maxLimit ?? .max, fits)
-    guard let batch = subscriptions[id]?.comparison?.nextBatch(size) else { return }
+    guard let batch = subscriptions[id]?.comparison?.nextBatch(size), let comparison = comparing(id) else { return }
     guard !batch.isEmpty else {
       commands.append(.cancel(.eoseIdle(subscriptionID: id)))
-      return end(id, .compared(held: subscriptions[id]?.comparison?.held ?? []), &commands)
+      return end(id, comparison.end, &commands)
     }
     let filter = Filter(ids: batch, kinds: subscriptions[id]?.filters.first?.kinds, limit: batch.count)
     commands.append(.send(.req(subscriptionID: id, filters: [filter])))

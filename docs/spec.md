@@ -595,7 +595,9 @@ behind "N more pinned" follows the profile and has no pull of its own.
   known, so there the phone and the relay first tell each other in a few short messages which posts they have, and only
   the missing ones are loaded. **Chosen here:** the relay's own page says whether it can do this. When it then refuses,
   breaks off, talks nonsense, takes longer than 10 seconds or does not send at least half of what it said it has, it is
-  asked for the whole day like every other relay, and for the rest of that look too. Nothing else is asked this way.
+  asked for the whole day like every other relay, and for the rest of that look too. A relay may also compare only its
+  newest posts without saying so. When it speaks of nothing as old as what is known here, it is asked for the older part
+  of the day like every other relay. Nothing else is asked this way.
 - A name and a picture that the relays somebody is read from do not have are looked for on the two index relays, which
   then learn whose names this phone lacks: about 50 people once a minute at most, those on the screen first, and at once
   for a profile that is opened. Not in Low Data Mode, but for an opened profile, and never with "My relays only".

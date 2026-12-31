@@ -68,6 +68,16 @@ struct DailyLookComparisonTests {
     Self.expectPlain(after: .claims(Self.nobodysPosts(count)))
   }
 
+  /// Some relays send so many events for a REQ and no more, and may compare no more either. The post lies below those:
+  /// what the relay did not speak of is asked for in pages.
+  @Test func aRelayThatComparesItsNewestAloneIsAskedForTheRest() {
+    let late = Look.note(0, World.epoch - 3 * Look.hour + 60)
+    let world = Self.world(comparing: .newest(3), late: late)
+    #expect(Look.isStored(late, world) && world.syncRecords.looks.count == 2)
+    #expect(Asked(world) == Asked(compared: 3, plain: 0, events: 0), "the whole day is not asked for again")
+    #expect(world.records.violations.isEmpty && world.sync?.queries.isEmpty == true)
+  }
+
   static func expectPlain(after comparing: FakeComparison) {
     let world = Self.world(comparing: comparing, late: Self.late)
     #expect(Look.isStored(Self.late, world) && world.syncRecords.looks.count == 2)

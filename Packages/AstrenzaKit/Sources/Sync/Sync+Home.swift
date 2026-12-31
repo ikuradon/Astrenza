@@ -278,7 +278,7 @@ extension Sync {
       await reroleSessions()
     } else {
       queryStreams.requests[id] = nil
-      if case .compared(let held)? = outcome.ends.first { await writer.noteSeen(held, on: relay) }
+      if case .compared(let held, _)? = outcome.ends.first { await writer.noteSeen(held, on: relay) }
       await feedSync(.finished(relay, id, outcome))
     }
   }

@@ -46,8 +46,8 @@ public enum ChunkEnd: Hashable, Sendable {
   case eose(hints: [EOSEHint]?)
   case counted(CountResult)
   /// A comparison went through: every matching event that was missing here came, and the relay says that it has these of
-  /// the known ones, too.
-  case compared(held: [EventID])
+  /// the known ones, too. `rest`: from this second down it may have more than it said (`Comparison.rest`).
+  case compared(held: [EventID], rest: Int64?)
   /// No relay progress within the EOSE idle timeout: what arrived is partial.
   case timedOut
   case closed(RelayReason)

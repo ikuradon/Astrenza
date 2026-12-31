@@ -120,7 +120,7 @@ extension SyncMachine {
   // off, talks nonsense or takes too long costs that much and hides nothing.
 
   func compares(_ plan: QueryRangePlan) -> Bool {
-    look.running[plan.query] != nil && !look.plain.contains(plan.relay)
+    look.running[plan.query] != nil && !look.plain.contains(plan.relay) && !plan.isRest
       && statuses[plan.relay]?.limits.compares == true
   }
 
@@ -131,20 +131,34 @@ extension SyncMachine {
     return RequestSpec(id: id, mode: .fetch, operation: range.compares ? .compare : .req, filters: [filter])
   }
 
-  /// A comparison ended: when it went through, its piece of the question is done.
+  /// A comparison ended: when it went through, its piece of the question is done, but for what it left open. That is
+  /// asked with a REQ once every piece is through.
   mutating func compared(_ id: Int, piece: Int, _ outcome: RequestOutcome, _ output: inout [SyncCommand]) {
-    guard case .compared? = outcome.ends.first, var range = queries.ranges[id] else { return askPlainly(id, &output) }
+    guard case .compared(_, let rest)? = outcome.ends.first, var range = queries.ranges[id] else {
+      return askPlainly(id, &output)
+    }
+    range.rest = [range.rest, rest].compactMap(\.self).max()
     let commands = range.pager.skip(piece)
     queries.ranges[id] = range
-    carryOut(commands, of: id, &output)
+    guard range.pager.status == .done, let rest = range.rest, rest > range.since else {
+      return carryOut(commands, of: id, &output)
+    }
+    var plan = range.plan
+    (plan.until, plan.isRest) = (min(rest, plan.until), true)
+    ask(plan, insteadOf: range, &output)
   }
 
   mutating func askPlainly(_ id: Int, _ output: inout [SyncCommand]) {
-    guard let range = queries.ranges.removeValue(forKey: id) else { return }
+    guard let range = queries.ranges[id] else { return }
     look.plain.insert(range.relay)
-    output.append(.cancelTimer(.query(id)))
+    ask(range.plan, insteadOf: range, &output)
+  }
+
+  private mutating func ask(_ plan: QueryRangePlan, insteadOf range: QueryRange, _ output: inout [SyncCommand]) {
+    queries.ranges[range.id] = nil
+    output.append(.cancelTimer(.query(range.id)))
     cancelRequests(of: range, &output)
-    startQueryRange(range.plan, restarts: range.restarts, &output)
+    startQueryRange(plan, restarts: range.restarts, &output)
   }
 
   /// The user's question goes first: where the look asks the same relay it stops, and goes on from there afterwards.

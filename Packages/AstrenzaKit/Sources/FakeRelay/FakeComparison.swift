@@ -5,6 +5,8 @@ import NostrKit
   /// How a fake relay compares what it has with what a client has (NIP-77).
   public enum FakeComparison: Hashable, Sendable {
     case honest
+    /// Compares so many of its newest events alone, and says nothing of the others.
+    case newest(Int)
     /// Drops the connection at every message of a comparison.
     case breaksOff
     /// Never answers one.
@@ -26,6 +28,7 @@ import NostrKit
         }
         var held = events.filter(filter.matches).map { Negentropy.Item(createdAt: $0.createdAt, id: $0.id) }
         if case .claims(let more) = comparison { held += more }
+        if case .newest(let count) = comparison { held = held.sorted().suffix(count) }
         comparisons[id] = Negentropy(held)
         return reply(id, first)
       case .negMsg(let id, let text): return reply(id, text)
