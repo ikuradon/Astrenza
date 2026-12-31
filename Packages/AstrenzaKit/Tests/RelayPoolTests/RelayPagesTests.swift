@@ -60,9 +60,9 @@ struct RelayPagesTests {
 
   /// What a pool does with a page that is not there: it asks at the session and at every return to the front.
   @Test(arguments: [
-    (HTTPSLoadError.status(404), 1), (.timedOut, 1), (.redirectRefused, 1),
-    // Nobody was reached: no network, or the sign-in page of a Wi-Fi answers for every name.
-    (.network, 5), (.notAPublicHost, 5),
+    (HTTPSLoadError.status(404), 1), (.redirectRefused, 1),
+    // Perhaps nobody was reached: no network, one that carries nothing, or a Wi-Fi's sign-in page answers for every name.
+    (.network, 5), (.timedOut, 5), (.notAPublicHost, 5),
   ])
   func aPageThatCannotBeReadWaitsADayToo(error: HTTPSLoadError, asked: Int) async {
     let network = Relay(.failure(error))
@@ -75,6 +75,25 @@ struct RelayPagesTests {
     }
     #expect(network.count == asked)
     #expect(await bed.events.contains(.information(relay, nil)))
+  }
+
+  /// A page a day old runs out of time on a network that is there and carries nothing. The relay searches again as soon
+  /// as something passes, also after a relaunch, and not a day later.
+  @Test func aTunnelDoesNotCostARelaysPageForADay() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appending(path: "Pages.json")
+    let said = RelayInformationDocument(supportedNIPs: [50])
+    let network = Relay(.success(said))
+    let pages = RelayPages(network, file: file, clock: clock)
+    #expect(try await pages.fetch(relay) == said)
+    clock.jump(by: .minutes(24 * 60))
+    network.answer.withLock { $0 = .failure(HTTPSLoadError.timedOut) }
+    await #expect(throws: HTTPSLoadError.timedOut) { _ = try await pages.fetch(relay) }
+    network.answer.withLock { $0 = .success(said) }
+    clock.jump(by: .minutes(1))
+    #expect(try await RelayPages(network, file: file, clock: clock).fetch(relay) == said)
+    #expect(try await pages.fetch(relay) == said)
   }
 
   /// A relay that wants fewer connections is not asked for its page either, and what is known of it still counts.

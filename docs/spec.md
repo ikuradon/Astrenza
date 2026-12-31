@@ -602,6 +602,7 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - A connection made for a quote, a list, a profile or a post stays for 30 seconds after its last use, so ten quotes from
   one relay need one connection. It gives its place to whatever needs one, and closes at once when the app is left.
   What a relay says about itself (its limits, whether it searches) is asked once a day, also when it cannot be read.
+  When no answer came in time it is asked again at the next return: perhaps the network carried nothing.
 - **A relay that hangs holds up nobody**: a connection that is not there after 10 seconds is given up and tried again,
   with 20, 40 and 60 seconds for the next tries. After a return the four relays asked first keep their place for 3
   seconds; then the others are asked, and those that hang when they are there.

@@ -7,8 +7,8 @@ import RelayCore
 /// 0002, "NIP-11 documents"). It is a connection too, and what could not be read was asked for again at every session
 /// and every return, by each account's pool, signer and wallet for itself.
 ///
-/// A page that cannot be read waits as long. One that nobody was reached for does not: without a network, or behind
-/// the sign-in of a train's Wi-Fi, the relay heard nothing.
+/// A page that cannot be read waits as long. When perhaps nobody was reached it does not: without a network, on one that
+/// carries nothing, or behind the sign-in of a train's Wi-Fi, the relay heard nothing.
 public actor RelayPages: RelayInformationFetcher {
   /// There is no page to read, as far as is known, or the relay is left alone now (`ConnectionLedger`).
   public struct Unreadable: Error, Hashable, Sendable {}
@@ -68,11 +68,12 @@ public actor RelayPages: RelayInformationFetcher {
     }
   }
 
-  /// A relay that hangs counts as reached: whoever gets no answer in time is not asked again with every return.
+  /// No answer in time says nothing about the relay, since that time also runs while its name is looked up and the
+  /// connection is made. So one that hangs is asked with every return: else a tunnel would cost all pages for a day.
   private static func reachedTheRelay(_ error: any Error) -> Bool {
     switch error as? HTTPSLoadError {
-    case .redirectRefused, .timedOut, .status, .tooLarge: true
-    case .notHTTPS, .notAPublicHost, .network: false
+    case .redirectRefused, .status, .tooLarge: true
+    case .notHTTPS, .notAPublicHost, .network, .timedOut: false
     case nil: error is NostrDecodingError
     }
   }
