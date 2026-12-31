@@ -6820,12 +6820,12 @@
       }
     },
     "Search or type an emoji" : {
-      "comment" : "A search field. The names it finds are English in every language",
+      "comment" : "A search field. It finds the English and the Japanese names of emoji",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "英語名で検索、または絵文字を入力"
+            "value" : "検索、または絵文字を入力"
           }
         }
       }
@@ -15724,6 +15724,17 @@
           }
         }
       }
+    },
+    "The search for an emoji knows its Japanese names from here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字の検索で使う日本語の名前は、このデータから取っています。"
+          }
+        }
+      },
+      "comment" : "Licences, below Unicode CLDR"
     }
   },
   "version" : "1.0"

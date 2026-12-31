@@ -44,6 +44,17 @@ struct EmojiListsTests {
     #expect(EmojiNames.common.count == 21 && EmojiNames.common.first == .heart)
   }
 
+  /// Before and after it was converted, and the emoji of just that name before those that have it in theirs.
+  @Test func anEmojiIsFoundByItsJapaneseName() {
+    let names = JapaneseEmojiNames(
+      file: "🥹\t涙をこらえる顔|うれしい|顔\n😸\tにっこり笑う猫|ネコ|猫の顔\n🐈\tネコ|動物|猫\n🍣\tすし|お寿司|寿司\n")
+    #expect(names.matching("猫", most: 5).map(\.content) == ["🐈", "😸"])
+    #expect(names.matching("ねこ", most: 1).map(\.content) == ["😸"])
+    #expect(names.matching("寿司", most: 5).map(\.content) == ["🍣"] && names.matching("スシ", most: 5).count == 1)
+    #expect(names.matching("顔　うれしい", most: 5).map(\.content) == ["🥹"])
+    #expect(names.matching("　", most: 5).isEmpty && names.matching("犬", most: 5).isEmpty)
+  }
+
   @Test func aPictureThatMayNotBeLoadedIsLeftOut() {
     let list = Self.me.sign(
       createdAt: 100, kind: EmojiLists.listKind, tags: [["emoji", "bad", "http://bad"], Self.emoji("wave")], content: ""

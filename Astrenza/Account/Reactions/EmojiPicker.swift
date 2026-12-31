@@ -1,8 +1,18 @@
+import Foundation
 import HomeTimeline
 import NostrKit
 import Resolvers
 import SwiftUI
 import TimelineSources
+
+extension JapaneseEmojiNames {
+  /// Read at the first search in Japanese. The file is made of `common/annotations/ja.xml` of CLDR 49: the names of every
+  /// emoji of one sign.
+  static let inApp: JapaneseEmojiNames = {
+    let file = Bundle.main.url(forResource: "emoji-names-ja", withExtension: "txt")
+    return JapaneseEmojiNames(file: file.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "")
+  }()
+}
 
 /// The emoji to react with (docs/spec.md, "Post detail") or to write (docs/spec.md, "The composer"): those used last,
 /// common ones and the account's own, and a search among these and all others. Whatever the keyboard can type can be
@@ -93,8 +103,13 @@ struct EmojiPicker: View {
     var seen: Set<ReactionEmoji> = []
     let typed = ReactionEmoji(text).map { [$0] } ?? []
     let named = custom.filter { !name.isEmpty && $0.custom?.shortcode.localizedCaseInsensitiveContains(name) == true }
-    let all = typed + named + (namesOthers ? EmojiNames.matching(name, most: most) : [])
+    let all = typed + named + (namesOthers ? others(name, most: most) : [])
     return Array(all.filter { seen.insert($0).inserted }.prefix(most))
+  }
+
+  private static func others(_ name: String, most: Int) -> [ReactionEmoji] {
+    let isEnglish = name.allSatisfy(\.isASCII)
+    return isEnglish ? EmojiNames.matching(name, most: most) : JapaneseEmojiNames.inApp.matching(name, most: most)
   }
 
   // MARK: Rows

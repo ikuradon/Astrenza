@@ -540,8 +540,9 @@ nobody anything; only the entry does.
 The number of quotes shows once one is known. One question for them goes out with the one for the reactions, when the post
 opens and at a pull. A muted or deleted quote does not count.
 
-The search takes the English names of emoji, the names of the account's custom ones, and any emoji typed there, flags
-and skin tones too. The sets are asked from the relays of whoever made them, when the sheet opens; one its maker deleted
+The search takes the English and Japanese names of emoji, the names of the account's custom ones, and any emoji typed
+there, flags and skin tones too. A Japanese name is found before it is converted where Unicode has it in kana, and by a
+part of it; emoji of just that name come first. The sets are asked from the relays of whoever made them, when the sheet opens; one its maker deleted
 is left out. The app does not change the emoji list.
 
 Replies are asked for by the opened post, by the start of the conversation, and then by every reply found, until nothing
@@ -2183,9 +2184,8 @@ in an order made before, and one that is gone, as Settings are, leaves it.
 
 **Chosen here:** the technical words of "Relay diagnostics", such as AUTH and the numbers of event kinds, are the same in
 both languages. What the app writes into signed events for a server or a signer to read, such as what an upload is for,
-stays English. The search for an emoji knows the English names only, and in Japanese its field says so. iOS shows the
-choice of a language on the app's page only when the iPhone has more than one language in its list; with another one than
-these two, the app speaks English.
+stays English. iOS shows the choice of a language on the app's page only when the iPhone has more than one language in
+its list; with another one than these two, the app speaks English.
 
 ## Icon and colour
 

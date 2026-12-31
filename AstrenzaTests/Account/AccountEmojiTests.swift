@@ -13,6 +13,15 @@ struct AccountEmojiTests {
   private static let me = TestSigner(label: "account-emoji")
   private static let maker = TestSigner(label: "account-emoji-maker")
 
+  /// What is typed in Japanese is looked for in the file of the app, the rest among the English names.
+  @Test func anEmojiIsFoundInBothLanguages() {
+    let found = { EmojiPicker.found($0, among: [], most: 140).map(\.content) }
+    #expect(found("ねこ").contains("🐱") && found("猫").contains("🐱"))
+    #expect(found("お祝い").first == "🎉" || found("お祝い").contains("🎉"))
+    #expect(found("rocket") == ["🚀"] && found("ロケット").contains("🚀"))
+    #expect(found("そんな絵文字はない").isEmpty)
+  }
+
   @Test func theSetsTheListNamesAreAskedForOnce() async throws {
     let address = "\(EmojiLists.setKind):\(Self.maker.publicKey.hex):cats"
     let list = Self.me.sign(

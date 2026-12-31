@@ -80,13 +80,13 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   account writes) and the composer, Home, profile, diagnostics; `SettingsView`, the settings' first page, and
   `Account/Settings/`, their pages (`SettingsPage` names them all) and rows; `AppPreferences`, what is chosen for the
   whole app, with `WindowLook` for the appearance and the text size (decision 0015); `Account/Events/`: "Show event";
-  `Account/Reactions/`: who reacted to a post (`PostPeople` opens that list from a row), the sheet to choose an emoji
-  and the account's custom ones; `Account/Lists/`: the account's lists of people (`PeopleListsModel`), each changed on
-  top of its newest version; `Account/Zaps/`: the zap sheet, the account's wallet and the payments it was asked for
-  (`WalletModel`, the only caller of a payment), "Wallet and zaps"; the full-screen viewer (`MediaViewer`), which
-  enlarges pictures and plays videos (`VideoPlayback`); the preview server's settings and quiet line
-  (`MediaServerModel`; `PictureServerView` is the one for uploads); `Account/Storage/`: the storage page and the
-  clean-up of posts and pictures by age (`StorageModel`); `Account/DataUse/`: what went over the network and through
+  `Account/Reactions/`: who reacted to a post (`PostPeople` opens that list from a row), the sheet to choose an emoji,
+  with the file of their Japanese names, and the account's custom ones; `Account/Lists/`: the account's lists of people
+  (`PeopleListsModel`), each changed on top of its newest version; `Account/Zaps/`: the zap sheet, the account's wallet
+  and the payments it was asked for (`WalletModel`, the only caller of a payment), "Wallet and zaps"; the full-screen
+  viewer (`MediaViewer`), which enlarges pictures and plays videos (`VideoPlayback`); the preview server's settings and
+  quiet line (`MediaServerModel`; `PictureServerView` is the one for uploads); `Account/Storage/`: the storage page and
+  the clean-up of posts and pictures by age (`StorageModel`); `Account/DataUse/`: what went over the network and through
   which relay (`DataUseModel` over `RelayCore`'s `DataUseMeter`, which every pool and loader counts on, and `Store`'s
   `DataUseLog`, which keeps the days), and what iOS measured of the app (`PhoneReports`); `LowPower`, iOS' Low Power
   Mode while the app runs, and `Stillness`, which what moves only to please asks (decision 0018).
@@ -107,19 +107,20 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
 - `AppIcon.icon` and `AlternateIcons/`: the app's icon and those to choose from (`Account/AppIconView.swift`,
   decision 0012).
 - `Licences/`: the licences of the code by others in the app, as `Account/LicencesView.swift` names them: a new package
-  brings its own.
+  brings its own, and so does data by others.
 - `Messages/`: the direct messages: `MessagesModel` over `DirectMessages`' `MessageBox` (which relays are asked, what is
   sent), the conversations, one of them, a new message.
 - `Timeline/Collection/`: the timeline list, a `UICollectionView` container (`TimelineStackLayout`,
   `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells, and the swipes; `Timeline/Row/`:
   the rows, `TimelineLayoutPolicy` and the look chosen for them (`RowLook`); `Timeline/Home/`: the home model over
   `TimelineSources`' `HomeTimelineSource`, its frames (`HomeSourceHost.display()`), the stored reading position, the gap
-  row; `Timeline/Profile/`: a profile's model and rows (its lists are the home source over one author, with its header,
-  pinned post and end row; its banner and avatar, `ProfileTop`, are no rows), the list of the other pinned posts, and a
-  hashtag's list, the same model over a hashtag; `Timeline/Detail/`: a post's detail, the timeline list over
-  `TimelineSources`' `PostThreadRows`, and what asks the relays as `SyncCore`'s `ConversationWalk` says, and the list of
-  its quotes (`PostQuotesModel`); `Timeline/Search/`: the Search tab, a SwiftUI list over `SearchSource`; `Timeline/`:
-  the synthetic `TimelineStore` and its `TimelineMutation`.
+  row, a timeline narrowed for a moment (`HomeTimelineModel+Narrowed.swift`); `Timeline/Profile/`: a profile's model
+  and rows (its lists are the home source over one author, with its header, pinned post and end row; its banner and
+  avatar, `ProfileTop`, are no rows), the list of the other pinned posts, and a hashtag's list, the same model over a
+  hashtag; `Timeline/Detail/`: a post's detail, the timeline list over `TimelineSources`' `PostThreadRows`, and what
+  asks the relays as `SyncCore`'s `ConversationWalk` says, and the list of its quotes (`PostQuotesModel`);
+  `Timeline/Search/`: the Search tab, a SwiftUI list over `SearchSource`; `Timeline/`: the synthetic `TimelineStore`
+  and its `TimelineMutation`.
 - `Timeline/Harness/`, `Timeline/Probe/`: the spike harness, the anchor probe and the home replay, started by launch
   arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`). They, `Timeline/Naive/`,
   `Timeline/SwiftUI/` (the other lists the spike compared; the naive one is the probe's negative control) and the
