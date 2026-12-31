@@ -171,6 +171,7 @@ private struct WrappingStore: SyncStore {
   func events(matching filter: Filter) -> [Event] { base.events(matching: filter) }
   func event(id: EventID) -> Event? { base.event(id: id) }
   func relays(seen id: EventID) -> Set<RelayURL> { base.relays(seen: id) }
+  mutating func noteSeen(_ ids: [EventID], on relay: RelayURL) { base.noteSeen(ids, on: relay) }
   mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey) {
     base.recordFilterShape(shape, relay: relay, account: account)
   }

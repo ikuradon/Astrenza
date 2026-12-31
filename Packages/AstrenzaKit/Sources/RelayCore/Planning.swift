@@ -7,6 +7,8 @@ public struct RelayInformation: Hashable, Sendable {
   public var maxFilters: Int?
   public var maxLimit: Int?
   public var maxMessageLength: Int?
+  /// It says that it compares sets (NIP-77).
+  public var compares = false
 
   public init(maxSubscriptions: Int? = nil, maxFilters: Int? = nil, maxLimit: Int? = nil, maxMessageLength: Int? = nil)
   {
@@ -102,8 +104,10 @@ public struct EffectiveLimits: Hashable, Sendable {
   public var maxFilters: Int?
   public var maxLimit: Int?
   public var maxMessageLength: Int?
+  public var compares: Bool
 
   public init(information: RelayInformation, learned: LearnedLimits) {
+    compares = information.compares
     let advertised = information.maxSubscriptions ?? RelayInformation.defaultMaxSubscriptions
     maxSubscriptions = max(1, min(advertised, learned.concurrencyCap ?? advertised))
     maxFilters = information.maxFilters.map { max(1, $0) }
@@ -117,6 +121,8 @@ public struct EffectiveLimits: Hashable, Sendable {
 public enum RequestOperation: String, Hashable, Sendable {
   case req = "REQ"
   case count = "COUNT"
+  /// A fetch that leaves out what is known (`RequestSpec.known`), where the relay offers NIP-77.
+  case compare = "NEG-OPEN"
 }
 
 public enum PlanningError: Error, Hashable, Sendable {
@@ -250,6 +256,11 @@ public enum RequestPlanner {
       switch operation {
       case .req: .req(subscriptionID: placeholder, filters: filters)
       case .count: .count(subscriptionID: placeholder, filters: filters)
+      // The first message has 16 fingerprints with their bounds.
+      case .compare:
+        .negOpen(
+          subscriptionID: placeholder, filter: filters.first ?? Filter(),
+          initialMessage: String(repeating: "0", count: 2048))
       }
     return (try? message.encoded().count) ?? .max
   }

@@ -7,6 +7,7 @@ extension RelayInformation {
     self.init(
       maxSubscriptions: document.maxSubscriptions, maxFilters: document.maxFilters, maxLimit: document.maxLimit,
       maxMessageLength: document.maxMessageLength)
+    compares = document.supportedNIPs.contains(77)
   }
 }
 

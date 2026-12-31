@@ -133,6 +133,10 @@ actor StoreWriter: PoolEventStore {
       .map { LearnedRelays.Find(id: $0.id, author: $0.pubkey, createdAt: $0.createdAt, relay: relay) }
   }
 
+  /// The relay has these, too, and sent none of them (NIP-77). Without that a relay would be learned for somebody whose
+  /// own relays had the posts all along.
+  func noteSeen(_ ids: [EventID], on relay: RelayURL) { try? store.noteSeen(ids, on: relay) }
+
   func takeFinds() -> [LearnedRelays.Find] {
     defer { finds = [] }
     return finds

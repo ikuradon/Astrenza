@@ -33,6 +33,14 @@ extension Sync {
     inbox.append(.sync(.look(.quiet(Set(people).subtracting(wrote)))))
   }
 
+  /// A comparison goes out with what is stored of what it asks for. When that cannot be read everything is missing.
+  func withKnown(_ spec: RequestSpec) -> RequestSpec {
+    guard spec.operation == .compare, let filter = spec.filters.first else { return spec }
+    var spec = spec
+    spec.known = (try? store.known(matching: filter)) ?? []
+    return spec
+  }
+
   /// The look stopped until the next time, or is done: then it says where people write.
   func looked(_ kept: DailyLook.Kept, isDone: Bool, plan: OutboxPlan) async {
     save(StoredLook(began: kept.began, asked: kept.asked.sorted().map(\.string), ended: kept.ended), as: Self.lookName)

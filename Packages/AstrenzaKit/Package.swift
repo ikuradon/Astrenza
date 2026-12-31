@@ -40,8 +40,7 @@ var products: [Product] = [
   .library(name: "Compose", targets: ["Compose"]),
   // When the resolvers fetch, NIP-05 verdicts, the Open Graph reader and the blurhash (0002, "Resolvers"); pure.
   .library(name: "ResolverCore", targets: ["ResolverCore"]),
-  // The timeline logic the list drives, without UIKit or SwiftUI (decision 0002, "Timeline sources"): the row model,
-  // the change owner and the momentum hold, and the home and profile sources over stored events; pure.
+  // The timeline logic the list drives, without UIKit or SwiftUI (decision 0002, "Timeline sources"); pure.
   .library(name: "TimelineSources", targets: ["TimelineSources"]),
   // What a notification tells of and says, and what an account keeps of its notifications (decision 0017); pure.
   .library(name: "AlertCore", targets: ["AlertCore"]),
@@ -86,8 +85,10 @@ var targets: [Target] = [
     name: "NostrCryptoTests",
     dependencies: ["NostrCrypto", "NostrKit", "NostrTestSupport"] + crypto,
     exclude: ["Fixtures"]),
-  .target(name: "RelayCore", dependencies: ["AstrenzaCore", "NostrKit"]),
-  .testTarget(name: "RelayCoreTests", dependencies: ["RelayCore", "AstrenzaCore", "NostrKit", "NostrTestSupport"]),
+  .target(name: "RelayCore", dependencies: ["AstrenzaCore", "NostrCrypto", "NostrKit"]),
+  .testTarget(
+    name: "RelayCoreTests",
+    dependencies: ["RelayCore", "AstrenzaCore", "NostrCrypto", "NostrKit", "NostrTestSupport"]),
   .target(name: "StoreCore", dependencies: ["NostrKit", "NostrCrypto", "RelayCore"]),
   // The behaviour every store must show; the GRDB store (M2b-4) runs the same cases. In no product.
   .target(name: "StoreConformance", dependencies: ["StoreCore", "NostrKit", "RelayCore", "NostrTestSupport"]),
@@ -138,8 +139,7 @@ var targets: [Target] = [
   .testTarget(
     name: "ResolverCoreTests", dependencies: ["ResolverCore", "AstrenzaCore", "NostrKit", "NostrTestSupport"]),
   // The rows' ids, their resolve state and the synthetic rows (decision 0002, "Timeline rows"): what the timeline
-  // logic shares with the spike's synthetic timeline. Pure, so that logic can build where this does; `TimelineSpikeKit`
-  // re-exports it.
+  // logic shares with the spike's synthetic timeline (`TimelineSpikeKit` re-exports it); pure.
   .target(name: "TimelineRows"),
   .testTarget(name: "TimelineRowsTests", dependencies: ["TimelineRows"]),
   .target(name: "TimelineSources", dependencies: timelineSourcesDependencies),

@@ -591,6 +591,11 @@ behind "N more pinned" follows the profile and has no pull of its own.
   user asks something. Leaving the app stops it, and it goes on with the relays that are left. Somebody of whom
   nothing came for three days is looked for three days back, on bootstrap relays as well; up to two of those are connected to for it,
   others each day, and none with "Limit relays".
+- **A relay that offers to compare (NIP-77) sends only what is missing here.** Nearly everything the daily look finds is
+  known, so there the phone and the relay first tell each other in a few short messages which posts they have, and only
+  the missing ones are loaded. **Chosen here:** the relay's own page says whether it can do this. When it then refuses,
+  breaks off, talks nonsense, takes longer than 10 seconds or does not send at least half of what it said it has, it is
+  asked for the whole day like every other relay, and for the rest of that look too. Nothing else is asked this way.
 - A name and a picture that the relays somebody is read from do not have are looked for on the two index relays, which
   then learn whose names this phone lacks: about 50 people once a minute at most, those on the screen first, and at once
   for a profile that is opened. Not in Low Data Mode, but for an opened profile, and never with "My relays only".
@@ -2100,8 +2105,8 @@ In this order unless daily use says otherwise. Each starts from a short look at 
 6. **The drawn avatar and header image as one's own:** a button in the profile editor uploads them as they are. The
    header image then has more kinds to choose from, the planet from a low orbit and its star system among them, and a dice
    for another place.
-7. **Ideas to research first:** Negentropy and COUNT to sync faster, and a model on the device that detects spam, only if
-   the rules under "Search and hashtags" are not enough.
+7. **Ideas to research first:** Negentropy for more than the daily look, COUNT to sync faster, and a model on the device
+   that detects spam, only if the rules under "Search and hashtags" are not enough.
 
 ### More from the preview server
 

@@ -39,6 +39,8 @@ public struct RequestMachine: Hashable, Sendable {
     /// Events taken since the last send, counted for a search alone (`searchLimit`).
     var taken = 0
     var sentAt = Instant.zero
+    /// While it is compared with the relay what both have (`RequestOperation.compare`).
+    var comparison: Comparison?
 
     /// A search (NIP-50) and nothing else: what its refusal says is about searching, not about the relay's posts.
     var isSearch: Bool { !filters.isEmpty && filters.allSatisfy { $0.search != nil } }
@@ -167,12 +169,15 @@ public struct RequestMachine: Hashable, Sendable {
       commands.append(.finished(spec.id, RequestOutcome(ends: [.refused("planning: \(error)")])))
       return
     }
+    guard spec.operation != .compare || chunks.map(\.count) == [1] else {
+      commands.append(.finished(spec.id, RequestOutcome(ends: [.refused("no comparison: more than one filter")])))
+      return
+    }
     var request = Request(spec: spec, chunks: [])
     for filters in chunks {
       subscriptionNumber += 1
       sequence += 1
-      let letter = spec.operation == .count ? "c" : (spec.mode == .stream ? "s" : "f")
-      let id = "\(config.subscriptionPrefix)\(letter)\(subscriptionNumber)"
+      let id = "\(config.subscriptionPrefix)\(spec.letter)\(subscriptionNumber)"
       subscriptions[id] = Subscription(
         id: id, request: spec.id, mode: spec.mode, operation: spec.operation, filters: filters, sequence: sequence,
         phase: .queued(notBefore: nil))
@@ -239,16 +244,17 @@ public struct RequestMachine: Hashable, Sendable {
     case .count: commands.append(.send(.count(subscriptionID: subscription.id, filters: subscription.filters)))
     case .req:
       commands.append(.send(.req(subscriptionID: subscription.id, filters: subscription.filters)))
+    case .compare: beginComparison(subscription, &commands)
     }
     commands.append(.schedule(.eoseIdle(subscriptionID: subscription.id), at: now + config.eoseIdleTimeout))
   }
 
   // MARK: - Ending
 
-  /// Sends CLOSE for an active REQ subscription (which releases its slot).
+  /// Sends CLOSE for an active subscription, but for a COUNT's (which releases its slot).
   mutating func closeIfActive(_ id: String, _ commands: inout [RequestCommand]) {
     guard let subscription = subscriptions[id], subscription.phase == .active else { return }
-    if subscription.operation != .count { commands.append(.send(.close(subscriptionID: id))) }
+    if let message = closing(subscription) { commands.append(.send(message)) }
     if !subscription.eoseReceived { commands.append(.cancel(.eoseIdle(subscriptionID: id))) }
   }
 
@@ -283,7 +289,7 @@ public struct RequestMachine: Hashable, Sendable {
         subscriptions[id]?.idleTimedOut = true
         commands.append(.caughtUp(subscription.request, .timedOut))
       } else {
-        if subscription.operation != .count { commands.append(.send(.close(subscriptionID: id))) }
+        if let message = closing(subscription) { commands.append(.send(message)) }
         end(id, .timedOut, &commands)
       }
     }

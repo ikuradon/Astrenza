@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import NostrCrypto
 import NostrKit
 import RelayCore
 import StoreCore
@@ -8,6 +9,29 @@ extension GRDBStore: EventStore {
   /// Inserts the events in one transaction: all of them or, when a write fails, none (the error is thrown).
   public func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult {
     try database.write { try insert(events, from: relay, in: $0) }
+  }
+
+  public func known(matching filter: Filter) throws -> [Negentropy.Item] {
+    let condition = try FilterSQL(filter)
+    return try database.read { db in
+      let rows = try Row.fetchCursor(
+        db, sql: "SELECT created_at, id FROM event WHERE \(condition.whereClause)", arguments: condition.arguments)
+      var known: [Negentropy.Item] = []
+      while let row = try rows.next() {
+        guard let id = EventID(hex: row["id"]) else { continue }
+        known.append(Negentropy.Item(createdAt: row["created_at"], id: id))
+      }
+      return known
+    }
+  }
+
+  public func noteSeen(_ ids: [EventID], on relay: RelayURL) throws {
+    guard !ids.isEmpty else { return }
+    try database.write { db in
+      // One that went meanwhile would leave a note of nothing.
+      let stored = try Self.storedIDs(ids, in: db)
+      try Self.recordSeen(ids.filter(stored.contains), relay: relay, in: db)
+    }
   }
 
   public func events(matching filter: Filter) throws -> [Event] {

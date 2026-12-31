@@ -93,12 +93,13 @@ extension GRDBStore {
 
   /// The ids among `ids` that are stored.
   func storedIDs(_ ids: [EventID]) throws -> Set<EventID> {
-    guard !ids.isEmpty else { return [] }
-    let json = Self.json(ids.map(\.hex))
-    let found = try database.read { db in
-      try String.fetchAll(
-        db, sql: "SELECT id FROM event WHERE id IN (SELECT value FROM json_each(?))", arguments: [json])
-    }
+    try ids.isEmpty ? [] : database.read { try Self.storedIDs(ids, in: $0) }
+  }
+
+  static func storedIDs(_ ids: [EventID], in db: Database) throws -> Set<EventID> {
+    let found = try String.fetchAll(
+      db, sql: "SELECT id FROM event WHERE id IN (SELECT value FROM json_each(?))",
+      arguments: [json(ids.map(\.hex))])
     return Set(found.compactMap(EventID.init(hex:)))
   }
 

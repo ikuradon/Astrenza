@@ -342,7 +342,7 @@ public struct PagerMachine: Hashable, Sendable {
       case .closed(let reason): return reason.prefix == .authRequired ? .auth : .refused(reason.raw)
       case .refused(let text): return text.lowercased().contains("auth") ? .auth : .refused(text)
       case .cancelled: return .refused("cancelled")
-      case .counted: return .refused("unexpected COUNT answer")
+      case .counted, .compared: return .refused("unexpected answer")
       }
     }
     if outcome.ends.isEmpty { return .refused("no answer") }

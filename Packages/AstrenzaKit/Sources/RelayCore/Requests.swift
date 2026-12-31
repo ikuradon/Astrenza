@@ -1,4 +1,5 @@
 import AstrenzaCore
+import NostrCrypto
 import NostrKit
 
 /// Live (`stream`) requests stay open after EOSE; one-shot (`fetch`) requests are closed at EOSE. They never share a
@@ -16,6 +17,8 @@ public struct RequestSpec: Hashable, Sendable {
   public var filters: [Filter]
   /// Split home filters into kind classes (`RequestPlanner.homeKindClasses`).
   public var splitKindClasses: Bool
+  /// The stored events the filter matches, for a comparison. The shell adds them where it submits the request.
+  public var known: [Negentropy.Item] = []
 
   public init(
     id: RequestID, mode: RequestMode, operation: RequestOperation = .req, filters: [Filter],
@@ -27,12 +30,24 @@ public struct RequestSpec: Hashable, Sendable {
     self.filters = filters
     self.splitKindClasses = splitKindClasses
   }
+
+  /// What the ids of its subscriptions have behind the prefix.
+  var letter: String {
+    switch operation {
+    case .count: "c"
+    case .compare: "n"
+    case .req: mode == .stream ? "s" : "f"
+    }
+  }
 }
 
 /// How one REQ (one chunk of a request) ended.
 public enum ChunkEnd: Hashable, Sendable {
   case eose(hints: [EOSEHint]?)
   case counted(CountResult)
+  /// A comparison went through: every matching event that was missing here came, and the relay says that it has these of
+  /// the known ones, too.
+  case compared(held: [EventID])
   /// No relay progress within the EOSE idle timeout: what arrived is partial.
   case timedOut
   case closed(RelayReason)

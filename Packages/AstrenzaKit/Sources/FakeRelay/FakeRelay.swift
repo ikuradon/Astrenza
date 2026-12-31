@@ -52,13 +52,18 @@ import RelayCore
     public var unaskedEvents: [Event] = []
     public var search = FakeSearch()
     public var postLimit: FakePostLimit?
+    /// Compares sets (NIP-77), advertised in `information`. Nil: it does not, and says so to who tries.
+    public var comparison: FakeComparison?
 
     public init(url: RelayURL) {
       self.url = url
     }
 
     public var information: RelayInformation {
-      RelayInformation(maxSubscriptions: maxSubscriptions, maxLimit: maxLimit, maxMessageLength: maxMessageLength)
+      var information = RelayInformation(
+        maxSubscriptions: maxSubscriptions, maxLimit: maxLimit, maxMessageLength: maxMessageLength)
+      information.compares = comparison != nil
+      return information
     }
   }
 
@@ -134,6 +139,8 @@ import RelayCore
     private var filledAt: Int64 = 0
     /// Events turned down by the post limit.
     public private(set) var limitedPosts = 0
+    /// The comparisons open now, each with what it holds of the filter.
+    var comparisons: [String: Negentropy] = [:]
 
     public init(config: FakeRelayConfig, events: [Event] = []) {
       self.config = config
@@ -160,6 +167,7 @@ import RelayCore
     public mutating func disconnect() {
       connected = false
       subscriptions = [:]
+      comparisons = [:]
     }
 
     /// A new event from elsewhere: stored and sent to every live subscription it matches.
@@ -190,6 +198,10 @@ import RelayCore
       } else {
         output.messages = answer(message)
       }
+      if config.comparison == .breaksOff, message.type.hasPrefix("NEG") {
+        disconnect()
+        return FakeRelayOutput(closeCode: config.dropCloseCode)
+      }
       if let every = config.unrelatedNoticeEvery, messagesTotal % every == 0 {
         output.messages.append(.notice("synthetic notice \(messagesTotal): nothing to do with you"))
       }
@@ -205,8 +217,7 @@ import RelayCore
       case .event(let event): return write(event)
       case .auth(let event): return auth(event)
       case .count(let id, let filters): return count(id, filters)
-      case .negOpen(let id, _, _), .negMsg(let id, _), .negClose(let id):
-        return [.negErr(subscriptionID: id, reason: RelayReason("blocked: NIP-77 is not supported here"))]
+      case .negOpen, .negMsg, .negClose: return compare(message)
       }
     }
 

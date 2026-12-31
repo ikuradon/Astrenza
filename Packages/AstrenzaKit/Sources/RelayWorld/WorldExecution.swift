@@ -166,6 +166,7 @@ import SyncCore
     private mutating func finished(_ id: RequestID, _ outcome: RequestOutcome, relay: RelayURL) {
       records.requestTrail[id, default: []].append("finished")
       records.outcomes[id] = outcome
+      if case .compared(let held)? = outcome.ends.first { storing { try $0.noteSeen(held, on: relay) } }
       if Self.isSync(id) { deferred.append(.sync(.finished(relay, id, outcome))) }
       if Self.isDiscovery(id) { deferred.append(.discovery(.finished(id))) }
       if NoteLookups.isLookup(id) { deferred.append(.noteFinished(id, answered: outcome.allEOSE)) }

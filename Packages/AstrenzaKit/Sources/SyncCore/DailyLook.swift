@@ -90,6 +90,9 @@ public struct DailyLook: Hashable, Sendable {
   var running: [QueryID: RelayURL] = [:]
   /// Questions cut because the user asked something: they go on where they were.
   var givenWay: Set<QueryID> = []
+  /// Relays that offer to compare what they have (NIP-77) and did not get through it: they are asked with a REQ, as
+  /// those that do not offer it, until the look is over.
+  var plain: Set<RelayURL> = []
   private var lastQuestion = 0
 
   /// The ids of its queries lie below the machine's own (`SyncMachine.knockID`); the shell counts up from 1.
@@ -134,7 +137,7 @@ public struct DailyLook: Hashable, Sendable {
   /// Ends, or stops until the next time: the relay it was asking is asked again then.
   mutating func stop() {
     (phase, quiet, relays, new) = (.waits, [], [], [])
-    (questions, running, givenWay) = ([:], [:], [])
+    (questions, running, givenWay, plain) = ([:], [:], [], [])
   }
 }
 

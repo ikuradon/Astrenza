@@ -98,6 +98,8 @@ public struct QueryRange: Hashable, Sendable {
   var unstoredNewest: Int64?
   var restarts = 0
   var timed = false
+  /// Its requests are comparisons and no pages (`RequestOperation.compare`).
+  var compares = false
 
   public var relay: RelayURL { plan.relay }
   public var since: Int64 { plan.since }
