@@ -338,7 +338,7 @@ final class ProfileTimelineModel {
   /// account's own new post is what they come to see. Not a pinned one, which would push down what they were reading.
   func appeared() {
     visible = true
-    for list in lists { list.showWaitingChanges() }
+    for list in lists { list.showWaitingRows() }
     shown?.start()
   }
 

@@ -7,6 +7,7 @@ import ResolverCore
 struct HomeText {
   let text: String
   let runs: [HomeTextRun]
+  let blocks: [HomeTextBlock]
   let media: [HomeMedia]
   let link: String?
   let quote: PostName?
@@ -20,6 +21,7 @@ struct HomeText {
       // is a link, a picture or a quote of the row's.
       text = article.summary ?? ""
       runs = article.summary.map { [.text($0)] } ?? []
+      blocks = [.text(runs)]
       media =
         article.picture.flatMap(LinkPreview.pictureURL).map { url in
           [HomeMedia(url: url, attachment: event.mediaAttachment(for: url), isVideo: false)]
@@ -30,6 +32,7 @@ struct HomeText {
     let content = NoteContent(event: event)
     text = content.displayText
     runs = HomeTextRun.runs(of: content)
+    blocks = HomeTextBlock.blocks(of: content)
     media = content.media.map(HomeMedia.init)
     link = content.link
     quote = content.quote

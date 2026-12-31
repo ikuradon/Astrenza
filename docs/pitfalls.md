@@ -34,11 +34,16 @@ Every change that moves rows goes through the container's batches. The rules (de
   repost's row. A row of Mentions has a line more for several people than for one (`HomeRowLayout.isSeveral`). Compensation
   cannot hide that line: it stands above the row's card, so what is read in the card and below it would move. So it comes
   and goes as a late change (R11, `HomeLateChange.reshape`), and until then the row draws its people in the lines it has.
+  A quote card with words after it is alike: the list keeps the row's top, so a card that grows pushes the post's own
+  words down. With that top on the screen it does so at once. With it above the screen it waits
+  (`HomeLateChange.quote`; on a post's page `PostThreadRows.asDrawn`), while what else resolves shows.
   The post's own content warning is one cover of a fixed height until a tap reveals it, declared.
   Whether a text folds at ten lines depends on the text, the width and the Dynamic Type size alone, so it is known in
-  the first measure once the names are. A change of the Dynamic Type size, the width or the look of the rows (`RowLook`:
-  spacing and picture size) and a user-started expand are declared, compensated changes as before. What a row's height
-  depends on beside its own content is in `RowHeightCache.Key`, and handed to the cell and the sizing host alike.
+  the first measure once the names are. The two texts around a quote card are measured as two (`HomeTextAroundQuote`):
+  each ends a line of its own, so one measure of the words joined is too low and cuts some. A change of the Dynamic Type
+  size, the width or the look of the rows (`RowLook`: spacing and picture size) and a user-started expand are declared,
+  compensated changes as before. What a row's height depends on beside its own content is in `RowHeightCache.Key`, and
+  handed to the cell and the sizing host alike.
 - **Resolvers keep the height or declare the change.** A profile (except the first name of a person a text mentions), a
   NIP-05 verdict, a picture, a custom emoji, and a change between the states of a quote's small card or of a repost's
   placeholder (loading, deleted, an unsupported kind, not found, failed, and mobile data mode's load button in the

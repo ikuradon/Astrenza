@@ -309,7 +309,7 @@ extension ProfileTimelineModel {
       (self.failure, complete) = (failure, end == .complete)
       for list in lists {
         list.endFillEnded()
-        if newestPull?.answer == nil { list.showWaitingChanges() }
+        if newestPull?.answer == nil { list.showWaitingRows() }
         list.opened()
       }
     case .older:

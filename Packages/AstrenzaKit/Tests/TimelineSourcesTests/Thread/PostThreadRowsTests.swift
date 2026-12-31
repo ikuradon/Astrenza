@@ -185,6 +185,37 @@ struct PostThreadRowsTests {
     #expect(detail.rows.row(PostThreadRows.earlierID)?.threadRow == .earlier(count: 2))
   }
 
+  /// The words under a quote are read, with the top of the post above the screen, when the quoted post arrives: its card
+  /// grows once the post left the screen, or at the next pull. With that top on the screen it grows at once.
+  @Test(arguments: [true, false]) func aQuoteWaitsWhileTheWordsUnderItAreRead(byPull: Bool) async throws {
+    let quoted = note(50, "quoted", by: Self.bob)
+    let opened = note(100, "before \(try NostrURI.uri(for: .note(quoted.id))) after")
+    let detail = try await Detail(opened)
+    func isSmall() -> Bool {
+      detail.rows.row(row(opened))?.threadRow?.post.map(HomeTimelineSource.layout)?.quote == .small
+    }
+    detail.hold.rowsOnScreen = [row(opened)]
+    detail.moved(offset: -300, screens: -0.5)
+    try await detail.take([quoted])
+    #expect(isSmall())
+    detail.placement.offset = 20
+    detail.rows.tick(now: 2)
+    #expect(isSmall())
+    if byPull {
+      detail.rows.refreshAction = { _ in true }
+      detail.rows.refresh()
+    } else {
+      detail.hold.rowsOnScreen = []
+    }
+    detail.rows.tick(now: 3)
+    #expect(!isSmall() && detail.batches.last?.heightChanges.keys.contains(row(opened)) == true)
+
+    let again = try await Detail(opened)
+    again.hold.rowsOnScreen = [row(opened)]
+    try await again.take([quoted])
+    #expect(again.rows.row(row(opened))?.threadRow?.post?.quotedPost != nil)
+  }
+
   /// The frames rest under an opened post while nothing comes, and a reply that arrives wakes them before the next one.
   @Test func framesRestUntilAReplyArrives() async throws {
     let opened = note(100)

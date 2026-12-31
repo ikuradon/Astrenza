@@ -63,12 +63,12 @@ extension HomeTimelineSource {
     return post.author == account
   }
 
-  /// Row `id` draws its post as it is now; `reshapes`: in the form its people take, else in the one it has.
+  /// Row `id` draws its post as it is now (`asDrawn`); `reshapes`: in the form its people take, else in the one it has.
   func resolve(_ id: EventID, reshapes: Bool = false, _ builder: inout HomeBatchBuilder) {
     let rowID = Self.rowID(id)
     guard let model = modelsByID[rowID], var post = materializer.post(id) else { return }
     if case .post(let shown) = model.content {
-      if !reshapes { post = post.inForm(of: shown) }
+      post = asDrawn(post, over: shown, in: rowID, reshapes: reshapes)
       cardMutant(shown, post, model)
       let before = Self.layout(of: shown)
       let after = Self.layout(of: post)
@@ -133,8 +133,8 @@ extension HomeTimelineSource {
       insertGapRow(gap, at: lateLandingIndex(key, below: start), &builder)
     case .removeGap(let rowID):
       removeRow(rowID, &builder)
-    case .reshape(let rowID):
-      if let id = EventID(hex: rowID.rawValue) { resolve(id, reshapes: true, &builder) }
+    case .reshape(let rowID), .quote(let rowID):
+      if let id = EventID(hex: rowID.rawValue) { resolve(id, reshapes: change == .reshape(rowID), &builder) }
     }
   }
 

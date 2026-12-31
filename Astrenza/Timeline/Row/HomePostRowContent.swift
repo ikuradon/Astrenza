@@ -150,8 +150,8 @@ struct HomeAvatar: View {
   }
 }
 
-/// What a post says under its author's name: the text, the media, the link card and the quote, or the cover of its
-/// content warning.
+/// What a post says under its author's name: the text, with the quote card where words follow it, the media, the link
+/// card and any other quote, or the cover of its content warning.
 struct HomePostBody: View {
   let post: HomePost
   let row: EventID
@@ -202,7 +202,9 @@ struct HomePostBody: View {
 
   @ViewBuilder private var content: some View {
     if let warning = post.contentWarning { OpenWarningLine(warning: warning, isWhole: isOpened) }
-    if post.hasWords {
+    if post.quoteStandsInText {
+      HomeTextAroundQuote(post: post, row: row, isOpened: isOpened)
+    } else if post.hasWords {
       // The opened post's: whole, and larger.
       HomePostText(
         post: post, length: isOpened ? .full : .folded(lines: TimelineLayoutPolicy.postLineLimit),
@@ -216,7 +218,7 @@ struct HomePostBody: View {
     if let link = post.link {
       HomeLinkCard(url: link, post: post)
     }
-    if post.quote != nil {
+    if post.quote != nil, !post.quoteStandsInText {
       HomeQuoteCard(post: post, row: row)
     }
   }

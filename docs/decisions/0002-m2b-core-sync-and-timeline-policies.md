@@ -2349,6 +2349,13 @@ each a declared height change of the row ("Content-sized rows").
   when the note itself quotes, never looked up (a quote of a quote stays one line). Under the quoted note's content
   warning the card draws the author line and one fixed line with the warning and "Show", and neither its text nor
   its media.
+- **Place.** The parser divides the text at the quote (`NoteContent.displayBlocks`): words, the card, words. What ends
+  the text without a word in it (spaces, punctuation) joins the words before, and then, as for a quote only a tag names,
+  no block is the quote: the card stands last, below the media and the link card. `HomePost.blocks` are those of the
+  row, and `HomePost.runs` the same words as one text, for everything that reads a post as one: VoiceOver, translation,
+  copying, the lines of notifications and messages, the mutes. In a list the words fold at ten lines, both texts
+  together (`HomeFoldAroundLayout`): the second is offered the height the first leaves of ten lines, so each line is
+  measured where it is drawn, and the fold never depends on the card.
 - **Taps.** Plain buttons, siblings, none nested. The author line opens the author's profile, or in mobile data mode,
   while the author's pictures or the text's emoji wait, loads them. The text and the quote line open the note
   (`TimelineRowActions.openNote`), and so does an empty place of the card. A picture opens the viewer. "Show" reveals the note in this row of this list, one way: a new list starts covered.
@@ -2364,6 +2371,13 @@ each a declared height change of the row ("Content-sized rows").
   measure. A repost's target that quotes draws the same card, and its changes are the repost row's. The note's author
   profile, its avatar, its emoji and a loaded picture change what the card draws, never its size. Mute evaluation of
   the quoted note comes with the mute engine (plan 4.5 a: "muted quote" at the card's size).
+- **A card among the words waits while they are read.** Its height moves the post's own words, and the container keeps
+  the row's top. So a change of it whose row shows with its top above the ruler is a late change
+  (`HomeLateChange.quote`, R11): the row draws the card it has, with everything else that resolves, until it is off the
+  screen or whatever waits was asked for. It is not in "N waiting", which counts posts. The container has no rule for
+  it. A post's page has no late changes: there the row keeps its card (`PostThreadRows.asDrawn`) by the same condition.
+  "Show" and a mute change the card at once. When the momentum that held a growth ends, the row's place decides like
+  that too.
 - **Tests.** `HomeQuoteCardTests` (the model, its layout key in every state, every rule reaching the quoted note in a
   row and in a repost's target, the jobs, the handle) and `HomeQuoteSourceTests` (the note stored later, not found and
   failed, the picture's size, the deletion, held through a momentum and released at its end, at once during a drag, the
@@ -2379,6 +2393,9 @@ each a declared height change of the row ("Content-sized rows").
   and `quoteRevealUndeclared` mutants; the replay grows quote cards when they show waiting for their note and taps a
   reveal when a covered card shows, and checks those it meets (see "Resolvers", "TL-1 proof"). The reveal is proven by
   the source tests, the container simulation and the workload, not by the replay.
+  A quote among the words has its own: `QuotePlaceTests` (where the card stands), `HomeTextAroundQuoteTests` (ten lines
+  for both texts), `HomeQuotePlaceTests` and `HomeQuotePlaceSimulationTests` (a note that comes above the top edge moves
+  no word on the screen, and one that comes below it grows the card at once).
 - **Articles.** What a card names is a `PostName`: an event id, or the address of an article (kind 30023). It is one
   type from the parser to the lookup, the store and the row, so an article takes the way of a quoted note. The store
   keeps one version for each address, and a list draws one too (`HomeArticleVersions`): whatever names an article, by its
@@ -2398,10 +2415,10 @@ timeline predicates of decision 0005 all read that one parse, so what is shown, 
 never disagree (owner decision 2026-12-12).
 
 - **Layering (R1, R2).** `ContentParser` is a pure target (NostrKit only, no Foundation; built and tested on Linux):
-  `NoteContent` parses, `DraftTags` builds a draft's tags. `HomeText` (the row's text, media boxes, link card and
-  quote) and `HomeEmojiText.runs` (a text's emoji runs, also the name's) read `NoteContent`. Nothing renders
-  differently from it in M2b-P: mentions, hashtags and links stay plain text in the row (see "Recorded for later
-  milestones").
+  `NoteContent` parses, `DraftTags` builds a draft's tags. `HomeText` (the row's text, divided at the quote, media
+  boxes, link card and quote) and `HomeEmojiText.runs` (a text's emoji runs, also the name's) read `NoteContent`.
+  Nothing renders differently from it in M2b-P: mentions, hashtags and links stay plain text in the row (see "Recorded
+  for later milestones").
 - **Input and output.** The content and what the event says that classifying needs (`ContentContext`: the `imeta`
   entries, the `emoji` tags as a shortcode map, the `q` tags). The output is the parts in order (text, web URL,
   `nostr:` reference, hashtag, custom emoji) with their ranges into the original text, the media of `imeta` entries
@@ -3075,11 +3092,12 @@ for an account without a usable stored result.
 - Display rules on the content parser (owner approval 2026-12-12; built, with a mention as text whose late name is a
   declared height change instead of a fixed-width box, see docs/spec.md, "A post in a list"): media
   URLs stay out of the text (as now); the link that became the card stays in the text shortened (host and a short path
-  with an ellipsis), tappable, with the card; the `note` or `nevent` that became the quote card leaves the text; other
-  `note` and `nevent` become a short `note1abc…` link; `npub` and `nprofile` become `@name` in a fixed-width box that
-  opens the profile; hashtags stay text, coloured, and a tap opens the hashtag's list; `:shortcode:` stays the emoji
-  picture. A composer draft stays raw text; only its preview uses these rules. Every rewrite keeps line breaks and the
-  row's height the same before and after names or pictures arrive.
+  with an ellipsis), tappable, with the card; the `note` or `nevent` that became the quote card leaves the text, and
+  with words after it divides them ("Quote cards (Content rows 4)"); other `note` and `nevent` become a short
+  `note1abc…` link; `npub` and `nprofile` become `@name` in a fixed-width box that opens the profile; hashtags stay
+  text, coloured, and a tap opens the hashtag's list; `:shortcode:` stays the emoji picture. A composer draft stays raw
+  text; only its preview uses these rules. Every rewrite keeps line breaks and the row's height the same before and
+  after names or pictures arrive.
 - M2b-D (owner decision 2026-12-12): a note longer than 10 lines folds at 10 lines with a "Read more" label; "Read
   more" or a tap on the text opens the post detail screen instead of expanding inline.
 - Writes (M3): yabu.me accepts most kinds only from Japanese IP addresses (kinds 0, 3, 5, 7 and ephemeral events from anywhere), 100 events per minute per pubkey, and rejects events more than 15 minutes in the future; `OK false` messages are shown to the user.

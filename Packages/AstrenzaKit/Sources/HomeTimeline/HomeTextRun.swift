@@ -17,11 +17,29 @@ public enum HomeTextRun: Hashable, Sendable {
   case hashtag(String)
 }
 
+/// A stretch of a post's text, or the quote card that stands between two (docs/spec.md, "A post in a list").
+public enum HomeTextBlock: Hashable, Sendable {
+  case text([HomeTextRun])
+  case quote(PostName)
+
+  /// The blocks of a parsed content (`NoteContent.displayBlocks`), in order.
+  static func blocks(of content: NoteContent) -> [HomeTextBlock] {
+    content.displayBlocks.map { block in
+      switch block {
+      case .text(let parts): .text(HomeTextRun.runs(of: parts))
+      case .quote(let post): .quote(post)
+      }
+    }
+  }
+}
+
 extension HomeTextRun {
   /// The runs of a parsed content (`NoteContent.displayParts`), in order.
   static func runs(of content: NoteContent) -> [HomeTextRun] {
-    runs(of: content.displayParts.map { ($0.kind, $0.text) })
+    runs(of: content.displayParts)
   }
+
+  fileprivate static func runs(of parts: [DisplayPart]) -> [HomeTextRun] { runs(of: parts.map { ($0.kind, $0.text) }) }
 
   /// The runs of a text nothing is drawn beside, such as a message: its pictures' links and every reference stay in it.
   public static func runs(of text: String) -> [HomeTextRun] {

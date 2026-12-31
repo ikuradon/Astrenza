@@ -319,7 +319,8 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 
 - Two lines beside the avatar. The first: the display name, then in a fainter colour the `@name` when it says something
   else, and the time at the right edge, with a small shield before it on a protected post ("Protected posts"). The
-  second: the NIP-05 address, else the short npub. Then the text, media, link card and quote, then the buttons.
+  second: the NIP-05 address, else the short npub. Then the text, media, link card and quote, then the buttons. A quote
+  with words after it stands between the words.
 - **A reply says whom and what it answers**: above its text stand "Replying to" with the name and one line of that post,
   in every list. A tap opens the post answered.
 - The time is an age ("20s", "9m", "3h", "2d") that counts on by itself, and the date after a week. Settings, "Date
@@ -335,8 +336,8 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
   ring around "…" shows how many relays took it (see "How a post went out").
 - **Translate** shows the text in the user's language, for a post in another one. The phone translates it by itself: the
   text goes to no server.
-- Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
-  nothing expands in the list.
+- Text longer than 10 lines folds at 10 with "Read more". The words before and after a quote count together. A tap on
+  the text or on "Read more" opens the post's detail; nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen, sharp: as the list shows it at once, then with
   all the detail it was downloaded with. One the list does not have yet shows as in its box, blurred or grey, with the
   turning planet until it is there. A pinch or a double tap enlarges it, and a finger moves it about.
@@ -363,6 +364,9 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - After a relaunch, pictures and link cards that were seen before have their shape from the start.
 - A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
+- **A quote stands where the text names it**, in every list and on an opened post: between the words before it and the
+  words after it. One without words after it stands last, below the pictures and the link card. A post has one quote
+  card; a further post it names stays a short link among the words.
 - **Picture posts (kind 20) and comments (kind 1111)** are read where a post names one: quoted, reposted or answered. A
   picture post shows its title, its text and its pictures, a comment its text, in the card, in the line that says whom a
   post answers, and as a post of its conversation. Each has a page like any post. Content warnings, mutes and an end hold
@@ -391,6 +395,16 @@ characters. A revealed content warning stays open until the list is built again.
 The line that says what a post answers, and a notification, say the words of a warning only, also with the switch on. A
 tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
 empty place of a quote card the quoted post's.
+
+Punctuation alone after a quote is no words: it ends the words before the card, which then stands last. An emoji, a
+hashtag and a link are words. A quote that only a tag names has no place in the text and stands last too. "Read more"
+stands under the words that end there. When the ten lines are used up before the quote, that is above the card, and the
+words after it show on the post's page only. VoiceOver reads the words as one text, in their order.
+A quoted post that arrives late makes its card grow at once while the top of the quoting post is on the screen: the
+words under the card then go down once, as the posts below do. While that top is above the screen the words under the
+card may be what is being read. So the card stays as it is and goes on saying that it loads, until the quoting post has
+left the screen, the list is pulled or the user goes to the newest post. It does not count among those waiting. "Show"
+on a card, and a mute, wait for nothing. The page of a post does the same.
 
 The title of a picture post is the first line of its text, and shows once when the text repeats it. Its words count for
 muted words, and a timeline of posts with pictures shows a repost of one. An answer to a picture post or a comment cannot

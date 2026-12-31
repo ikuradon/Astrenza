@@ -102,8 +102,8 @@ extension HomeTimelineSource {
 
   /// Every waiting late insert moves below the shown row now right above where it lands (rows shown since it was
   /// queued may sit between), so R11 judges the boundary it will apply at; one whose post was deleted ends, and so do
-  /// a gap row the sync no longer reports, the removal of a post that is no longer muted and the form of a row that has it
-  /// again.
+  /// a gap row the sync no longer reports, the removal of a post that is no longer muted, and the form of a row or the
+  /// height of a quote that has it again.
   func retargetWaitingInserts(now: Double) {
     guard !changes.waitingLate.isEmpty else { return }
     let gaps = visibleGaps()
@@ -120,6 +120,8 @@ extension HomeTimelineSource {
         return HomeGap.lowerBound(of: id).flatMap { gaps[$0] } == nil ? change : nil
       case .reshape(let row):
         return EventID(hex: row.rawValue).map(hasOtherForm) == true ? change : nil
+      case .quote(let row):
+        return EventID(hex: row.rawValue).map(hasOtherQuote) == true ? change : nil
       case .remove(let row):
         guard let id = EventID(hex: row.rawValue), materializer.post(id) != nil, !materializer.leaves(id) else {
           return change

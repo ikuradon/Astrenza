@@ -150,13 +150,12 @@ extension HomeTimelineSource {
     layouts(id).map { $0.shown != $0.post } ?? false
   }
 
-  /// The layout row `id` shows and the one its post has now, in the form the row has (`queueForms`); `nil` when it shows no
-  /// post or the post is gone.
+  /// The layout row `id` shows and the one its post has now, as the row draws it (`asDrawn`); `nil` when it shows no post
+  /// or the post is gone.
   private func layouts(_ id: EventID) -> (shown: HomeRowLayout, post: HomeRowLayout)? {
-    guard case .post(let shown) = modelsByID[Self.rowID(id)]?.content, let post = materializer.post(id) else {
-      return nil
-    }
-    return (Self.layout(of: shown), Self.layout(of: post.inForm(of: shown)))
+    let row = Self.rowID(id)
+    guard case .post(let shown) = modelsByID[row]?.content, let post = materializer.post(id) else { return nil }
+    return (Self.layout(of: shown), Self.layout(of: asDrawn(post, over: shown, in: row)))
   }
 
   /// When a resolve of post `id` that changes its row's height waits: during a momentum, latched until it ends, and
@@ -191,7 +190,8 @@ extension HomeTimelineSource {
   /// and keeps every later resolve of a held post with it, whether or not it changes the layout the row shows: its row
   /// keeps what it shows until the release, which applies the post as it then is in one batch. Asking only whether
   /// the layout changes would let through a resolve that brings it back to the shown one (a held target deleted
-  /// before the release), which changes what the row draws during the momentum.
+  /// before the release), which changes what the row draws during the momentum. What does not wait for a momentum may
+  /// still wait for the reader of its own row (`queueQuote`).
   func holdGrowth(_ work: inout HomeTickWork, now: Double) {
     for id in work.resolved.sorted() {
       let held = changes.held.contains { $0.work.growth == id }
@@ -199,7 +199,11 @@ extension HomeTimelineSource {
         work.resolved.remove(id)
         continue
       }
-      guard changesHeight(id), growthWaits(id) else { continue }
+      guard changesHeight(id) else { continue }
+      guard growthWaits(id) else {
+        queueQuote(of: id, now: now)
+        continue
+      }
       work.resolved.remove(id)
       if !held { changes.hold(.growth(of: id), time: now) }
     }

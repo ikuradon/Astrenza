@@ -37,6 +37,17 @@ public enum PostThreadRow: Hashable, Sendable {
   /// The post it draws; `nil` when its place shows none.
   public var post: HomePost? { place?.post }
 
+  /// The same row, which draws `post` in its place.
+  func with(_ post: HomePost) -> PostThreadRow {
+    switch self {
+    case .parent(let place, let continues):
+      .parent(PostThreadPlace(entry: place.entry, post: post), continues: continues)
+    case .opened(let place, let isReply): .opened(PostThreadPlace(entry: place.entry, post: post), isReply: isReply)
+    case .reply(let place): .reply(PostThreadPlace(entry: place.entry, post: post))
+    case .earlier, .reactions, .replies, .end: self
+    }
+  }
+
   /// Whether a line ends it: what is joined by the lines between a post and its answers is not cut by one.
   public var endsWithLine: Bool {
     switch self {

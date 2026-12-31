@@ -51,7 +51,8 @@ import TimelineSources
   /// In `account-writer-renamed` the relays have a list of people under a newer name, and are slow to say so.
   /// In `account-strange` somebody it follows signed every number and text that could break a screen
   /// (`FixtureTimeline.strange`), and in `account-kinds` it quotes and answers what is no note
-  /// (`FixtureTimeline.otherKinds`), in `account-articles` articles (`FixtureTimeline.articles`).
+  /// (`FixtureTimeline.otherKinds`), in `account-articles` articles (`FixtureTimeline.articles`),
+  /// in `account-quotes` quotes at every place of a text.
   /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
   /// `FixtureMediaMode` lists the ones with a preview server, or with sites that answer; in the others there is none to
   /// reach.
@@ -221,8 +222,8 @@ import TimelineSources
         store(for: account).add(FixtureTimeline.otherKinds)
         FixtureTimeline.keepHarbourPictures()
       }
-      if mode == "account-articles" {
-        store(for: account).add(FixtureTimeline.articles)
+      if mode == "account-articles" || mode == "account-quotes" {
+        store(for: account).add(mode == "account-quotes" ? FixtureTimeline.quotesInText : FixtureTimeline.articles)
         FixtureTimeline.keepHarbourPictures()
       }
     }

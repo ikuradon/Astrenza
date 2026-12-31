@@ -18,9 +18,13 @@ struct HomePostText: View {
     case folded(lines: Int)
     /// Past `lines`, the text ends there with an ellipsis (a quote card).
     case cut(lines: Int)
+    /// As `cut`, and earlier where the height it is offered ends (`HomeTextAroundQuote`).
+    case fitting(lines: Int)
   }
 
   let post: HomePost
+  /// The part of the text it draws, where a quote card stands between two; `nil`: all of it.
+  var stretch: [HomeTextRun]?
   var length = Length.folded(lines: TimelineLayoutPolicy.postLineLimit)
   var style = UIFont.TextStyle.body
   var font = Font.body
@@ -83,6 +87,8 @@ struct HomePostText: View {
       text.fixedSize(horizontal: false, vertical: true)
     case .cut(let lines):
       text.lineLimit(lines).fixedSize(horizontal: false, vertical: true)
+    case .fitting(let lines):
+      text.lineLimit(lines)
     case .folded(let lines):
       HomeFoldLayout {
         text.lineLimit(lines)
@@ -103,7 +109,7 @@ struct HomePostText: View {
     // In mobile data mode the avatar's load button loads the text's emoji too: the emoji are glyphs inside one `Text`,
     // which has no per-glyph button, and a visible one beside it would need room the row does not reserve.
     let display = ResolverDisplay.shared
-    return HomeRichText.text(post.runs, names: post.mentionNames, style: style, size: dynamicTypeSize) {
+    return HomeRichText.text(stretch ?? post.runs, names: post.mentionNames, style: style, size: dynamicTypeSize) {
       display.image($0, .emoji)
     }
     .font(font)
