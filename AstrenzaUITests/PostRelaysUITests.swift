@@ -145,7 +145,10 @@ final class PostRelaysUITests: XCTestCase {
       XCTAssertTrue(text.waitForExistence(timeout: 5))
       text.tap()
       text.typeText("A slow relay.")
-      app.buttons["composer.post"].tap()
+      let post = app.buttons["composer.post"]
+      post.tap()
+      // The keyboard goes while the test types. The touch that brings it back lifts the button away from under itself.
+      if !text.waitForNonExistence(timeout: 2) { post.tap() }
       let new = row(app, "A slow relay.")
       XCTAssertTrue(new.waitForExistence(timeout: 5))
       new.buttons["row.action.more"].tap()
