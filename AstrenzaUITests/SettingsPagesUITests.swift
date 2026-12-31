@@ -153,6 +153,10 @@ final class SettingsPagesUITests: XCTestCase {
     XCUIDevice.shared.appearance = appearance
     launch(app)
     app.openSettings("reading")
+    let named = app.switches["settings.asksNamedRelays"].firstMatch
+    XCTAssertTrue(named.waitForExistence(timeout: 5))
+    XCTAssertEqual(named.value as? String, "1")
+    attach(app, "settings-\(name)-reading")
     let limit = app.switches["settings.limitsRelays"].firstMatch
     for _ in 0..<4 where !(limit.exists && limit.isHittable) { app.swipeUp(velocity: .slow) }
     XCTAssertEqual(limit.value as? String, "0")

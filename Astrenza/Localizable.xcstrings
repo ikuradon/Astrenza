@@ -15703,6 +15703,27 @@
         }
       },
       "comment" : "In the menu of a timeline: shows only its reposts for a moment"
+    },
+    "Ask relays named in posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿に書かれたリレーにも問い合わせる"
+          }
+        }
+      },
+      "comment" : "A switch: a post that quotes another one can name a relay that has it"
+    },
+    "A post that quotes or answers another one can name a relay that has it. That relay sees this device's IP address when it is asked. When this is off, it is not asked, and some posts are not found." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用や返信には、元の投稿があるリレーが書かれていることがあります。問い合わせると、そのリレーにIPアドレスが伝わります。オフにすると問い合わせないため、見つからない投稿があります。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

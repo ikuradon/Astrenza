@@ -108,11 +108,12 @@ extension PostDetailModel {
     return spec
   }
 
-  /// Where these posts of the conversation were seen, and what the opened one's tags or the link to it name; on mobile
-  /// data only the usual relays are asked.
+  /// Where these posts of the conversation were seen, and what the opened one's tags or the link to it name, unless
+  /// those are not to be asked; on mobile data only the usual relays are.
   func places(of posts: [EventID]) async -> [RelayURL] {
     guard !isMobileData else { return [] }
     let seen = (try? await feed?.relays(seen: posts)) ?? []
+    guard session.settings.asksNamedRelays else { return seen }
     return seen + ((hints?.explicit ?? []) + source.namedRelays).map { RelayURL($0) }
   }
 

@@ -12,6 +12,7 @@ struct ReadingSettingsView: View {
     ScrollViewReader { proxy in
       Form {
         ReadModeSection(model: model)
+        if model.draft.mode == .outbox { namedRelaysSection }
         budgetSection
         mobileDataSection
         bootstrapSection
@@ -48,6 +49,20 @@ struct ReadingSettingsView: View {
           .accessibilityHint(model.saveHint ?? "")
           .accessibilityIdentifier("settings.save")
       }
+    }
+  }
+
+  /// With "My relays only" none of them is asked anyway.
+  private var namedRelaysSection: some View {
+    Section {
+      Toggle("Ask relays named in posts", isOn: $model.draft.asksNamedRelays)
+        .accessibilityIdentifier("settings.asksNamedRelays")
+    } footer: {
+      Text(
+        """
+        A post that quotes or answers another one can name a relay that has it. That relay sees this device's IP \
+        address when it is asked. When this is off, it is not asked, and some posts are not found.
+        """)
     }
   }
 
