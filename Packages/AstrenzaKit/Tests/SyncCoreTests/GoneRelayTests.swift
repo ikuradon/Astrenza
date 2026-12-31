@@ -76,6 +76,22 @@ struct GoneRelayTests {
     #expect(Self.kept(next)?.failures.isEmpty == true)
   }
 
+  /// A read relay of the account's own that nobody followed names is tried with a question for the account's own posts:
+  /// one that names nobody would bring anybody's.
+  @Test func anOwnRelayThatNobodyNamesIsNotAskedForEverybody() {
+    var driver = SyncDriver()
+    var setup = Fix.setup([0: [Fix.relayB]])
+    setup.ownReadRelays = [Fix.relayB, Fix.relayC]
+    let failure = GoneRelays.Failure(since: driver.unix - 80 * Self.hour, tried: driver.unix - 21 * Self.hour)
+    setup.gone = GoneRelays(failures: [Fix.relayC: failure])
+    driver.send(.start(setup))
+    driver.send(.relayStatus(Fix.relayB, SyncDriver.status(.open)))
+    Self.wait(&driver, hours: 1)
+    driver.send(.timer(.steady))
+    let tries = driver.submitted(.fetch).filter { $0.0 == Fix.relayC }
+    #expect(Set(tries.flatMap { $0.1.filters.map(\.authors) }) == [[Fix.account]])
+  }
+
   /// Nothing opened: that was our network, and no relay is to blame. Nor is one that opened and closed.
   @Test func aDayOnWhichNothingOpenedCountsAgainstNobody() {
     var driver = Self.driver()

@@ -120,18 +120,19 @@ extension SyncMachine {
   }
 
   /// Once a day each relay that is gone is tried, one at a time and after everything else: with a question for the last
-  /// day of a few of those who name it, which opens the connection.
+  /// day of a few of those who name it, which opens the connection. A read relay of the account's own that none of them
+  /// names is asked for the account's posts: a question that names nobody would bring anybody's.
   mutating func knock(_ output: inout [SyncCommand]) {
-    guard config.knocks, account != nil, !reach.gone.failures.isEmpty, canPage, isSteady, !isResuming,
+    guard config.knocks, let account, !reach.gone.failures.isEmpty, canPage, isSteady, !isResuming,
       reach.late.isEmpty, queries.queries[Self.knockID] == nil,
       let relay = reach.gone.due(at: unixNow).first(where: { cannotServe[$0] == nil && refusing[$0] == nil })
     else { return }
     let before = reach.gone
     reach.gone.failed(relay, at: unixNow)
     goneChanged(from: before, &output)
-    let people = routes.values.filter { $0.relays.contains(relay) }.map(\.author).sorted()
+    let named = routes.values.filter { $0.relays.contains(relay) }.map(\.author).sorted().prefix(Self.peopleAsked)
     var spec = QuerySpec(
-      authors: Array(people.prefix(Self.peopleAsked)), kinds: config.kinds, since: unixNow - 86_400, pages: 1,
+      authors: named.isEmpty ? [account] : Array(named), kinds: config.kinds, since: unixNow - 86_400, pages: 1,
       recordsCoverage: false)
     spec.relays = [relay]
     queryInput(.start(Self.knockID, spec, lists: [], coverage: ShapeCoverage()), &output)

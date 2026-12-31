@@ -491,8 +491,10 @@ replaces it, on mobile data too: a connection costs a few kilobytes, and more re
   in a tunnel counts against nobody. One that failed over 20 hours and more, with no connection between, is gone: the
   planner does not choose it. 20 hours and not 24, so that somebody who opens the app each evening tries it each evening.
   A gone relay is asked one small question a day, for the newest posts of those who name it, one relay after the other
-  and once Home has what it came for; the connection that opens strikes it from the list, and the plan is made anew. Kept
-  with the account's settings; a relay that nobody followed names any more is dropped. With "My relays only" none is gone.
+  and once Home has what it came for; the connection that opens strikes it from the list, and the plan is made anew. A
+  read relay of the account's own that nobody followed names is asked for the account's own posts, since a filter that
+  names nobody asks for everybody's. Kept with the account's settings; a relay that neither the account nor anybody it
+  follows names any more is dropped. With "My relays only" none is gone.
 - **Somebody whose relays are all gone** gets the bootstrap relays as a route, as somebody without a list does. Coverage
   and gaps are judged on it as on any planned route.
 - **The few wait.** With more than 20 relays in the plan, one that is not the account's own and brings one or two people
