@@ -212,20 +212,18 @@
       var delay = lateRefreshDelay
     }
 
-    /// The fixtures whose refresh ends with nothing stored: five seconds, or about 0.3 s for `account-bounce-refresh`,
-    /// which then ends while the list still bounces back after the pull's lift (from the lift to about 0.65 s after
-    /// it), as a fast relay's newest page does. The posts of `account-live` come once the list rests at its top again,
+    /// The fixtures whose refresh ends with nothing stored: five seconds, or about 0.3 s for `account-quick-refresh`, as
+    /// a fast relay's newest page does. The pull goes on for its shortest time then (`PullRule.Times.least`). The posts of `account-live` come once the list rests at its top again,
     /// those of `account-nothing-new` not while a test runs.
     static let lateRefreshes: [String: LateRefresh] = [
       "account-late-refresh": LateRefresh(length: refreshLength),
-      "account-bounce-refresh": LateRefresh(length: .milliseconds(300)),
+      "account-quick-refresh": LateRefresh(length: .milliseconds(300)),
       "account-live": LateRefresh(length: .milliseconds(300), delay: .seconds(3)),
       "account-nothing-new": LateRefresh(length: .milliseconds(300), delay: .seconds(3_600)),
     ]
 
     /// How long after its end a late refresh (`lateRefreshes`) stores its posts: inside the time the list takes to go
-    /// back over the band to its top (about 0.3 s), and inside the bounce after the pull's lift for
-    /// `account-bounce-refresh`.
+    /// back over the band to its top (about 0.3 s), and before the pull ends for `account-quick-refresh`.
     static let lateRefreshDelay = Duration.milliseconds(100)
 
     /// The posts the `round`th refresh stores: newer than every stored one, and each long enough that its row is more

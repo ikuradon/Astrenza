@@ -159,20 +159,19 @@ final class HomeTimelineUITests: XCTestCase {
     try pullAndCheckThatLatePostsLand(fixture: "account-late-refresh")
   }
 
-  /// The same with a refresh of about 0.3 s: it ends while the list still bounces back after the pull's lift, and the
-  /// bounce, not an animation of UIKit's own, takes the list back to its top. The posts, about 100 ms later, wait for
-  /// the bounce's end and then land (waiting for an animation's end that never comes, they would stay held, and the
-  /// pill's tap would show nothing).
+  /// The same with a refresh of about 0.3 s, as with relays that answer at once: the planet still turns for 0.8 s, and the
+  /// posts come meanwhile. They land as those of a refresh do, above the post that was at the top while the band is open,
+  /// and that post stays where the pull left it.
   @MainActor
-  func testPostsArrivingDuringTheBounceLandAboveThePostBeingRead() throws {
-    try pullAndCheckThatLatePostsLand(fixture: "account-bounce-refresh")
+  func testPostsArrivingWhileTheBandIsKeptOpenLandAboveThePostBeingRead() throws {
+    try pullAndCheckThatLatePostsLand(fixture: "account-quick-refresh", below: Self.refreshBand)
   }
 
   /// Pulls at the top with a fixture whose refresh ends with nothing stored and whose two posts come about 100 ms
-  /// later. The post that was at the top rests where it rested before the pull, within 1 pt, and stays there; the pill
-  /// counts both posts, and its tap goes to the newest post (`tapPill`).
+  /// later. The post that was at the top rests `below` where it rested before the pull, within 1 pt, and stays there; the
+  /// pill counts both posts, and its tap goes to the newest post (`tapPill`).
   @MainActor
-  func pullAndCheckThatLatePostsLand(fixture: String) throws {
+  func pullAndCheckThatLatePostsLand(fixture: String, below: CGFloat = 0) throws {
     let app = launch(fixture)
     let list = app.descendants(matching: .any)["timeline.list"]
     XCTAssertTrue(list.waitForExistence(timeout: 10))
@@ -188,9 +187,10 @@ final class HomeTimelineUITests: XCTestCase {
     XCTAssertEqual(pill.label, "2 unread")
     let shown = element(app, containing: read.prefix)
     XCTAssertTrue(shown.exists, "\(read.prefix) is gone")
-    XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved")
+    let rests = read.minY + below
+    XCTAssertEqual(shown.frame.minY, rests, accuracy: 1, "\(read.prefix) moved")
     sleep(1)
-    XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved after the posts landed")
+    XCTAssertEqual(shown.frame.minY, rests, accuracy: 1, "\(read.prefix) moved after the posts landed")
     tapPill(app, list, restingTop: restingTop)
     attach(app, "\(fixture)-jumped")
   }
