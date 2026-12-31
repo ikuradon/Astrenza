@@ -1617,6 +1617,9 @@ The first thing after the first release. An account opened with an npub stays re
 - Whoever is muted is not told of. The private part of the account's mute list cannot be read while the phone is locked,
   so somebody who is only there can come through then.
 - Changing what an account is told of begins anew: what came until then is not told.
+- What came while the app was in front, and was not looked at in the tab, is told at the next look.
+- What is open over the tabs makes way for what a tap opens, but for a sheet something is being written in: the post is
+  behind it.
 - There is no number on the app's icon: with looks that iOS allows a few times a day it would mostly be wrong.
 - "Send a test notification" shows one at once, also while the app is in front.
 - New posts of chosen people and direct messages are not told of yet.
