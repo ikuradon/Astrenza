@@ -34,7 +34,7 @@ struct AlertSettingsView: View {
           }
         }
       }
-      if let trouble = alerts.trouble { TroubleSection(trouble: trouble) }
+      if let trouble = alerts.trouble { TroubleSection(trouble: trouble, alerts: alerts) }
       if alerts.way != .off {
         Section("Accounts") {
           ForEach(app.accounts) { AccountAlertsLink(entry: $0, app: app) }
@@ -72,15 +72,19 @@ struct AlertSettingsLink: View {
 /// What is wrong, and the way to where it is mended.
 private struct TroubleSection: View {
   let trouble: Alerts.Trouble
+  let alerts: Alerts
   @Environment(\.openURL) private var openURL
 
   var body: some View {
     Section {
       SettingsNotice(trouble.line)
-      Button("Open iPhone Settings") {
-        if let url = URL(string: trouble.page) { openURL(url) }
+      if let page = trouble.page {
+        Button("Open iPhone Settings") { if let url = URL(string: page) { openURL(url) } }
+          .accessibilityIdentifier("alerts.openSettings")
+      } else {
+        Button("Allow notifications") { Task { await alerts.allow() } }
+          .accessibilityIdentifier("alerts.allow")
       }
-      .accessibilityIdentifier("alerts.openSettings")
     }
   }
 }
@@ -89,13 +93,16 @@ extension Alerts.Trouble {
   /// In a few words, for a row too.
   var line: String {
     switch self {
+    case .notAsked: String(localized: "Notifications are not allowed yet")
     case .notAllowed: String(localized: "iOS does not allow notifications")
     case .noBackgroundRefresh: String(localized: "Background App Refresh is off")
     }
   }
 
-  fileprivate var page: String {
+  /// Nil: iOS can be asked here.
+  fileprivate var page: String? {
     switch self {
+    case .notAsked: nil
     case .notAllowed: UIApplication.openNotificationSettingsURLString
     case .noBackgroundRefresh: UIApplication.openSettingsURLString
     }

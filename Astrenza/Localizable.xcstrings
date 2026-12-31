@@ -14961,6 +14961,26 @@
           }
         }
       }
+    },
+    "Notifications are not allowed yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知がまだ許可されていません"
+          }
+        }
+      }
+    },
+    "Allow notifications" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知を許可"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

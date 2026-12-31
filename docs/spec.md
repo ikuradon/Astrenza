@@ -1586,7 +1586,8 @@ The first thing after the first release. An account opened with an npub stays re
   in the app switcher. The page says so, and when the last look was.
 - iOS asks for its permission when this is turned on, and never elsewhere. Without it notifications stay off, and a line
   leads to the settings of the iPhone. When the permission or Background App Refresh is taken away later, the page and the
-  row that leads there say so.
+  row that leads there say so. They also do on a new iPhone, where a backup brings the choice but not the permission: the
+  page has a button that asks for it.
 - **Each account chooses for itself**, whether it is shown or not: on or off, which of replies, mentions, quotes, zaps,
   reposts, reactions and direct messages, and from everyone or only from the people it follows. All of it counts at once.
   Reposts, reactions and messages are off at first.

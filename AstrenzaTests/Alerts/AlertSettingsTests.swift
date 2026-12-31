@@ -40,6 +40,20 @@ struct AlertSettingsTests {
     #expect(alerts.trouble == .notAllowed)
   }
 
+  /// A backup brings the choice to a new iPhone, and not the permission.
+  @Test func aChoiceFromABackupStillNeedsTheYesOfIOS() async throws {
+    let now: Int64 = 1_800_000_000
+    let account = try #require(backend.accounts.last)
+    await alerts(at: now - 5_000).choose(.wake)
+    center.wasAsked = false
+    let alerts = alerts(at: now)
+    await alerts.appCame()
+    #expect(alerts.trouble == .notAsked && alerts.way == .wake)
+    await alerts.allow()
+    #expect(alerts.trouble == nil && center.wasAsked)
+    #expect(alerts.books.book(of: account, at: now)?.newsBegins(at: now) == now)
+  }
+
   /// Somebody is chosen while notifications are off too, and an account has room for 20.
   @Test func aBellSaysWhyItDoesNotRing() async throws {
     let alerts = alerts(at: 1_800_000_000)

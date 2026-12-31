@@ -7,6 +7,8 @@ import UIKit
 extension Alerts {
   /// Why nothing comes although it was chosen: iOS has to be told otherwise.
   enum Trouble {
+    /// The choice came from another iPhone with a backup, the permission did not: iOS never asked here.
+    case notAsked
     case notAllowed
     case noBackgroundRefresh
   }
@@ -14,12 +16,15 @@ extension Alerts {
   /// Nothing without a way, but right after iOS said no to one.
   var trouble: Trouble? {
     if way == .off { return wasRefused ? .notAllowed : nil }
-    if permission != .given { return .notAllowed }
-    return mayRefresh ? nil : .noBackgroundRefresh
+    return switch permission {
+    case .notAsked: .notAsked
+    case .refused: .notAllowed
+    case .given: mayRefresh ? nil : .noBackgroundRefresh
+    }
   }
 
-  /// Chooses how notifications come. This is the one place where iOS asks the user whether they may: without a yes it
-  /// stays off.
+  /// Chooses how notifications come. Here iOS asks the user whether they may, and else only in `allow()`: without a yes
+  /// it stays off.
   func choose(_ chosen: AlertWay) async {
     guard chosen != way else { return }
     (way, wasRefused) = (chosen, false)
@@ -35,9 +40,19 @@ extension Alerts {
     // It was turned off again behind the question.
     guard way == chosen else { return }
     keepWay()
-    // What came until now is no news, whenever a relay brings it.
-    for account in backend.accounts { change(account) { _ in } }
+    beginNow()
     await readState()
+  }
+
+  /// Has iOS ask when it never did although a way was chosen.
+  func allow() async {
+    if await center.askPermission() { beginNow() }
+    await readState()
+  }
+
+  /// What came until now is no news, whenever a relay brings it.
+  private func beginNow() {
+    for account in backend.accounts { change(account) { _ in } }
   }
 
   private func keepWay() {
