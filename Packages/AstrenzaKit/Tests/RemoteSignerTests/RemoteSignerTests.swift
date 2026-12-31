@@ -5,6 +5,7 @@ import NostrTestSupport
 import RelayCore
 import RemoteSignerTestSupport
 import SignerCore
+import Synchronization
 import Testing
 
 @testable import RemoteSigner
@@ -210,8 +211,15 @@ struct RemoteSignerTests {
     await signer.check()
     await eventually { bed.network.asked == ["get_public_key", "switch_relays"] }
     await bed.host.advance(by: .seconds(21))
-    // Asked after that one ended: whatever it had to say was said.
-    #expect(draft.isSigned(as: try await signer.sign(draft), by: account.publicKey))
+    // Asked after that one ended: whatever it had to say was said. The relay may have to be opened again for it, since
+    // these seconds passed without giving it time to answer a ping.
+    let isSigned = Mutex(false)
+    let signing = Task {
+      defer { isSigned.withLock { $0 = true } }
+      return try await signer.sign(draft)
+    }
+    await bed.advance { isSigned.withLock { $0 } }
+    #expect(draft.isSigned(as: try await signing.value, by: account.publicKey))
     await signer.close()
     var conditions: [SignerCondition] = []
     for await case .condition(let condition) in signer.events { conditions.append(condition) }

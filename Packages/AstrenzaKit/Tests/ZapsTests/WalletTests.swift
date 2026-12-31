@@ -126,8 +126,16 @@ struct WalletTests {
     await bed.advance { await flag.isSet }
     #expect(try await paying.value == .notPaid(.unreachable))
     bed.network.setDown(one, false)
-    await bed.advance { bed.network.listening == [one] }
-    #expect(try await bed.wallet.information().name == "Example Wallet")
+    // Asked until it answers: the relays are left a minute after the last question, sooner than some waits end.
+    let back = Flag()
+    let asking = Task {
+      var name: String?
+      while name == nil, !Task.isCancelled { name = try? await bed.wallet.information().name }
+      await back.set()
+      return name
+    }
+    await bed.advance { await back.isSet }
+    #expect(await asking.value == "Example Wallet")
     #expect(bed.network.peer.paid.isEmpty)
   }
 

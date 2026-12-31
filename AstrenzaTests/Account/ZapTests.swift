@@ -189,10 +189,13 @@ struct ZapTests {
     await first.wallet.close()
     wallet.release()
 
-    wallet.finds(.success(.failed))
+    wallet.finds(.success(.open))
     let next = await launch()
     #expect(next.wallet.payments == [payment])
-    await eventually { next.wallet.payments.isEmpty }
+    await eventually { next.wallet.words[payment.id] == .onItsWay }
+    wallet.finds(.success(.failed))
+    await next.wallet.check(payment)
+    #expect(next.wallet.payments.isEmpty)
     // The wallet's word proves nothing here either: the user is told to look there.
     #expect(next.wallet.ends[payment.id] == .failed(.refused("PAYMENT_FAILED", nil)))
     await eventually { next.problem?.message.contains("Look in your wallet before you zap again.") == true }
