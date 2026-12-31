@@ -296,23 +296,17 @@ enum PostWebPage {
   }
 }
 
-/// A menu's entries where SwiftUI shows it: `place`'s, or without one those of the whole post.
+/// The menu of a post where SwiftUI shows it.
 struct PostMenuButtons: View {
-  let menu: PostMenu?
-  var place: PostBarPlace?
-
-  init(_ menu: PostMenu?, at place: PostBarPlace? = nil) { (self.menu, self.place) = (menu, place) }
-
-  init(post: HomePost, writer: AccountWriter?, actions: TimelineRowActions) {
-    menu = writer.flatMap { writer in
-      post.drawn.map {
-        PostMenu(post: $0, row: post.id, writer: writer, open: actions.openNote, perform: actions.perform)
-      }
-    }
-  }
+  let post: HomePost
+  let writer: AccountWriter?
+  let actions: TimelineRowActions
 
   var body: some View {
-    MenuItems { menu.map { menu in place.flatMap(menu.groups) ?? menu.whole } ?? [] }
+    MenuItems {
+      guard let writer, let drawn = post.drawn else { return [] }
+      return PostMenu(post: drawn, row: post.id, writer: writer, open: actions.openNote, perform: actions.perform).whole
+    }
   }
 }
 

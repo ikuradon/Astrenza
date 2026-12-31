@@ -58,7 +58,8 @@ final class LongPressUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Pause the mute"].waitForExistence(timeout: 5))
     sleep(1)
     attach(app, "press-muted")
-    app.buttons["Open profile"].tap()
+    // The pictures in the list have the same name; the menu comes first.
+    app.buttons["Open profile"].firstMatch.tap()
     XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
   }
 
@@ -100,21 +101,26 @@ final class LongPressUITests: XCTestCase {
     attach(app, "press-link")
   }
 
-  /// In a list SwiftUI draws it is the same card and the same menu.
+  /// A list SwiftUI draws has one menu for a row: the whole post's, on whatever the finger rests.
   @MainActor
-  func testThePicturesOfASearchHaveTheSameCard() {
+  func testAPostOfTheSearchHasItsWholeMenuEverywhere() {
     let app = launch("account-writer-rows")
     app.tabBars.buttons["Search"].tap()
     let field = app.textFields["search.field"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.tap()
     field.typeText("new post")
-    let avatar = app.buttons["row.avatar"].firstMatch
-    XCTAssertTrue(avatar.waitForExistence(timeout: 10))
-    avatar.press(forDuration: 1.2)
-    XCTAssertTrue(app.buttons["Mute @Haru Example"].waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "press-search")
+    let post = app.descendants(matching: .any)["search.post"].firstMatch
+    XCTAssertTrue(post.waitForExistence(timeout: 10))
+    for place in ["row.avatar", "row.action.react"] {
+      post.buttons[place].press(forDuration: 1.2)
+      XCTAssertTrue(app.buttons["Copy text"].waitForExistence(timeout: 5), place)
+      sleep(1)
+      attach(app, "press-search-\(place)")
+      // Below the bar with the time, which takes a tap for itself.
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+      XCTAssertTrue(app.buttons["Copy text"].waitForNonExistence(timeout: 5))
+    }
   }
 
   @MainActor

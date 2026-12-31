@@ -33,6 +33,11 @@ struct PressAnchor: UIViewRepresentable {
   func updateUIView(_ view: PressAnchorView, context: Context) { view.part = part }
 }
 
+extension View {
+  /// Gives this part of a row a long press of its own in the timelines.
+  func pressed(_ part: PressedPart) -> some View { background { PressAnchor(part: part) } }
+}
+
 final class PressAnchorView: UIView {
   fileprivate(set) var part: PressedPart?
 

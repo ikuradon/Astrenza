@@ -450,9 +450,9 @@ server sends it on to is not checked as for a picture; the app sends no cookies 
 
 ### Long press
 
-A long press lifts what the finger rests on off the list, as a card, and puts a short menu under it. It is the same
-everywhere: on a post, on a button under it, on somebody's picture, on a link's card and on a reaction under an opened
-post.
+A long press lifts what the finger rests on off the list, as a card, and puts a short menu under it. It is the same in
+every timeline and in a post's detail: on a post, on a button under it, on somebody's picture, on a link's card and on a
+reaction under an opened post.
 
 - **On somebody's picture** a small card of them opens: their banner, picture, name and address, up to four lines of
   their biography, whether they follow the account, how many people they follow and how many posts of them there are. A
@@ -474,9 +474,9 @@ post.
 - People the account mutes are left out of the card over the heart and the repost button, as out of every list of
   people.
 - A link with a card has the entries of "Links" in the post's own menu as before.
-- A picture that is not the one of a post's row (in a quote, in a sheet, on a profile's own page) has no card. The search
-  and the page of all pinned posts, which draw their lists another way, lift the heart and the repost button without the
-  card of people.
+- A picture that is not the one of a post's row (in a quote, in a sheet, on a profile's own page) has no card.
+- In what the search finds, on the page of all pinned posts and in the list of quotes, a long press anywhere on a post
+  lifts the whole post, with its whole menu: iOS gives a row of those lists one menu only.
 
 ### Post detail
 
@@ -1434,8 +1434,8 @@ The first thing after the first release. An account opened with an npub stays re
   here, and then counts on this device no more, while the list says what it said.
 - The account's mute list from other apps (NIP-51: people, words, hashtags and conversations, its public and its private
   part) is read and applied as well, and never changed.
-- A person is muted from the menu of a post, on their picture ("Long press") or on their profile, the rest in Settings under "Mutes and spam", which
-  lists everything that is muted and removes what was muted here.
+- A person is muted from the menu of a post, on their picture ("Long press") or on their profile, the rest in Settings
+  under "Mutes and spam", which lists everything that is muted and removes what was muted here.
 - What is muted leaves every list. Nothing on screen moves for it (H9): a new mute dims the posts shown, and they leave at
   the next pull or launch. Posts of a mute that ended, was paused or was removed come back then. A mute ends at its second
   while the app is open, at the next look at the app otherwise, and for the notifications at the next look for news.

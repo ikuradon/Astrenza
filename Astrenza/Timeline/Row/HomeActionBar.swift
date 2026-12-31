@@ -53,9 +53,8 @@ private struct HomeActionButtons: View {
       }
       .accessibilityLabel("Reply")
       .accessibilityIdentifier("row.action.reply")
-      .pressMenu(menu, at: .reply)
-      HomeRepostButton(post: post.id, writer: writer).pressMenu(menu, at: .repost)
-      HomeReactButton(post: post.id, writer: writer).pressMenu(menu, at: .react)
+      HomeRepostButton(post: post.id, writer: writer)
+      HomeReactButton(post: post.id, writer: writer)
       zap
       Button {
         Task { await writer?.share(post) }
@@ -64,7 +63,6 @@ private struct HomeActionButtons: View {
       }
       .accessibilityLabel("Share")
       .accessibilityIdentifier("row.action.share")
-      .pressMenu(menu, at: .share)
       HomeMenuButton(post: post.id, writer: writer, menu: menu, anchor: anchor)
     }
     .background { PostBarAnchorArea(anchor: anchor) }
@@ -92,7 +90,6 @@ private struct HomeActionButtons: View {
       }
       .accessibilityLabel("Zap")
       .accessibilityIdentifier("row.action.zap")
-      .pressMenu(menu, at: .zap)
     } else {
       // Its place stays: the bolt comes late with the profile.
       Color.clear.accessibilityHidden(true).allowsHitTesting(false)
