@@ -98,6 +98,29 @@ struct ComposerAccountTests {
     #expect(await open(writer).writer === writer)
   }
 
+  /// Nobody chooses the account a second time when its draft is opened again. Its first picture is on its server already
+  /// and stays there; the second goes up in its name as well, and never in that of the account shown.
+  @Test func anOpenedDraftUploadsAsTheAccountItRemembers() async throws {
+    let (app, writer) = try await launched()
+    let composer = await open(writer)
+    await composer.write(as: other.publicKey)
+    composer.text = "half a post"
+    await composer.addPictures(ComposerPicturesTests.picks(1, 2))
+    let server = backend.base.pictures.server
+    server.refuse(2, with: .status(413))
+    await composer.post()
+    #expect(!composer.isPosted && server.uploads.map(\.account) == [other.publicKey])
+    composer.close()
+    await eventually { app.guests.isEmpty && app.closing.isEmpty }
+
+    let again = await open(writer)
+    #expect(again.writer.account == other.publicKey && again.pictures.toUpload == 1)
+    await again.post()
+    #expect(again.isPosted && backend.published.map(\.pubkey) == [other.publicKey])
+    #expect(server.uploads.map(\.account) == [other.publicKey, other.publicKey])
+    again.close()
+  }
+
   /// Nothing goes out from another account than the one that was chosen without a word.
   @Test func anAccountThatCannotPostAnyMoreIsSaid() async throws {
     let (_, writer) = try await launched()

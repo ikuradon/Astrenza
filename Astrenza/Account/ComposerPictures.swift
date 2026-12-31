@@ -39,22 +39,23 @@ final class ComposerPictures {
   private(set) var isServerUnknown = false
   /// The user has to name a server before anything can be uploaded.
   var isAskingForServer = false
-  /// Whose draft they are of: the files stay with it.
-  @ObservationIgnored let home: AccountWriter
-  /// Who posts them: it says where they go and signs each upload.
-  @ObservationIgnored private var writer: AccountWriter
+  /// Whose draft they are of, and who posts them. Asked each time: a copy of the one who posts could be another account
+  /// than the post's.
+  @ObservationIgnored private let author: ComposerAuthor
+  /// The files stay with this one's draft.
+  var home: AccountWriter { author.home }
+  /// Says where they go and signs each upload.
+  private var writer: AccountWriter { author.writer }
   @ObservationIgnored private var additions: Task<WriteProblem?, Never>?
   @ObservationIgnored private var uploads: Task<Result<[String: [UploadedPicture]]?, WriteProblem>, Never>?
 
-  init(home: AccountWriter, place: DraftPlace) {
-    (self.home, writer) = (home, home)
-    self.place = place
+  init(author: ComposerAuthor, place: DraftPlace) {
+    (self.author, self.place) = (author, place)
   }
 
-  /// Another account posts them. What the one before has on a server is that one's: each file goes up again, to the new
-  /// one's server and in its name.
-  func willBePosted(by new: AccountWriter) {
-    writer = new
+  /// Another account posts them from now on. What the one before has on a server is that one's: each file goes up again,
+  /// to the new one's server and in its name.
+  func authorChanged() {
     (server, isServerUnknown, isLookingForServer) = (nil, false, false)
     guard items.contains(where: { $0.upload != nil }) else { return }
     for index in items.indices { items[index].forgetUpload() }

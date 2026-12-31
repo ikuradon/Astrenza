@@ -57,7 +57,7 @@ final class ComposerModel {
     author = ComposerAuthor(writer)
     self.place = place
     self.person = person
-    pictures = ComposerPictures(home: writer, place: place)
+    pictures = ComposerPictures(author: author, place: place)
   }
 
   /// Whose draft it is, and who posts it (`ComposerAuthor`).
@@ -103,7 +103,7 @@ final class ComposerModel {
     guard !isOpen, !isClosed else { return }
     pictures.open(posts: thread.posts.map(\.id))
     // What another account uploaded is no use to this one.
-    if isLeft { pictures.willBePosted(by: writer) }
+    if isLeft { pictures.authorChanged() }
     thread.signed = nil
     if let signed, isOut {
       thread.firstIsOut(as: signed)
@@ -247,7 +247,7 @@ extension ComposerModel {
     guard canChangeAccount, account != writer.account else { return }
     problem = nil
     guard await author.change(to: account, for: place) else { return await sayWhoPosts() }
-    pictures.willBePosted(by: writer)
+    pictures.authorChanged()
     keepDraft()
     await author.readProfile()
   }
