@@ -61,6 +61,25 @@ struct DataUseLogTests {
     #expect(report.since == [Self.relay: DataUseDay(number: 20_251_101)])
   }
 
+  /// What iOS measured stays as it told it, the newest day first, as long as the app's own count, and goes with it.
+  @Test func whatTheSystemMeasuredIsKept() async throws {
+    let log = DataUseLog(meter: DataUseMeter(), file: nil)
+    let now = try Self.noon(20_261_225)
+    var days = try [20_251_020, 20_261_223, 20_261_224].map { day in
+      let ended = try Self.noon(day)
+      return MeasuredUse(began: ended - 86_400, ended: ended)
+    }
+    days[2].processor = 312.5
+    (days[2].onScreen, days[2].wifi) = (5_400, 120_000_000)
+    for day in days { try await log.keep(day, at: now) }
+    // Told twice, the second time whole.
+    days[1].mobile = 7
+    try await log.keep(days[1], at: now)
+    #expect(try await log.measured() == [days[2], days[1]])
+    try await log.reset()
+    #expect(try await log.measured().isEmpty)
+  }
+
   /// The file is there after a launch, and nothing of it after a reset.
   @Test func aResetLeavesNothing() async throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: "data-use-\(UUID().uuidString)")

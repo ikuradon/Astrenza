@@ -33,6 +33,7 @@ struct DataUseView: View {
       }
       if let summary = model.summary {
         totalSection(summary)
+        MeasuredUseSection(days: model.measured)
         relaysSection(summary)
         resetSection(summary)
       } else if model.isUnreadable {

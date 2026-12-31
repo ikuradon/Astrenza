@@ -23,6 +23,9 @@ final class FakeBackend: AccountBackend {
   var accounts: [PublicKey] = []
   let preferences: any PreferenceStore = MemoryPreferences()
   let dataUse = DataUseLog(meter: DataUseMeter(), file: nil)
+  /// What iOS tells of the app; more comes with the continuation.
+  let phoneReports = AsyncStream.makeStream(of: MeasuredUse.self)
+  func measuredUses() -> AsyncStream<MeasuredUse> { phoneReports.stream }
   /// What `entry(for:)` says; an account without one here is listed by its key alone.
   var entries: [PublicKey: AccountListEntry] = [:]
   private(set) var removed: [PublicKey] = []

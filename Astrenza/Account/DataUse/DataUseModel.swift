@@ -13,6 +13,10 @@ final class DataUseModel {
   /// Nil until it was read, and when it cannot be.
   private(set) var summary: DataUseSummary?
   private(set) var isUnreadable = false
+  /// What iOS measured itself, the newest day first.
+  private(set) var measured: [MeasuredUse] = []
+  /// Keeps what iOS tells, from the first time the app is at the front until it ends.
+  @ObservationIgnored private var reports: Task<Void, Never>?
   @ObservationIgnored private let log: DataUseLog
   @ObservationIgnored private let backend: any AccountBackend
   /// The time now. Tests set it.
@@ -33,6 +37,7 @@ final class DataUseModel {
   /// Writes what was counted at once, and while the app is at the front once a minute until the task is cancelled. The
   /// app going to the background ends the one and starts another, which writes the rest.
   func follow(isActive: Bool) async {
+    keepReports()
     await write()
     guard isActive else { return }
     let paths = Task { [meter = log.meter, paths = backend.networkPaths()] in
@@ -42,15 +47,24 @@ final class DataUseModel {
     while (try? await Task.sleep(for: Self.pace)) != nil { await write() }
   }
 
+  private func keepReports() {
+    guard reports == nil else { return }
+    reports = Task { [log, uses = backend.measuredUses(), now] in
+      for await use in uses { try? await log.keep(use, at: now()) }
+    }
+  }
+
   /// What cannot be written now is written with the next.
   private func write() async { try? await log.write(at: now()) }
 
   func read() async {
     let period = period
     let report = try? await log.report(period, at: now())
+    let measured = (try? await log.measured()) ?? []
     // Another period was picked meanwhile.
     guard !Task.isCancelled, period == self.period else { return }
     (summary, isUnreadable) = (report.map { DataUseSummary($0, of: period) }, report == nil)
+    self.measured = measured
   }
 
   func reset() async {
@@ -85,4 +99,6 @@ extension DataUseLog {
 extension AccountBackend {
   // Backends without network loads (test fakes) count nothing.
   var dataUse: DataUseLog { DataUseLog(meter: DataUseMeter(), file: nil) }
+  /// Nor does iOS tell them anything.
+  func measuredUses() -> AsyncStream<MeasuredUse> { AsyncStream { $0.finish() } }
 }

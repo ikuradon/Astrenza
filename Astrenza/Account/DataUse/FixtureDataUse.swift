@@ -12,8 +12,21 @@
         let today = Date.now
         try? await log.write(at: DataUseDay(today).startOfMonth().date() ?? today)
         count(on: log.meter, times: 1)
+        for use in measured(before: today) { try? await log.keep(use, at: today) }
       }
       return log
+    }
+
+    /// The last three days, as if iOS had told of them.
+    private static func measured(before now: Date) -> [MeasuredUse] {
+      let today = Calendar.current.startOfDay(for: now)
+      return (0..<3).map { day in
+        let ended = today - Double(day) * 86_400
+        var use = MeasuredUse(began: ended - 86_400, ended: ended)
+        (use.processor, use.onScreen) = (Double(312 + 97 * day), Double(5_640 - 900 * day))
+        (use.wifi, use.mobile) = (Int64(182_000_000 - 31_000_000 * day), Int64(24_500_000 + 6_000_000 * day))
+        return use
+      }
     }
 
     /// Ten times this is what the month shows.

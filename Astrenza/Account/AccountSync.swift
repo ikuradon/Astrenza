@@ -247,6 +247,8 @@ protocol AccountBackend: AnyObject {
   func storage(of account: PublicKey) throws -> AccountStorage
   /// Where what went over the network is counted and kept, for all accounts together (docs/spec.md, "Data use").
   var dataUse: DataUseLog { get }
+  /// What iOS measured of the app, as it tells it (`PhoneReports`).
+  func measuredUses() -> AsyncStream<MeasuredUse>
   /// What the list of accounts says of one, from what is stored.
   func entry(for account: PublicKey) async -> AccountListEntry
   /// Takes the account off this device: its wallet's connection, what signs in to its preview server and its key, then

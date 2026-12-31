@@ -88,7 +88,7 @@ public actor DataUseLog {
 
   // MARK: - The file
 
-  private func database() throws -> DatabaseQueue {
+  func database() throws -> DatabaseQueue {
     if let opened { return opened }
     let database = try file.map(Self.open) ?? DatabaseQueue()
     try Self.migrator.migrate(database)
@@ -126,6 +126,7 @@ public actor DataUseLog {
           ) WITHOUT ROWID
           """)
     }
+    migrator.registerMigration("v2", migrate: createMeasuredUse)
     return migrator
   }
 
