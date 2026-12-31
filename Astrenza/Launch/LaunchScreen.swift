@@ -13,6 +13,7 @@ struct LaunchScreen: UIViewRepresentable {
     let view = LaunchScreenView(plan: plan)
     view.firstFrameCame = { [weak launch] in launch?.firstFrameCame(at: $0) }
     view.wasTapped = { [weak launch] in launch?.tap() }
+    view.showed = { [weak launch] in launch?.showed($0) }
     return view
   }
 
@@ -23,6 +24,8 @@ final class LaunchScreenView: UIView {
   private let plan: LaunchPlan
   var firstFrameCame: (Double) -> Void = { _ in }
   var wasTapped: () -> Void = {}
+  /// What is seen on it, as it comes.
+  var showed: (AppSurprise?) -> Void = { _ in }
 
   /// Nil until the first layout on the screen.
   private(set) var stage: LaunchStage?
@@ -149,11 +152,15 @@ final class LaunchScreenView: UIView {
         hasRiceCake: plan.hasRiceCake)
       if plan.isStill {
         stage.fade(from: 0, to: 1, LaunchStage.Stretch(start: 0, length: 0.2), [stage.scene, stage.words])
+      } else {
+        showed(AppSurprise(plan.show))
+        if plan.hasRiceCake { showed(.riceCake) }
       }
     case .joke(let joke):
       drawing = joke.drawing(on: stage, plan)
       // The user's planet is not there any more: an everyday start instead.
       if drawing == nil { parts = LightStart(stage, intro: plan.intro, face: plan.face).parts }
+      showed(drawing == nil ? .light : AppSurprise(joke))
     }
   }
 
@@ -171,8 +178,12 @@ final class LaunchScreenView: UIView {
 
   // MARK: - Going
 
-  private var opening: LaunchOpening {
-    plan.opening == .pill && LaunchTargets.shared.pill == nil ? plan.otherOpening : plan.opening
+  private var opening: LaunchOpening { plan.opening == .pill && pill == nil ? plan.otherOpening : plan.opening }
+
+  /// Where the count of unread posts stands, in the window. A start that is only played has one in its usual place.
+  private var pill: CGRect? {
+    let usual = CGRect(x: bounds.maxX - 74, y: safeAreaInsets.top + 60, width: 58, height: 30)
+    return LaunchTargets.shared.pill ?? (plan.played == nil ? nil : usual)
   }
 
   private func length(of way: LaunchCover.Way) -> Double {
@@ -190,8 +201,13 @@ final class LaunchScreenView: UIView {
     }
     let place = { [layer] (rect: CGRect?) in rect.map { stage.layer.convert(self.convert($0, from: nil), from: layer) }
     }
-    if let parts { return opening.open(stage, parts, going.stretch, pill: place(LaunchTargets.shared.pill)) }
-    guard let own = drawing as? OwnPlanetJoke, let picture = place(LaunchTargets.shared.picture) else {
+    if let parts {
+      showed(AppSurprise(opening))
+      return opening.open(stage, parts, going.stretch, pill: place(pill))
+    }
+    // Over another page than Home it has no picture to land on.
+    guard let own = drawing as? OwnPlanetJoke, plan.played == nil, let picture = place(LaunchTargets.shared.picture)
+    else {
       drawing?.leave(going.stretch)
       return
     }
@@ -223,15 +239,25 @@ extension LaunchJoke {
     case .race:
       // Its time goes on from the first frame, also when it is drawn once more, as after a turn of the phone.
       RaceJoke(
-        stage, ahead: LaunchClock.seconds(at: stage.began == 0 ? CACurrentMediaTime() : stage.began),
-        least: plan.stands, face: plan.face, round: plan.round)
-    case .blazing: BlazingJoke(stage)
+        stage, ahead: plan.ahead(at: stage.began == 0 ? CACurrentMediaTime() : stage.began), least: plan.stands,
+        face: plan.face, round: plan.round)
+    case .blazing: BlazingJoke(stage, isPlayed: plan.played != nil)
     case .over: OverJoke(stage)
     case .own: plan.account.flatMap { LaunchOwnPlanet.stored(for: $0) }.map { OwnPlanetJoke(stage, own: $0) }
     case .tonight: TonightJoke(stage, moon: SkyMoon(on: plan.date, in: plan.zone))
     case .nightcap: NightcapJoke(stage)
     case .sunrise: SunriseJoke(stage, year: LaunchDay(plan.date, in: plan.zone).year)
     }
+  }
+}
+
+extension LaunchPlan {
+  /// How long the app had been opening at `time`, when the start came; nil: nobody can say. One that is only played
+  /// begins at 0 and counts up to what the last start took.
+  @MainActor
+  fileprivate func ahead(at time: Double) -> Double? {
+    guard let played else { return LaunchClock.seconds(at: time) }
+    return played.seconds.map { _ in 0 }
   }
 }
 

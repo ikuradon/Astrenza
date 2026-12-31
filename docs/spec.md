@@ -134,8 +134,8 @@ app's planet and name stand before Home for a moment, and Home opens behind them
 - iOS may make an app's process ahead of time. It then runs no code of the app until the app is opened, so the time
   counts from the app's first code when the process is much older, and from the process's beginning else.
 - The last twenty measured starts and the quickest one are kept on the phone, also those that took longer than the start
-  screen may stand and those the user tapped away. So is what the user may set about the start (`LaunchTaste`: how long,
-  which one, which way out, how often jokes come). No page shows them yet.
+  screen may stand and those the user tapped away. "The far side of the moon" shows them, and there the user may set how
+  long a start stands, which one comes, how it goes and how often the jokes come.
 - The user's own planet is drawn after the start before, so that the start only has to read it. Where the account has a
   picture, the planet lands on it and the picture is there again.
 - When Home's posts are there the start waits 0.3 seconds at most for the account's own likes and reposts on them, its
@@ -197,7 +197,7 @@ their own, "Haptics" ("Gestures and feedback").
   under the finger.
 - Pulled again while the planet turns, the list asks once, and nothing goes in under that finger either. A pull that
   ends meanwhile leaves its space and the planet until the finger is lifted.
-- What the four drawings share, and how to add one, is in decision 0011; no setting picks one.
+- What the four drawings share, and how to add one, is in decision 0011. "The far side of the moon" can pick one.
 - "No relay answered" and "No network" are said also when posts went in that had only waited on this device.
 - The relays that are connected already are asked first.
 - A pull while a list is still being asked for asks anew: the relays that answered before it would not answer it.
@@ -312,7 +312,8 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
   that is there for the round button, in Mentions, a profile and a hashtag on the row's empty second line, where the
   horizon ends with the row. Messages, Search and a post's page have no such row and no flag.
 - A moment ends at once when its heart or repost is taken back or could not be carried out, and when its row scrolls away.
-- No setting names them or switches them off.
+- They have no page among the settings one looks for something in, but one that is there to be found: "The far side of
+  the moon" says how often they come and which.
 
 ### A post in a list
 
@@ -1982,7 +1983,7 @@ below the one for the whole app, since one looks for all of it in one place.
   "Writing posts" (the reminder to describe pictures), "Gestures and feedback", "Links", "Language", "Storage" and "Data
   use".
 - **About**: "Advanced" with the relay diagnostics and "Developer mode", and "About Astrenza" with the version, where
-  the source is, and the licences of the code by others in the app.
+  the source is, the licences of the code by others in the app, and something to find ("The far side of the moon").
 - **What is chosen counts at once.** Only a change that connects the relays anew or publishes something, and the address
   of the upload server, wait for Save: "Reading and data", "Your relays", "Message relays" and "Upload server". Going
   back or closing the settings keeps it, and "Not saved" stands on the row that leads there and on the account's row,
@@ -2066,6 +2067,84 @@ reaction from another account: the buttons on the screen are not that account's,
 **Chosen here:** nothing is asked from a relay for it. Of a very long event the first 64 KB show; the copy has all of it.
 Signs that would turn the direction of the text are written out. A message the account wrote on this device has no event
 to show until its own copy came back.
+
+### The far side of the moon
+
+A page to play with. Everything on it is how the app looks and plays, for the whole app; nothing on it changes what is
+asked for, sent, kept or shown to anybody else. It is there to be found: "About Astrenza" says in one quiet line that
+there is something, and nothing else in the app speaks of it.
+
+- **The way to it.** The planet of "About Astrenza" can be tapped. At each tap its moon goes a quarter round it. At the
+  seventh it goes behind the planet, does not come back, and the page opens. From then on the page has a row at the end
+  of "About Astrenza", in place of the quiet line. With VoiceOver the planet is a button that says where the moon is.
+- **Start.** How long the start screen stands, 0 to 3 seconds in tenths; at 0 there is none. Which one comes and how it
+  gives way, by chance or one of all. "Play it now" plays it over the page.
+- **Small surprises.** How often they come: never, seldom, as meant, often or always. What turns while something loads,
+  what a pull draws, and what a heart and a repost play: by chance, or always one of them. Each stands there with its
+  real drawing, which moves as in the app and is as large.
+- **What was found.** Every surprise as a little picture under the place where it comes, and "14 of 36". One that was not
+  seen yet is its shadow with "?" and a hint of about three words.
+- **blazing fast™.** The quickest start ever measured, the median of the last twenty and a bar for each of them.
+  "Forget them" takes the numbers away after a question. Every number is a start that was measured ("The start").
+- **Another day.** "Play it now" and the planet that turns while something loads are as on New Year's Day, at a full moon
+  or deep in the night, until the app is started anew.
+- **Chill.** Quiet scenes that fill the screen ("Chill mode" below).
+- **What is chosen here wins over chance, and "Reduce Motion" and Low Power Mode win over all of it.** The page says so.
+- **"As it was"** takes back every choice of the page at once. What was found and the measured starts stay. **"Hide
+  again"** takes the row away and leads back; what was chosen stays, and the way to the page is the same as before.
+
+**Chosen here:**
+
+- "How often" is one for the start's jokes and all small surprises. "Seldom" is a quarter of what is meant, "often" up to
+  four times as much, and "always" leaves the usual look out where there is a surprise. "Never" is also for those that
+  chance has no part in: the planet has no eyes, a pull no stars, the ring no moon, a list's end no flag, and Messages
+  the system's envelope. A pull is the rolling planet then. What was chosen for a place comes there all the same.
+- The jokes among the starts have a way out of their own, so the choice of how it gives way is for the everyday ones.
+- A start that is played says the time the last measured one took, as its own would mean nothing, and none when nothing
+  was measured. It asks for nothing, is written down nowhere and does not count as found. A tap ends it.
+- On New Year's Day the first sunrise and the rice cake take turns, and a small cake lies on the planet that turns. On
+  the real New Year's Day no cake does.
+- A chosen planet turns as soon as its pictures are made; until then the usual one does.
+- Found is what was on the screen in its own place in the app: a start that was seen to its end or tapped away, a pull
+  that was drawn all the way, a planet that turned for half a second. What the page itself plays does not count. The
+  count began with the version that brought the page, and it is this iPhone's own.
+- The median is always a start that was measured: with an even number of them the slower one of the two in the middle.
+- What Apple is told of the page is in [review-notes.md](review-notes.md).
+
+#### Chill mode
+
+For when the app is open and nobody wants to read: a quiet picture that goes on by itself, in the planet's pixels.
+
+- **Three scenes:** a rainy window with a town behind it, a fireplace with a cat, and the far side of the moon, where
+  somebody sits and watches the app's planet rise. Each has a small surprise of its own that comes now and then and counts
+  under "What was found".
+- **It fills the screen**, over everything, and has no buttons. A tap anywhere ends it, also one on a post or where
+  the status bar was, and VoiceOver has "End". A line says so for the first seconds, on a dark band of its own. It comes
+  and goes cell by cell. There is no sound.
+- **The screen stays on while it runs**, but not in Low Power Mode and not with less than a fifth of the battery left.
+  Then the phone locks itself as always. After ten minutes the picture grows dimmer and warmer.
+- **"Clock"** puts the time into the scene, large, as this phone writes it.
+- **"Posts drift by"** lets a post come now and then: who wrote it and up to two lines of it, on the dark band. The posts
+  are those the Home tab has in its list, so nothing is asked for. Never one that is muted, hidden or folded, that has a
+  content warning, that answers somebody, or that has no words beside its pictures and links. None of them counts as read,
+  and the list under it does not move.
+- **With "Reduce Motion" and in Low Power Mode** the scene is a picture: only the clock goes on, and a post stands until
+  the minute is over.
+- Nothing goes on while the app is not in front. Back in it, the scene goes on until a tap.
+
+**Chosen here:**
+
+- Both switches are off until somebody turns them on, are remembered for the whole app, and go with "As it was".
+- A post is picked by chance from the newest 200 rows of Home, or of whatever timeline its tab shows, and each comes once
+  before one comes again. A repost never does. It stands for eight seconds, and the next follows about six later.
+- A small planet stands for who wrote a post, always the same one. It has the scene's colours, not the person's own.
+- Surprises go by "How often": as meant the first one comes after about a minute, and each of the next one and a half to
+  three minutes after the last. A still picture has none.
+- With the phone on its side, and on an iPad, the whole picture is in the middle with black beside it. Otherwise the
+  screen is full and up to a fifth of the picture is cut off at its edges.
+- The status bar is hidden where it has room of its own beside the camera. Elsewhere it stays: taking it away would move
+  what lies under the scene. A tap on it is iOS' own then, and ends nothing.
+- With the battery under a fifth it does not matter whether the phone is being charged.
 
 ## Storage
 

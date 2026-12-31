@@ -21,40 +21,37 @@ enum LaunchShow: Hashable, Sendable {
   }
 }
 
-/// What the user may set about the start. It is read once, when the app starts; without anything set, everything is as
-/// `LaunchShows.swift` means it.
+/// What the user may set about the start, on "The far side of the moon" (`FarSide`). It is read once, when the app
+/// starts; without anything set, everything is as `LaunchShows.swift` means it.
 struct LaunchTaste: Equatable, Sendable {
-  enum Jokes: String, CaseIterable, Sendable {
-    case never
-    case seldom
-    case asMeant
-    case often
-    case always
-  }
-
   /// How long a start stands, in seconds: 0 to 3; 0: there is none.
   var stands = LaunchTimes.stands
   /// Nil: by chance.
   var show: LaunchShow?
   var opening: LaunchOpening?
-  var jokes = Jokes.asMeant
+  /// Those, and every other small surprise of the app.
+  var jokes = HowOften.asMeant
 
-  private static let key = "launchTaste"
+  static let key = "launchTaste"
 
   static func stored(in defaults: UserDefaults) -> LaunchTaste {
-    let values = defaults.dictionary(forKey: key) ?? [:]
-    var taste = LaunchTaste()
-    if let stands = values["stands"] as? Double { taste.stands = min(max(stands, 0), LaunchTimes.longest) }
-    taste.show = (values["show"] as? String).flatMap(LaunchShow.init(name:))
-    taste.opening = (values["opening"] as? String).flatMap(LaunchOpening.init(rawValue:))
-    taste.jokes = (values["jokes"] as? String).flatMap(Jokes.init(rawValue:)) ?? .asMeant
-    return taste
+    LaunchTaste(values: defaults.dictionary(forKey: key) ?? [:])
+  }
+}
+
+extension LaunchTaste {
+  /// As they are kept. A word this version does not know is no choice.
+  init(values: [String: Any]) {
+    if let stands = values["stands"] as? Double { self.stands = min(max(stands, 0), LaunchTimes.longest) }
+    show = (values["show"] as? String).flatMap(LaunchShow.init(name:))
+    opening = (values["opening"] as? String).flatMap(LaunchOpening.init(rawValue:))
+    jokes = (values["jokes"] as? String).flatMap(HowOften.init(rawValue:)) ?? .asMeant
   }
 
-  func store(in defaults: UserDefaults) {
+  var values: [String: Any] {
     var values: [String: Any] = ["stands": stands, "jokes": jokes.rawValue]
     values["show"] = show?.name
     values["opening"] = opening?.rawValue
-    defaults.set(values, forKey: Self.key)
+    return values
   }
 }

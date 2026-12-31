@@ -41,6 +41,8 @@ private struct RelayRing: View {
   @State private var isLanding = false
 
   private static let size: CGFloat = 26
+  /// The moon at its tip, and those that fall.
+  private var hasMoons: Bool { !reduceMotion && FarSide.shared.hasSurprises }
 
   var body: some View {
     let isSmall = delivery.stage == .ended
@@ -55,7 +57,7 @@ private struct RelayRing: View {
           )
           .rotationEffect(.degrees(-90))
       }
-      if !isSmall, !reduceMotion {
+      if !isSmall, hasMoons {
         MoonShape()
           .fill(.tint)
           .frame(width: 6, height: 6)
@@ -72,9 +74,9 @@ private struct RelayRing: View {
     }
     .frame(width: Self.size, height: Self.size)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: delivery)
-    .overlay { if isLanding { Surprise(.moonsLand) } }
+    .overlay { if isLanding { Surprise(.moonsLand, counts: .moonsLand) } }
     .onChange(of: delivery.stage) { before, now in
-      isLanding = !reduceMotion && before == .arrived && now == .ended
+      isLanding = hasMoons && before == .arrived && now == .ended
       guard isLanding else { return }
       Task {
         try? await Task.sleep(for: .seconds(SurpriseDrawing.landing))

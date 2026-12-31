@@ -45,19 +45,32 @@ struct AdvancedSettingsView: View {
   }
 }
 
-/// "About Astrenza": which version this is, where its source is, and the licences of the code by others in it.
+/// "About Astrenza": which version this is, where its source is, and the licences of the code by others in it. Its planet
+/// is the way to the far side of the moon.
 struct AboutView: View {
+  private let farSide = FarSide.shared
+  let openFarSide: () -> Void
+
   var body: some View {
     Form {
       Section {
         VStack(spacing: 6) {
-          Image(AppIcon.pixelPlanet.picture).accessibilityHidden(true)
-          Text(verbatim: AppMetadata.displayName).font(.headline)
-          Text("Version \(AppMetadata.version)").font(.footnote).foregroundStyle(.secondary)
+          FarSidePlanet(farSide: farSide, open: openFarSide)
+          VStack(spacing: 6) {
+            Text(verbatim: AppMetadata.displayName).font(.headline)
+            Text("Version \(AppMetadata.version)").font(.footnote).foregroundStyle(.secondary)
+          }
+          .accessibilityElement(children: .combine)
+          .accessibilityIdentifier("about.version")
+          if !farSide.isKnown {
+            Text("There is something to find on this page. The moon knows where.")
+              .font(.footnote)
+              .foregroundStyle(.secondary)
+              .multilineTextAlignment(.center)
+              .accessibilityIdentifier("about.hint")
+          }
         }
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("about.version")
       }
       .listRowBackground(Color.clear)
       Section {
@@ -70,6 +83,9 @@ struct AboutView: View {
         SettingsLink(.licences, "Licences", systemImage: "doc.text")
       } footer: {
         Text("Astrenza is open source under the MIT licence. \"Licences\" lists those of the code by others in it.")
+      }
+      if farSide.isKnown {
+        Section { SettingsLink(.farSide, "The far side of the moon", systemImage: "moon.stars") }
       }
     }
     .navigationTitle("About Astrenza")

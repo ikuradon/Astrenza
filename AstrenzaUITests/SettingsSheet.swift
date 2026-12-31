@@ -22,8 +22,10 @@ extension XCUIApplication {
       "advanced", "about",
     ]
     if !first.contains(page) {
-      let above = ["diagnostics": "advanced", "licences": "about"][page] ?? "account"
-      follow("settings.\(above)", file: file, line: line)
+      let above =
+        ["diagnostics": ["advanced"], "licences": ["about"], "farSide": ["about"]][page]
+        ?? (page.hasPrefix("farSide") ? ["about", "farSide"] : ["account"])
+      for page in above { follow("settings.\(page)", file: file, line: line) }
     }
     follow("settings.\(page)", file: file, line: line)
   }

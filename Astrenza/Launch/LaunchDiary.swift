@@ -31,32 +31,17 @@ struct LaunchDiary: Equatable, Sendable {
 
   mutating func forgetStarts() { (starts, best) = ([], nil) }
 
-  private static let key = "launchDiary"
+  /// Of the last starts, one that was measured: with an even number of them the slower one of the two in the middle, as
+  /// no number is said that is better than the app was.
+  var median: Double? { starts.isEmpty ? nil : starts.sorted()[starts.count / 2] }
+
+  static let key = "launchDiary"
 
   static func stored(in defaults: UserDefaults) -> LaunchDiary {
-    let values = defaults.dictionary(forKey: key) ?? [:]
-    var diary = LaunchDiary()
-    diary.starts = Array((values["starts"] as? [Double] ?? []).suffix(most))
-    diary.best = values["best"] as? Double
-    diary.joke = (values["joke"] as? String).flatMap(LaunchJoke.init(rawValue:))
-    diary.day = values["day"] as? Int ?? 0
-    diary.evening = values["evening"] as? Int ?? 0
-    diary.night = values["night"] as? Int ?? 0
-    diary.left = values["left"] as? Date
-    diary.icon = values["icon"] as? String
-    diary.planet = values["planet"] as? String
-    return diary
+    LaunchDiary(values: defaults.dictionary(forKey: key) ?? [:])
   }
 
-  func store(in defaults: UserDefaults) {
-    var values: [String: Any] = ["starts": starts, "day": day, "evening": evening, "night": night]
-    values["best"] = best
-    values["joke"] = joke?.rawValue
-    values["left"] = left
-    values["icon"] = icon
-    values["planet"] = planet
-    defaults.set(values, forKey: Self.key)
-  }
+  func store(in defaults: UserDefaults) { defaults.set(values, forKey: Self.key) }
 
   /// Keeps no trace of an account that is not one of `accounts`, by their public keys.
   static func forgetOthers(than accounts: [String], in defaults: UserDefaults) {
@@ -68,6 +53,31 @@ struct LaunchDiary: Equatable, Sendable {
     var diary = stored(in: defaults)
     change(&diary)
     diary.store(in: defaults)
+  }
+}
+
+extension LaunchDiary {
+  /// As it is kept.
+  init(values: [String: Any]) {
+    starts = Array((values["starts"] as? [Double] ?? []).suffix(Self.most))
+    best = values["best"] as? Double
+    joke = (values["joke"] as? String).flatMap(LaunchJoke.init(rawValue:))
+    day = values["day"] as? Int ?? 0
+    evening = values["evening"] as? Int ?? 0
+    night = values["night"] as? Int ?? 0
+    left = values["left"] as? Date
+    icon = values["icon"] as? String
+    planet = values["planet"] as? String
+  }
+
+  var values: [String: Any] {
+    var values: [String: Any] = ["starts": starts, "day": day, "evening": evening, "night": night]
+    values["best"] = best
+    values["joke"] = joke?.rawValue
+    values["left"] = left
+    values["icon"] = icon
+    values["planet"] = planet
+    return values
   }
 }
 

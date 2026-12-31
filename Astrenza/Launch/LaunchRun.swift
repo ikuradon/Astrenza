@@ -29,6 +29,9 @@ final class LaunchRun {
   @ObservationIgnored private let moment: LaunchMoment?
   /// Where the diary is; nil: nothing at all is written down.
   @ObservationIgnored private let defaults: UserDefaults?
+  /// Where what was seen of it is counted.
+  @ObservationIgnored private let farSide: FarSide
+  @ObservationIgnored private var shown: Set<AppSurprise> = []
   @ObservationIgnored private var isOver = false
 
   /// The app starts once; another window, or one that comes back, has no start screen.
@@ -50,8 +53,8 @@ final class LaunchRun {
     self.init(plan: isSeen ? moment?.plan(using: &dice) : nil, moment: moment)
   }
 
-  init(plan: LaunchPlan?, moment: LaunchMoment?, defaults: UserDefaults? = .standard) {
-    (self.plan, self.moment, self.defaults) = (plan, moment, defaults)
+  init(plan: LaunchPlan?, moment: LaunchMoment?, defaults: UserDefaults? = .standard, farSide: FarSide? = nil) {
+    (self.plan, self.moment, self.defaults, self.farSide) = (plan, moment, defaults, farSide ?? .shared)
     isWatching = plan != nil || moment != nil
     cover =
       plan.map {
@@ -97,12 +100,19 @@ final class LaunchRun {
     if isOver, moment != nil { write { [stood] in if let seconds = stood?.seconds { $0.add(seconds) } } }
   }
 
+  /// Home stands in a start that is only played (`PlayedStart`), as long after its beginning as it did at the last one.
+  func homeStands(after seconds: Double?) { stood = Stood(time: CACurrentMediaTime(), seconds: seconds) }
+
+  /// Drawn, and so seen, unless something else came over it at once.
+  func showed(_ surprise: AppSurprise?) { if let surprise { shown.insert(surprise) } }
+
   /// It came to the front, in whichever window. Written down at once: should it crash there, nobody says that it was left.
   func appIsUsed() { write { $0.left = Date() } }
 
   /// Nobody looks any more, and the time runs on without the app.
   func appWasLeft() {
     isWatching = false
+    if !isOver { shown = [] }
     _ = change {
       $0.drop()
       return nil
@@ -116,6 +126,7 @@ final class LaunchRun {
   private func change(_ change: (inout LaunchCover) -> Duration?) -> Duration? {
     var cover = cover
     let next = change(&cover)
+    if cover.look == .going(.fading) { shown = [] }
     if cover != self.cover {
       if plan == nil, cover.look != .gone {
         withAnimation(.easeInOut(duration: LaunchTimes.fade)) { self.cover = cover }
@@ -132,6 +143,7 @@ final class LaunchRun {
     isOver = true
     if LaunchTargets.shared.isPictureAway { LaunchTargets.shared.isPictureAway = false }
     guard let moment else { return }
+    for surprise in shown { farSide.saw(surprise) }
     write { [plan, stood] in
       moment.write(plan?.isStill == false ? plan?.show : nil, to: &$0)
       if let seconds = stood?.seconds { $0.add(seconds) }

@@ -7,10 +7,14 @@ final class PullView: UIView {
   private let canvas = PullCanvasView()
   private let planet = LoadingPlanetView(size: .regular)
   private let stars = PullStarsView()
+  private let farSide: FarSide
+  /// What this pull shows, until it was seen.
+  private var surprise: AppSurprise?
   /// How much of what the pull waits for is there; nil: nobody knows.
   var share: () -> LoadingShare? = { nil }
 
-  init() {
+  init(farSide: FarSide = .shared) {
+    self.farSide = farSide
     super.init(frame: .zero)
     isUserInteractionEnabled = false
     accessibilityElementsHidden = true
@@ -25,8 +29,9 @@ final class PullView: UIView {
   /// A pull begins, drawn as `drawing`.
   func begin(_ drawing: PullDrawing) {
     canvas.drawing = drawing
+    surprise = AppSurprise(pull: drawing.name)
     // The one for "Reduce Motion" has none.
-    stars.isHidden = drawing.name == PullDrawing.calm.name
+    stars.isHidden = drawing.name == PullDrawing.calm.name || !farSide.hasSurprises
     canvas.isHidden = false
     planet.isHidden = true
     isHidden = false
@@ -79,6 +84,16 @@ final class PullView: UIView {
     shade.isHidden = !isOnPicture
     shade.frame = CGRect(x: middle.x - 90, y: middle.y - 60, width: 180, height: 120)
     shade.alpha = canvas.isHidden ? planet.alpha : min(reach, 1)
+    if !canvas.isHidden { count(reach: reach, open: space.height) }
+  }
+
+  /// The drawing was found when it was seen to its end, the stars with the first of them.
+  private func count(reach: CGFloat, open: CGFloat) {
+    if reach >= 1, let surprise {
+      farSide.saw(surprise)
+      self.surprise = nil
+    }
+    if !stars.isHidden, PullStarsView.part(of: 0, open: open) == 1 { farSide.saw(.pullStars) }
   }
 }
 

@@ -24,6 +24,13 @@ struct LaunchPlan: Equatable, Sendable {
   var icon = AppIcon.pixelPlanet
   /// Whose planet the joke with the user's own shows.
   var account: String?
+  /// It is only played, on "The far side of the moon".
+  var played: Played?
+
+  struct Played: Equatable, Sendable {
+    /// How long the last measured start took, after which Home stands in this one too; nil: none was measured.
+    let seconds: Double?
+  }
 
   /// How long the one shown takes to go.
   func leaves(by opening: LaunchOpening) -> Double {

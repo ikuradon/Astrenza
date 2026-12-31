@@ -60,7 +60,7 @@ private struct PullLineText: View {
         if hasPlanet {
           HStack(spacing: 0) {
             // From its left edge, 8.5 points of planet each way from the middle, 20 points in.
-            Surprise(.linePlanet).frame(width: 40)
+            Surprise(.linePlanet, counts: .linePlanet).frame(width: 40)
             Spacer(minLength: 0)
           }
           .clipShape(.rect(cornerRadius: 16))

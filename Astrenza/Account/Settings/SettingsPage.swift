@@ -32,12 +32,18 @@ enum SettingsPage: Hashable {
   case unrouted(UnroutedPeople)
   case about
   case licences
+  // Behind the planet of `about`: how the app starts and what it plays (docs/spec.md, "The far side of the moon").
+  case farSide
+  case farSideLook(SurprisePlace)
+  case farSideFound
+  case farSideStarts
 
   /// Of the row that leads to it.
   var identifier: String {
     switch self {
     case .account: "settings.account"
     case .accountAlerts: "settings.accountAlerts"
+    case .farSideLook(let place): "settings.farSide.\(place)"
     default: "settings.\(self)"
     }
   }
@@ -49,7 +55,8 @@ enum SettingsPage: Hashable {
       [.account(account), self]
     case .diagnostics: [.advanced, self]
     case .unrouted: [.advanced, .diagnostics, self]
-    case .licences: [.about, self]
+    case .licences, .farSide: [.about, self]
+    case .farSideLook, .farSideFound, .farSideStarts: [.about, .farSide, self]
     case .accountAlerts: [.alerts, self]
     case .unsent, .account, .display, .links, .gestures, .tabs, .alerts, .appIcon, .writing, .storage, .dataUse,
       .advanced,
@@ -107,8 +114,17 @@ struct SettingsPageView: View {
     case .diagnostics:
       DiagnosticsView(session: model.session, timeline: tabs.home) { tabs.settingsPath.append(.unrouted($0)) }
     case .unrouted(let group): UnroutedPeopleView(group: group, people: tabs.messages.people, open: openProfile)
-    case .about: AboutView()
+    case .about:
+      // Once, however quickly the planet was tapped.
+      AboutView { if tabs.settingsPath.last != .farSide { tabs.settingsPath.append(.farSide) } }
     case .licences: LicencesView()
+    case .farSide:
+      FarSideView(
+        farSide: .shared, account: model.session.account, rows: { tabs.home.source?.rows ?? [] },
+        leave: { tabs.settingsPath.removeAll { $0 == .farSide } })
+    case .farSideLook(let place): SurpriseChoiceView(place: place, farSide: .shared)
+    case .farSideFound: FoundView(farSide: .shared, account: model.session.account.hex)
+    case .farSideStarts: StartTimesView(farSide: .shared)
     }
   }
 

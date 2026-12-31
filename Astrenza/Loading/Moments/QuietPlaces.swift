@@ -12,8 +12,12 @@ struct EndFlag: View {
   /// What there is of it on the line for a reason: that line and the row's margin below it.
   private static let (line, margin): (CGFloat, CGFloat) = (24, 12)
 
-  var body: some View {
-    Surprise(.flag)
+  @ViewBuilder var body: some View {
+    if FarSide.shared.hasSurprises { flag }
+  }
+
+  private var flag: some View {
+    Surprise(.flag, counts: .flag)
       .frame(width: Self.size.width, height: Self.size.height)
       .frame(height: hasRoomBelow ? nil : Self.line + Self.margin, alignment: .top)
       .clipped()
@@ -25,15 +29,15 @@ struct EndFlag: View {
 }
 
 /// The sign of the Messages tab while there is none: an envelope in a ring, or the system's where nothing moves to
-/// please (`Stillness`).
+/// please (`Stillness`) and without surprises.
 struct NoMessagesSign: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    if reduceMotion || LowPower.shared.isOn {
+    if reduceMotion || LowPower.shared.isOn || !FarSide.shared.hasSurprises {
       Image(systemName: "envelope")
     } else {
-      Surprise(.envelope).frame(width: 84, height: 48)
+      Surprise(.envelope, counts: .envelope).frame(width: 84, height: 48)
     }
   }
 }

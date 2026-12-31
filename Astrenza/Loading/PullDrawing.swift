@@ -84,13 +84,16 @@ struct PullDrawing {
 
   private static var last: String?
 
-  /// The drawing of a pull that begins: each as likely as the others, but not the one of the pull before.
-  static func next() -> PullDrawing {
+  /// The drawing of a pull that begins: the one that was chosen, or each as likely as the others, but not the one of the
+  /// pull before. Without surprises the planet always rolls.
+  static func next(_ farSide: FarSide = .shared) -> PullDrawing {
     #if DEBUG
       let named = UserDefaults.standard.string(forKey: "AstrenzaPullDrawing")
       if let drawing = (all + [calm]).first(where: { $0.name == named }) { return drawing }
     #endif
     if Stillness.isOn { return calm }
+    if case .only(let drawing?) = farSide.choice(at: .pull, among: all, name: \.name) { return drawing }
+    if !farSide.hasSurprises { return orbit }
     let drawing = all.filter { $0.name != last }.randomElement() ?? orbit
     last = drawing.name
     return drawing

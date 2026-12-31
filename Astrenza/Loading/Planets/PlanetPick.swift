@@ -2,7 +2,7 @@ import Foundation
 import QuartzCore
 
 /// Which planet turns while something loads: one for all that turn at the same time, picked by chance
-/// (docs/spec.md, "Small surprises").
+/// (docs/spec.md, "Small surprises") or chosen on the far side of the moon.
 @MainActor
 final class PlanetPick {
   static let shared = PlanetPick()
@@ -14,33 +14,34 @@ final class PlanetPick {
   private var film: PlanetFilm?
   private var turning = 0
   private var wentAt = -Double.infinity
-  /// The one after this. Its pictures are made while this one turns; until they are there today's planet does.
-  private var next: PlanetKind?
+  /// The throw for the one after this. Kept as a throw and no kind: "How often" may be changed until that one turns.
+  private lazy var thrown = dice()
   private var films: [String: PlanetFilm] = [:]
+  /// Those that are there or being made.
+  private var kinds: Set<String> = []
   private var making: Task<Void, Never>?
   private let clock: () -> Double
   private let dice: () -> Double
-  private let choice: Choice
+  /// Nil: what the far side of the moon says, which is by chance unless something was chosen there.
+  private let only: SurpriseChoice<PlanetKind>?
+  private let farSide: FarSide
 
-  enum Choice {
-    case byChance
-    /// Always this one, nil being today's. Nothing in a test hangs on chance.
-    case only(PlanetKind?)
-  }
-
+  /// `only`: this one from the first moment on, nil being today's. Nothing in a test hangs on chance.
   init(
-    _ choice: Choice = .forThisLaunch, clock: @escaping () -> Double = CACurrentMediaTime,
-    dice: @escaping () -> Double = { .random(in: 0..<1) }
+    _ choice: SurpriseChoice<PlanetKind> = .forThisLaunch, clock: @escaping () -> Double = CACurrentMediaTime,
+    dice: @escaping () -> Double = { Chance.isOn ? .random(in: 0..<1) : 1 }, farSide: FarSide = .shared
   ) {
-    (self.choice, self.clock, self.dice) = (choice, clock, dice)
+    if case .only = choice { only = choice } else { only = nil }
+    (self.clock, self.dice, self.farSide) = (clock, dice, farSide)
   }
 
   /// A planet begins to turn. Returns what it shows, nil being today's.
   func begin() -> PlanetFilm? {
     turning += 1
-    switch choice {
-    case .only(let kind): if film == nil { film = kind.map(PlanetFilm.init) }
-    case .byChance: if turning == 1, clock() - wentAt > Self.pause { pickAnew() }
+    if case .only(let kind)? = only {
+      if film == nil { film = kind.map(PlanetFilm.init) }
+    } else if turning == 1, clock() - wentAt > Self.pause {
+      pickAnew()
     }
     return film
   }
@@ -51,11 +52,24 @@ final class PlanetPick {
     if turning == 0 { wentAt = clock() }
   }
 
+  /// The one after this. Its pictures are made while this one turns; until they are there today's planet does.
+  private var next: PlanetKind? {
+    switch farSide.planet {
+    case .only(let kind): kind
+    case .byChance: .picked(by: thrown, farSide.often)
+    }
+  }
+
   private func pickAnew() {
+    let next = next
     film = next.flatMap { films[$0.name] }
-    guard next == nil || film != nil else { return }
-    next = .picked(by: dice())
-    guard let kind = next, films[kind.name] == nil else { return }
+    if case .byChance = farSide.planet, next == nil || film != nil { thrown = dice() }
+    prepare()
+  }
+
+  /// Makes the pictures of the next one, also when something else was chosen just now.
+  func prepare() {
+    guard let kind = next, kinds.insert(kind.name).inserted else { return }
     making = Task { [weak self] in
       let film = await Task.detached(priority: .utility) { PlanetFilm(kind) }.value
       self?.films[kind.name] = film
@@ -64,16 +78,22 @@ final class PlanetPick {
 
   /// Once the pictures of the next one are there.
   func made() async { await making?.value }
+
+  /// Makes the pictures of the only one there is, so that it need not when it is to turn.
+  func makeOnly() async {
+    guard case .only(let kind?)? = only, film == nil else { return }
+    film = await Task.detached(priority: .userInitiated) { PlanetFilm(kind) }.value
+  }
 }
 
-extension PlanetPick.Choice {
-  /// `-AstrenzaPlanet comet` names one. The fixture account and the unit tests have today's without it.
-  @MainActor static var forThisLaunch: PlanetPick.Choice {
+extension SurpriseChoice<PlanetKind> {
+  /// `-AstrenzaPlanet comet` names one.
+  @MainActor static var forThisLaunch: SurpriseChoice {
     #if DEBUG
       if let name = UserDefaults.standard.string(forKey: "AstrenzaPlanet") {
         return .only(PlanetKind.all.first { $0.name == name })
       }
     #endif
-    return Chance.isOn ? .byChance : .only(nil)
+    return .byChance
   }
 }

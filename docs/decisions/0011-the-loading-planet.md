@@ -35,7 +35,8 @@ draws it. One more is one more entry.
 - `PlanetPick` says which kind turns: one for all planets at the same time. It counts those that turn, and throws the
   dice for the next while the present one turns. That one's pictures, for three sizes in three colours, are then made
   off the main thread (2 to 5 ms optimized, some 2 MB for a comet), once; when they are not there in time, today's
-  planet turns. Nothing is made at the start of the app.
+  planet turns. Nothing is made at the start of the app. It keeps the throw and not the kind, as "How often" on the far
+  side of the moon may change before that one turns.
 - The eyes (`PlanetEyes`) are one layer, made of 20 small pictures. Its animation begins with the planet's and keeps it
   out of sight for five seconds, so no timer runs for it. It repeats after two of the moon's ways round.
 - The fixture account and the unit tests have today's planet. `-AstrenzaPlanet comet` names another in a debug build.
@@ -78,6 +79,59 @@ round the middle of a view and gives them their animations. One view for all of 
   ring's own animation. The three that land are a `SurpriseView` over the dots, which stay out of sight for as long.
 - The stars of a pull (`PullStars`) are a function of how far the list is open, like its drawings, in a view of their own
   that lies under all of them. So they go out by themselves while the list goes back after the lift.
+
+## The page that plays with them
+
+"The far side of the moon" (docs/spec.md) sits on the lists above and has none of its own: `LaunchShow.all`,
+`LaunchOpening`, `PullDrawing.all`, `PlanetKind.all` and `SmallMoment` name what can be chosen and what can be found
+(`AppSurprise`), and a test fails when one of them is missing there. `FarSide` holds the choices. The four places that
+roll the dice ask it first (`LaunchMoment.plan`, `PlanetPick`, `PullDrawing.next`, `SmallMoment.next`), after the
+question whether anything may move at all.
+
+- **What was seen is told by the view that shows it.** A `MovingView` that comes on asks once, after its moment, whether
+  it is on the screen, and again each second while it waits below the end of a list; one whose surprise was found already
+  asks nothing. The start tells it when its cover is gone, a pull when the drawing is whole. The views on the page draw
+  the same things without telling anybody.
+- **The samples run only while their page is on the screen.** The planets and moments are the views of the app. The pulls
+  are a `TimelineView` with a `Canvas`, which this decision is against for a list that loads: here there are four of them
+  on a page that does nothing else, and a finger is played, so each step needs a new drawing anyway. They take 13 to 19%
+  of a core in a debug build on a simulator (2026-12-31), the planets on their page 5%. With "Reduce Motion" and in Low
+  Power Mode it is paused.
+- **The little pictures of "What was found"** are the drawings once more, each held at one moment (`LaunchStage` had that
+  for "Reduce Motion", `SurpriseDrawing.drawStill` is new), drawn into an image of 72 points when its cell is first seen
+  and kept while the page is open.
+- **A start that is played** is the same view in a full-screen cover with a clear background, so that it gives way to the
+  page as it does to Home. It has no `LaunchMoment`, and without one nothing is written down.
+- Another day is a date in the plan of a played start and a kind of planet. It is held in memory only, and the app's clock
+  is not touched: nothing else in the app has another day.
+
+## Scenes that fill the screen
+
+Chill mode (docs/spec.md) has no layers. A `ChillScene` is a function of a frame number and of a throw with a seed: it
+draws 98 by 212 cells, each the number of one of the scene's sixteen colours. `ChillStage` lets the surprise come and
+makes a picture with a pixel for a cell, `ChillPainter` does that in an actor off the main thread, and SwiftUI shows it
+across the screen without smoothing. `ChillRun` asks for ten a second. One more scene is one more entry in
+`ChillKind.all`.
+
+- **Why no layers here.** What this decision puts into layers is one picture that moves, or a short round of them. Flames,
+  mist and what a drop shows of the town behind it are another picture each time, and what a cell becomes hangs on what
+  was under it. As prepared pictures a minute without a repeat would be 600 of them, 50 MB. And nothing is won: layers go
+  on while the app is busy, and here it does nothing else.
+- **What it costs.** In an optimized build on a simulator (2027-01-01), a minute of each with the clock and the posts
+  took 3.4% of one core for the rain, 3.5% for the fire and 4.3% for the moon, and the page under them alone 0.4%. The
+  memory grew by 5 to 6 MB and stayed there. A picture takes 0.13 to 0.28 ms to draw, so nearly all of it is SwiftUI
+  that lays out and hands over ten times a second. A debug build takes 13 to 19%. No phone was measured. All three stay
+  as they are.
+- **A loop of its own**, in a task that SwiftUI ends when the app leaves the front or the scene goes: each picture is due
+  0.1 s after the one before, with 20 ms for the system to put wake-ups together, and none is made up for after a wait. A
+  still picture sleeps until the minute is over. A `TimelineView` would draw on the main thread and keep its own time.
+- **The screen** is kept on by `ScreenAwake`, which looks at the battery and Low Power Mode with each picture and is told
+  to let go where the loop ends, however it ends, and by whoever drops it. When the whole app goes, iOS takes it back.
+- **It lies over the page** in a full-screen cover with a clear background, as a played start does. So nothing under it
+  appears or disappears, it can come and go cell by cell, and Home hears nothing of it (TL-1). `CoveredLists` keeps a tap
+  on the status bar from the lists below.
+- **The posts** are read from the rows of the Home tab when one is due (`ChillPosts`). Nothing observes the list, nothing
+  is written, and what may not come is left out in one place (`ChillPost`).
 
 ## The planet of a link card
 

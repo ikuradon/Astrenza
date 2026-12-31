@@ -8,6 +8,8 @@ struct BlazingJoke: LaunchDrawing {
   /// Where it comes from.
   private nonisolated static let from = (x: 0.62, y: -0.785)
   private let stage: LaunchStage
+  /// The number it says is of the last start, and not of one that goes on now.
+  private let isPlayed: Bool
 
   /// How far away it is, and how it leans, at one moment.
   private struct Flight {
@@ -31,8 +33,8 @@ struct BlazingJoke: LaunchDrawing {
     }
   }
 
-  init(_ stage: LaunchStage) {
-    self.stage = stage
+  init(_ stage: LaunchStage, isPlayed: Bool) {
+    (self.stage, self.isPlayed) = (stage, isPlayed)
     let (all, scene) = (LaunchStage.Stretch.all, stage.scene)
     // Off the screen at first, however high that is.
     let start = max(640, (LaunchPlace.y - stage.screen.minY + 90) / -Self.from.y)
@@ -122,9 +124,12 @@ struct BlazingJoke: LaunchDrawing {
       })
     stage.show(slogan, stretch) { $0 >= start }
     stage.words.addSublayer(slogan)
+    let number = seconds.formatted(.launchSeconds)
     let note = stage.text(
-      String(localized: "*Not a slogan. \(seconds.formatted(.launchSeconds)) s, measured just now."), 13,
-      at: LaunchLine(baseline: LaunchPlace.y + 184, block: LaunchPlace.y + 172))
+      isPlayed
+        ? String(localized: "*Not a slogan. \(number) s, measured at the last start.")
+        : String(localized: "*Not a slogan. \(number) s, measured just now."),
+      13, at: LaunchLine(baseline: LaunchPlace.y + 184, block: LaunchPlace.y + 172))
     stage.fade(note, stretch) { ($0 - start).part(0.16, 0.28) }
     stage.words.addSublayer(note)
   }

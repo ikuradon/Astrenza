@@ -46,6 +46,8 @@ final class PullStarsView: UIView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { nil }
 
+  static func color(isDark: Bool) -> CGColor { (isDark ? LaunchColor.cloud : LaunchColor(0xFF9F4A)).cgColor }
+
   /// How much of a star is there: 0 before its turn, 1 once it is lit.
   static func part(of star: Int, open: CGFloat) -> CGFloat {
     min(max((open - Way.first - CGFloat(star) * Way.next) / Way.each, 0), 1)
@@ -64,7 +66,7 @@ final class PullStarsView: UIView {
     context.setShouldAntialias(false)
     context.translateBy(x: bounds.midX, y: bounds.midY)
     let isDark = isOnPicture || traitCollection.userInterfaceStyle == .dark
-    context.setFillColor((isDark ? LaunchColor.cloud : LaunchColor(0xFF9F4A)).cgColor)
+    context.setFillColor(Self.color(isDark: isDark))
     for (index, star) in Self.stars.enumerated() {
       let part = Self.part(of: index, open: open)
       guard part > 0 else { continue }
