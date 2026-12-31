@@ -154,6 +154,7 @@ final class MentionsTimelineModel {
     list.opensAtNewest = true
     list.mutes.judge = { try? await feed.judge($0) }
     list.mutes.atPull = { [session] in session.refreshMutes() }
+    list.mutes.current = { [session] in session.mutes.rules }
     list.profile?.actions = { [weak self] in self?.perform($0) }
     // In a task of its own: a list that leaves the screen cancels its pull, not the query.
     list.refreshAction = { [weak self] pull in await Task { await self?.refresh(until: pull) }.value }

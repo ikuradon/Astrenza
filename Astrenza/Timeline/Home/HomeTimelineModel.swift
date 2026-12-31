@@ -300,6 +300,7 @@ final class HomeTimelineModel {
     source.links = session.links
     source.mutes.judge = { [weak self] in try? await feed.judge($0, spam: await self?.spamRules()) }
     source.mutes.atPull = { [session] in session.refreshMutes() }
+    source.mutes.current = { [session] in session.mutes.rules }
     source.refreshAction = { [weak self, sync = inputs.sync] round in
       self?.takeSwaps(byPull: true)
       await Self.pull(sync, until: round, into: marks)

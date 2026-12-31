@@ -15,8 +15,8 @@ struct HidePostTests {
     MuteRules([MuteItem(kind: .post, value: post.id.hex)], account: Home.me.publicKey, at: 0, version: version)
   }
 
-  /// The tapped row on screen goes in the next frame, as a removal of its own. A repost of it further down only dims,
-  /// until the pull.
+  /// The tapped row on screen goes in the next frame, as a removal of its own, and no relay or signer hears of it. A
+  /// repost of it further down only dims, until the pull.
   @Test func theRowGoesAtOnceAndTheOthersAtThePull() async throws {
     let post = Home.note(300, by: Home.bob)
     let repost = Home.repost(200, of: post, by: Home.alice)
@@ -29,6 +29,7 @@ struct HidePostTests {
     #expect(list.batches.last?.removedIDs == [HomeTimelineSource.rowID(post.id)])
     await list.setMutes(hiding(post))
     #expect(list.posts == [200, 100] && list.post(repost)?.mute == .dimmed && list.resized.isEmpty)
+    #expect(list.pulls == 0)
     await list.pull()
     #expect(list.posts == [100])
     try await list.deliver([post])

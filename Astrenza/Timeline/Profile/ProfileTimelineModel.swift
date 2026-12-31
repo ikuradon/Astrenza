@@ -281,6 +281,7 @@ final class ProfileTimelineModel {
     list.links = session.links
     list.mutes.judge = { [weak self] in try? await feed.judge($0, spam: await self?.spamRules()) }
     list.mutes.atPull = { [session] in session.refreshMutes() }
+    list.mutes.current = { [session] in session.mutes.rules }
     list.setTab(tab)
     list.profile?.actions = { [weak self] in self?.perform($0) }
     // In a task of its own: a list that leaves the screen cancels its pull, not the query.
