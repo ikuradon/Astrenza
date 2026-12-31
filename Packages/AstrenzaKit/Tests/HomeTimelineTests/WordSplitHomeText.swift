@@ -13,7 +13,7 @@ struct WordSplitHomeText {
   var text = ""
   var media: [HomeMedia] = []
   var link: String?
-  var quote: EventID?
+  var quote: PostName?
 
   init(event: Event) {
     var seen = Set<String>()
@@ -25,21 +25,8 @@ struct WordSplitHomeText {
       media.append(
         Self.media(attachment.url, attachment: attachment, isVideo: Self.isVideo(attachment.url, attachment)))
     }
-    quote =
-      event.quotes.lazy.compactMap { quote -> EventID? in
-        if case .event(let id, _, _) = quote { return id }
-        return nil
-      }.first
-    if quote == nil {
-      quote =
-        WordSplitReferences.find(in: event.content).lazy.compactMap { reference -> EventID? in
-          switch reference.entity {
-          case .note(let id): id
-          case .nevent(let pointer): pointer.id
-          default: nil
-          }
-        }.first
-    }
+    quote = event.quotes.lazy.compactMap(\.post).first
+    if quote == nil { quote = WordSplitReferences.find(in: event.content).lazy.compactMap(\.entity.post).first }
   }
 
   /// The line without its media URLs, which become boxes (each URL once); the first other link is kept as the link.

@@ -169,7 +169,7 @@ extension HomePost {
   /// the author a repost's tag names is untrusted. A quote's small card shows none either.
   func cardJobs(_ wanted: (String, ImageUse) -> ResolveJob?, loadable: (String) -> Bool) -> [ResolveJob] {
     guard let card, card.state != .muted, !card.isDimmed else { return [] }
-    guard let note = card.note else { return [.note(card.id)] }
+    guard let note = card.note else { return [.note(card.name)] }
     if let quoted = card.post {
       let author = quoted.profileJobs(wanted, address: false)
       guard !quoted.isCovered(revealed: card.revealed) else { return author }

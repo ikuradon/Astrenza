@@ -19,6 +19,7 @@ struct PostDetailOpenedPost: View {
       ReplyingToLine(answered: post.answered).environment(\.replyingTo, .goesUp)
       HomePostBody(post: post, row: post.id, isOpened: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+      if post.article != nil, !post.isCovered { ReadArticleButton(post: post) }
       date
         .font(.subheadline)
         .foregroundStyle(.secondary)
@@ -47,6 +48,28 @@ struct PostDetailOpenedPost: View {
     return Text(
       "\(date)  \(Image(systemName: ProtectedMark.symbol)) Protected",
       comment: "Under an opened post: its date, a small shield, and that its author does not want others to pass it on")
+  }
+}
+
+/// An article is read on the web: the app shows what describes it, not its text.
+private struct ReadArticleButton: View {
+  let post: HomePost
+  @Environment(\.accountWriter) private var writer
+
+  var body: some View {
+    Button {
+      Task {
+        guard let address = await writer?.address(of: post), let page = URL(string: PostWebPage.address(of: address))
+        else { return }
+        WebLinks.open(page)
+      }
+    } label: {
+      Label("Read the article", systemImage: "safari").frame(maxWidth: .infinity)
+    }
+    .buttonStyle(.bordered)
+    .controlSize(.large)
+    .accessibilityHint("Opens the page")
+    .accessibilityIdentifier("post.article.read")
   }
 }
 

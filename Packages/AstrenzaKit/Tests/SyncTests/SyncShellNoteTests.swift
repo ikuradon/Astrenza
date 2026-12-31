@@ -43,14 +43,15 @@ struct SyncShellNoteTests {
     return bed
   }
 
-  static func hints(_ id: EventID = target.id, author: PublicKey? = nil) -> [EventID: NoteHints] {
+  static func hints(_ id: PostName = target.postName, author: PublicKey? = nil) -> [PostName: NoteHints] {
     [id: NoteHints(explicit: [hint.string], author: author)]
   }
 
   /// Starts a lookup and settles the network until the call returned, then returns its result. No lookup running is no
   /// end: the call may not have started one yet.
   static func lookUp(
-    _ ids: [EventID] = [target.id], hints: [EventID: NoteHints] = hints(), tapped: Bool = false, in bed: SyncTestBed
+    _ ids: [PostName] = [target.postName], hints: [PostName: NoteHints] = hints(), tapped: Bool = false,
+    in bed: SyncTestBed
   ) async -> NoteLookupResult {
     await returned(call(ids, hints: hints, tapped: tapped, in: bed), in: bed) ?? NoteLookupResult()
   }
@@ -58,7 +59,8 @@ struct SyncShellNoteTests {
   /// Calls `lookUpNotes` in a task of its own. The test reads the result through `returned`, never by awaiting the
   /// task: a call that never returns would hold the test past its time limit.
   static func call(
-    _ ids: [EventID] = [target.id], hints: [EventID: NoteHints] = hints(), tapped: Bool = false, in bed: SyncTestBed
+    _ ids: [PostName] = [target.postName], hints: [PostName: NoteHints] = hints(), tapped: Bool = false,
+    in bed: SyncTestBed
   ) -> NoteLookupCall {
     let result = NoteLookupCall()
     Task { await result.set(await bed.sync.lookUpNotes(ids, hints: hints, tapped: tapped)) }
@@ -95,7 +97,7 @@ struct SyncShellNoteTests {
     let bed = try await Self.world()
     #expect(await bed.sync.sessions[Self.hint] == nil)
     let result = await Self.lookUp(in: bed)
-    #expect(result == NoteLookupResult(found: [Self.target.id]))
+    #expect(result == NoteLookupResult(found: [Self.target.postName]))
     #expect(try bed.store.event(id: Self.target.id)?.content == "the quoted note")
     #expect(Self.idRequests(bed, on: Self.hint) == 1)
     await bed.advancePastIdle()
@@ -131,7 +133,7 @@ struct SyncShellNoteTests {
     let bed = try await Self.world(socketCap: 3)
     #expect(await bed.sync.sessions.count == 3)
     let result = await Self.lookUp(in: bed)
-    #expect(result == NoteLookupResult(failed: [Self.target.id]))
+    #expect(result == NoteLookupResult(failed: [Self.target.postName]))
     #expect(await bed.sync.sessions[Self.hint] == nil)
     #expect(Self.idRequests(bed, on: Self.hint) == 0)
     #expect(Set(await bed.sync.sessions.keys) == [Fix.own, Fix.relayA, Fix.relayB], "a home session gave its socket")
@@ -153,7 +155,7 @@ struct SyncShellNoteTests {
     await bed.sync.startHome()
     // No time passes: a lookup that waited for its deadline would never return.
     let result = await Self.returned(lookup, in: bed, "the lookup waited for its deadline")
-    #expect(result == NoteLookupResult(failed: [Self.target.id]))
+    #expect(result == NoteLookupResult(failed: [Self.target.postName]))
     #expect(Set(await bed.sync.sessions.keys) == [Fix.own, Fix.relayA, Fix.relayB])
   }
 
@@ -164,7 +166,7 @@ struct SyncShellNoteTests {
     bed.fetcher.set(RelayInformationDocument(maxSubscriptions: 1), for: Fix.relayA)
     await bed.discoverAndStart()
     #expect(await bed.state.relays[Fix.relayA]?.liveSince != nil, "no live stream holds relay A's slot")
-    let hints = [Self.target.id: NoteHints(explicit: [Fix.relayA.string])]
+    let hints = [Self.target.postName: NoteHints(explicit: [Fix.relayA.string])]
     let lookup = Self.call(hints: hints, in: bed)
     guard await spin(until: { await !bed.sync.noteLookups.running.isEmpty }) else { return }
     await bed.settle()
@@ -173,7 +175,7 @@ struct SyncShellNoteTests {
     await bed.advance(by: .milliseconds(1))
     // Without the deadline the lookup would wait for good: fail on that instead of waiting with it.
     let result = await Self.returned(lookup, in: bed, "no deadline ended the lookup")
-    #expect(result == NoteLookupResult(failed: [Self.target.id]))
+    #expect(result == NoteLookupResult(failed: [Self.target.postName]))
     #expect(await bed.state.relays[Fix.relayA]?.liveSince != nil, "the live stream yielded to the lookup")
   }
 
@@ -184,7 +186,7 @@ struct SyncShellNoteTests {
     let other = Self.stranger.sign(createdAt: Fix.now - 40_000, kind: 1, content: "not asked for")
     let bed = try await Self.world(onHint: [], configureHint: { $0.unaskedEvents = [other] })
     let result = await Self.lookUp(in: bed)
-    #expect(result == NoteLookupResult(notFound: [Self.target.id]))
+    #expect(result == NoteLookupResult(notFound: [Self.target.postName]))
     #expect(Self.idRequests(bed, on: Self.hint) >= 1)
     #expect(try bed.store.event(id: other.id) == nil)
     #expect(try bed.store.relays(seen: other.id).isEmpty)
@@ -212,8 +214,9 @@ struct SyncShellNoteTests {
     let follows = Self.stranger.sign(createdAt: Fix.now - 30_000, kind: 3, content: "")
     let bed = try await Self.world(onHint: [picture, follows]) { $0.unaskedEvents = [follows] }
     let result = await Self.lookUp(
-      [picture.id, follows.id], hints: Self.hints(picture.id).merging(Self.hints(follows.id)) { $1 }, in: bed)
-    #expect(result.found == [picture.id])
+      [picture.postName, follows.postName],
+      hints: Self.hints(picture.postName).merging(Self.hints(follows.postName)) { $1 }, in: bed)
+    #expect(result.found == [picture.postName])
     #expect(try bed.store.event(id: follows.id) == nil)
   }
 
@@ -236,10 +239,10 @@ struct SyncShellNoteTests {
     guard await spin(until: { await bed.sync.noteReaders.values.reduce(0, +) == 2 }) else { return }
     await bed.settle()
     await bed.answerHeld(on: Self.hint)
-    #expect(await Self.returned(first, in: bed) == NoteLookupResult(found: [Self.target.id]))
-    #expect(await Self.returned(second, in: bed) == NoteLookupResult(found: [Self.target.id]))
+    #expect(await Self.returned(first, in: bed) == NoteLookupResult(found: [Self.target.postName]))
+    #expect(await Self.returned(second, in: bed) == NoteLookupResult(found: [Self.target.postName]))
     #expect(Self.idRequests(bed, on: Self.hint) == 1)
-    #expect(await Self.lookUp(in: bed) == NoteLookupResult(found: [Self.target.id]))
+    #expect(await Self.lookUp(in: bed) == NoteLookupResult(found: [Self.target.postName]))
     #expect(Self.idRequests(bed, on: Self.hint) == 1)
   }
 
@@ -247,7 +250,7 @@ struct SyncShellNoteTests {
   @Test func ownRelaysModeNeverAsksTheHintRelay() async throws {
     let bed = try await Self.world(adjust: { $0.mode = .ownRelays })
     let result = await Self.lookUp(in: bed)
-    #expect(result == NoteLookupResult(notFound: [Self.target.id]))
+    #expect(result == NoteLookupResult(notFound: [Self.target.postName]))
     #expect(Self.idRequests(bed, on: Self.hint) == 0)
     #expect(Self.idRequests(bed, on: Fix.own) == 1)
   }
@@ -258,7 +261,7 @@ struct SyncShellNoteTests {
     await bed.sync.setMobileData(true)
     await bed.settle()
     let result = await Self.lookUp(in: bed)
-    #expect(result == NoteLookupResult(notFound: [Self.target.id]))
+    #expect(result == NoteLookupResult(notFound: [Self.target.postName]))
     #expect(Self.idRequests(bed, on: Self.hint) == 0)
     #expect(await bed.sync.sessions[Self.hint] == nil)
   }
@@ -270,7 +273,7 @@ struct SyncShellNoteTests {
     await bed.sync.setMobileData(true)
     await bed.settle()
     let result = await Self.lookUp(tapped: true, in: bed)
-    #expect(result == NoteLookupResult(found: [Self.target.id]))
+    #expect(result == NoteLookupResult(found: [Self.target.postName]))
     #expect(Self.idRequests(bed, on: Self.hint) == 1)
   }
 
@@ -284,8 +287,9 @@ struct SyncShellNoteTests {
     #expect(await spin(until: { await !bed.sync.noteLookups.running.isEmpty }))
     let tapped = Self.call(tapped: true, in: bed)
     #expect(await spin(until: { await bed.sync.noteReaders.values.reduce(0, +) == 2 }), "the tap did not wait")
-    #expect(await Self.returned(tapped, in: bed, "the tap did not end") == NoteLookupResult(found: [Self.target.id]))
-    #expect(await Self.returned(automatic, in: bed) == NoteLookupResult(notFound: [Self.target.id]))
+    #expect(
+      await Self.returned(tapped, in: bed, "the tap did not end") == NoteLookupResult(found: [Self.target.postName]))
+    #expect(await Self.returned(automatic, in: bed) == NoteLookupResult(notFound: [Self.target.postName]))
     #expect(Self.idRequests(bed, on: Self.hint) == 1)
   }
 
@@ -301,8 +305,8 @@ struct SyncShellNoteTests {
     guard waits else { return }
     await bed.sync.stop()
     let result = await Self.returned(lookup, in: bed, settling: false, "the stop did not wake the call")
-    #expect(result == NoteLookupResult(failed: [Self.target.id]))
-    #expect(await Self.returned(Self.call(in: bed), in: bed, settling: false)?.failed == [Self.target.id])
+    #expect(result == NoteLookupResult(failed: [Self.target.postName]))
+    #expect(await Self.returned(Self.call(in: bed), in: bed, settling: false)?.failed == [Self.target.postName])
   }
 }
 

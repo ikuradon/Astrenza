@@ -24,5 +24,5 @@ public final class PinnedPostsSource: PostRowsSource {
   override func leaves(_ id: EventID) { pins.removeAll { $0 == id } }
 
   /// A card here waits for this note.
-  public func waitsForCard(_ id: EventID) -> Bool { materializer.waitsForCard(id) }
+  public func waitsForCard(_ event: Event) -> Bool { materializer.waitsForCard(event) }
 }

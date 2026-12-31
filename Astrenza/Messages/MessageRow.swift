@@ -145,7 +145,7 @@ struct MessageRow: View {
     switch HomeTextLink(url) {
     case .web(let page): WebLinks.open(page)
     case .author(let key): openAuthor.handler(key)
-    case .note(let id): openNote.handler(id)
+    case .note(let id): openNote.handler(.id(id))
     case .hashtag(let tag): openHashtag.handler(tag)
     case nil: return .discarded
     }

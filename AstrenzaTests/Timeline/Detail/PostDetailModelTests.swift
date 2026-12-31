@@ -59,7 +59,7 @@ struct PostDetailModelTests {
     #expect(Set(asked.prefix(2).map(\.tags)) == [["e": [opened.id.hex]], ["e": [root.id.hex]]])
     #expect(asked.allSatisfy { $0.recipients == [bob.publicKey] && $0.authors.isEmpty })
     let lookups = await sync.noteLookups
-    #expect(lookups.map(\.ids) == [[root.id]] && lookups.allSatisfy(\.tapped))
+    #expect(lookups.map(\.ids) == [[.id(root.id)]] && lookups.allSatisfy(\.tapped))
   }
 
   /// The reactions come from where the replies do, in pages; the numbers are the least there are when relays have more. A
@@ -201,10 +201,10 @@ struct PostDetailModelTests {
     }
     func take(_ late: Event) async throws {
       store.add([late])
-      model.source.take(try await feed.read(opened.id))
+      model.source.take(try await feed.read(.id(opened.id)))
       await eventually { model.rows.row(HomeTimelineSource.rowID(late.id))?.shownPost != nil }
     }
-    model.source.take(try await feed.read(opened.id))
+    model.source.take(try await feed.read(.id(opened.id)))
     await eventually { top().map { abs($0) < 0.5 } == true }
     for late in [parent, second] {
       try await take(late)
@@ -239,12 +239,12 @@ struct PostDetailModelTests {
       else { return nil }
       return frame.minY - list.contentOffset.y - list.contentInset.top
     }
-    model.source.take(try await feed.read(opened.id))
+    model.source.take(try await feed.read(.id(opened.id)))
     await eventually { place(opened.id).map { abs($0) < 0.5 } == true && place(answer.id) != nil }
     let before = try #require(place(answer.id))
     let emoji = ["🎉", "🔥", "👀", "🙏", "👏", "💯", "✨", "💜", "🤙", "😂", "😢", "😮"]
     store.add(emoji.map { reaction($0, 700, to: opened) })
-    model.source.take(try await feed.readReactions(to: opened.id))
+    model.source.take(try await feed.readReactions(to: .id(opened.id)))
     await eventually { place(answer.id).map { $0 > before + 20 } == true }
     #expect(abs(try #require(place(opened.id))) < 0.5, "the reactions moved the post")
   }
@@ -266,7 +266,7 @@ struct PostDetailModelTests {
     }
     tabs.open(post: first.id, on: .home)
     tabs.open(post: first.id, on: .home)
-    #expect(tabs.homePath.map(\.target) == [.post(first.id)])
+    #expect(tabs.homePath.map(\.target) == [.post(.id(first.id))])
     let route = try #require(tabs.homePath.first)
     let detail = try #require(model(route))
     tabs.open(alice.publicKey, on: .home)

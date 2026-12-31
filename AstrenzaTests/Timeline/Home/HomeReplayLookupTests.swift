@@ -77,7 +77,9 @@ struct HomeReplayLookupTests {
     }
     source.tick(now: 1)
     let waiting = source.rowIDs.compactMap { row -> (row: TimelineRowID, target: EventID)? in
-      guard case .repost(let target?, _, nil)? = source.post(row)?.body, feed.lookedUpIDs.contains(target) else {
+      guard case .repost(let name?, _, nil)? = source.post(row)?.body, let target = name.id,
+        feed.lookedUpIDs.contains(target)
+      else {
         return nil
       }
       return (row, target)
@@ -103,12 +105,12 @@ struct HomeReplayLookupTests {
     let previews = HomeReplayPreviews()
     previews.lookedUp = Set(notes.prefix(2))
     previews.growsCard = { _ in .repost }
-    previews.send(.window(visible: notes.map { .note($0) }, ahead: []))
+    previews.send(.window(visible: notes.map { .note(.id($0)) }, ahead: []))
     #expect(previews.due(by: 3_000).notes == [notes[1]])
     let coast = previews.coast()
     #expect(coast.notes == [notes[0]] && coast.results.isEmpty)
     #expect(previews.coast().isEmpty)
-    previews.send(.window(visible: notes.map { .note($0) }, ahead: []))
+    previews.send(.window(visible: notes.map { .note(.id($0)) }, ahead: []))
     #expect(previews.due(by: 1_000_000).isEmpty, "a note was answered twice, or one no lookup stores")
     #expect(previews.answered == 2)
 
@@ -116,7 +118,7 @@ struct HomeReplayLookupTests {
     later.lookedUp = Set(notes)
     later.growsCard = { _ in .repost }
     later.stopParking(at: 0)
-    later.send(.window(visible: [.note(notes[2])], ahead: []))
+    later.send(.window(visible: [.note(.id(notes[2]))], ahead: []))
     #expect(later.coast().isEmpty)
     #expect(later.due(by: 3_000).notes == [notes[2]])
   }
@@ -128,7 +130,7 @@ struct HomeReplayLookupTests {
     let previews = HomeReplayPreviews()
     previews.lookedUp = Set(notes)
     previews.growsCard = { $0 == notes[0] || $0 == notes[2] ? .quote : .repost }
-    previews.send(.window(visible: notes.map { .note($0) }, ahead: []))
+    previews.send(.window(visible: notes.map { .note(.id($0)) }, ahead: []))
     #expect(previews.coast().notes == [notes[1], notes[0]])
     #expect(previews.due(by: 3_000).notes == [notes[2], notes[3]])
   }

@@ -21,11 +21,11 @@ struct SearchTermTests {
     ).bech32()
     #expect(SearchTerm(" \(npub)\n") == .person(key))
     #expect(SearchTerm("nostr:" + nprofile) == .person(key))
-    #expect(try SearchTerm(NIP19Entity.note(Self.note.id).bech32()) == .post(Self.note.id, NoteHints()))
+    #expect(try SearchTerm(NIP19Entity.note(Self.note.id).bech32()) == .post(Self.note.postName, NoteHints()))
     // Where to look for it goes along.
     #expect(
       SearchTerm("Nostr:" + nevent)
-        == .post(Self.note.id, NoteHints(explicit: ["wss://relay.example.com"], author: key)))
+        == .post(Self.note.postName, NoteHints(explicit: ["wss://relay.example.com"], author: key)))
     #expect(SearchTerm("#Nostr") == .hashtag("nostr"))
     #expect(SearchTerm("＃写真") == .hashtag("写真"))
     guard case .address(let address, _) = SearchTerm("Alice@example.com") else {
@@ -33,6 +33,24 @@ struct SearchTermTests {
       return
     }
     #expect(address.description == "alice@example.com")
+  }
+
+  /// An article opens by its address. What any other address names no screen shows: nobody looks for it as a word.
+  @Test func anAddressOpensItsArticleAndIsNeverAskedForAsWords() throws {
+    func pasted(_ kind: Int) throws -> (pointer: AddressPointer, code: String) {
+      let coordinate = EventCoordinate(kind: kind, pubkey: Self.alice.publicKey, identifier: "a")
+      let pointer = AddressPointer(coordinate: coordinate, relays: ["wss://relay.example.com"])
+      return (pointer, try NIP19Entity.naddr(pointer).bech32())
+    }
+    let article = try pasted(30_023)
+    let hints = NoteHints(explicit: ["wss://relay.example.com"], author: Self.alice.publicKey)
+    for text in [article.code, "nostr:\(article.code)", article.code.uppercased()] {
+      #expect(SearchTerm(text) == .post(.address(article.pointer.coordinate), hints))
+    }
+    let list = try pasted(30_000).code
+    for text in [article.code, list, "nostr:\(list)", list.uppercased(), String(list.dropLast())] {
+      #expect(SearchTerm.askable(text) == nil, "\(text)")
+    }
   }
 
   @Test(arguments: ["node.js", "@alice", "#nostr is fun", "#1", "npub1 unfinished", "alice bob", "C#"])

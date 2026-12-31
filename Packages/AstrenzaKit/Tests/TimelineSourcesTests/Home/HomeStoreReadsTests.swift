@@ -189,22 +189,22 @@ struct HomeStoreReadsTests {
   /// deletion its author stored and the author's stored profile: the store never feeds a stored event again.
   @Test func aBatchGetsItsQuotedNotesWithTheirDeletionsAndAuthors() throws {
     let quoted = note(carol, 20)
-    let article = carol.sign(createdAt: 30, kind: 30_023, tags: [["d", "a"]], content: "an article")
+    let highlight = carol.sign(createdAt: 30, kind: 9802, content: "a highlight")
     let deleted = note(carol, 40)
     var store = store([
-      quoted, article, deleted, deletion(carol, 50, of: deleted.id), deletion(bob, 60, of: quoted.id),
+      quoted, highlight, deleted, deletion(carol, 50, of: deleted.id), deletion(bob, 60, of: quoted.id),
       profile(carol, 5, "Carol"),
     ])
     var home = HomeMaterializer(authors: [alice.publicKey])
     _ = home.start([], cut: false)
-    let quotes = [quoted, article, deleted].enumerated().map { index, target in
+    let quotes = [quoted, highlight, deleted].enumerated().map { index, target in
       alice.sign(createdAt: 100 + Int64(index), kind: 1, tags: [["q", target.id.hex]], content: "quote \(index)")
     }
     _ = store.insert(quotes.compactMap(VerifiedEvent.init(verifying:)), from: nil)
     _ = try ingest(quotes, into: &home, from: store)
     let cards = quotes.map { home.post($0.id)?.card?.note }
     #expect(cards[0]?.text == "note 20" && cards[0]?.profile?.name == "Carol" && cards[0]?.isDeleted == false)
-    #expect(cards[1]?.kind == 30_023 && cards[1]?.isSupported == false)
+    #expect(cards[1]?.kind == 9802 && cards[1]?.isSupported == false)
     #expect(cards[2]?.isDeleted == true)
     #expect(home.post(quoted.id) == nil && home.post(deleted.id) == nil)
   }

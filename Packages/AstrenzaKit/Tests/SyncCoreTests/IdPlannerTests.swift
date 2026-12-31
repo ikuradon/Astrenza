@@ -145,26 +145,27 @@ struct IdPlannerTests {
 
   @Test func aWaveAsksEachNoteOnThreeRelays() {
     let note = Self.note(1)
-    let wave = IdPlanner.wave([note.id], hints: [note.id: Self.hints()], context: Self.context())
-    #expect(wave == [Self.hint, Self.seen, Self.home].map { IdPlanner.Assignment(relay: $0, ids: [note.id]) })
+    let wave = IdPlanner.wave([note.postName], hints: [note.postName: Self.hints()], context: Self.context())
+    #expect(wave == [Self.hint, Self.seen, Self.home].map { IdPlanner.Assignment(relay: $0, ids: [note.postName]) })
     // The next wave asks the next relays.
-    let asked: [EventID: Set<RelayURL>] = [note.id: [Self.hint, Self.seen, Self.home]]
-    let next = IdPlanner.wave([note.id], hints: [note.id: Self.hints()], context: Self.context(), asked: asked)
-    #expect(next == [Self.own, Self.boot].map { IdPlanner.Assignment(relay: $0, ids: [note.id]) })
+    let asked: [PostName: Set<RelayURL>] = [note.postName: [Self.hint, Self.seen, Self.home]]
+    let next = IdPlanner.wave(
+      [note.postName], hints: [note.postName: Self.hints()], context: Self.context(), asked: asked)
+    #expect(next == [Self.own, Self.boot].map { IdPlanner.Assignment(relay: $0, ids: [note.postName]) })
   }
 
   /// At most six relays and three new sessions a wave, the relays serving more notes first; a note whose relays were
   /// all cut waits for the next wave. Fifty notes per relay at most.
   @Test func aWaveKeepsItsCaps() {
     let notes = (0..<60).map { Self.note(Int64($0)) }
-    var hints: [EventID: NoteHints] = [:]
+    var hints: [PostName: NoteHints] = [:]
     for (index, note) in notes.enumerated() {
       let relays = (0..<3).map { "wss://\((index * 3 + $0) % 10).id-r.example.com" }
-      hints[note.id] = NoteHints(explicit: relays)
+      hints[note.postName] = NoteHints(explicit: relays)
     }
     let open: Set<RelayURL> = [RelayURL("wss://0.id-r.example.com"), RelayURL("wss://1.id-r.example.com")]
     let context = IdPlanner.Context(open: open)
-    let wave = IdPlanner.wave(notes.map(\.id), hints: hints, context: context)
+    let wave = IdPlanner.wave(notes.map(\.postName), hints: hints, context: context)
     #expect(wave.count <= IdPlanner.relaysPerWave)
     #expect(wave.filter { !open.contains($0.relay) }.count <= IdPlanner.newSessionsPerWave)
     #expect(wave.allSatisfy { $0.ids.count <= IdPlanner.notesPerRequest })
@@ -184,49 +185,49 @@ struct IdPlannerTests {
   @Test func aWaveAsksAtMostSixRelays() {
     let notes = (0..<7).map { Self.note(Int64($0)) }
     let relays = (0..<7).map { RelayURL("wss://\($0).id-six.example.com") }
-    var hints: [EventID: NoteHints] = [:]
-    for (note, relay) in zip(notes, relays) { hints[note.id] = NoteHints(explicit: [relay.string]) }
+    var hints: [PostName: NoteHints] = [:]
+    for (note, relay) in zip(notes, relays) { hints[note.postName] = NoteHints(explicit: [relay.string]) }
     let context = IdPlanner.Context(open: Set(relays))
-    let wave = IdPlanner.wave(notes.map(\.id), hints: hints, context: context)
-    #expect(wave == zip(relays, notes).prefix(6).map { IdPlanner.Assignment(relay: $0, ids: [$1.id]) })
-    var asked: [EventID: Set<RelayURL>] = [:]
+    let wave = IdPlanner.wave(notes.map(\.postName), hints: hints, context: context)
+    #expect(wave == zip(relays, notes).prefix(6).map { IdPlanner.Assignment(relay: $0, ids: [$1.postName]) })
+    var asked: [PostName: Set<RelayURL>] = [:]
     for assignment in wave { for id in assignment.ids { asked[id, default: []].insert(assignment.relay) } }
-    let next = IdPlanner.wave(notes.map(\.id), hints: hints, context: context, asked: asked)
-    #expect(next == [IdPlanner.Assignment(relay: relays[6], ids: [notes[6].id])])
+    let next = IdPlanner.wave(notes.map(\.postName), hints: hints, context: context, asked: asked)
+    #expect(next == [IdPlanner.Assignment(relay: relays[6], ids: [notes[6].postName])])
   }
 
   /// Fifty-one notes on one relay: the request asks the first fifty, and the last waits for the next wave on that relay.
   @Test func aRelayIsAskedAtMostFiftyNotesAWave() {
     let notes = (0..<51).map { Self.note(Int64($0)) }
     let relay = RelayURL("wss://id-fifty.example.com")
-    let hints = Dictionary(uniqueKeysWithValues: notes.map { ($0.id, NoteHints(explicit: [relay.string])) })
-    let wave = IdPlanner.wave(notes.map(\.id), hints: hints, context: IdPlanner.Context())
-    #expect(wave == [IdPlanner.Assignment(relay: relay, ids: notes.prefix(50).map(\.id))])
-    let asked = Dictionary(uniqueKeysWithValues: notes.prefix(50).map { ($0.id, Set([relay])) })
-    let next = IdPlanner.wave(notes.map(\.id), hints: hints, context: IdPlanner.Context(), asked: asked)
-    #expect(next == [IdPlanner.Assignment(relay: relay, ids: [notes[50].id])])
+    let hints = Dictionary(uniqueKeysWithValues: notes.map { ($0.postName, NoteHints(explicit: [relay.string])) })
+    let wave = IdPlanner.wave(notes.map(\.postName), hints: hints, context: IdPlanner.Context())
+    #expect(wave == [IdPlanner.Assignment(relay: relay, ids: notes.prefix(50).map(\.postName))])
+    let asked = Dictionary(uniqueKeysWithValues: notes.prefix(50).map { ($0.postName, Set([relay])) })
+    let next = IdPlanner.wave(notes.map(\.postName), hints: hints, context: IdPlanner.Context(), asked: asked)
+    #expect(next == [IdPlanner.Assignment(relay: relay, ids: [notes[50].postName])])
   }
 
   @Test func relaysServingMoreNotesComeFirst() {
     let notes = (0..<3).map { Self.note(Int64($0)) }
     let shared = "wss://id-shared.example.com"
-    let hints: [EventID: NoteHints] = [
-      notes[0].id: NoteHints(explicit: ["wss://id-a.example.com", shared]),
-      notes[1].id: NoteHints(explicit: [shared]),
-      notes[2].id: NoteHints(explicit: [shared]),
+    let hints: [PostName: NoteHints] = [
+      notes[0].postName: NoteHints(explicit: ["wss://id-a.example.com", shared]),
+      notes[1].postName: NoteHints(explicit: [shared]),
+      notes[2].postName: NoteHints(explicit: [shared]),
     ]
-    let wave = IdPlanner.wave(notes.map(\.id), hints: hints, context: IdPlanner.Context())
+    let wave = IdPlanner.wave(notes.map(\.postName), hints: hints, context: IdPlanner.Context())
     #expect(wave.map(\.relay.string) == [shared, "wss://id-a.example.com"])
-    #expect(wave.first?.ids == notes.map(\.id))
+    #expect(wave.first?.ids == notes.map(\.postName))
   }
 
   /// Mobile data mode: relays with a session only, two per note.
   @Test func mobileDataAsksOpenSessionsOnlyTwoPerNote() {
     let note = Self.note(1)
     let context = Self.context(mobileData: true, open: [Self.seen, Self.own, Self.boot])
-    let wave = IdPlanner.wave([note.id], hints: [note.id: Self.hints()], context: context)
+    let wave = IdPlanner.wave([note.postName], hints: [note.postName: Self.hints()], context: context)
     #expect(wave.map(\.relay) == [Self.seen, Self.own])
     let closed = Self.context(mobileData: true, open: [])
-    #expect(IdPlanner.wave([note.id], hints: [note.id: Self.hints()], context: closed).isEmpty)
+    #expect(IdPlanner.wave([note.postName], hints: [note.postName: Self.hints()], context: closed).isEmpty)
   }
 }

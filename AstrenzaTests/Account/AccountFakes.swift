@@ -149,14 +149,14 @@ actor FakeSync: AccountSync {
   }
 
   /// The note lookups asked for, with whether a tap allowed the full plan; every note but `heldNotes` fails.
-  private(set) var noteLookups: [(ids: [EventID], tapped: Bool)] = []
+  private(set) var noteLookups: [(ids: [PostName], tapped: Bool)] = []
   var heldNotes: [Event] = []
-  func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) -> NoteLookupResult {
+  func lookUpNotes(_ ids: [PostName], hints: [PostName: NoteHints], tapped: Bool) -> NoteLookupResult {
     noteLookups.append((ids, tapped))
-    let held = heldNotes.filter { ids.contains($0.id) }
+    let held = heldNotes.filter { ids.contains(.id($0.id)) || ids.contains(Self.name(of: $0)) }
     answerStore?.add(held)
     if !held.isEmpty { store(held) }
-    let found = Set(held.map(\.id))
+    let found = Set(held.map(Self.name(of:)))
     return NoteLookupResult(found: found, failed: Set(ids).subtracting(found))
   }
 
@@ -215,7 +215,7 @@ actor FakeSync: AccountSync {
   private func answer(_ spec: QuerySpec, _ continuation: AsyncStream<QueryUpdate>.Continuation) async {
     let relay = spec.asksAgain ? spec.relays?.first : nil
     if spec.search != nil { for found in searchFinds { continuation.yield(.found(found)) } }
-    let posts = spec.kinds.contains(1)
+    let posts = spec.kinds.contains(1) || spec.kinds == [PostKinds.article]
     if answersPulls { continuation.yield(.answered(answers)) }
     if holdQueries || (holdListQueries && !posts) || relay.map({ inbox[$0]?.isSlow ?? false }) ?? false {
       await withCheckedContinuation { heldQueries.append($0) }

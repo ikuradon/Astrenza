@@ -69,7 +69,7 @@ extension HomePost {
       if showsActivity { answered = answered?.withoutNamedRelays }
       if showsActivity, let card {
         let hints = NoteHints(author: card.hints.author, referencing: card.hints.referencing)
-        self.card = HomeCardNote(id: card.id, hints: hints, state: card.state)
+        self.card = HomeCardNote(name: card.name, hints: hints, state: card.state)
       }
       return
     }

@@ -157,7 +157,7 @@ public struct NostrReference: Hashable, Sendable {
   public let entity: NIP19Entity
   /// The entity's relay hints, then those the event's `p` or `q` tag for it adds.
   public let relays: [String]
-  /// The note or nevent that became the quote card.
+  /// The note, nevent or article address that became the quote card.
   public let isQuoteCard: Bool
 }
 
@@ -194,8 +194,8 @@ public struct NoteContent: Hashable, Sendable {
   public let parts: [ContentPart]
   /// Media boxes for `imeta` entries whose URL the parsed text does not hold, after the text's, in tag order.
   public let attachedMedia: [WebLink]
-  /// The quote card's note: the first quoted event of the `q` tags, else the first `note` or `nevent` reference.
-  public let quote: EventID?
+  /// The quote card's post: the first the `q` tags quote, else the first `note`, `nevent` or article's `naddr`.
+  public let quote: PostName?
   /// Every part was looked for; false when a cap left the rest as one text part.
   public let isComplete: Bool
   public let limits: ContentLimits
@@ -204,11 +204,7 @@ public struct NoteContent: Hashable, Sendable {
     var scanner = ContentScanner(text: text, context: context, limits: limits)
     scanner.scan()
     var parts = scanner.parts
-    let quoted = context.quotes.lazy.compactMap { quote -> EventID? in
-      if case .event(let id, _, _) = quote { return id }
-      return nil
-    }.first
-    let quote = quoted ?? parts.lazy.compactMap { Self.quotable($0.kind) }.first
+    let quote = context.quotes.lazy.compactMap(\.post).first ?? parts.lazy.compactMap { Self.quotable($0.kind) }.first
     if let quote, let index = parts.firstIndex(where: { Self.quotable($0.kind) == quote }),
       case .reference(let reference) = parts[index].kind
     {
@@ -228,13 +224,8 @@ public struct NoteContent: Hashable, Sendable {
     self.init(event.postText, context: ContentContext(event: event), limits: limits)
   }
 
-  private static func quotable(_ kind: ContentPart.Kind) -> EventID? {
-    guard case .reference(let reference) = kind else { return nil }
-    switch reference.entity {
-    case .note(let id): return id
-    case .nevent(let pointer): return pointer.id
-    default: return nil
-    }
+  private static func quotable(_ kind: ContentPart.Kind) -> PostName? {
+    if case .reference(let reference) = kind { reference.entity.post } else { nil }
   }
 
   /// The media boxes in content order, each URL once: the text's, then `attachedMedia`.

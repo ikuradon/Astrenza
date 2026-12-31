@@ -61,11 +61,11 @@ struct HidePostTests {
     let below = answer(300, to: hidden)
     let feed = PostThreadFeed(store: PostThreadSourceTests.SharedStore([opened, hidden, below]))
     let source = PostThreadSource()
-    source.take(try await feed.read(opened.id))
+    source.take(try await feed.read(opened.postName))
     source.perform(.hide(hidden.id, row: hidden.id))
     #expect(source.post(hidden.id)?.mute == .collapsed)
     source.setMutes(hiding(hidden))
-    source.take(try await feed.read(opened.id, mutes: source.mutes))
+    source.take(try await feed.read(opened.postName, mutes: source.mutes))
     #expect(source.thread?.replies.map(\.id) == [hidden.id, below.id])
     #expect(source.post(hidden.id)?.mute == .collapsed && source.post(below.id)?.mute == HomeMute.none)
   }

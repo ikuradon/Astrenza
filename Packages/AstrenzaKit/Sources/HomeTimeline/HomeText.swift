@@ -9,12 +9,24 @@ struct HomeText {
   let runs: [HomeTextRun]
   let media: [HomeMedia]
   let link: String?
-  let quote: EventID?
-  /// Where the quoted note may be found: the quote card's reference's relays (its `nevent` relays, then the `q` tags'
-  /// for it) and author, then the `q` tags' for the quoted id; the note itself references it.
+  let quote: PostName?
+  /// Where the quoted note may be found: the quote card's reference's relays (its own, then the `q` tags' for it) and
+  /// author, then the `q` tags' for the quoted post; the note itself references it.
   let quoteHints: NoteHints
 
   init(event: Event) {
+    if let article = ArticleFacts(event: event) {
+      // Only what describes an article is shown of it: its summary as the text and its picture. Nothing in its Markdown
+      // is a link, a picture or a quote of the row's.
+      text = article.summary ?? ""
+      runs = article.summary.map { [.text($0)] } ?? []
+      media =
+        article.picture.flatMap(LinkPreview.pictureURL).map { url in
+          [HomeMedia(url: url, attachment: event.mediaAttachment(for: url), isVideo: false)]
+        } ?? []
+      (link, quote, quoteHints) = (nil, nil, NoteHints())
+      return
+    }
     let content = NoteContent(event: event)
     text = content.displayText
     runs = HomeTextRun.runs(of: content)
@@ -26,13 +38,10 @@ struct HomeText {
       for part in content.parts {
         guard case .reference(let reference) = part.kind, reference.isQuoteCard else { continue }
         hints.add(explicit: reference.relays)
-        if case .nevent(let pointer) = reference.entity { hints.author = pointer.author }
+        hints.author = reference.entity.postHints.author
         break
       }
-      for case .event(let id, let relay, let author) in event.quotes where id == quote {
-        hints.add(explicit: relay.map { [$0] } ?? [])
-        hints.author = hints.author ?? author
-      }
+      for tag in event.quotes where tag.post == quote { hints = hints.merged(with: tag.hints) }
     }
     quoteHints = hints
   }
@@ -40,10 +49,11 @@ struct HomeText {
 
 extension HomeMedia {
   /// An item with the `imeta dim`, `alt` and `blurhash` of its URL.
-  init(_ link: WebLink) {
-    let dimensions = link.attachment?.dimensions
+  init(_ link: WebLink) { self.init(url: link.url, attachment: link.attachment, isVideo: link.kind == .video) }
+
+  init(url: String, attachment: MediaAttachment?, isVideo: Bool) {
     self.init(
-      url: link.url, isVideo: link.kind == .video, width: dimensions?.width, height: dimensions?.height,
-      alt: link.attachment?.alt, blurhash: link.attachment?.blurhash.flatMap(Blurhash.init))
+      url: url, isVideo: isVideo, width: attachment?.dimensions?.width, height: attachment?.dimensions?.height,
+      alt: attachment?.alt, blurhash: attachment?.blurhash.flatMap(Blurhash.init))
   }
 }

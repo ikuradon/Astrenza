@@ -62,9 +62,9 @@ struct HomeNarrowTests {
 
   @MainActor
   final class Lookups: HomeResolverFeed {
-    var wanted: [EventID] = []
+    var wanted: [PostName] = []
     func send(_ input: ResolveScheduler.Input) { send(input, noteHints: [:]) }
-    func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
+    func send(_ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints]) {
       guard case .window(let visible, let ahead) = input else { return }
       wanted = (visible + ahead).compactMap { if case .note(let id) = $0 { id } else { nil } }
     }
@@ -243,11 +243,11 @@ struct HomeNarrowTests {
     list.hold.window = rows
     list.tick()
     #expect(list.posts == [Self.newest - 10])
-    #expect(Set(lookups.wanted) == [fitting.id, other.id])
+    #expect(Set(lookups.wanted) == [fitting.postName, other.postName])
     try await list.deliver([other])
     try await list.deliver([fitting])
     #expect(list.posts == [Self.newest - 5, Self.newest - 10])
-    #expect(!lookups.wanted.contains(other.id), "a post that does not fit was asked for again")
+    #expect(!lookups.wanted.contains(other.postName), "a post that does not fit was asked for again")
   }
 
   // MARK: The end

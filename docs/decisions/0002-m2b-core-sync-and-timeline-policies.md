@@ -2011,9 +2011,10 @@ each a declared height change of the row ("Content-sized rows").
     few stored posts to close it), one older than the oldest accepted post is appended below the last row, and older
     pages between it and the previous oldest row land as late inserts above it (R11), also after the window closed. On a
     profile, a quoted note of the profile's author that arrives while an older query runs, at or below that query's
-    upper end, shows as a post instead of only filling the card. Nothing on screen moves in either case. What is quoted
-    by its address and not by an id (`naddr`) is not looked up. The embedded event of a kind 6 stays unused. Not found and failed are kept per timeline's resolvers, in memory: a rebuilt timeline asks
-    again at once.
+    upper end, shows as a post instead of only filling the card. Nothing on screen moves in either case. An article
+    quoted by its address (`naddr`) is looked up by that ("Quote cards (Content rows 4)"), any other address is not. The
+    embedded event of a kind 6 stays unused. Not found and failed are kept per timeline's resolvers, in memory: a
+    rebuilt timeline asks again at once.
 - **Scheduling (plan 4.5 c, changed 2026-12-26).** Until then nothing started while the list moved, so whoever scrolled
   saw boxes nobody had asked for yet. Now pictures and profiles start while it moves, for the rows the list names
   (`resolveWindow()`); the visible rows' jobs start first, then those ahead, nearest first.
@@ -2378,6 +2379,15 @@ each a declared height change of the row ("Content-sized rows").
   and `quoteRevealUndeclared` mutants; the replay grows quote cards when they show waiting for their note and taps a
   reveal when a covered card shows, and checks those it meets (see "Resolvers", "TL-1 proof"). The reveal is proven by
   the source tests, the container simulation and the workload, not by the replay.
+- **Articles.** What a card names is a `PostName`: an event id, or the address of an article (kind 30023). It is one
+  type from the parser to the lookup, the store and the row, so an article takes the way of a quoted note. The store
+  keeps one version for each address, and a list draws one too (`HomeArticleVersions`): whatever names an article, by its
+  address, by the id of a version or in a repost, shows the newest one read. The row's layout holds that version
+  (`HomeRowLayout.article`), so a newer one that arrives is a declared height change like a late note. A lookup by
+  address asks for the kind, the author and the `d` tag, on the relays a lookup by id would ask. Whatever comes counts
+  for the address its own signature covers, so an event of another author or with another `d` fills no card. An id that
+  a relay answers with an old version of an article counts as found, and the page learns from it which article the id
+  names (`PostThreadFeed.learn`), in memory only.
 - **The synthetic rows keep their card.** The spike's synthetic timeline keeps its fixed quote card
   (`TimelineLayoutPolicy.quoteCardHeight`).
 
@@ -2471,9 +2481,9 @@ never disagree (owner decision 2026-12-12).
   boundary is needed before it (`見てnostr:note1...です` is a reference). Anything that does not decode stays text.
   An `nsec` (any case) is never handed to the decoder: it stays text. A bare entity without the scheme (`npub1...`,
   `@npub1...`, `note1...`) stays text: NIP-27 references are `nostr:` URIs, and a bare string is often a key or id
-  being discussed or a fragment of something else. The quote card is the first event the `q` tags quote, else the first
-  `note` or `nevent` reference of the parsed parts; a `q` tag's note that the text also names marks that reference as
-  the card.
+  being discussed or a fragment of something else. The quote card is the first event or article the `q` tags quote, else
+  the first `note` or `nevent` reference, or `naddr` of an article, of the parsed parts; a `q` tag's note that the text
+  also names marks that reference as the card.
 - **Hashtags.** `#` or the full-width `＃`, after the start of the text, a space, a line break or any character that
   is not a letter, a mark, a digit, `_`, `&`, `/`, `#` or `＃` (of any script: `日本語#タグ`, `C#`, `a#b`, `&#123;`
   and `example.com/#x` are not hashtags; `「#タグ」` and `テスト #タグ` are). Then letters, marks and decimal digits of

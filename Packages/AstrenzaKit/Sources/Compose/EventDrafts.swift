@@ -72,8 +72,7 @@ extension EventDraft {
     guard !event.hasEnded(at: createdAt) else { throw .ended }
     let content = content(text, pictures)
     guard !content.allSatisfy(\.isWhitespace) else { throw .empty }
-    let address = NostrURI.address(
-      of: event.id, author: event.pubkey, kind: event.kind, seenOn: relay.map { [$0] } ?? [])
+    let address = NostrURI.address(of: event, seenOn: relay.map { [$0] } ?? [])
     let quoting = content + "\n" + address
     let written = PostContext.quotes(event.pubkey).completed(
       try tags(of: quoting, pictures, emoji, warning), by: account)
@@ -177,9 +176,7 @@ extension EventDraft {
 
   /// The `a` tag that names every version of an addressable event; none for any other.
   static func addressTags(_ event: Event, seenOn relay: RelayURL?) -> [Tag] {
-    guard event.kindClass == .addressable else { return [] }
-    let identifier = event.tags.first { $0.name == "d" }?.value ?? ""
-    let address = EventCoordinate(kind: event.kind, pubkey: event.pubkey, identifier: identifier).description
+    guard let address = event.address?.description else { return [] }
     return [relay == nil ? ["a", address] : ["a", address, hint(relay)]]
   }
 

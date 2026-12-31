@@ -120,6 +120,9 @@ extension FakeSync {
     return ProfileLookupResult(found: people, notFound: Set(authors).subtracting(people))
   }
 
+  /// What a lookup asks for `event` by: an article by its address.
+  static func name(of event: Event) -> PostName { event.articleAddress.map(PostName.address) ?? .id(event.id) }
+
   /// The posts queries asked (kind 1 among their kinds), but for those that name the post they quote.
   var postQueries: [QuerySpec] { queries.map(\.spec).filter { $0.kinds.contains(1) && $0.tags["q"] == nil } }
 

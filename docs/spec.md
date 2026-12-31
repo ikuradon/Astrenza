@@ -367,23 +367,27 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
   picture post shows its title, its text and its pictures, a comment its text, in the card, in the line that says whom a
   post answers, and as a post of its conversation. Each has a page like any post. Content warnings, mutes and an end hold
   as for every post. No list has them as rows of its own.
-- What the app cannot draw yet (videos, polls, highlights, articles, a quoted repost) is looked for all the same and
-  shows as one line with its kind.
+- **An article (NIP-23, kind 30023)** shows where a post names it, by its address (`naddr`) or by the id of one of its
+  versions: in the card of a quote or of a repost, and in the line that says what a post answers. The card has its
+  author and date, its title, its summary and its picture. A tap opens its page ("Articles").
+- What the app cannot draw yet (videos, polls, highlights, a quoted repost) is looked for all the same and shows as one
+  line with its kind.
 - A content warning covers text and media until it is tapped. Then its words stay above them as a small line. With
   "Always open content warnings" (Settings, "Display"; off) nothing is covered in what a list takes from then on, quoted
   and reposted posts included. A post already in a list stays as it is.
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
 - Web links in the text are shortened. A tap opens the page where "Links" in the settings says, and so does one on the
-  link card, whose link stays in the text. Media URLs and the note that became the quote card leave the text; a further
-  note shows as a short link that opens it. A hashtag opens the list of its posts.
+  link card, whose link stays in the text. Media URLs and the post or article that became the quote card leave the text;
+  a further post shows as a short link that opens it. An address that names anything else (`naddr`: a list, a live
+  stream, a further article) shows as the same short link, and a tap opens its page on the web. A hashtag opens the list
+  of its posts.
 
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
 which may wrap that text again but moves no post being read. That happens once: when the person takes another name
 later, the text keeps the one it shows until the list is built again, so a newer profile changes the height of no post
 in any list. While the picture of a newer profile loads, the one before it stays. A name in a text is cut after 30
-characters. Links to
-articles (`naddr`) are short text without a tap. A revealed content warning stays open until the list is built again.
+characters. A revealed content warning stays open until the list is built again.
 The line that says what a post answers, and a notification, say the words of a warning only, also with the switch on. A
 tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
 empty place of a quote card the quoted post's.
@@ -589,6 +593,33 @@ post's author reads and those where the post was seen, for up to 500 notes of ea
 data; the row under the quotes goes on from there. Once the reader moved the list it only grows at its end, so the post
 being read stays where it is, and a new quote above comes with the next pull. Strangers' posts that look like spam fold as
 in a hashtag's list. Muted and hidden posts are left out.
+
+### Articles
+
+The page of an article says what it is about, and leads to its text.
+
+- It is the page any post has: the article's picture, title and summary with its author, the date and the buttons, what
+  people did with it, and the answers to it.
+- **"Read the article"** opens its text as a web page, where "Links" in the settings says. Reading an article inside the
+  app comes later, as work of its own.
+- **The page goes by the article's address**, which stays the same when its author changes the article: they send the
+  whole article again as a new version. What the device has shows at once. The relays its author writes to are asked for
+  a newer version, and it takes the place of the older one, also while the page is open. The answers below stay where
+  they are.
+- "Copy address", "Share" and "Quote" give the article's address, so whoever gets it finds the newest version.
+
+**Chosen here:** only the title, the summary, the picture and the date are shown, and of the text itself nothing: it is
+Markdown, of which the app draws none. An article without a title shows its summary, and one without both the word
+"Article" alone. A title has up to three lines in a list and all of them on the page. The date is that of the version
+shown. Muted words count in the title and the summary.
+
+A post has one card, for the first post or article it names. What comes back for an address is checked against it: its
+kind, its author and its name (the `d` tag), and its signature as for any other event. A version older than the one
+stored is not shown, also when somebody quotes or reposts just that one. The relays are asked once when the page opens
+and at every pull, whether the author took the article back too. A card in a list asks only while no version is stored.
+
+Reactions, reposts, quotes and answers are those of the version the page was opened with: other apps name a version by
+its id, and one page does not add up several. An article cannot be answered yet, as a comment cannot.
 
 ### Profile
 
@@ -1854,8 +1885,9 @@ The first thing after the first release. An account opened with an npub stays re
 - **A direct message is only "New message"**: not who wrote it, or what, or to which account. Several are one. It comes
   when the account's key is on this iPhone and can be read at that moment, so not while the phone is locked: then the
   next look tells of it. With a remote signer it never comes, and the account's page says so.
-- A notification says who did what, and the text of the post. A post with a content warning shows the warning alone. With
-  two accounts or more that are told of, it names the account.
+- A notification says who did what, and the text of the post. A post with a content warning shows the warning alone, and
+  one that is nothing but the address of an article "Quotes an article". With two accounts or more that are told of, it
+  names the account.
 - **Nothing is told that the badges of Mentions and Messages do not count as new**, but for the posts of chosen people, and
   nothing twice. What came before notifications were turned on is not told.
 - A tap opens the post on the Mentions tab of its account, whichever account was shown, a zap for the person opens
@@ -1908,7 +1940,7 @@ The first thing after the first release. An account opened with an npub stays re
 
 - A tab with a field at the top. What is typed decides what happens:
   - an `npub`, `nprofile`, `note` or `nevent` (also after `nostr:`) opens that profile or post, a NIP-05 address the
-    profile of the person it names;
+    profile of the person it names, and the address of an article (`naddr`) its page;
   - `#word` opens the hashtag's list;
   - anything else shows people first, then posts.
 - **People** are found at once and without a network, by name, display name and NIP-05 address among the profiles on this
@@ -1937,8 +1969,10 @@ The first thing after the first release. An account opened with an npub stays re
 
 **Chosen here:**
 
-- An address that names a person or a post opens it as soon as it is whole. `#word` and a NIP-05 address wait for the
-  search key or a tap on the row that says what it opens, since they can go on, and an address is asked from its domain.
+- An address that names a person, a post or an article opens it as soon as it is whole. One that names something else
+  (another `naddr`) is looked for on this device and never sent to a relay as words. `#word` and a NIP-05 address wait
+  for the search key or a tap on the row that says what it opens, since they can go on, and an address is asked from its
+  domain.
 - Each word may be part of a longer one, since many scripts write none apart. For posts only the text is searched, not
   the author or the tags. Five people show, up to 50 on a tap, and 20 posts at a time.
 - All stored posts are read for a search, without an index: among 100,000 the first posts found show at once, and it takes

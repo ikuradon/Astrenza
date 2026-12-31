@@ -228,17 +228,24 @@ enum HomeStoreReads {
   ) throws -> [Event] {
     let posts = events.compactMap { HomePost(event: $0, showsActivity: activity) }
     guard !posts.isEmpty else { return [] }
-    let notes = { (posts: [HomePost]) in Set(posts.flatMap { [$0.card?.id, $0.answered?.id].compactMap(\.self) }) }
-    let cardIDs = notes(posts)
-    let targets = cardIDs.isEmpty ? [] : try store.events(matching: Filter(ids: cardIDs.sorted()))
+    let names = { (posts: [HomePost]) in
+      Set(posts.flatMap { [$0.card?.name, $0.answered.map { .id($0.id) }].compactMap(\.self) })
+    }
+    let shown = names(posts)
+    let targets = try store.posts(named: shown)
     let repostTargets = Set(posts.compactMap(\.repostTarget))
     let drawnTargets = targets.filter(\.isDrawnAsPost).compactMap(HomePost.init(event:))
-    let reposted = drawnTargets.filter { repostTargets.contains($0.id) }
-    let quotedIDs = notes(reposted).subtracting(cardIDs)
-    let quoted = quotedIDs.isEmpty ? [] : try store.events(matching: Filter(ids: quotedIDs.sorted()))
+    let reposted = drawnTargets.filter { post in
+      repostTargets.contains(.id(post.id)) || post.article.map { repostTargets.contains(.address($0.address)) } == true
+    }
+    let quotedBelow = names(reposted).subtracting(shown)
+    let quoted = try store.posts(named: quotedBelow)
     let drawnQuotes = quoted.filter(\.isDrawnAsPost).compactMap(HomePost.init(event:))
-    let named = Set(posts.map(\.id)).union(cardIDs).union(quotedIDs).map(\.hex).sorted()
-    let deletions = try store.events(matching: Filter(kinds: [5], tagValues: ["e": named]))
+    let named = shown.union(quotedBelow)
+    let found = Set((posts + drawnTargets + drawnQuotes).map(\.id))
+    let articles = Set((posts + drawnTargets + drawnQuotes).compactMap(\.article?.address))
+    let deletions = try store.deletions(
+      of: found.union(named.compactMap(\.id)), and: articles.union(named.compactMap(\.address)))
     let mentioned = (posts + drawnTargets + drawnQuotes).flatMap(\.mentions)
     let answered = (posts + reposted).compactMap(\.answered?.author)
     let people = Set(posts.map(\.author) + targets.map(\.pubkey) + quoted.map(\.pubkey) + mentioned + answered)
@@ -249,10 +256,7 @@ enum HomeStoreReads {
 
   /// NIP-09: only its author takes an event back.
   static func isDeleted(_ entry: Event, by events: [Event]) -> Bool {
-    events.contains { event in
-      event.kind == 5 && event.pubkey == entry.pubkey
-        && event.tags.contains { $0.name == "e" && $0.value == entry.id.hex }
-    }
+    events.contains { $0.deletes(entry) }
   }
 }
 

@@ -25,8 +25,8 @@ struct SyncShellIdleSessionTests {
   @Test func tenQuotesOnOneRelayWithinAMinuteAreOneConnection() async throws {
     let bed = try await Notes.world(onHint: Self.quoted)
     for note in Self.quoted {
-      let result = await Notes.lookUp([note.id], hints: Notes.hints(note.id), in: bed)
-      #expect(result.found == [note.id])
+      let result = await Notes.lookUp([note.postName], hints: Notes.hints(note.postName), in: bed)
+      #expect(result.found == [note.postName])
       await bed.advance(by: .seconds(6))
     }
     #expect(bed.opens(Notes.hint) == 1)
@@ -37,7 +37,7 @@ struct SyncShellIdleSessionTests {
   /// Nobody asks there now, so nobody connects there again when the relay hangs up.
   @Test func anIdleConnectionTheRelayClosesIsNotMadeAgain() async throws {
     let bed = try await Notes.world()
-    #expect(await Notes.lookUp(in: bed).found == [Notes.target.id])
+    #expect(await Notes.lookUp(in: bed).found == [Notes.target.postName])
     await bed.drop(Notes.hint)
     await bed.advance(by: .minutes(1))
     #expect(bed.opens(Notes.hint) == 1)
@@ -66,8 +66,8 @@ struct SyncShellIdleSessionTests {
     let idle = RelayURL("wss://idle.example.com")
     bed.network.add(Fix.relay(idle, [Self.quoted[0]]))
     bed.network.add(Fix.relay(Notes.hint, [Notes.target]))
-    let hints = [Self.quoted[0].id: NoteHints(explicit: [idle.string], author: nil)]
-    #expect(await Notes.lookUp([Self.quoted[0].id], hints: hints, in: bed).found.count == 1)
+    let hints = [Self.quoted[0].postName: NoteHints(explicit: [idle.string], author: nil)]
+    #expect(await Notes.lookUp([Self.quoted[0].postName], hints: hints, in: bed).found.count == 1)
     let before = Set(await bed.sync.sessions.keys)
     #expect(before.count == 4 && before.contains(idle))
     let home = before.subtracting([idle])
@@ -77,7 +77,7 @@ struct SyncShellIdleSessionTests {
       let reader = await QueryWorld.read(QueryWorld.spec(Fix.authors[1]), in: bed)
       #expect(await QueryWorld.ended(reader, in: bed) == .complete)
     case .quote:
-      #expect(await Notes.lookUp(in: bed).found == [Notes.target.id])
+      #expect(await Notes.lookUp(in: bed).found == [Notes.target.postName])
       asked = Notes.hint
     case .post:
       let reader = Fix.authors[1].sign(
@@ -94,7 +94,7 @@ struct SyncShellIdleSessionTests {
   /// Home itself: a plan that needs one socket more than before.
   @Test func anIdleConnectionGivesItsPlaceToHome() async throws {
     let bed = try await Notes.world(socketCap: 3, start: false)
-    #expect(await Notes.lookUp(in: bed).found == [Notes.target.id])
+    #expect(await Notes.lookUp(in: bed).found == [Notes.target.postName])
     #expect(await bed.sync.sessions[Notes.hint] == .discovery)
     await bed.sync.startHome()
     await bed.settle()

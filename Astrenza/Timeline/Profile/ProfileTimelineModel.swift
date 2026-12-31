@@ -213,7 +213,7 @@ final class ProfileTimelineModel {
     let events = batch.filter { !isPost($0) || (subject.holds($0) && shows($0.createdAt)) }
     let listed = Set(events.map(\.id))
     let targets = batch.filter { event in
-      !listed.contains(event.id) && lists.contains { $0.materializer.waitsForCard(event.id) }
+      !listed.contains(event.id) && lists.contains { $0.materializer.waitsForCard(event) }
     }
     guard !events.isEmpty || !targets.isEmpty else { return }
     let shown = events.filter { isPost($0) || ($0.kind == 5 && subject.holds($0)) } + targets

@@ -114,7 +114,7 @@ struct AlertCardTests {
     let app = AppModel(alerts: alerts)
     #expect(app.tabs?.session.account == first)
     let launch = Task { await app.launch() }
-    await eventually { app.tabs?.mentionsPath.last?.target == .post(post) }
+    await eventually { app.tabs?.mentionsPath.last?.target == .post(.id(post)) }
     #expect(app.tabs?.session.account == second)
     #expect(app.tabs?.selection == .mentions)
     // A zap for the person has no post: the tab itself. One of an account that is gone opens nothing.
@@ -144,7 +144,7 @@ struct AlertCardTests {
     app.sheets.isGone(field)
     #expect(alerts.tapped?.post == post && app.tabs?.session.account == first && writer.isEditingProfile)
     app.sheets.isGone(editor)
-    await eventually { app.tabs?.mentionsPath.last?.target == .post(post) }
+    await eventually { app.tabs?.mentionsPath.last?.target == .post(.id(post)) }
     #expect(app.tabs?.session.account == second && alerts.tapped == nil)
     await app.tabs?.session.stop()
   }
@@ -164,7 +164,7 @@ struct AlertCardTests {
     let closings = app.sheets.closings
     let post = try alert(.reply, of: first, 1).event
     alerts.tapped(AlertCard.Target(account: first, post: post))
-    await eventually { tabs.mentionsPath.last?.target == .post(post) }
+    await eventually { tabs.mentionsPath.last?.target == .post(.id(post)) }
     let open = [
       tabs.isShowingSettings, tabs.timelines.isEditing, writer.lists.choosing != nil, writer.isEditingProfile,
       app.isAdding, app.sheets.closings == closings,

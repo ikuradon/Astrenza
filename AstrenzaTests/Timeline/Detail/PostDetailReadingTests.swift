@@ -48,7 +48,7 @@ struct PostDetailReadingTests {
 
     func take(_ events: [Event]) async throws {
       store.add(events)
-      model.source.take(try await feed.read(opened))
+      model.source.take(try await feed.read(.id(opened)))
     }
 
     /// Scrolls until the post begins at the top edge. Rows are measured as they come near, so the last ones move while

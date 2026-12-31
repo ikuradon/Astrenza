@@ -69,8 +69,8 @@ struct HomeQuoteCardTests {
     #expect(shown.body == .media([HomeMedia(url: picture, isVideo: false)]))
     #expect(shown.emoji == ["blob": blob])
     // Its own quote is a line: named, never a card, never waited for.
-    #expect(shown.quote == nested.id && shown.card == nil)
-    #expect(!home.waitsForCard(nested.id))
+    #expect(shown.quote == nested.postName && shown.card == nil)
+    #expect(!home.waitsForCard(nested))
     let layout = try #require(home.post(quoting.id)?.rowLayout(loadable: loadable))
     #expect(layout.quote == .note(media: .single(aspect: HomeMediaLayout.capAspect)))
     // The note is context, no row of its own.
@@ -81,19 +81,19 @@ struct HomeQuoteCardTests {
     let missing = note(carol, 100, "missing")
     let failing = note(carol, 101, "failing")
     let deleted = note(carol, 90, "deleted")
-    let article = carol.sign(createdAt: 80, kind: 30_023, tags: [["d", "a"]], content: "an article")
+    let highlight = carol.sign(createdAt: 80, kind: 9802, content: "a highlight")
     let loading = note(carol, 70, "loading")
-    let quotes = [missing, failing, deleted, article, loading].enumerated().map {
+    let quotes = [missing, failing, deleted, highlight, loading].enumerated().map {
       quote(alice, 200 + Int64($0.offset), of: $0.element)
     }
     var home = HomeMaterializer(authors: [alice.publicKey])
-    _ = home.start(quotes, context: [deletion(carol, 95, of: deleted.id), deleted, article], cut: false)
-    _ = home.notesEnded(notFound: [missing.id], failed: [failing.id])
+    _ = home.start(quotes, context: [deletion(carol, 95, of: deleted.id), deleted, highlight], cut: false)
+    _ = home.notesEnded(notFound: [missing.postName], failed: [failing.postName])
     for quoting in quotes {
       #expect(home.post(quoting.id)?.rowLayout(loadable: loadable).quote == .small, "\(quoting.id)")
       #expect(home.post(quoting.id)?.quotedPost == nil)
     }
-    #expect(home.post(quotes[3].id)?.card?.note?.kind == 30_023)
+    #expect(home.post(quotes[3].id)?.card?.note?.kind == 9802)
   }
 
   @Test func theNoteArrivingChangesTheLayoutOnce() {
@@ -103,9 +103,9 @@ struct HomeQuoteCardTests {
     _ = home.start([quoting], cut: false)
     func layout() -> HomeQuoteLayout? { home.post(quoting.id)?.rowLayout(loadable: loadable).quote }
     #expect(layout() == .small)
-    #expect(home.notesEnded(notFound: [quoted.id], failed: []) == [quoting.id])
+    #expect(home.notesEnded(notFound: [quoted.postName], failed: []) == [quoting.id])
     #expect(layout() == .small)
-    #expect(home.notesEnded(notFound: [], failed: [quoted.id]) == [quoting.id])
+    #expect(home.notesEnded(notFound: [], failed: [quoted.postName]) == [quoting.id])
     #expect(layout() == .small)
     #expect(home.ingest([quoted]).resolved == [quoting.id])
     #expect(layout() == .note(media: nil))
@@ -269,7 +269,7 @@ struct HomeQuoteCardTests {
     func jobs(_ id: EventID) throws -> [ResolveJob] {
       try #require(home.post(id)).resolveJobs(ready: ready, loadable: loadable)
     }
-    #expect(try jobs(quoting.id) == [.note(quoted.id)])
+    #expect(try jobs(quoting.id) == [.note(quoted.postName)])
     _ = home.ingest([quoted, covered, deleted, deletion(carol, 95, of: deleted.id)])
     #expect(try jobs(quoting.id) == [.profile(carol.publicKey), .image(blob, .emoji), .image(picture, .media)])
     #expect(try jobs(coveredQuote.id) == [.profile(carol.publicKey)])

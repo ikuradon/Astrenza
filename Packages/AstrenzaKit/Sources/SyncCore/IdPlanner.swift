@@ -74,9 +74,9 @@ public enum IdPlanner {
   /// One relay of a wave and the notes it is asked for, in the order the notes were given.
   public struct Assignment: Hashable, Sendable {
     public let relay: RelayURL
-    public let ids: [EventID]
+    public let ids: [PostName]
 
-    public init(relay: RelayURL, ids: [EventID]) {
+    public init(relay: RelayURL, ids: [PostName]) {
       self.relay = relay
       self.ids = ids
     }
@@ -114,12 +114,12 @@ public enum IdPlanner {
   /// One wave over `ids` (in order): each note's next relays it was not `asked` on, within the caps. Relays in the
   /// order they were chosen.
   public static func wave(
-    _ ids: [EventID], hints: [EventID: NoteHints], context: Context, asked: [EventID: Set<RelayURL>] = [:]
+    _ ids: [PostName], hints: [PostName: NoteHints], context: Context, asked: [PostName: Set<RelayURL>] = [:]
   ) -> [Assignment] {
     let perNote = context.mobileData ? mobileDataRelaysPerNote : relaysPerNote
     var first: [RelayURL: Int] = [:]
-    var wanted: [RelayURL: [EventID]] = [:]
-    var unique: Set<EventID> = []
+    var wanted: [RelayURL: [PostName]] = [:]
+    var unique: Set<PostName> = []
     for id in ids where unique.insert(id).inserted {
       let done = asked[id] ?? []
       let next = candidates(hints[id] ?? NoteHints(), context).filter { !done.contains($0) }.prefix(perNote)

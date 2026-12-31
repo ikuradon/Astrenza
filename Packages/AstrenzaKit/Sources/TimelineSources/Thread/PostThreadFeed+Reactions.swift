@@ -26,10 +26,10 @@ extension PostThreadFeed {
   /// Notes read to count the quotes, at most, by either tag.
   static let quoteLimit = 1_000
 
-  /// The reactions to `id`, or to the post it reposts, and what quotes it.
-  public func readReactions(to id: EventID, mutes: MuteRules = .none) throws -> PostReactionsRead {
+  /// The reactions to `name`, or to the post it reposts, and what quotes it.
+  public func readReactions(to name: PostName, mutes: MuteRules = .none) throws -> PostReactionsRead {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    let opened = try opened(by: id)
+    let opened = try opened(by: name).id
     let events = try store.events(
       matching: Filter(kinds: PostReactions.kinds, tagValues: ["e": [opened.hex]], limit: Self.reactionLimit))
     let quotes = try PostQuotesFeed.page(of: opened, in: store, below: nil, limit: Self.quoteLimit)

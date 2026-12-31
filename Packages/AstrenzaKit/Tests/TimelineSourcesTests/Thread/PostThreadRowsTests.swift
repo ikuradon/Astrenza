@@ -54,7 +54,7 @@ struct PostThreadRowsTests {
     /// They are stored and read, and no frame came since.
     func arrive(_ events: [Event]) async throws {
       store.add(events)
-      source.take(try await feed.read(opened))
+      source.take(try await feed.read(.id(opened)))
     }
 
     /// The user moved the list, which shows the post `offset` points below its top now.

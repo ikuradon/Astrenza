@@ -7,7 +7,7 @@ struct RowFields: Equatable {
   var text: String
   var media: [HomeMedia]
   var link: String?
-  var quote: EventID?
+  var quote: PostName?
   var emoji: [String: String]
   var runs: [HomeTextRun]
   /// The content names a note or a person.
@@ -75,7 +75,7 @@ struct RowFields: Equatable {
     note("media", before.media.map(\.url).description, after.media.map(\.url).description)
     note("video", before.media.map(\.isVideo).description, after.media.map(\.isVideo).description)
     note("link", before.link.debugDescription, after.link.debugDescription)
-    note("quote", before.quote.debugDescription, after.quote.debugDescription)
+    note("quote", before.quote?.tagValue ?? "nil", after.quote?.tagValue ?? "nil")
     note("emoji", before.emoji.keys.sorted().description, after.emoji.keys.sorted().description)
     note("runs", "\(before.drawnRuns.count)", "\(after.drawnRuns.count)")
     return lines

@@ -296,12 +296,12 @@ private final class WindowFeed: HomeResolverFeed {
   var old: [PublicKey] = []
   var unknown: [String] = []
   func send(_ input: ResolveScheduler.Input) { send(input, noteHints: [:]) }
-  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
+  func send(_ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints]) {
     guard case .window(let visible, let ahead) = input else { return }
     wanted = (visible + ahead).filter { $0.kind != .freshProfile }
     old = visible.compactMap { if case .freshProfile(let person) = $0 { person } else { nil } }
   }
-  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints], unknownPictures: [String]) {
+  func send(_ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints], unknownPictures: [String]) {
     unknown = unknownPictures
     send(input, noteHints: noteHints)
   }

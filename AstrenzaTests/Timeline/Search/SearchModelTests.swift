@@ -177,6 +177,6 @@ struct SearchModelTests {
     let pointer = EventPointer(id: id, relays: ["wss://relay.example.com/one"], author: alice.publicKey)
     model.text = try NostrURI.uri(for: .nevent(pointer))
     let hints = NoteHints(explicit: ["wss://relay.example.com/one"], author: alice.publicKey)
-    #expect(opened == [.post(id, hints)])
+    #expect(opened == [.post(.id(id), hints)])
   }
 }

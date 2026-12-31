@@ -49,7 +49,7 @@ struct HomeActivityTests {
     func jobs() throws -> [ResolveJob] { try row().resolveJobs(ready: { _, _ in false }, loadable: { _ in true }) }
     func layout() throws -> HomeRowLayout { try row().rowLayout { _ in true } }
     let emoji = ResolveJob.image("https://example.com/wave.png", .emoji)
-    #expect(try jobs() == [.profile(alice.publicKey), emoji, .note(mine.id)])
+    #expect(try jobs() == [.profile(alice.publicKey), emoji, .note(mine.postName)])
     #expect(try layout() == HomeRowLayout(quote: .small))
 
     #expect(list.ingest([again]).resolved == [first.id])
@@ -59,7 +59,7 @@ struct HomeActivityTests {
     #expect(try row().crowd?.count == 2)
     #expect(try row().signs.map(\.id) == [second.id, again.id, first.id])
     #expect(try layout() == HomeRowLayout(quote: .small, isSeveral: true))
-    #expect(try jobs() == [.profile(bob.publicKey), .profile(alice.publicKey), emoji, .note(mine.id)])
+    #expect(try jobs() == [.profile(bob.publicKey), .profile(alice.publicKey), emoji, .note(mine.postName)])
 
     #expect(list.ingest([mine]).resolved == [first.id])
     #expect(try row().card?.post?.text.hasPrefix("Look") == true)

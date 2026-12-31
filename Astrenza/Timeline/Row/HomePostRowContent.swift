@@ -89,21 +89,21 @@ struct HomePostBlock: View {
         HomeActionBar(post: post, row: row)
       }
     }
-    .background { HomeOpensNote(id: post.id, hasText: !post.runs.isEmpty && !post.isCovered) }
+    .background { HomeOpensNote(name: post.name, hasText: post.hasWords && !post.isCovered) }
   }
 }
 
 /// A button behind a post, or behind a quote card's note, that opens it: what is drawn over it keeps its own taps, the
 /// disabled action buttons included.
 struct HomeOpensNote: View {
-  let id: EventID
+  let name: PostName
   /// Its text opens it already: VoiceOver then needs no second button.
   let hasText: Bool
   @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
     Button {
-      actions.openNote(id)
+      actions.openNote(name)
     } label: {
       Color.clear.contentShape(Rectangle())
     }
@@ -202,7 +202,7 @@ struct HomePostBody: View {
 
   @ViewBuilder private var content: some View {
     if let warning = post.contentWarning { OpenWarningLine(warning: warning, isWhole: isOpened) }
-    if !post.runs.isEmpty {
+    if post.hasWords {
       // The opened post's: whole, and larger.
       HomePostText(
         post: post, length: isOpened ? .full : .folded(lines: TimelineLayoutPolicy.postLineLimit),

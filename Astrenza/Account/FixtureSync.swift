@@ -224,9 +224,9 @@ import TimelineSources
     func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? follows + [account] : nil }
 
     /// The store holds every fixture post already: what it lacks, no relay has.
-    func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) -> NoteLookupResult {
-      let found = Set(((try? store.events(matching: Filter(ids: ids))) ?? []).map(\.id))
-      return NoteLookupResult(found: found, notFound: Set(ids).subtracting(found))
+    func lookUpNotes(_ names: [PostName], hints: [PostName: NoteHints], tapped: Bool) -> NoteLookupResult {
+      let found = Set(names.filter { (try? store.post(named: $0)) != nil })
+      return NoteLookupResult(found: found, notFound: Set(names).subtracting(found))
     }
 
     /// The store holds every fixture post already: a query asks nothing and ends complete at once. A search finds what
@@ -234,6 +234,7 @@ import TimelineSources
     func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
       if let slow = newerProfile(spec) { return slow }
       bringNews(for: spec)
+      bringNewerArticle(for: spec)
       let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
       if let words = spec.search {
         let found = FixtureTimeline.onlyOnRelays.filter { $0.content.localizedCaseInsensitiveContains(words) }

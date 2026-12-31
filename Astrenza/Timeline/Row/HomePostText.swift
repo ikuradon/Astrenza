@@ -42,7 +42,7 @@ struct HomePostText: View {
   /// A link inside a button's text takes its own taps; the button gets every other one, also beside short lines.
   private var opening: some View {
     Button {
-      actions.openNote(post.id)
+      actions.openNote(post.name)
     } label: {
       shown
         .multilineTextAlignment(.leading)
@@ -67,6 +67,17 @@ struct HomePostText: View {
   }
 
   @ViewBuilder private var shown: some View {
+    if let article = post.article {
+      VStack(alignment: .leading, spacing: 4) {
+        HomeArticleHead(article: article, isOpened: length == .full, font: font)
+        if !post.runs.isEmpty { words }
+      }
+    } else {
+      words
+    }
+  }
+
+  @ViewBuilder private var words: some View {
     switch length {
     case .full:
       text.fixedSize(horizontal: false, vertical: true)
@@ -108,7 +119,7 @@ struct HomePostText: View {
     switch link {
     case .web(let page): WebLinks.open(page)
     case .author(let key): actions.openAuthor(key)
-    case .note(let id): actions.openNote(id)
+    case .note(let id): actions.openNote(.id(id))
     case .hashtag(let hashtag): actions.openHashtag(hashtag)
     }
   }

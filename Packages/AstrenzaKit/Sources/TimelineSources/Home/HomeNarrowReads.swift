@@ -7,7 +7,7 @@ import StoreCore
 /// post. Until then it is neither shown nor counted.
 public struct HomeWaitingRepost: Hashable, Sendable {
   public let order: HomeOrder
-  public let target: EventID
+  public let target: PostName
   let hints: NoteHints
 }
 
@@ -128,7 +128,7 @@ struct HomeNarrowReads {
       case .doesNotFit: continue
       case .unknown:
         guard let card = HomePost(event: post)?.card else { continue }
-        sorted.waiting.append(HomeWaitingRepost(order: post.homeOrder, target: card.id, hints: card.hints))
+        sorted.waiting.append(HomeWaitingRepost(order: post.homeOrder, target: card.name, hints: card.hints))
       }
     }
     return sorted

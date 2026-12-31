@@ -17,7 +17,7 @@ final class SearchModel {
   /// What a text or a row opens on the tab's own stack.
   enum Target: Hashable {
     case profile(PublicKey)
-    case post(EventID, NoteHints)
+    case post(PostName, NoteHints)
     case hashtag(String)
   }
 
@@ -139,7 +139,7 @@ final class SearchModel {
   private func openNamed() {
     switch term {
     case .person(let key): open(.profile(key))
-    case .post(let id, let hints): open(.post(id, hints))
+    case .post(let name, let hints): open(.post(name, hints))
     case .hashtag(let hashtag): open(.hashtag(hashtag))
     case .empty, .privateKey, .address, .words: break
     }

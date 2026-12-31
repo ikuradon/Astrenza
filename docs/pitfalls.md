@@ -26,7 +26,9 @@ Every change that moves rows goes through the container's batches. The rules (de
   the size the event gives at the first measure, media under a
   content warning stay under its one cover, and a quote card sizes to the note it draws (0002 "Quote cards"): one
   fixed line until the note is stored, then its author line, its text up to six lines, its media and the line of its
-  own quote, or under a content warning one fixed line until a tap reveals the note. A repost draws a strip of one
+  own quote, or under a content warning one fixed line until a tap reveals the note. An article (NIP-23) is replaced by
+  its next version, which has other words: the version drawn is part of the layout (`HomeRowLayout.article`), in a row,
+  in its card and on its page, so the change is declared. A repost draws a strip of one
   fixed line (the reposter and the repost's time), then its stored target as a full post, or a fixed placeholder until
   it is stored (0002 "Reposts"): the target's arrival, its layout changes and its deletion are declared changes of the
   repost's row. A row of Mentions has a line more for several people than for one (`HomeRowLayout.isSeveral`). Compensation

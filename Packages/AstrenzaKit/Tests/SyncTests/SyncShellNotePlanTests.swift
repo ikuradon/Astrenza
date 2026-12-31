@@ -26,8 +26,8 @@ struct SyncShellNotePlanTests {
     let quote = Fix.authors[0].sign(createdAt: Fix.now - 100, kind: 1, content: "a quote")
     await bed.sync.writer.storeForTest([try #require(VerifiedEvent(verifying: quote))], from: Notes.hint)
     try #require(try bed.store.relays(seen: quote.id) == [Notes.hint])
-    let result = await Notes.lookUp(hints: [Notes.target.id: NoteHints(referencing: [quote.id])], in: bed)
-    #expect(result == NoteLookupResult(found: [Notes.target.id]))
+    let result = await Notes.lookUp(hints: [Notes.target.postName: NoteHints(referencing: [quote.id])], in: bed)
+    #expect(result == NoteLookupResult(found: [Notes.target.postName]))
     #expect(Notes.idRequests(bed, on: Notes.hint) == 1)
   }
 
@@ -35,8 +35,9 @@ struct SyncShellNotePlanTests {
   @Test func theAuthorsStoredRelayListIsAsked() async throws {
     let bed = try await Notes.world()
     try await QueryWorld.storeList(Fix.relayList(Notes.stranger, write: [Notes.hint]), in: bed)
-    let result = await Notes.lookUp(hints: [Notes.target.id: NoteHints(author: Notes.stranger.publicKey)], in: bed)
-    #expect(result == NoteLookupResult(found: [Notes.target.id]))
+    let result = await Notes.lookUp(
+      hints: [Notes.target.postName: NoteHints(author: Notes.stranger.publicKey)], in: bed)
+    #expect(result == NoteLookupResult(found: [Notes.target.postName]))
     #expect(Notes.idRequests(bed, on: Notes.hint) == 1)
   }
 
@@ -49,8 +50,8 @@ struct SyncShellNotePlanTests {
     await bed.discoverAndStart()
     try #require(await bed.sync.machine?.plan.relaysByAuthor[author.publicKey] == [Fix.relayC])
     try #require(try bed.store.event(id: old.id) == nil, "the home sync fetched the note")
-    let result = await Notes.lookUp([old.id], hints: [old.id: NoteHints(author: author.publicKey)], in: bed)
-    #expect(result == NoteLookupResult(found: [old.id]))
+    let result = await Notes.lookUp([old.postName], hints: [old.postName: NoteHints(author: author.publicKey)], in: bed)
+    #expect(result == NoteLookupResult(found: [old.postName]))
     #expect(Notes.idRequests(bed, on: Fix.relayC) == 1)
   }
 
@@ -61,8 +62,8 @@ struct SyncShellNotePlanTests {
     await bed.discoverAndStart()
     try #require(await bed.sync.machine?.cannotServe[Fix.relayA] != nil, "relay A can serve the account")
     let before = Notes.idRequests(bed, on: Fix.relayA)
-    let result = await Notes.lookUp(hints: [Notes.target.id: NoteHints(explicit: [Fix.relayA.string])], in: bed)
-    #expect(result == NoteLookupResult(notFound: [Notes.target.id]))
+    let result = await Notes.lookUp(hints: [Notes.target.postName: NoteHints(explicit: [Fix.relayA.string])], in: bed)
+    #expect(result == NoteLookupResult(notFound: [Notes.target.postName]))
     #expect(Notes.idRequests(bed, on: Fix.relayA) == before)
     #expect(Notes.idRequests(bed, on: Fix.own) == 1)
   }
@@ -74,9 +75,9 @@ struct SyncShellNotePlanTests {
     await bed.sync.setMobileData(true)
     await bed.settle()
     try #require(Set(await bed.sync.sessions.keys) == [Fix.own, Fix.relayA, Fix.relayB])
-    let hints = [Notes.target.id: NoteHints(explicit: [Fix.relayA.string, Fix.relayB.string])]
+    let hints = [Notes.target.postName: NoteHints(explicit: [Fix.relayA.string, Fix.relayB.string])]
     let result = await Notes.lookUp(hints: hints, in: bed)
-    #expect(result == NoteLookupResult(notFound: [Notes.target.id]))
+    #expect(result == NoteLookupResult(notFound: [Notes.target.postName]))
     #expect(Notes.idRequests(bed, on: Fix.relayA) == 1)
     #expect(Notes.idRequests(bed, on: Fix.relayB) == 1)
     #expect(Notes.idRequests(bed, on: Fix.own) == 0, "a second wave asked the own relay")

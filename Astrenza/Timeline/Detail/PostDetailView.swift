@@ -24,12 +24,12 @@ struct PostDetailView: View {
     // Any post here opens its own detail; the one shown is open already.
     .environment(
       \.timelineOpenNote,
-      TimelineOpenNote { [source = model.source, openNote] id in
-        if id != source.thread?.opened.id { openNote.handler(id) }
+      TimelineOpenNote { [source = model.source, openNote] name in
+        if !source.isOpened(name) { openNote.handler(name) }
       }
     )
     .presentsReactions(of: model.source)
-    .navigationTitle("Post")
+    .navigationTitle(model.named.address == nil ? "Post" : "Article")
     .navigationBarTitleDisplayMode(.inline)
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }

@@ -15,7 +15,7 @@ struct HomeResolverMotionTests {
   private final class Feed: HomeResolverFeed {
     var inputs: [ResolveScheduler.Input] = []
     func send(_ input: ResolveScheduler.Input) { inputs.append(input) }
-    func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) { inputs.append(input) }
+    func send(_ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints]) { inputs.append(input) }
   }
 
   /// The rows the list names go out under a finger and in a glide too, and once more when it rests, for what waited.

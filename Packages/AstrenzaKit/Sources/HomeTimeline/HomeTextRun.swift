@@ -6,7 +6,8 @@ import NostrKit
 public enum HomeTextRun: Hashable, Sendable {
   case text(String)
   case emoji(shortcode: String, url: String)
-  /// A web link, shortened to its host and the start of its path.
+  /// A web link, shortened to its host and the start of its path; or an address no card shows, such as a list's, shortened
+  /// like a person's key, whose page on the web shows what it names.
   case link(label: String, url: String)
   /// A person: drawn as `@name` once their profile is stored (`HomePost.mentionNames`), else as a short key.
   case mention(PublicKey)
@@ -17,8 +18,7 @@ public enum HomeTextRun: Hashable, Sendable {
 }
 
 extension HomeTextRun {
-  /// The runs of a parsed content (`NoteContent.displayParts`), in order. A reference to an address (`naddr`) is a
-  /// short text: no screen shows one yet.
+  /// The runs of a parsed content (`NoteContent.displayParts`), in order.
   static func runs(of content: NoteContent) -> [HomeTextRun] {
     runs(of: content.displayParts.map { ($0.kind, $0.text) })
   }
@@ -37,20 +37,19 @@ extension HomeTextRun {
       case .emoji(let shortcode, let url): runs.append(.emoji(shortcode: shortcode, url: url))
       case .url(let link): runs.append(.link(label: linkLabel(link.url), url: link.url))
       case .hashtag: runs.append(.hashtag(text))
-      case .reference(let reference):
-        if let run = run(of: reference.entity) { runs.append(run) } else { append(shortened(text), to: &runs) }
+      case .reference(let reference): runs.append(run(of: reference.entity, as: text))
       }
     }
     return runs
   }
 
-  private static func run(of entity: NIP19Entity) -> HomeTextRun? {
+  private static func run(of entity: NIP19Entity, as text: String) -> HomeTextRun {
     switch entity {
     case .npub(let key): .mention(key)
     case .nprofile(let pointer): .mention(pointer.pubkey)
     case .note(let id): .note(id)
     case .nevent(let pointer): .note(pointer.id)
-    case .naddr: nil
+    case .naddr: .link(label: shortened(text), url: PostWebPage.address(of: text))
     }
   }
 

@@ -76,19 +76,23 @@ extension MuteRules {
 extension HomeMaterializer {
   func isMuted(_ post: HomePost) -> Bool {
     guard post.id != alwaysShown else { return false }
-    return mutedNotes.contains(post.id) || post.repostTarget.map(mutedNotes.contains) == true || isAboutAnother(post)
+    return mutedNotes.contains(post.id) || post.repostTarget.flatMap(articles.shown).map(mutedNotes.contains) == true
+      || isAboutAnother(post)
   }
 
   /// A row about a post its tags called the account's, stored since and somebody else's: it leaves as a muted one does.
   /// Not a zap: whoever's post it names, the account got it.
   private func isAboutAnother(_ post: HomePost) -> Bool {
     guard let activityAccount, let activity = post.activity, !activity.isZap,
-      let note = post.card.flatMap({ targets[$0.id] })
+      let note = post.card.flatMap({ target($0.name) })
     else {
       return false
     }
     return note.author != activityAccount
   }
+
+  /// Whether a card or a line that shows this note says that it is muted.
+  func isMutedNote(_ id: EventID) -> Bool { id != alwaysShown && mutedNotes.contains(id) }
 
   func isRow(_ kind: Int) -> Bool {
     kind == 1 || kind == 6 || (takesEveryPost && PostKinds.drawn.contains(kind))
@@ -259,15 +263,15 @@ extension HomeMaterializer {
   /// Whether a card of `post` never draws its stored note `id`: a quote card for a muted note, a repost for any mute
   /// that reaches it, unless its row is collapsed and a tap shows it.
   func withholds(_ id: EventID, in post: HomePost) -> Bool {
-    guard post.repostTarget == id else { return id != alwaysShown && mutedNotes.contains(id) }
+    guard post.repostTarget.flatMap(articles.shown) == id else { return isMutedNote(id) }
     return isMuted(post) && (post.mute == .none || post.mute == .dimmed)
   }
 
   /// `post` with its cards under the verdicts now (`judged`); `drawn` is `nil` where no row holds them to a height.
   private mutating func withMutedCards(_ post: HomePost, drawn: HomePost?) -> HomePost {
     var post = withMutedAnswer(post)
-    guard let card = post.card, let note = targets[card.id] else { return post }
-    let withheld = withholds(card.id, in: post)
+    guard let card = post.card, let id = articles.shown(card.name), let note = targets[id] else { return post }
+    let withheld = withholds(id, in: post)
     let returns = card.state == .muted && drawn == nil
     if case .repost(let target, let author, let shown) = post.body {
       if withheld ? drawn?.repostedPost == nil : returns { return filled(post, with: note, batch: [:]) }

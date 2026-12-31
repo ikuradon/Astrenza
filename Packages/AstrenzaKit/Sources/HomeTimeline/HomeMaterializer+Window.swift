@@ -149,7 +149,7 @@ extension HomeMaterializer {
     var notes: [EventID: Event] = [:]
     func take(_ post: HomePost?) -> Event? {
       if let parent = post?.answered?.id { notes[parent] = batch[parent] }
-      guard let card = post?.card?.id, let note = batch[card] else { return nil }
+      guard let card = post?.card?.name.id, let note = batch[card] else { return nil }
       notes[card] = note
       return note
     }

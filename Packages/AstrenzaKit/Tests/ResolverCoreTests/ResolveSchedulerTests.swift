@@ -13,8 +13,8 @@ private func image(_ index: Int, _ use: ImageUse = .avatar) -> ResolveJob {
 }
 
 /// Ids of throwaway notes.
-private func notes(_ count: Int) -> [EventID] {
-  (0..<count).map { TestSigner(label: "resolver-note").sign(createdAt: 10, kind: 1, content: "note \($0)").id }
+private func notes(_ count: Int) -> [PostName] {
+  (0..<count).map { TestSigner(label: "resolver-note").sign(createdAt: 10, kind: 1, content: "note \($0)").postName }
 }
 
 private func started(_ commands: [ResolveScheduler.Command]) -> [ResolveJob] {

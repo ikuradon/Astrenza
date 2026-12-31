@@ -57,7 +57,7 @@ struct HomeQuoteCard: View {
     .padding(padding)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background {
-      if let quoted = post.quotedPost, !isHidden { HomeOpensNote(id: quoted.id, hasText: !quoted.runs.isEmpty) }
+      if let quoted = post.quotedPost, !isHidden { HomeOpensNote(name: quoted.name, hasText: quoted.hasWords) }
     }
     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))
     .accessibilityElement(children: .contain)
@@ -139,7 +139,7 @@ private struct HomeQuoteNote: View {
 
   var body: some View {
     if let warning = post.contentWarning { OpenWarningLine(warning: warning).padding(.top, spacing) }
-    if !post.runs.isEmpty {
+    if post.hasWords {
       HomePostText(
         post: post, length: .cut(lines: TimelineLayoutPolicy.quoteLineLimit), style: .subheadline, font: .subheadline
       )
@@ -150,11 +150,11 @@ private struct HomeQuoteNote: View {
       HomeMediaView(post: post, media: media, row: row, layout: layout)
         .padding(.top, mediaSpacing)
     }
-    if post.quote != nil {
+    if let quote = post.quote {
       Button {
-        actions.openNote(post.id)
+        actions.openNote(post.name)
       } label: {
-        Label("Quotes another post", systemImage: "quote.opening")
+        Label(quote.address == nil ? "Quotes another post" : "Quotes an article", systemImage: "quote.opening")
           .font(.footnote)
           .foregroundStyle(.secondary)
           .lineLimit(1)

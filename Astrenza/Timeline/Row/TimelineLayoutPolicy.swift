@@ -76,6 +76,8 @@ enum TimelineLayoutPolicy {
   /// opens the post (docs/spec.md, "A post in a list").
   static let postLineLimit = 10
   static let readMoreHeight: CGFloat = 24
+  /// Lines of an article's title in a list and in a card; its page shows all of it.
+  static let articleTitleLineLimit = 3
   /// The room above a post, between its parts and between those of its body, as `RowLook` has it unless the user chose
   /// another one.
   static let postMargin: CGFloat = 12

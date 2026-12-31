@@ -98,7 +98,7 @@ final class ResolversFeed: HomeResolverFeed {
   private let resolvers: Resolvers
   /// What goes with a window: the hints of its cards' notes, and the pictures nobody said enough of.
   private struct Window {
-    let noteHints: [EventID: NoteHints]
+    let noteHints: [PostName: NoteHints]
     let unknownPictures: [String]
   }
 
@@ -126,11 +126,11 @@ final class ResolversFeed: HomeResolverFeed {
     continuation.yield((input, nil))
   }
 
-  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
+  func send(_ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints]) {
     send(input, noteHints: noteHints, unknownPictures: [])
   }
 
-  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints], unknownPictures: [String]) {
+  func send(_ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints], unknownPictures: [String]) {
     continuation.yield((input, Window(noteHints: noteHints, unknownPictures: unknownPictures)))
   }
 

@@ -33,9 +33,9 @@ public enum ResolveJob: Hashable, Sendable {
   /// The size and the blurhash of the picture at a URL, ahead of it (batched: `lookUpFacts`). Only the user's own
   /// preview server is asked: without one nobody wants this job.
   case facts(String)
-  /// A quoted or reposted note the store does not hold, looked up by id and written to the store (batched:
-  /// `lookUpNotes`).
-  case note(EventID)
+  /// A quoted or reposted note the store does not hold, looked up by id, or an article by its address, and written to
+  /// the store (batched: `lookUpNotes`).
+  case note(PostName)
 
   /// Jobs of one class share a concurrency limit.
   public enum Kind: Hashable, Sendable, CaseIterable {

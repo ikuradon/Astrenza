@@ -12,11 +12,11 @@ struct NoteLookupsTests {
   static let notes = (0..<3).map { author.sign(createdAt: Int64($0), kind: 1, content: "note \($0)") }
 
   /// Each note hinted on three relays of its own, the second named with its author.
-  static var hints: [EventID: NoteHints] {
-    var hints: [EventID: NoteHints] = [:]
-    hints[notes[0].id] = NoteHints(explicit: relays[0..<3].map(\.string))
-    hints[notes[1].id] = NoteHints(explicit: relays[0..<3].map(\.string), author: author.publicKey)
-    hints[notes[2].id] = NoteHints(explicit: relays[3..<6].map(\.string))
+  static var hints: [PostName: NoteHints] {
+    var hints: [PostName: NoteHints] = [:]
+    hints[notes[0].postName] = NoteHints(explicit: relays[0..<3].map(\.string))
+    hints[notes[1].postName] = NoteHints(explicit: relays[0..<3].map(\.string), author: author.publicKey)
+    hints[notes[2].postName] = NoteHints(explicit: relays[3..<6].map(\.string))
     return hints
   }
 
@@ -34,7 +34,7 @@ struct NoteLookupsTests {
   /// One fetch per relay with the notes by id and the deletions of the notes whose author is named; nothing that pages.
   @Test func aWaveSendsTheIdsAndTheNamedAuthorsDeletions() throws {
     var lookups = NoteLookups()
-    let ids = Self.notes.map(\.id)
+    let ids = Self.notes.map(\.postName)
     let lookup = lookups.start(ids, hints: Self.hints, mobileData: false)
     let sent = Self.requests(lookups.nextWave(lookup, found: [], context: IdPlanner.Context(open: Set(Self.relays))))
     #expect(sent.map(\.relay) == Self.relays)
@@ -45,17 +45,19 @@ struct NoteLookupsTests {
     #expect(first.spec.filters.count == 2)
     // Whatever may stand for a post, and never a list that counts for a person.
     #expect(NoteLookups.kinds == [1, 6, 16, 20, 21, 22, 1068, 1111, 9802, 30023])
-    #expect(first.spec.filters[0] == Filter(ids: [ids[0], ids[1]], kinds: NoteLookups.kinds, limit: 2))
     #expect(
-      first.spec.filters[1] == Filter(authors: [Self.author.publicKey], kinds: [5], tagValues: ["e": [ids[1].hex]]))
+      first.spec.filters[0] == Filter(ids: [Self.notes[0].id, Self.notes[1].id], kinds: NoteLookups.kinds, limit: 2))
+    #expect(
+      first.spec.filters[1]
+        == Filter(authors: [Self.author.publicKey], kinds: [5], tagValues: ["e": [Self.notes[1].id.hex]]))
     // A note whose author no reference names gets no deletion filter.
-    #expect(sent.last?.spec.filters == [Filter(ids: [ids[2]], kinds: NoteLookups.kinds, limit: 1)])
+    #expect(sent.last?.spec.filters == [Filter(ids: [Self.notes[2].id], kinds: NoteLookups.kinds, limit: 1)])
   }
 
   /// Not found: every relay asked answered without the note. Any other end of any relay asked fails it.
   @Test func notFoundNeedsEveryAskedRelayToAnswer() {
     var lookups = NoteLookups()
-    let ids = Self.notes.map(\.id)
+    let ids = Self.notes.map(\.postName)
     let lookup = lookups.start(ids, hints: Self.hints, mobileData: true)
     let sent = Self.requests(
       lookups.nextWave(lookup, found: [], context: IdPlanner.Context(mobileData: true, open: Set(Self.relays))))
@@ -75,7 +77,7 @@ struct NoteLookupsTests {
   /// The second wave asks the notes the first did not find, on relays not asked yet, and only after the first ended.
   @Test func theSecondWaveAsksTheMissingNotesOnTheNextRelays() {
     var lookups = NoteLookups()
-    let ids = [Self.notes[0].id]
+    let ids = [Self.notes[0].postName]
     // Three named relays (all a reference keeps), then three bootstrap relays.
     let hints = [ids[0]: NoteHints(explicit: Self.relays[0..<3].map(\.string))]
     let context = IdPlanner.Context(bootstrap: Array(Self.relays[3..<6]))
@@ -98,7 +100,7 @@ struct NoteLookupsTests {
   /// not find only.
   @Test func aNoteFoundInTheFirstWaveIsNotAskedAgain() {
     var lookups = NoteLookups()
-    let ids = Self.notes.map(\.id)
+    let ids = Self.notes.map(\.postName)
     let lookup = lookups.start(ids, hints: Self.hints, mobileData: false)
     let bootstrap = (0..<3).map { RelayURL("wss://\($0).note-lookup-boot.example.com") }
     let context = IdPlanner.Context(bootstrap: bootstrap, open: Set(Self.relays + bootstrap))
@@ -116,7 +118,7 @@ struct NoteLookupsTests {
   /// Nothing is missing after the first wave: no second wave, and the lookup ends.
   @Test func aLookupWhoseNotesWereAllFoundEndsAfterTheFirstWave() {
     var lookups = NoteLookups()
-    let ids = Self.notes.map(\.id)
+    let ids = Self.notes.map(\.postName)
     let lookup = lookups.start(ids, hints: Self.hints, mobileData: false)
     let context = IdPlanner.Context(bootstrap: [RelayURL("wss://note-lookup-boot.example.com")], open: Set(Self.relays))
     for request in Self.requests(lookups.nextWave(lookup, found: [], context: context)) {
@@ -130,12 +132,12 @@ struct NoteLookupsTests {
   /// is known not to exist.
   @Test func aNoteTheStoreDidNotWriteOrReadFails() {
     var lookups = NoteLookups()
-    let ids = Self.notes.map(\.id)
+    let ids = Self.notes.map(\.postName)
     let context = IdPlanner.Context(open: Set(Self.relays))
     let written = lookups.start([ids[0], ids[1]], hints: Self.hints, mobileData: false)
     for request in Self.requests(lookups.nextWave(written, found: [], context: context)) {
       // A note the request did not ask for changes nothing.
-      lookups.unstored([ids[0], ids[2]], by: request.spec.id)
+      lookups.unstored([Self.notes[0], Self.notes[2]], by: request.spec.id)
       _ = lookups.finished(request.spec.id, answered: true)
     }
     let afterWrite = Self.result(lookups.nextWave(written, found: [], context: context))
@@ -150,7 +152,7 @@ struct NoteLookupsTests {
   /// The deadline ends the wave: its requests still running are cancelled and fail their notes.
   @Test func theDeadlineCancelsTheWavesRequestsAndFailsTheirNotes() {
     var lookups = NoteLookups()
-    let ids = [Self.notes[0].id]
+    let ids = [Self.notes[0].postName]
     let lookup = lookups.start(ids, hints: [ids[0]: NoteHints(explicit: [Self.relays[0].string])], mobileData: true)
     let sent = Self.requests(
       lookups.nextWave(lookup, found: [], context: IdPlanner.Context(mobileData: true, open: [Self.relays[0]])))
@@ -167,7 +169,7 @@ struct NoteLookupsTests {
   /// No relay to ask fails the note; a lookup of nothing ends at once.
   @Test func aNoteWithNoRelayFails() {
     var lookups = NoteLookups()
-    let ids = [Self.notes[0].id]
+    let ids = [Self.notes[0].postName]
     let lookup = lookups.start(ids, hints: [:], mobileData: false)
     let result = Self.result(lookups.nextWave(lookup, found: [], context: IdPlanner.Context()))
     #expect(result == NoteLookupResult(failed: [ids[0]]))
@@ -176,7 +178,7 @@ struct NoteLookupsTests {
   /// A note a running lookup asks for is not asked again: the second caller waits for that lookup.
   @Test func aRunningLookupSharesItsNotes() {
     var lookups = NoteLookups()
-    let ids = Self.notes.map(\.id)
+    let ids = Self.notes.map(\.postName)
     let first = lookups.start([ids[0], ids[1]], hints: Self.hints, mobileData: false)
     #expect(lookups.lookup(asking: ids[1]) == first)
     #expect(lookups.lookup(asking: ids[2]) == nil)

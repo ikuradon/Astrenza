@@ -82,7 +82,7 @@ struct MentionsLayoutTests {
       }
       display.images = nil
       try measure("first") { _ in }
-      try measure("not found") { _ = $0.notesEnded(notFound: [post.id], failed: []) }
+      try measure("not found") { _ = $0.notesEnded(notFound: [.id(post.id)], failed: []) }
       try measure("profiles") { _ = $0.ingest([], context: profiles) }
       try measure("post") { _ = $0.ingest([], context: [post]) }
       display.images = pictures

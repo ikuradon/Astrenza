@@ -28,7 +28,7 @@ struct SyncShellNoteSessionTests {
     await bed.settle()
     try #require(await bed.sync.sessions[Fix.relayC] == .discovery, "the query has no session on relay C")
     let result = await Notes.lookUp(in: bed)
-    #expect(result == NoteLookupResult(found: [Notes.target.id]))
+    #expect(result == NoteLookupResult(found: [Notes.target.postName]))
     #expect(await bed.sync.sessions[Fix.relayC] == .discovery, "the lookup closed the query's session")
     #expect(reader.end == nil, "the query ended with the lookup")
     await bed.advancePastIdle()
@@ -42,7 +42,7 @@ struct SyncShellNoteSessionTests {
     bed.network.state.withLock { $0.relays[Fix.relayA]?.config.neverAnswer = true }
     await bed.sync.misrole(Fix.relayA)
     await bed.settle()
-    let call = Notes.call(hints: [Notes.target.id: NoteHints(explicit: [Fix.relayA.string])], in: bed)
+    let call = Notes.call(hints: [Notes.target.postName: NoteHints(explicit: [Fix.relayA.string])], in: bed)
     let asked = await spin(
       until: {
         await bed.settle()
@@ -55,7 +55,7 @@ struct SyncShellNoteSessionTests {
     #expect(await bed.sync.sessions[Fix.relayA] == .discovery)
     #expect(await !bed.sync.noteLookups.running.isEmpty, "the lookup ended with the re-role")
     await bed.advance(by: NoteLookups.deadline)
-    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.postName]))
     // The call returns when the lookup ends; the sessions are released, and the re-role runs, after that.
     let rerolled = await spin(
       until: {
@@ -77,7 +77,7 @@ struct SyncShellNoteSessionTests {
     await bed.settle()
     let gate = CountingGate(holds: 1)
     await bed.sync.holdSessionChecks { await gate.pass() }
-    let call = Notes.call(hints: [Notes.target.id: NoteHints(explicit: [Fix.relayA.string])], in: bed)
+    let call = Notes.call(hints: [Notes.target.postName: NoteHints(explicit: [Fix.relayA.string])], in: bed)
     let held = await spin(
       until: { await gate.holding == 1 && Notes.idRequests(bed, on: Fix.relayA) == 1 }, "the first wave was not held")
     guard held, let lookup = await bed.sync.noteLookups.running.first else { return await gate.release() }
@@ -96,7 +96,7 @@ struct SyncShellNoteSessionTests {
       }, "the re-role never ran")
     guard rerolled else { return }
     #expect(await bed.sync.sessions[Fix.relayA] == .outbox)
-    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.postName]))
   }
 
   /// A background discovery runs and finishes while a lookup waits on the silent hint relay: discovery closes its own
@@ -118,7 +118,7 @@ struct SyncShellNoteSessionTests {
     #expect(await bed.sync.sessions[Notes.hint] == .discovery, "discovery closed the lookup's session")
     #expect(await !bed.sync.noteLookups.running.isEmpty, "the lookup ended with the discovery")
     await bed.advance(by: NoteLookups.deadline)
-    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.postName]))
   }
 
   // MARK: - Priority
@@ -135,7 +135,7 @@ struct SyncShellNoteSessionTests {
     #expect(await QueryWorld.ended(reader, in: bed) == .complete)
     #expect(Set(reader.storedBeforeEnd.map(\.id)) == Set(Fix.notes(Fix.authors[1], count: 2).map(\.id)))
     // No time passes: a lookup that kept its socket would end only at its deadline.
-    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.postName]))
     #expect(await bed.sync.sessions[Notes.hint] == nil)
   }
 
@@ -153,7 +153,7 @@ struct SyncShellNoteSessionTests {
     #expect(await bed.sync.discoveryRunning == false, "the discovery did not finish")
     let state = await bed.state
     #expect(!state.notes.contains(.backgroundDiscoveryCutShort), "the discovery found no socket")
-    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.postName]))
   }
 
   /// A hint relay whose URL sorts after relay C's: sorted by URL alone, a query's session on relay C comes first.
@@ -169,7 +169,8 @@ struct SyncShellNoteSessionTests {
     let first = await QueryWorld.read(QueryWorld.spec(Fix.authors[1]), in: bed)
     await bed.settle()
     try #require(await bed.sync.sessions[Fix.relayC] == .discovery, "the query has no session on relay C")
-    _ = Notes.call(hints: [Notes.target.id: NoteHints(explicit: [Fix.relayC.string, Self.lateHint.string])], in: bed)
+    _ = Notes.call(
+      hints: [Notes.target.postName: NoteHints(explicit: [Fix.relayC.string, Self.lateHint.string])], in: bed)
     guard await Self.asked(Self.lateHint, in: bed) else { return }
     try #require(Notes.idRequests(bed, on: Fix.relayC) == 1, "the lookup did not ask relay C")
     try #require(await bed.sync.sessions.count == 5, "the cap has room")
@@ -191,7 +192,7 @@ struct SyncShellNoteSessionTests {
     let reader = await QueryWorld.read(QueryWorld.spec(Fix.authors[1]), in: bed)
     await bed.settle()
     try #require(await bed.sync.sessions[Fix.relayC] == .discovery, "the query has no session on relay C")
-    let call = Notes.call(hints: [Notes.target.id: NoteHints(explicit: [Self.lateHint.string])], in: bed)
+    let call = Notes.call(hints: [Notes.target.postName: NoteHints(explicit: [Self.lateHint.string])], in: bed)
     guard await Self.asked(Self.lateHint, in: bed) else { return }
     try #require(await bed.sync.sessions.count == 5, "the cap has room")
     #expect(await bed.sync.ensureHomeSessionAsQueuedWork(Fix.bootA, role: .discovery))
@@ -202,7 +203,7 @@ struct SyncShellNoteSessionTests {
     await bed.settle()
     #expect(reader.end == nil, "the query ended")
     // No time passes: a lookup that kept its socket would end only at its deadline.
-    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.postName]))
   }
 
   /// Six sockets: the home plan holds three, a background discovery's fetches on the silent bootstrap relays two and a
@@ -228,7 +229,7 @@ struct SyncShellNoteSessionTests {
     // Both waves end at their deadlines: the silent boot relays are the lookup's other candidates.
     await bed.advance(by: NoteLookups.deadline)
     await bed.advance(by: NoteLookups.deadline)
-    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.postName]))
   }
 
   /// Five sockets: the home plan holds three, an idle discovery session on relay C, which no lookup asks, holds one,
@@ -248,7 +249,7 @@ struct SyncShellNoteSessionTests {
     #expect(await bed.sync.sessions[Notes.hint] == .discovery, "the home sync took the lookup's socket")
     await bed.advance(by: NoteLookups.deadline)
     await bed.advance(by: NoteLookups.deadline)
-    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.postName]))
   }
 
   /// Six sockets: the home plan holds three, a query pages on silent relay C and a discovery's fetches on the silent
@@ -293,7 +294,8 @@ struct SyncShellNoteSessionTests {
     }
     try #require(await bed.sync.sessions[Notes.hint] == nil, "the home sync took another socket")
     let second = Notes.call(
-      [Self.secondTarget.id], hints: [Self.secondTarget.id: NoteHints(explicit: [Self.secondHint.string])], in: bed)
+      [Self.secondTarget.postName], hints: [Self.secondTarget.postName: NoteHints(explicit: [Self.secondHint.string])],
+      in: bed)
     // Each call waits for its lookup's end, the second one after its first wave, if any, was sent.
     guard await spin(until: { await bed.sync.noteWaiters.count == 2 }, "the second lookup did not start") else {
       return await gate.release()
@@ -304,8 +306,8 @@ struct SyncShellNoteSessionTests {
     #expect(await bed.sync.sessions[Self.secondHint] == nil, "the second lookup took the freed socket")
     await bed.advance(by: NoteLookups.deadline)
     await bed.advance(by: NoteLookups.deadline)
-    #expect(await Notes.returned(second, in: bed) == NoteLookupResult(failed: [Self.secondTarget.id]))
-    #expect(await Notes.returned(first, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(await Notes.returned(second, in: bed) == NoteLookupResult(failed: [Self.secondTarget.postName]))
+    #expect(await Notes.returned(first, in: bed) == NoteLookupResult(failed: [Notes.target.postName]))
   }
 
   /// Settles until a REQ by id went to the relay.

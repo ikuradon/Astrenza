@@ -62,7 +62,7 @@ struct HomeQuoteCardLayoutTests {
     defer { HomeRepostLayoutTests.restoreDisplay(saved) }
     let display = ResolverDisplay.shared
     let note = Self.note(10, "the note")
-    let article = HomeFixtures.event(Self.author, 11, kind: 30_023, tags: [["d", "a"]], content: "an article")
+    let poll = HomeFixtures.event(Self.author, 11, kind: 1068, content: "a poll")
     var heights: [String: CGFloat] = [:]
     func measure(_ state: String, _ quoted: Event, mobileData: Bool = false, _ apply: (inout HomeMaterializer) -> Void)
       throws
@@ -78,13 +78,13 @@ struct HomeQuoteCardLayoutTests {
       heights[state] = Self.height(row, width, size)
     }
     try measure("loading", note) { _ in }
-    try measure("not found", note) { _ = $0.notesEnded(notFound: [note.id], failed: []) }
-    try measure("failed", note) { _ = $0.notesEnded(notFound: [], failed: [note.id]) }
+    try measure("not found", note) { _ = $0.notesEnded(notFound: [.id(note.id)], failed: []) }
+    try measure("failed", note) { _ = $0.notesEnded(notFound: [], failed: [.id(note.id)]) }
     try measure("not found in mobile data", note, mobileData: true) {
-      _ = $0.notesEnded(notFound: [note.id], failed: [])
+      _ = $0.notesEnded(notFound: [.id(note.id)], failed: [])
     }
     try measure("deleted", note) { _ = $0.ingest([HomeFixtures.deletion(Self.author, 20, of: [note.id]), note]) }
-    try measure("unsupported", article) { _ = $0.ingest([article]) }
+    try measure("unsupported", poll) { _ = $0.ingest([poll]) }
     #expect(Set(heights.values).count == 1, "width \(width), \(size): \(heights.sorted { $0.key < $1.key })")
   }
 

@@ -68,7 +68,7 @@ import TimelineSources
       if case .moving(let moves) = input { listMoves = moves }
       guard !listMoves, case .window(let visible, let ahead) = input else { return }
       for job in visible + ahead {
-        if case .note(let id) = job {
+        if case .note(.id(let id)) = job {
           guard lookedUp.contains(id), asked.insert(job).inserted else { continue }
           if parks, let card = growsCard(id), parkedNotes[card] == nil {
             parkedNotes[card] = id
@@ -104,7 +104,7 @@ import TimelineSources
       (parked, parkedNotes) = ([], [:])
     }
 
-    func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
+    func send(_ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints]) {
       send(input)
     }
 

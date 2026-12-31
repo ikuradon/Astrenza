@@ -64,6 +64,21 @@ struct CleanUpKeptTests {
     #expect(try store.evict(CleanUpTests.policy(before: 500, from: 100)).evicted == [old[4].id])
   }
 
+  /// An article is named by its address, in a tag or in the text, and one nobody shows any more goes.
+  @Test func anArticleThatIsQuotedStays() throws {
+    let store = try GRDBStore()
+    let articles = ["tag", "text", "nobody"].map {
+      Self.quiet.sign(createdAt: 100, kind: PostKinds.article, tags: [["d", $0]], content: "text")
+    }
+    let addresses = try articles.map { try #require($0.articleAddress) }
+    let quotes = [
+      Self.note(1_000, tags: [["q", addresses[0].description]]),
+      try Self.note(1_001, linking: .naddr(AddressPointer(coordinate: addresses[1]))),
+    ]
+    _ = try store.ingest(articles + quotes, from: CleanUpTests.relay)
+    #expect(try store.evict(CleanUpTests.policy(before: 500)).evicted == [articles[2].id])
+  }
+
   /// The tag that names who paid is the server's choice; the request in the receipt always does.
   @Test func aZapTheAccountPaidStaysWithoutATagThatNamesIt() throws {
     let store = try GRDBStore()

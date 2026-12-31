@@ -6,8 +6,10 @@ import NostrKit
 // tables tell it: `link`, what events name without a tag the store has in its index, and `held`, what stays under a
 // policy for a reason of its own. What those and the newer posts show stays too, and what that shows (`mayGo`).
 extension GRDBStore {
-  /// The kinds whose rows and cards show what they name.
-  private static let showing = PostKinds.drawn.union(Repost.kinds).sorted().map(String.init).joined(separator: ", ")
+  /// The kinds whose rows and cards show what they name. An article's shows nothing of the kind.
+  private static let showing =
+    PostKinds.drawn.union(Repost.kinds).subtracting([PostKinds.article]).sorted().map(String.init)
+    .joined(separator: ", ")
   /// The events one transaction reads for `link`, so that the timeline does not wait for all of them.
   static let linkSlice: Int64 = 2_000
 
@@ -29,7 +31,8 @@ extension GRDBStore {
       sql: """
         SELECT seq, raw_json FROM event WHERE seq > ? AND seq <= ? AND (kind = 9735 OR (
           kind IN (\(showing)) AND CAST(raw_json AS TEXT) LIKE '%nostr:n%'
-          AND (CAST(raw_json AS TEXT) LIKE '%nostr:note1%' OR CAST(raw_json AS TEXT) LIKE '%nostr:nevent1%')))
+          AND (CAST(raw_json AS TEXT) LIKE '%nostr:note1%' OR CAST(raw_json AS TEXT) LIKE '%nostr:nevent1%'
+            OR CAST(raw_json AS TEXT) LIKE '%nostr:naddr1%')))
         """, arguments: [looked, end])
     let insert = try db.cachedStatement(sql: "INSERT OR IGNORE INTO temp.link (value, source) VALUES (?, ?)")
     for row in rows {
@@ -40,10 +43,10 @@ extension GRDBStore {
     return end < last
   }
 
-  /// The notes a post's text links to: its row draws the first as a card, with or without a `q` tag. And who paid for a
+  /// The notes and articles a post's text links to: its row draws the first as a card, with or without a `q` tag. And who paid for a
   /// zap: the receipt names them in a `P` tag only when the receiver's server likes to, in the request it holds always.
   private static func untagged(_ event: Event) -> [String] {
-    guard event.kind == 9735 else { return NostrURI.notes(linkedIn: event.content).map(\.hex) }
+    guard event.kind == 9735 else { return NostrURI.posts(linkedIn: event.content).map(\.tagValue) }
     let requests = event.tags.filter { $0.name == "description" }.compactMap(\.value)
     return requests.compactMap { try? Event(json: $0) }.map(\.pubkey.hex)
   }
@@ -95,6 +98,14 @@ extension GRDBStore {
       CROSS JOIN event AS named ON named.id = target.value
       WHERE own.pubkey IN (SELECT value FROM json_each(:accounts)) AND target.name IN ('e', 'q')
     UNION ALL
+    -- And the articles they name by address.
+    SELECT named.seq FROM event AS own
+      CROSS JOIN event_tag AS target INDEXED BY event_tag_by_event ON target.event_seq = own.seq
+      CROSS JOIN event AS named ON named.kind = \(PostKinds.article) AND named.pubkey = substr(target.value, 7, 64)
+        AND named.replace_key = substr(target.value, 72)
+      WHERE own.pubkey IN (SELECT value FROM json_each(:accounts)) AND target.name IN ('a', 'q')
+        AND target.value LIKE '\(PostKinds.article):%'
+    UNION ALL
     -- What they zapped.
     SELECT named.seq FROM (
         SELECT event_seq AS seq FROM event_tag
@@ -111,6 +122,9 @@ extension GRDBStore {
       CROSS JOIN event AS named ON named.id = target.value
       WHERE pins.kind = 10001 AND target.name = 'e'
     """
+
+  /// How a tag names the article `shown`.
+  private static let address = "shown.kind || ':' || shown.pubkey || ':' || shown.replace_key"
 
   /// The condition on `event` for what may go below `:cut`, once `hold` ran: the kinds of a policy, without what stays
   /// for itself, and without what a post that stays reposts, quotes or answers, since its row shows it. That goes on
@@ -135,6 +149,19 @@ extension GRDBStore {
         SELECT later.seq FROM above
           CROSS JOIN event AS shown ON shown.seq = above.seq
           CROSS JOIN temp.link AS reference ON reference.value = shown.id
+          CROSS JOIN event AS later ON later.seq = reference.source
+          WHERE later.kind IN (\(showing))
+        UNION
+        SELECT later.seq FROM above
+          CROSS JOIN event AS shown ON shown.seq = above.seq AND shown.kind = \(PostKinds.article)
+          CROSS JOIN event_tag AS reference INDEXED BY event_tag_by_value
+            ON reference.name IN ('a', 'q') AND reference.value = \(address)
+          CROSS JOIN event AS later ON later.seq = reference.event_seq
+          WHERE later.kind IN (\(showing))
+        UNION
+        SELECT later.seq FROM above
+          CROSS JOIN event AS shown ON shown.seq = above.seq AND shown.kind = \(PostKinds.article)
+          CROSS JOIN temp.link AS reference ON reference.value = \(address)
           CROSS JOIN event AS later ON later.seq = reference.source
           WHERE later.kind IN (\(showing))
       )

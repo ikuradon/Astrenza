@@ -19,7 +19,7 @@ struct ResolveSchedulerMotionTests {
     var scheduler = ResolveScheduler()
     let person = TestSigner(label: "resolver-motion")
     let author = person.publicKey
-    let note = person.sign(createdAt: 10, kind: 1, content: "quoted").id
+    let note = person.sign(createdAt: 10, kind: 1, content: "quoted").postName
     let address = NIP05Address.valid("alice@example.com")
     _ = scheduler.handle(.moving(true), now: now)
     let window = ResolveScheduler.Input.window(

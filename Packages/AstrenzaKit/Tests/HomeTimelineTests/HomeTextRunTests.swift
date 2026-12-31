@@ -27,13 +27,12 @@ struct HomeTextRunTests {
   @Test func aNotesTextIsSplitIntoWhatATapOpens() throws {
     let quoted = note(bob, 1, "quoted")
     let other = note(bob, 2, "other")
-    let article = EventCoordinate(kind: 30_023, pubkey: bob.publicKey, identifier: "an-article")
     let content = """
       hi \(try uri(.npub(bob.publicKey))) and \(try uri(.nprofile(ProfilePointer(pubkey: carol.publicKey)))) #Tag \
       \(try uri(.note(quoted.id))) see \(try uri(.nevent(EventPointer(id: other.id)))) https://example.com/page
       """
     let post = try #require(HomePost(event: note(alice, 10, content)))
-    #expect(post.quote == quoted.id)
+    #expect(post.quote == quoted.postName)
     #expect(
       post.runs == [
         .text("hi "), .mention(bob.publicKey), .text(" and "), .mention(carol.publicKey), .text(" "),
@@ -41,14 +40,29 @@ struct HomeTextRunTests {
         .link(label: "example.com/page", url: "https://example.com/page"),
       ])
     #expect(post.mentions == [bob.publicKey, carol.publicKey])
-    // No screen shows an address: a short text.
-    let address = try #require(
-      HomePost(event: note(alice, 11, "read \(try uri(.naddr(AddressPointer(coordinate: article)))) now")))
-    guard case .text(let text)? = address.runs.first, address.runs.count == 1 else {
-      Issue.record("\(address.runs)")
-      return
+  }
+
+  /// An address no screen shows is short and opens its page on the web. So does an article after the one
+  /// the card shows.
+  @Test func anAddressIsAShortLinkToItsPageOnTheWeb() throws {
+    func address(_ kind: Int, _ name: String) -> AddressPointer {
+      AddressPointer(coordinate: EventCoordinate(kind: kind, pubkey: bob.publicKey, identifier: name))
     }
-    #expect(text.hasPrefix("read naddr1") && text.contains("…") && text.hasSuffix(" now") && text.count < 35)
+    func link(_ entity: NIP19Entity) throws -> HomeTextRun {
+      let code = try entity.bech32()
+      return .link(label: "\(code.prefix(12))…\(code.suffix(4))", url: "https://njump.me/\(code)")
+    }
+    let stream = NIP19Entity.naddr(address(30_311, "a-stream"))
+    let post = try #require(HomePost(event: note(alice, 11, "watch \(try uri(stream)) now")))
+    #expect(post.runs == [.text("watch "), try link(stream), .text(" now")])
+    #expect(post.quote == nil && post.card == nil)
+
+    let first = address(30_023, "first")
+    let second = NIP19Entity.naddr(address(30_023, "second"))
+    let text = "\(try uri(.naddr(first))) and \(try uri(second))"
+    let two = try #require(HomePost(event: note(alice, 12, text)))
+    #expect(two.quote == .address(first.coordinate))
+    #expect(two.runs == [.text("and "), try link(second)])
   }
 
   /// Nothing is drawn beside a message: the picture's link and the note stay in its text.

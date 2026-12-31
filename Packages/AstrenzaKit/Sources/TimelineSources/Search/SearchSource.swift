@@ -66,7 +66,7 @@ public final class SearchSource: PostRowsSource {
   /// card waits for. New posts do not come into the results.
   public func concerns(_ batch: [Event]) -> [Event] {
     guard !drawn.isEmpty else { return [] }
-    return batch.filter { [0, 5].contains($0.kind) || materializer.waitsForCard($0.id) }
+    return batch.filter { [0, 5].contains($0.kind) || materializer.waitsForCard($0) }
   }
 
   /// Those, with their context (`SearchFeed.judged`).

@@ -30,7 +30,7 @@ struct ReplyingToLine: View {
   var body: some View {
     if let answered, place != .hidden {
       Button {
-        if place == .goesUp { actions.perform(.conversation(.showParent)) } else { actions.openNote(answered.id) }
+        if place == .goesUp { actions.perform(.conversation(.showParent)) } else { actions.openNote(.id(answered.id)) }
       } label: {
         VStack(alignment: .leading, spacing: 0) {
           HStack(spacing: 0) {
@@ -82,7 +82,10 @@ struct ReplyingToLine: View {
     if case .media(let media) = line.body, let first = media.first {
       return first.isVideo ? Text("Video") : Text("Picture")
     }
-    guard !line.runs.isEmpty else { return Text("Quotes another post") }
+    guard !line.runs.isEmpty else {
+      if line.article != nil { return Text("Article") }
+      return line.quote?.address == nil ? Text("Quotes another post") : Text("Quotes an article")
+    }
     // A link in the text would take the taps that open the post.
     let runs = line.runs.map { run in
       if case .emoji = run { run } else { HomeTextRun.text(HomeRichText.label(run, names: line.mentionNames)) }

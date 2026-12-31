@@ -71,7 +71,11 @@ struct HomeResolverLayoutTests {
         cardAuthor, 41, tags: [["content-warning", String(repeating: "a very long reason ", count: 20)]],
         content: "covered")
     case "unsupported":
-      HomeFixtures.event(cardAuthor, 42, kind: 30_023, tags: [["d", "article"]], content: "an article")
+      HomeFixtures.event(cardAuthor, 42, kind: 1068, content: "a poll")
+    case "an article":
+      HomeFixtures.event(
+        cardAuthor, 43, kind: PostKinds.article,
+        tags: [["d", "a"], ["title", String(repeating: "A long title ", count: 12)], ["summary", "One line."]])
     default: cardNote
     }
   }
@@ -81,7 +85,8 @@ struct HomeResolverLayoutTests {
 
   static func cardPost(_ name: String, of target: Event) -> Event {
     name == "a quote"
-      ? HomeFixtures.event(author, 108, tags: [["q", target.id.hex]], content: "quoting a note")
+      ? HomeFixtures.event(
+        author, 108, tags: [["q", target.articleAddress?.description ?? target.id.hex]], content: "quoting a note")
       : HomeFixtures.event(author, 109, kind: 6, tags: [["e", target.id.hex], ["p", target.pubkey.hex]])
   }
 
@@ -144,40 +149,27 @@ struct HomeResolverLayoutTests {
   /// quoted note's content warning learning its size.
   static let declared: [String: Set<String>] = [
     "a link": linkResolvers, "everything": linkResolvers, "a picture without dim": mediaResolvers,
-    "a tall picture without dim": mediaResolvers, "a repost": ["note", "content warning", "all"],
-    "a quote": ["note", "content warning", "all"], "a quote of a picture without dim": mediaResolvers,
+    "a tall picture without dim": mediaResolvers, "a repost": ["note", "an article", "content warning", "all"],
+    "a quote": ["note", "an article", "content warning", "all"], "a quote of a picture without dim": mediaResolvers,
     "a repost of a link": linkResolvers, "a repost of a picture without dim": mediaResolvers,
   ]
   /// The resolvers that fill a part of the stored profile's name lines.
   static let profileResolvers: Set<String> = ["nip05", "nip05 of another", "avatar"]
   /// Each state of a card: what a lookup or the store brings it. "All" applies the note.
   static let cardResolvers = [
-    "note", "not found", "failed", "deleted", "content warning", "unsupported", "not found in mobile data",
-    "failed in mobile data",
+    "note", "an article", "not found", "failed", "deleted", "content warning", "unsupported",
+    "not found in mobile data", "failed in mobile data",
   ]
 
   /// Applies a card resolver: the note (with its author's profile, and for "deleted" its author's deletion) as the
   /// store brings it, or the lookup's end. Returns the posts it changed.
   static func applyCard(_ resolver: String, target: Event, to home: inout HomeMaterializer) -> [EventID] {
     switch resolver {
-    case "not found", "not found in mobile data": home.apply([.notes(notFound: [target.id], failed: [])])
-    case "failed", "failed in mobile data": home.apply([.notes(notFound: [], failed: [target.id])])
+    case "not found", "not found in mobile data": home.apply([.notes(notFound: [.id(target.id)], failed: [])])
+    case "failed", "failed in mobile data": home.apply([.notes(notFound: [], failed: [.id(target.id)])])
     case "deleted":
       home.ingest([cardProfile, HomeFixtures.deletion(cardAuthor, 60, of: [target.id]), target]).resolved
     default: home.ingest([cardProfile, target]).resolved
-    }
-  }
-
-  /// Whether the card shows what the resolver brought.
-  static func shows(_ card: HomeCardNote?, _ resolver: String) -> Bool {
-    switch resolver {
-    case "note": card?.note?.isSupported == true && card?.note?.profile?.name != nil && card?.note?.text != ""
-    case "deleted": card?.note?.isDeleted == true
-    case "content warning": card?.note?.contentWarning != nil
-    case "unsupported": card?.note?.isSupported == false
-    case "not found", "not found in mobile data": card?.state == .notFound
-    case "failed", "failed in mobile data": card?.state == .failed
-    default: true
     }
   }
 
@@ -323,6 +315,22 @@ struct HomeResolverLayoutTests {
         let after = Self.height(post, width: width, size: size)
         #expect(after == before, "\(name), profile \(stored), width \(width), \(size): \(before) -> \(after) pt")
       }
+    }
+  }
+}
+
+extension HomeResolverLayoutTests {
+  /// Whether the card shows what the resolver brought.
+  private static func shows(_ card: HomeCardNote?, _ resolver: String) -> Bool {
+    switch resolver {
+    case "note": card?.note?.isSupported == true && card?.note?.profile?.name != nil && card?.note?.text != ""
+    case "deleted": card?.note?.isDeleted == true
+    case "content warning": card?.note?.contentWarning != nil
+    case "an article": card?.note?.kind == PostKinds.article && card?.note?.isSupported == true
+    case "unsupported": card?.note?.isSupported == false
+    case "not found", "not found in mobile data": card?.state == .notFound
+    case "failed", "failed in mobile data": card?.state == .failed
+    default: true
     }
   }
 }

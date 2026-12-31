@@ -62,7 +62,7 @@ final class PinnedPostsModel {
 
   /// The author's posts, list or deletions, somebody's profile, or a note a card waits for.
   private func concerns(_ batch: [Event]) -> Bool {
-    batch.contains { $0.pubkey == author || $0.kind == 0 || source.waitsForCard($0.id) }
+    batch.contains { $0.pubkey == author || $0.kind == 0 || source.waitsForCard($0) }
   }
 
   private func follow(_ sync: any AccountSync, network: ResolveNetwork) async {

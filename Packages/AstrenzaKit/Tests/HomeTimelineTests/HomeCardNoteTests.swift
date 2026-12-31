@@ -45,16 +45,16 @@ struct HomeCardNoteTests {
     let quoted = note(stranger, 100, "the quoted note")
     let post = quote(alice, 200, of: quoted)
     _ = home.start([post], cut: false)
-    #expect(card(home, post)?.id == quoted.id)
+    #expect(card(home, post)?.name == quoted.postName)
     #expect(card(home, post)?.state == .loading)
-    #expect(home.waitsForCard(quoted.id))
+    #expect(home.waitsForCard(quoted))
     let update = home.ingest([quoted])
     #expect(update.resolved == [post.id])
     #expect(update.top.isEmpty && update.late.isEmpty && update.appended.isEmpty)
     let shown = try #require(card(home, post)?.note)
     #expect(shown.text == "the quoted note")
     #expect(shown.isSupported)
-    #expect(!home.waitsForCard(quoted.id))
+    #expect(!home.waitsForCard(quoted))
     // The stranger's note is no home post.
     #expect(home.order.count == 1)
   }
@@ -91,7 +91,7 @@ struct HomeCardNoteTests {
     let first = quote(alice, 200, of: missing)
     let second = repost(bob, 190, of: failing)
     _ = home.start([first, second], cut: false)
-    let ended = home.notesEnded(notFound: [missing.id], failed: [failing.id])
+    let ended = home.notesEnded(notFound: [missing.postName], failed: [failing.postName])
     #expect(ended == [first.id, second.id])
     #expect(card(home, first)?.state == .notFound)
     #expect(card(home, second)?.state == .failed)
@@ -101,7 +101,7 @@ struct HomeCardNoteTests {
       return
     }
     // The same end again changes nothing.
-    #expect(home.notesEnded(notFound: [missing.id], failed: []).isEmpty)
+    #expect(home.notesEnded(notFound: [missing.postName], failed: []).isEmpty)
     // A post accepted later shows the kept end.
     let later = quote(bob, 300, of: missing)
     _ = home.ingest([later])
@@ -113,7 +113,7 @@ struct HomeCardNoteTests {
     #expect(card(home, later)?.note?.text == "missing")
     #expect(card(home, second)?.note?.text == "failing")
     // An end for a stored note changes nothing.
-    #expect(home.notesEnded(notFound: [missing.id], failed: [failing.id]).isEmpty)
+    #expect(home.notesEnded(notFound: [missing.postName], failed: [failing.postName]).isEmpty)
     #expect(card(home, first)?.note?.text == "missing")
   }
 
@@ -143,13 +143,13 @@ struct HomeCardNoteTests {
   /// a kind 1 only, so its card's placeholder stays as it was.
   @Test func aNoteOfAnotherKindIsUnsupportedInTheCard() {
     var home = materializer()
-    let article = stranger.sign(createdAt: 100, kind: 30_023, tags: [["d", "a"]], content: "long text")
-    let post = quote(alice, 200, of: article)
-    let shared = repost(bob, 190, of: article)
+    let highlight = stranger.sign(createdAt: 100, kind: 9802, content: "a highlight")
+    let post = quote(alice, 200, of: highlight)
+    let shared = repost(bob, 190, of: highlight)
     _ = home.start([post, shared], cut: false)
-    let update = home.ingest([article])
+    let update = home.ingest([highlight])
     #expect(update.resolved == [post.id, shared.id])
-    #expect(card(home, post)?.note?.kind == 30_023)
+    #expect(card(home, post)?.note?.kind == 9802)
     #expect(card(home, post)?.note?.isSupported == false)
     #expect(card(home, post)?.note?.text == "")
     #expect(card(home, shared)?.note?.isSupported == false)
@@ -206,13 +206,13 @@ struct HomeCardNoteTests {
       [first, second], context: [profile(alice, 10, name: "Alice"), profile(bob, 10, name: "Bob")], cut: false)
     let none = { (_: String, _: ImageUse) in false }
     let all = { (_: String) in true }
-    #expect(try #require(home.post(first.id)).resolveJobs(ready: none, loadable: all) == [.note(quoted.id)])
-    #expect(try #require(home.post(second.id)).resolveJobs(ready: none, loadable: all) == [.note(target.id)])
-    let changed = home.apply([.notes(notFound: [quoted.id], failed: [target.id])])
+    #expect(try #require(home.post(first.id)).resolveJobs(ready: none, loadable: all) == [.note(quoted.postName)])
+    #expect(try #require(home.post(second.id)).resolveJobs(ready: none, loadable: all) == [.note(target.postName)])
+    let changed = home.apply([.notes(notFound: [quoted.postName], failed: [target.postName])])
     #expect(changed == [first.id, second.id])
     #expect(card(home, first)?.state == .notFound && card(home, second)?.state == .failed)
-    #expect(try #require(home.post(first.id)).resolveJobs(ready: none, loadable: all) == [.note(quoted.id)])
-    #expect(try #require(home.post(second.id)).resolveJobs(ready: none, loadable: all) == [.note(target.id)])
+    #expect(try #require(home.post(first.id)).resolveJobs(ready: none, loadable: all) == [.note(quoted.postName)])
+    #expect(try #require(home.post(second.id)).resolveJobs(ready: none, loadable: all) == [.note(target.postName)])
     _ = home.ingest([quoted, target])
     #expect(try #require(home.post(first.id)).resolveJobs(ready: none, loadable: all) == [.profile(stranger.publicKey)])
     #expect(
@@ -238,7 +238,7 @@ struct HomeCardHintTests {
     let uri = try NostrURI.uri(for: .nevent(pointer))
     let post = note(alice, 200, "see \(uri)", tags: [["q", quoted.id.hex, "wss://three.example.com"]])
     let hints = HomePost(event: post)?.card?.hints
-    #expect(HomePost(event: post)?.card?.id == quoted.id)
+    #expect(HomePost(event: post)?.card?.name == quoted.postName)
     #expect(hints?.explicit == ["wss://one.example.com", "wss://two.example.com", "wss://three.example.com"])
     #expect(hints?.author == stranger.publicKey)
   }
@@ -247,7 +247,7 @@ struct HomeCardHintTests {
     let target = note(stranger, 100)
     let shared = repost(alice, 200, of: target, relay: "wss://hint.example.com")
     let card = HomePost(event: shared)?.card
-    #expect(card?.id == target.id)
+    #expect(card?.name == target.postName)
     #expect(card?.hints.explicit == ["wss://hint.example.com"])
     #expect(card?.hints.author == stranger.publicKey)
     #expect(card?.hints.referencing == [shared.id])

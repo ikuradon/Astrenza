@@ -9,7 +9,7 @@ import TimelineSources
 struct PushedRoute: Hashable {
   enum Target: Hashable {
     case profile(PublicKey)
-    case post(EventID)
+    case post(PostName)
     case conversation(Conversation)
     case messageRequests
     case messageRelays
@@ -259,10 +259,12 @@ final class AccountTabsModel {
 
   /// Pushes `post`'s detail on `tab`'s stack, with a model of its own. A second tap before the screen came does nothing.
   /// `hints`: where the address that named it says it is.
-  func open(post: EventID, hints: NoteHints? = nil, on tab: Tab) {
+  func open(post: PostName, hints: NoteHints? = nil, on tab: Tab) {
     guard top(of: tab) != .post(post) else { return }
     push(.post(post), .post(PostDetailModel(session: session, post: post, hints: hints)), on: tab)
   }
+
+  func open(post: EventID, on tab: Tab) { open(post: .id(post), on: tab) }
 
   /// Pushes the posts that quote `post`. A second tap before the screen came does nothing.
   func open(quotesOf post: EventID, on tab: Tab) {

@@ -11,14 +11,14 @@ import TimelineRows
 public protocol HomeResolverFeed: AnyObject {
   func send(_ input: ResolveScheduler.Input)
   /// A window, with the hints of its cards' notes (`HomeTimelineSource.noteHints`) for the lookups it starts.
-  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints])
+  func send(_ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints])
   /// As above, with the pictures of the window's rows whose size or blurhash nobody said yet, the visible rows' first:
   /// the user's preview server may know, where there is one.
-  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints], unknownPictures: [String])
+  func send(_ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints], unknownPictures: [String])
 }
 
 extension HomeResolverFeed {
-  public func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints], unknownPictures: [String]) {
+  public func send(_ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints], unknownPictures: [String]) {
     send(input, noteHints: noteHints)
   }
 }
@@ -127,14 +127,14 @@ extension HomeTimelineSource {
 
   /// Where the notes of the cards and the reply lines without one may be found (decision 0002, "Resolvers", by-id
   /// reads): each one's hints (a repost's target's too), merged across the rows that reference the same note, in the rows'
-  /// order. The lookup jobs are keyed by id only, so the hints go beside them.
-  nonisolated static func noteHints(of posts: [HomePost]) -> [EventID: NoteHints] {
-    var hints: [EventID: NoteHints] = [:]
+  /// order. The lookup jobs are keyed by the post's name only, so the hints go beside them.
+  nonisolated static func noteHints(of posts: [HomePost]) -> [PostName: NoteHints] {
+    var hints: [PostName: NoteHints] = [:]
     for post in posts {
       let shown = post.repostedPost
       for card in [post.answered?.card, post.card, shown?.answered?.card, shown?.card].compactMap(\.self)
       where card.note == nil {
-        hints[card.id] = hints[card.id].map { $0.merged(with: card.hints) } ?? card.hints
+        hints[card.name] = hints[card.name].map { $0.merged(with: card.hints) } ?? card.hints
       }
     }
     return hints

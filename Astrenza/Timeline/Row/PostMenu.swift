@@ -15,7 +15,7 @@ struct PostMenu {
   var row: EventID?
   let writer: AccountWriter
   /// Opens the post's detail; nil where that is open.
-  let open: (@MainActor (EventID) -> Void)?
+  let open: (@MainActor (PostName) -> Void)?
   /// What the list the row is in does itself.
   var perform: @MainActor (TimelineRowAction) -> Void = { _ in }
 
@@ -162,13 +162,15 @@ struct PostMenu {
 
   private var conversation: PostMenuItem? {
     open.map { open in
-      PostMenuItem(title: String(localized: "Open conversation"), symbol: "bubble.left.and.bubble.right") { open(id) }
+      PostMenuItem(title: String(localized: "Open conversation"), symbol: "bubble.left.and.bubble.right") {
+        open(post.name)
+      }
     }
   }
 
   private var details: PostMenuItem? {
     open.map { open in
-      PostMenuItem(title: String(localized: "View details"), symbol: "doc.text.magnifyingglass") { open(id) }
+      PostMenuItem(title: String(localized: "View details"), symbol: "doc.text.magnifyingglass") { open(post.name) }
     }
   }
 
@@ -209,7 +211,7 @@ struct PostMenu {
   private var browser: PostMenuItem {
     PostMenuItem(title: String(localized: "Open in browser"), symbol: "safari") {
       Task {
-        guard let page = PostWebPage.url(for: await writer.address(of: post)) else { return }
+        guard let page = URL(string: PostWebPage.address(of: await writer.address(of: post))) else { return }
         await UIApplication.shared.open(page)
       }
     }
@@ -296,14 +298,6 @@ extension PostMenu {
   }
 }
 
-/// The page that shows a post to whoever has no Nostr app. The app itself asks it nothing: only a tap opens it, in the
-/// browser.
-enum PostWebPage {
-  static func url(for address: String) -> URL? {
-    URL(string: "https://njump.me/" + (address.hasPrefix("nostr:") ? String(address.dropFirst(6)) : address))
-  }
-}
-
 /// The menu of a post where SwiftUI shows it.
 struct PostMenuButtons: View {
   let post: HomePost
@@ -332,6 +326,6 @@ extension HomePost {
   /// The stored post its card names and cannot draw, for its kind.
   var undrawn: EventID? {
     guard let card, let note = card.note, !note.isSupported, !note.isDeleted else { return nil }
-    return card.id
+    return card.name.id
   }
 }

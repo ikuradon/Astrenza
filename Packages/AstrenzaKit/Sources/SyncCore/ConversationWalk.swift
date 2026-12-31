@@ -34,6 +34,8 @@ public struct ConversationWalk: Sendable {
     public var isCut = false
     /// The posts that are named and not stored, the most needed first.
     public var missing: [EventID]
+    /// The opened post is an article of which no version is stored: it has no id yet that an answer could name.
+    public var isUnread = false
 
     public init(opened: Post, start: Post? = nil, replies: [Post] = [], isCut: Bool = false, missing: [EventID] = []) {
       (self.opened, self.start, self.replies, self.isCut, self.missing) = (opened, start, replies, isCut, missing)
@@ -243,6 +245,7 @@ public struct ConversationWalk: Sendable {
     for top in tops where topsAsked[top.id].map({ !reachable.isSubset(of: $0) }) ?? true {
       topsAsked[top.id] = reachable
       asked.insert(top.id)
+      if stored.isUnread { continue }
       commands.append(ask(Self.spec([top.id], readers: readers), isTop: true))
     }
     wake = nil
@@ -307,7 +310,7 @@ public struct ConversationWalk: Sendable {
   }
 
   private mutating func news(since second: Int64) -> [Command] {
-    guard let stored, !isLooking, running.isEmpty, !topsAsked.isEmpty else { return [] }
+    guard let stored, !stored.isUnread, !isLooking, running.isEmpty, !topsAsked.isEmpty else { return [] }
     let tops = tops(of: stored)
     let newest = stored.replies.sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
     var spec = Self.spec(

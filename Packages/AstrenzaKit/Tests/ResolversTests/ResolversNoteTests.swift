@@ -14,8 +14,8 @@ import Testing
 struct ResolversNoteTests {
   /// One call of the sync's by-id lookup.
   struct Call: Equatable {
-    let ids: [EventID]
-    let hints: [EventID: NoteHints]
+    let ids: [PostName]
+    let hints: [PostName: NoteHints]
     let tapped: Bool
   }
 
@@ -26,12 +26,12 @@ struct ResolversNoteTests {
     func append(_ call: Call) { calls.withLock { $0.append(call) } }
   }
 
-  static func notes(_ count: Int) -> [EventID] {
-    (0..<count).map { TestSigner(label: "resolvers-note").sign(createdAt: 10, kind: 1, content: "note \($0)").id }
+  static func notes(_ count: Int) -> [PostName] {
+    (0..<count).map { TestSigner(label: "resolvers-note").sign(createdAt: 10, kind: 1, content: "note \($0)").postName }
   }
 
   static func resolvers(
-    _ calls: Calls, answer: @escaping @Sendable ([EventID]) -> NoteLookupResult
+    _ calls: Calls, answer: @escaping @Sendable ([PostName]) -> NoteLookupResult
   ) -> Resolvers {
     Resolvers(
       environment: ResolversShellTests.environment(

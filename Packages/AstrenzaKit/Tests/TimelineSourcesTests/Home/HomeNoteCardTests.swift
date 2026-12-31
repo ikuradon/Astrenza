@@ -27,16 +27,16 @@ struct HomeNoteCardTests {
   /// A post of `kind` whose card is in `state`; a repost names `named` as its target's author and draws `body` as its
   /// target's post.
   static func post(_ kind: Kind, _ state: HomeCardNote.State, body: HomePost? = nil) -> HomePost {
-    let card = HomeCardNote(id: noteID, state: state)
+    let card = HomeCardNote(name: .id(noteID), state: state)
     switch kind {
     case .quote:
       return HomePost(
         id: HomeFixtures.event(poster, 100).id, author: poster, createdAt: 100, text: "look",
-        quote: noteID, card: card)
+        quote: .id(noteID), card: card)
     case .repost:
       return HomePost(
         id: HomeFixtures.event(poster, 100, kind: 6).id, author: poster, createdAt: 100, text: "",
-        body: .repost(target: noteID, targetAuthor: named, post: body), card: card)
+        body: .repost(target: .id(noteID), targetAuthor: named, post: body), card: card)
     }
   }
 
@@ -71,7 +71,7 @@ struct HomeNoteCardTests {
       (.note(.deleted(by: Self.author)), "Deleted post"),
       (.note(Self.note(warning: "spoiler")), "Content warning: spoiler"),
       (.note(Self.note(warning: "")), "Content warning"),
-      (.note(Self.note(kind: 30_023)), "Unsupported post (kind 30023)"),
+      (.note(Self.note(kind: 9802)), "Unsupported post (kind 9802)"),
       (.notFound, "Post not found"),
       (.failed, "Couldn't load post"),
     ]
@@ -86,8 +86,8 @@ struct HomeNoteCardTests {
   /// R7: in mobile data mode a card left not found or failed shows the load button for its note; no other state does.
   @Test(arguments: Kind.allCases)
   func theLoadButtonShowsOnlyForANoteLeftNotFoundOrFailedInMobileData(kind: Kind) {
-    #expect(Self.content(kind, .notFound, mobileData: true).load == Self.noteID)
-    #expect(Self.content(kind, .failed, mobileData: true).load == Self.noteID)
+    #expect(Self.content(kind, .notFound, mobileData: true).load == .id(Self.noteID))
+    #expect(Self.content(kind, .failed, mobileData: true).load == .id(Self.noteID))
     for state: HomeCardNote.State in [.loading, .note(Self.note()), .note(.deleted(by: Self.author))] {
       #expect(Self.content(kind, state, mobileData: true).load == nil)
     }
@@ -110,8 +110,8 @@ struct HomeNoteCardTests {
       Self.post(.repost, .notFound, body: bodyNote), targetAuthor: Self.named, mobileData: false)
     #expect(notFound.text == nil && notFound.status.text == "Post not found")
     let unsupported = HomeNoteCardContent.repost(
-      Self.post(.repost, .note(Self.note(kind: 30_023))), targetAuthor: Self.named, mobileData: false)
-    #expect(unsupported.status.text == "Unsupported post (kind 30023)")
+      Self.post(.repost, .note(Self.note(kind: 9802))), targetAuthor: Self.named, mobileData: false)
+    #expect(unsupported.status.text == "Unsupported post (kind 9802)")
     let shown = HomeNoteCardContent.repost(
       Self.post(.repost, .note(Self.note("the card's note"))), targetAuthor: Self.named, mobileData: false)
     #expect(shown.text == "the card's note")
