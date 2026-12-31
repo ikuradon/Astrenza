@@ -155,6 +155,7 @@ private struct NewPostRelayField: View {
         .keyboardType(.URL)
         .submitLabel(.done)
         .onSubmit { model.add() }
+        .holdsWriting(!model.typed.isEmpty)
         .accessibilityLabel("Another relay")
         .accessibilityIdentifier("postRelays.new")
       Button("Add") { model.add() }

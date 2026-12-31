@@ -25,6 +25,7 @@ struct OwnRelaysView: View {
       }
     }
     .disabled(model.isSaving)
+    .holdsWriting(model.isEdited || model.isSaving)
     .navigationTitle(model.list == .posts ? "Your relays" : "Message relays")
     .navigationBarTitleDisplayMode(.inline)
     .navigationBarBackButtonHidden(model.isEdited && !keepsChanges)

@@ -36,6 +36,7 @@ struct ZapView: View {
     // High enough for the whole form, which half a screen is not; a very large text needs all there is.
     .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.fraction(0.7), .large])
     .interactiveDismissDisabled(model.stage == .making)
+    .holdsWriting(isUnderWay)
     .task { await model.open() }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active { Task { await model.checkInvoice() } }
@@ -52,6 +53,15 @@ struct ZapView: View {
       Button("Cancel", role: .cancel) {}
     } message: { _ in
       Text("This is more than \(ZapText.sats(model.writer.wallet.limit)), your limit for one zap.")
+    }
+  }
+
+  /// Something was typed, or it goes on to the payment.
+  private var isUnderWay: Bool {
+    switch model.stage {
+    case .form: !model.typed.isEmpty || !model.comment.isEmpty
+    case .making, .paying, .invoice: true
+    case .looking, .noAddress, .ended: false
     }
   }
 

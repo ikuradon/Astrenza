@@ -45,7 +45,8 @@
         event(
           author: account == FixtureData.writerKey.publicKey ? 134 : 133, at: time, kind: 1,
           tags: [["e", post.id.hex, "", "root"], ["p", account.hex]],
-          content: "A synthetic reply that came while the app was away.")
+          // The same text after each look would be folded as spam.
+          content: "A synthetic reply that came while the app was away. Look \(time).")
       ]
     }
 

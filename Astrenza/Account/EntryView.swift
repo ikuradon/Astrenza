@@ -55,6 +55,7 @@ struct EntryView: View {
         }
       }
       .sheet(item: $model.connecting) { SignerConnectView(model: $0) }
+      .holdsWriting(model.stage != .editing || model.credential != nil || !model.text.isEmpty)
       .navigationTitle("Add an account")
       .toolbar {
         if let cancel {

@@ -51,6 +51,7 @@ struct ProfileEditorView: View {
       .toolbar { buttons }
     }
     .interactiveDismissDisabled(model.hasChanges || model.isSaving)
+    .holdsWriting(model.hasChanges || model.isSaving)
     .task { await model.open() }
     .onChange(of: focus) { left, _ in
       if let left { model.check(left) }

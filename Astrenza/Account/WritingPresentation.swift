@@ -14,6 +14,15 @@ extension View {
   }
 }
 
+extension AccountWriter {
+  /// Closes all that is shown below, for a post that a notification opens. Only while nothing is being written.
+  func closeSheets() {
+    (composing, isEditingProfile, zapping, lists.choosing) = (nil, false, nil, nil)
+    (showingRelays, showingEvent, choosingEmoji, reacting) = (nil, nil, nil, nil)
+    (sharing, translating, reposting, deleting, discarding, mutes.question) = (nil, nil, nil, nil, nil, nil)
+  }
+}
+
 private struct WritingPresentation: ViewModifier {
   @Bindable var writer: AccountWriter
   let isCovered: Bool

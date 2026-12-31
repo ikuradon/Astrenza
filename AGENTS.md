@@ -92,7 +92,9 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
 - `Alerts/`: the notifications (decision 0017): `Alerts`, one for the process, over `AlertCheck` (the look for news while
   the app is not in front; `AlertRoutes` says which relay it asks for what) and `AlertCenter` (iOS's notification
   centre); their words in `AlertWords`, their settings, and `PostBell`, somebody's new posts turned on in their profile.
-  In the code they are never "notices": that word is taken.
+  In the code they are never "notices": that word is taken. `OpenSheets` knows what is open when one is tapped: a new
+  sheet over the tabs is closed there (`AccountWriter.closeSheets`, `makesWay`), and one with a field says while
+  something is typed in it (`holdsWriting`).
 - `WebLinks.swift`: the one place that opens web links.
 - `Launch/`: the start screen. `LaunchShows.swift` alone says what it can show, how often and for how long,
   `LaunchPlan` chooses, `LaunchStage` turns each drawing in `Drawings/` into Core Animation layers (decision 0011), and

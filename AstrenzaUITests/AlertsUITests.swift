@@ -109,6 +109,65 @@ final class AlertsUITests: XCTestCase {
     attach("alerts-nobody")
   }
 
+  /// A name typed in the profile editor outlives a tap for the other account, whose post comes once the editor is left.
+  /// A sheet nothing is written in makes way at once.
+  @MainActor
+  func testATapWaitsForWhatIsWrittenAndClosesOtherSheets() {
+    let app = launch(.inEnglish())
+    openPage(app)
+    turnOn(app, "iOS wakes Astrenza")
+    // Of the two only the first is told of.
+    app.buttons.matching(identifier: "settings.accountAlerts").element(boundBy: 1).tap()
+    app.turn("alerts.isOn")
+    app.closeSettings()
+    app.buttons["home.accounts"].tap()
+    let other = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.second)).firstMatch
+    XCTAssertTrue(other.waitForExistence(timeout: 5))
+    other.tap()
+    app.tabBars.buttons["Profile"].tap()
+    XCTAssertTrue(app.buttons["profile.edit"].waitForExistence(timeout: 10))
+    app.buttons["profile.edit"].tap()
+    let name = app.textFields["editor.name"]
+    XCTAssertTrue(name.waitForExistence(timeout: 5))
+    name.tap()
+    name.typeText("Typed before the tap")
+
+    let post = app.navigationBars["Post"]
+    tapTheReply()
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+    XCTAssertFalse(post.waitForExistence(timeout: 3))
+    XCTAssertEqual(name.value as? String, "Typed before the tap")
+    attach("alerts-writing-stays")
+    app.buttons["editor.cancel"].tap()
+    let discard = app.buttons["Discard changes"].firstMatch
+    XCTAssertTrue(discard.waitForExistence(timeout: 5))
+    discard.tap()
+    XCTAssertTrue(post.waitForExistence(timeout: 10))
+    attach("alerts-opened-after-writing")
+
+    app.buttons["row.action.more"].firstMatch.tap()
+    app.buttons["Relays"].firstMatch.tap()
+    let done = app.buttons["postRelays.done"]
+    XCTAssertTrue(done.waitForExistence(timeout: 5))
+    tapTheReply()
+    XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+    XCTAssertTrue(post.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.tabBars.buttons["Mentions"].isSelected)
+    attach("alerts-sheet-made-way")
+  }
+
+  /// Leaves the app and taps what comes for the first account.
+  @MainActor
+  private func tapTheReply() {
+    XCUIDevice.shared.press(.home)
+    let reply = springboard.descendants(matching: .any).matching(
+      NSPredicate(format: "label CONTAINS 'Example Person 133 replied to you'")
+    ).firstMatch
+    XCTAssertTrue(reply.waitForExistence(timeout: 20), springboard.debugDescription)
+    sleep(1)
+    reply.tap()
+  }
+
   /// Only its signer opens the messages of this account, and that is not asked in the background.
   @MainActor
   func testMessagesWithARemoteSigner() {

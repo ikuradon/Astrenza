@@ -40,6 +40,7 @@ final class AppModel {
   let storage: StorageModel
   let dataUse: DataUseModel
   @ObservationIgnored let alerts: Alerts
+  @ObservationIgnored let sheets = OpenSheets()
   var videos: VideoParts { backend.videos }
   /// One for the app: what an entry drops must be gone before the next one looks the same account up.
   @ObservationIgnored private(set) lazy var entry = EntryModel(
@@ -54,9 +55,9 @@ final class AppModel {
   /// The accounts left whose session has not stopped yet, and those whose outbox is being sent.
   @ObservationIgnored var closing: [PublicKey: (signer: RemoteSignerModel, end: Task<Void, Never>)] = [:]
   @ObservationIgnored private var senders: [PublicKey: OutboxSender] = [:]
-  @ObservationIgnored private var refreshes = 0
   /// The accounts whose sender starts again once the app is in front.
   @ObservationIgnored private var sendersDue: Set<PublicKey> = []
+  @ObservationIgnored private var refreshes = 0
   /// The accounts not shown that write just now, and the composer that is open for one of them (`OtherAccounts`).
   @ObservationIgnored var guests: [PublicKey: GuestAccount] = [:]
   var guestReply: GuestReply?
@@ -78,6 +79,7 @@ final class AppModel {
     for account in [backend.currentAccount].compactMap(\.self) + listed where tabs == nil { tabs = makeTabs(account) }
     storage.app = self
     alerts.app = self
+    sheets.areDone = { [alerts] in alerts.openTapped() }
   }
 
   /// Starts the session of the account the app opens with (once; the root view calls it when it appears), then the

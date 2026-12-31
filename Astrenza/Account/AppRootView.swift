@@ -35,6 +35,8 @@ private struct AppScreen: View {
       }
     }
     .modifier(AppDialogs(app: app, isCovered: app.tabs?.isShowingSettings == true))
+    // For the sheets too.
+    .environment(\.openSheets, app.sheets)
     // Leaving the app cancels it between two steps.
     .task(id: scenePhase) { if scenePhase == .active { await app.storage.cleanUpDaily() } }
     .task(id: scenePhase) { await app.dataUse.follow(isActive: scenePhase == .active) }

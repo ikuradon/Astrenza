@@ -129,4 +129,47 @@ struct AlertCardTests {
     await launch.value
     await app.tabs?.session.stop()
   }
+
+  /// Another account's screens take the place of those shown, and of every sheet over them.
+  @Test func aTapForAnotherAccountWaitsUntilNothingIsBeingWritten() async throws {
+    let app = AppModel(alerts: alerts)
+    await app.launch()
+    let writer = try #require(app.tabs?.session.writer)
+    let (editor, field) = (UUID(), UUID())
+    writer.isEditingProfile = true
+    app.sheets.mark(editor, true)
+    app.sheets.mark(field, true)
+    let post = try alert(.reply, of: second, 1).event
+    alerts.tapped(AlertCard.Target(account: second, post: post))
+    app.sheets.isGone(field)
+    #expect(alerts.tapped?.post == post && app.tabs?.session.account == first && writer.isEditingProfile)
+    app.sheets.isGone(editor)
+    await eventually { app.tabs?.mentionsPath.last?.target == .post(post) }
+    #expect(app.tabs?.session.account == second && alerts.tapped == nil)
+    await app.tabs?.session.stop()
+  }
+
+  /// Whatever is open over the tabs would hide the post. What is being written stays, and the post waits below it.
+  @Test(arguments: [false, true])
+  func openSheetsMakeWayForThePostUnlessWrittenIn(isWriting: Bool) async throws {
+    let app = AppModel(alerts: alerts)
+    await app.launch()
+    let tabs = try #require(app.tabs)
+    let writer = tabs.session.writer
+    (tabs.isShowingSettings, tabs.timelines.isEditing) = (true, true)
+    writer.lists.choosing = ListedPerson(id: second, name: "Somebody")
+    writer.isEditingProfile = true
+    app.add()
+    if isWriting { app.sheets.mark(UUID(), true) }
+    let closings = app.sheets.closings
+    let post = try alert(.reply, of: first, 1).event
+    alerts.tapped(AlertCard.Target(account: first, post: post))
+    await eventually { tabs.mentionsPath.last?.target == .post(post) }
+    let open = [
+      tabs.isShowingSettings, tabs.timelines.isEditing, writer.lists.choosing != nil, writer.isEditingProfile,
+      app.isAdding, app.sheets.closings == closings,
+    ]
+    #expect(open == Array(repeating: isWriting, count: 6))
+    await tabs.session.stop()
+  }
 }

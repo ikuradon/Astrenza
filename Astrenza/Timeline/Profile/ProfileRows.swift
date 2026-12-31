@@ -269,6 +269,7 @@ private struct ProfileFollowButton: View {
       .confirmationDialog("Follow", isPresented: $asks, titleVisibility: .hidden) {
         Button("Unfollow", role: .destructive) { change(writer, to: false) }
       }
+      .makesWay { asks = false }
     }
   }
 

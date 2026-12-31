@@ -86,6 +86,7 @@ extension View {
     _ problem: Binding<Alerts.BellProblem?>, alerts: Alerts?, account: PublicKey?, showSettings: ShowSettings?
   ) -> some View {
     task(id: account) { if let account { alerts?.readChoices(of: account) } }
+      .makesWay { problem.wrappedValue = nil }
       .alert(
         problem.wrappedValue == .full ? "No more people" : "Notifications are off",
         isPresented: Binding(get: { problem.wrappedValue != nil }, set: { if !$0 { problem.wrappedValue = nil } }),

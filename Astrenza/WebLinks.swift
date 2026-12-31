@@ -36,13 +36,23 @@ struct WebLinks {
     }
   }
 
-  /// Over whatever is on the screen, a sheet too. Presented here and not by a view: a cell of the timeline has none of
-  /// SwiftUI's environment, and a menu of UIKit's no view at all.
-  private static func showPage(_ url: URL) {
+  private static var topScreen: UIViewController? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     let window = (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.keyWindow
     var top = window?.rootViewController
     while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+    return top
+  }
+
+  /// Closes the page open over the app.
+  static func closePage() {
+    if let page = topScreen as? SFSafariViewController { page.dismiss(animated: true) }
+  }
+
+  /// Over whatever is on the screen, a sheet too. Presented here and not by a view: a cell of the timeline has none of
+  /// SwiftUI's environment, and a menu of UIKit's no view at all.
+  private static func showPage(_ url: URL) {
+    let top = topScreen
     // A second tap while the page comes in opens no second one.
     guard let top, !(top is SFSafariViewController) else { return }
     let page = SFSafariViewController(url: url)

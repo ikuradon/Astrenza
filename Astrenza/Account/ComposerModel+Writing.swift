@@ -15,6 +15,9 @@ extension ComposerModel {
 /// Writing at the cursor (docs/spec.md, "The composer"). Nothing but a tap changes the text here: while a word is being
 /// converted from kana, a change by the app would break the keyboard's own.
 extension ComposerModel {
+  /// There is something in it, or on its way.
+  var isWritten: Bool { isPosting || pictures.adding > 0 || thread.posts.contains(where: hasContent) }
+
   /// The name, the hashtag or the emoji being written; nil also while something is selected.
   var word: WordBeingWritten? {
     guard let cursor = selected, cursor.isEmpty else { return nil }

@@ -47,7 +47,8 @@ extension Alerts {
 
   // MARK: A tap
 
-  /// One was tapped. When that started the app, it waits for the tabs.
+  /// One was tapped. When that started the app, it waits for the tabs. One of another account waits for what is being
+  /// written, too: its screens take the place of these, with every sheet over them.
   func tapped(_ target: AlertCard.Target) {
     tapped = target
     openTapped()
@@ -55,6 +56,7 @@ extension Alerts {
 
   func openTapped() {
     guard let target = tapped, let app, app.isOpen else { return }
+    guard !app.sheets.areWrittenIn || app.tabs?.session.account == target.account else { return }
     tapped = nil
     Task { await app.open(target) }
   }
@@ -64,10 +66,10 @@ extension AppModel {
   /// Shows what a notification told of, on a tab of its account. When the account is gone the app only opens.
   func open(_ target: AlertCard.Target) async {
     guard backend.accounts.contains(target.account) else { return }
+    if !sheets.areWrittenIn { closeSheets() }
     // Also for the one shown: a switch away from it may be waiting.
     await switchTo(target.account)
     guard let tabs, tabs.session.account == target.account else { return }
-    tabs.isShowingSettings = false
     tabs.openedAlerts += 1
     tabs.selection = target.tab
     if let post = target.post { return tabs.open(post: post, on: target.tab) }
@@ -77,5 +79,17 @@ extension AppModel {
     // Home keeps its place and what is open over it.
     case .home, .search, .profile: break
     }
+  }
+
+  /// Everything open over the tabs, whatever opened it. What the app has to say stays.
+  private func closeSheets() {
+    WebLinks.closePage()
+    sheets.close()
+    removing = nil
+    if isAdding { cancelAdding() }
+    guard let tabs else { return }
+    tabs.isShowingSettings = false
+    (tabs.timelines.isEditing, tabs.timelines.announced) = (false, nil)
+    tabs.session.writer.closeSheets()
   }
 }

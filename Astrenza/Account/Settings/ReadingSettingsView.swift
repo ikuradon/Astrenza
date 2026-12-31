@@ -241,6 +241,7 @@ private struct NewRelayField: View {
         .keyboardType(.URL)
         .submitLabel(.done)
         .onSubmit { model.addRelay() }
+        .holdsWriting(!model.newRelay.isEmpty)
         .accessibilityLabel("New bootstrap relay")
         .accessibilityIdentifier("settings.newRelay")
       Button("Add") { model.addRelay() }
