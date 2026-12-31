@@ -13,12 +13,8 @@ struct PlanetKind: Sendable {
   static let all = [comet, night, ring, hare]
 
   /// The one that a throw between 0 and 1 picks, nil being today's planet.
-  static func picked(by chance: Double) -> PlanetKind? {
-    var left = chance
-    return all.first { kind in
-      defer { left -= kind.share }
-      return left < kind.share
-    }
+  static func picked(by chance: Double, _ often: HowOften = .asMeant) -> PlanetKind? {
+    often.pick(from: all, by: chance) { $0.share }
   }
 }
 
@@ -47,6 +43,8 @@ struct PlanetFilm: Sendable {
     let tint: PlanetTint
   }
 
+  /// Of the kind.
+  let name: String
   private let scenes: [Look: PlanetScene]
 
   init(_ kind: PlanetKind) {
@@ -55,7 +53,7 @@ struct PlanetFilm: Sendable {
       let scene = kind.draw(size)
       for tint in PlanetTint.allCases { scenes[Look(size: size, tint: tint)] = scene(tint) }
     }
-    self.scenes = scenes
+    (name, self.scenes) = (kind.name, scenes)
   }
 
   func scene(_ size: LoadingPlanet.Size, _ tint: PlanetTint) -> PlanetScene? { scenes[Look(size: size, tint: tint)] }

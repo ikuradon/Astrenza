@@ -12,6 +12,9 @@ import ZapCore
 /// Plain buttons that open a dialog or a menu of their own, never a `Menu`: a finger that rests on one for a moment
 /// could not scroll the list.
 struct HomeActionBar: View {
+  /// Larger symbols would only widen the gaps between the icons and the text above them.
+  static let font = Font.system(size: 15)
+
   let post: HomePost
   /// The row the post is in, when it is not the post's own: a repost's.
   var row: EventID?
@@ -68,8 +71,7 @@ private struct HomeActionButtons: View {
     .background { PostBarAnchorArea(anchor: anchor) }
     .buttonStyle(QuietButtonStyle())
     .disabled(writer == nil)
-    // Larger symbols would only widen the gaps between the icons and the text above them.
-    .font(.system(size: 15))
+    .font(HomeActionBar.font)
     .imageScale(.medium)
     .foregroundStyle(.secondary)
   }

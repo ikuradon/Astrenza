@@ -8,6 +8,8 @@ class MovingView: UIView {
   /// Seldom enough for a few steps a second, whatever the display could do.
   private static let frames = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 30)
 
+  private var counting: [Task<Void, Never>] = []
+
   override init(frame: CGRect) {
     super.init(frame: frame)
     isUserInteractionEnabled = false
@@ -29,6 +31,8 @@ class MovingView: UIView {
 
   /// Begins anew with what it shows now.
   @objc final func restart() {
+    for task in counting { task.cancel() }
+    counting = []
     stop()
     if window != nil, !isHidden { start(isStill: Stillness.isOn) }
   }
@@ -38,6 +42,30 @@ class MovingView: UIView {
 
   /// Takes every animation off the layers.
   func stop() {}
+
+  // MARK: - What was found
+
+  /// `surprise` is to be seen here in `seconds`. It counts as found (docs/spec.md, "The far side of the moon") when it
+  /// is on the screen then, or as soon as it comes there; nothing waits for one that was found before.
+  final func count(_ surprise: AppSurprise, after seconds: Double) {
+    guard !FarSide.shared.seen.contains(surprise) else { return }
+    counting.append(
+      Task { [weak self] in
+        try? await Task.sleep(for: .seconds(seconds))
+        while !Task.isCancelled, let isOnScreen = self?.isOnScreen {
+          if isOnScreen { return FarSide.shared.saw(surprise) }
+          // Below the end of the screen, in a list that somebody may still move.
+          try? await Task.sleep(for: .seconds(1))
+        }
+      })
+  }
+
+  private var isOnScreen: Bool {
+    guard let window, window.windowScene?.activationState == .foregroundActive else { return false }
+    return convert(bounds, to: window).intersects(window.bounds)
+  }
+
+  // MARK: - Layers
 
   /// Lets `layer` go through the steps of some of its values, by their key paths, again and again: one step after
   /// another without a way between, and all values together. Until `delay` seconds are over the layer has its own

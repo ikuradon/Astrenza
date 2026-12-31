@@ -214,7 +214,7 @@ struct LaunchPlanTests {
     #expect(diary.best == 0.19)
     #expect(diary.joke == .over && diary.icon == "Comet" && diary.planet == account && diary.left != nil)
     let taste = LaunchTaste(stands: 1.2, show: .joke(.own), opening: .land, jokes: .often)
-    taste.store(in: defaults)
+    defaults.set(taste.values, forKey: LaunchTaste.key)
     #expect(LaunchTaste.stored(in: defaults) == taste)
   }
 

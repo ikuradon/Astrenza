@@ -51,6 +51,16 @@ struct PlanetEyes {
     return looks.part((gaze.isShut ? wide * 2 : 0) + gaze.down * wide + gaze.across + far)
   }
 
+  /// Open, looking after the moon.
+  static var open: CGImage? {
+    guard let picture else { return nil }
+    let part = part(Gaze(across: 1, down: 1, isShut: false))
+    let (width, height) = (CGFloat(picture.width), CGFloat(picture.height))
+    return picture.cropping(
+      to: CGRect(x: part.minX * width, y: part.minY * height, width: part.width * width, height: part.height * height)
+        .integral)
+  }
+
   let layer = CALayer()
 
   init(cell: CGFloat) {

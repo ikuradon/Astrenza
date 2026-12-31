@@ -24,6 +24,15 @@ enum SmallMoment: String, CaseIterable {
     }
   }
 
+  /// Where one is chosen for all (docs/spec.md, "The far side of the moon").
+  var place: SurprisePlace? {
+    switch self {
+    case .heartPlanet, .heartMoon: .heart
+    case .repostMoon: .repost
+    case .linePlanet: nil
+    }
+  }
+
   /// How long it takes, in seconds.
   var length: Double {
     switch self {
@@ -35,16 +44,14 @@ enum SmallMoment: String, CaseIterable {
   }
 
   /// The one of `moments` that a throw between 0 and 1 picks. Nil is what their shares leave: today's look.
-  static func picked(from moments: [SmallMoment], by chance: Double) -> SmallMoment? {
-    var left = chance
-    return moments.first { moment in
-      defer { left -= moment.share }
-      return left < moment.share
-    }
+  static func picked(
+    from moments: [SmallMoment], by chance: Double, _ often: HowOften = .asMeant
+  ) -> SmallMoment? {
+    often.pick(from: moments, by: chance) { $0.share }
   }
 
   /// The one that plays now, if any.
-  @MainActor static func next(of moments: [SmallMoment]) -> SmallMoment? {
+  @MainActor static func next(of moments: [SmallMoment], farSide: FarSide = .shared) -> SmallMoment? {
     if Stillness.isOn { return nil }
     #if DEBUG
       let named = UserDefaults.standard.string(forKey: "AstrenzaMoments") ?? ""
@@ -52,7 +59,12 @@ enum SmallMoment: String, CaseIterable {
         return moment
       }
     #endif
-    return Chance.isOn ? picked(from: moments, by: .random(in: 0..<1)) : nil
+    if let place = moments.first?.place,
+      case .only(let moment) = farSide.choice(at: place, among: moments, name: \.rawValue)
+    {
+      return moment
+    }
+    return Chance.isOn ? picked(from: moments, by: .random(in: 0..<1), farSide.often) : nil
   }
 }
 
@@ -96,17 +108,18 @@ extension Binding<PostMoment?> {
 }
 
 extension View {
-  /// Plays `moment` over this symbol, whose room stays as it is.
-  @ViewBuilder func plays(_ moment: SmallMoment?) -> some View {
+  /// Plays `moment` over this symbol, whose room stays as it is. `counts`: it is found when it is seen here.
+  func plays(_ moment: SmallMoment?, counts: Bool = true) -> some View {
+    let surprise = counts ? moment.flatMap(AppSurprise.init) : nil
     // The planet has the heart's shape, but not its smooth edge. The heart is there again at once when the planet goes.
-    opacity(moment == .heartPlanet ? 0 : 1)
+    return opacity(moment == .heartPlanet ? 0 : 1)
       .animation(nil, value: moment)
       .background { if moment == .heartMoon { Surprise(.heartMoon(isBehind: true)) } }
       .overlay {
         switch moment {
-        case .heartPlanet: Surprise(.heartPlanet)
-        case .heartMoon: Surprise(.heartMoon(isBehind: false))
-        case .repostMoon: Surprise(.repostMoon)
+        case .heartPlanet: Surprise(.heartPlanet, counts: surprise)
+        case .heartMoon: Surprise(.heartMoon(isBehind: false), counts: surprise)
+        case .repostMoon: Surprise(.repostMoon, counts: surprise)
         case .linePlanet, nil: EmptyView()
         }
       }

@@ -190,7 +190,8 @@ struct CoveredAtLaunch: ViewModifier {
   }
 }
 
-private struct LaunchCoverView: View {
+/// The start itself, over whatever it gives way to.
+struct LaunchCoverView: View {
   let launch: LaunchRun
 
   var body: some View {

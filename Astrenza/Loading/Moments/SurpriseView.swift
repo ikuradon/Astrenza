@@ -6,10 +6,14 @@ import UIKit
 /// takes no touch and says nothing.
 struct Surprise: UIViewRepresentable {
   private let drawing: SurpriseDrawing
+  private let surprise: AppSurprise?
 
-  init(_ drawing: SurpriseDrawing) { self.drawing = drawing }
+  /// `counts`: what was found when it is seen here.
+  init(_ drawing: SurpriseDrawing, counts surprise: AppSurprise? = nil) {
+    (self.drawing, self.surprise) = (drawing, surprise)
+  }
 
-  func makeUIView(context: Context) -> SurpriseView { SurpriseView(drawing) }
+  func makeUIView(context: Context) -> SurpriseView { SurpriseView(drawing, counts: surprise) }
 
   func updateUIView(_ view: SurpriseView, context: Context) {}
 }
@@ -18,12 +22,22 @@ struct Surprise: UIViewRepresentable {
 struct SurpriseDrawing {
   /// Puts layers into `middle`, whose zero is the middle of the view, and lets them move, in the colours of `look`.
   let draw: @MainActor (_ middle: CALayer, _ look: UITraitCollection) -> Void
+  /// Set while a picture of one moment is made, in seconds from the beginning.
+  @MainActor private static var stillAt: Double?
+
+  /// Puts its layers into `middle` as they are at `time`.
+  @MainActor func drawStill(_ middle: CALayer, _ look: UITraitCollection, at time: Double) {
+    Self.stillAt = time
+    draw(middle, look)
+    Self.stillAt = nil
+  }
 
   /// Leads one of `layer`'s values through a moment as `value` says for each time, on whole steps as everything in a
   /// drawing of cells. After that the layer has its own value again.
   @MainActor static func play(
     _ layer: CALayer, _ path: String, lasting seconds: Double, _ value: (_ time: Double) -> Any
   ) {
+    if let stillAt { return layer.setValue(value(stillAt), forKeyPath: path) }
     let count = Int((seconds * 60).rounded())
     let values = (0..<count).map { value(Double($0) / 60) }
     MovingView.once(layer, path, through: values, lasting: seconds, isStepped: true)
@@ -55,10 +69,11 @@ struct SurpriseDrawing {
 /// left anywhere, and nothing runs that nobody sees (decision 0011). Where nothing moves to please there are none.
 final class SurpriseView: MovingView {
   private let drawing: SurpriseDrawing
+  private let surprise: AppSurprise?
   let middle = CALayer()
 
-  init(_ drawing: SurpriseDrawing) {
-    self.drawing = drawing
+  init(_ drawing: SurpriseDrawing, counts surprise: AppSurprise? = nil) {
+    (self.drawing, self.surprise) = (drawing, surprise)
     super.init(frame: .zero)
     layer.addSublayer(middle)
     registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in view.restart() }
@@ -75,7 +90,9 @@ final class SurpriseView: MovingView {
   }
 
   override func start(isStill: Bool) {
-    if !isStill { drawing.draw(middle, traitCollection) }
+    if isStill { return }
+    drawing.draw(middle, traitCollection)
+    if let surprise { count(surprise, after: 0.1) }
   }
 
   override func stop() { middle.sublayers = nil }

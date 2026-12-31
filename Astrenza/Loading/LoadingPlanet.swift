@@ -50,9 +50,11 @@ struct LoadingPlanet: View {
   var wait: PictureWait?
   /// How much of it is there: so much of the orbit is lit. Nil: nobody knows.
   var share: LoadingShare?
+  /// Which planet it is: the one of all others, but on the page where one is chosen.
+  var pick = PlanetPick.shared
 
   var body: some View {
-    Drawing(size: size, isOnPicture: isOnPicture, wait: wait, part: share?.part)
+    Drawing(size: size, isOnPicture: isOnPicture, wait: wait, part: share?.part, pick: pick)
       .frame(width: size.room.width, height: size.room.height)
       .accessibilityElement()
       .accessibilityLabel("Loading")
@@ -64,8 +66,9 @@ struct LoadingPlanet: View {
     let isOnPicture: Bool
     let wait: PictureWait?
     let part: Double?
+    let pick: PlanetPick
 
-    func makeUIView(context: Context) -> LoadingPlanetView { LoadingPlanetView(size: size, wait: wait) }
+    func makeUIView(context: Context) -> LoadingPlanetView { LoadingPlanetView(size: size, wait: wait, pick: pick) }
 
     func updateUIView(_ view: LoadingPlanetView, context: Context) {
       view.tintColor = isOnPicture ? .white : nil
@@ -251,7 +254,13 @@ final class LoadingPlanetView: MovingView {
     let depths = scene.way.map { Self.depth(isBehind: $0.isBehind) }
     Self.turn(
       moon, through: ["position": scene.way.map(\.point), "zPosition": depths], lasting: scene.lap, after: flight)
-    if [.small, .regular].contains(size), scene.isIcon { eyes.wait(for: scene, of: orbit, after: flight) }
+    let hasEyes = [.small, .regular].contains(size) && scene.isIcon && FarSide.shared.hasSurprises
+    if hasEyes { eyes.wait(for: scene, of: orbit, after: flight) }
+    guard isTurning, pick === PlanetPick.shared else { return }
+    if let kind = film.flatMap({ AppSurprise(planet: $0.name) }) {
+      count(kind, after: flight + (wait == nil ? 0.5 : PictureWait.patience + 0.5))
+    }
+    if hasEyes { count(.eyes, after: flight + PlanetEyes.opens + 0.2) }
   }
 
   override func stop() {
