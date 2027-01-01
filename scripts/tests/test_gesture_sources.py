@@ -44,6 +44,7 @@ VIEWER_ALT_TEXT = os.path.join("Astrenza", "Account", "ViewerAltText.swift")
 LIST_PULL = os.path.join("Astrenza", "Loading", "ListPull.swift")
 COMPOSER_TOOLS = os.path.join("Astrenza", "Account", "ComposerTools.swift")
 COMPOSER_PEOPLE = os.path.join("Astrenza", "Account", "ComposerPeople.swift")
+COMPOSER_PREVIEW = os.path.join("Astrenza", "Account", "ComposerPreview.swift")
 COMPOSER_LETTERS = os.path.join("Astrenza", "Account", "ComposerLetters.swift")
 EMOJI_GRID = os.path.join("Astrenza", "Account", "Reactions", "EmojiGrid.swift")
 EMOJI_INDEX = os.path.join("Astrenza", "Account", "Reactions", "EmojiIndex.swift")
@@ -79,6 +80,7 @@ ALLOWED = {
     COMPOSER_PEOPLE: re.compile(r"\bScrollView\s*[({]"),
     COMPOSER_LETTERS: re.compile(r"\bScrollView\s*[({]"),
     # In a sheet of their own or in the keyboard's place.
+    COMPOSER_PREVIEW: re.compile(r"\bScrollView\s*[({]"),
     EMOJI_GRID: re.compile(r"\bScrollView\s*[({]"),
     EMOJI_INDEX: re.compile(r"\bScrollView\s*[({]"),
     COMPOSER_TEXT_EDIT: re.compile(r"\bUITextView\b"),

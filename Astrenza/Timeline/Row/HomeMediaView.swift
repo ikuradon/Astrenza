@@ -22,6 +22,7 @@ struct HomeMediaView: View {
   var layout: HomeMediaLayout?
   @Environment(\.timelineRowActions) private var actions
   @Environment(\.rowLook) private var look
+  @Environment(\.draftPictures) private var drafted
 
   static let cornerRadius: CGFloat = 8
   /// Under a load button's white label, as the badges: it lies on any colours a blurhash has.
@@ -32,7 +33,7 @@ struct HomeMediaView: View {
       let display = ResolverDisplay.shared
       let use = HomeMedia.use(count: media.count)
       let waiting = HomeMedia.waitingForTap(
-        media, ready: { !display.waitsForTap($0, $1) }, loadable: HomeTimelineSource.isLoadable)
+        media, ready: { isDrafted($0) || !display.waitsForTap($0, $1) }, loadable: HomeTimelineSource.isLoadable)
       let shown = Array(media.prefix(HomeMediaLayout.shownTiles))
       // Where the full-screen viewer's picture comes from and goes back to.
       let place = MediaPlace(row: row ?? post.id, post: post.id)
@@ -40,8 +41,9 @@ struct HomeMediaView: View {
         ForEach(Array(shown.enumerated()), id: \.offset) { index, item in
           let more = index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0
           let tile = HomeMediaTile(
-            item: item, use: use, picture: item.isVideo ? nil : display.image(item.url, use),
-            isComing: !item.isVideo && display.isComing(item.url, use), blurhash: post.blurhash(of: item),
+            item: item, use: use, picture: item.isVideo ? nil : picture(item.url, use),
+            isComing: !item.isVideo && !isDrafted(item.url) && display.isComing(item.url, use),
+            blurhash: post.blurhash(of: item),
             size: post.pictureSize(of: item), more: more,
             cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
           if let viewer = MediaViewerItem(media: media, tapped: index, plays: more == 0, place: place) {
@@ -81,6 +83,24 @@ struct HomeMediaView: View {
       }
     }
   }
+
+  private func isDrafted(_ url: String) -> Bool { drafted?.addresses.contains(url) == true }
+
+  private func picture(_ url: String, _ use: ImageUse) -> DecodedImage? {
+    isDrafted(url) ? drafted?.images[url] : ResolverDisplay.shared.image(url, use)
+  }
+}
+
+/// The pictures of posts that are still being written, which are on this device alone: nothing is asked for the
+/// addresses the posts have for them so far.
+struct DraftPictureSet {
+  var addresses: Set<String> = []
+  /// By address; none for one whose file cannot be read.
+  var images: [String: DecodedImage] = [:]
+}
+
+extension EnvironmentValues {
+  @Entry var draftPictures: DraftPictureSet?
 }
 
 /// One box or tile: its picture cropped into it, else its blurhash, else grey; a video's play symbol; the badges,

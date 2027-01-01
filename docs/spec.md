@@ -904,6 +904,8 @@ as soon as a relay brings it.
   blurred, under the Load button. A link shows its card after a tap, too, and one whose page was read before has it
   without a tap in every list opened after that. Through the user's own preview server both load without a tap there
   ("Preview server").
+- The preview of a post that is being written ("The composer") asks no relay and reads no linked page. Of its pictures
+  those of people, emoji and a quoted post load as in any list, and none of the post's own, which are here already.
 - Tabs: Home, Mentions, Messages, Search, Profile, in the order the user gives them ("Tabs"). They are those of the
   account shown.
 - Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on
@@ -1181,6 +1183,11 @@ The first thing after the first release. An account opened with an npub stays re
   post does not go to the relays they read. The one a reply answers can be left out too. The name in the text stays a link,
   and the reply an answer to that post. The page says that the name still stands in the post, for everybody to read.
 - **"Mention" in a profile's menu** opens the composer with that person.
+- **"Preview" in the menu shows the post as a list will show it**, a thread with all its posts: the emoji as pictures, the
+  names as links, the pictures, the cover of a warning and the quoted post. It is made from what is on this device:
+  nothing is uploaded, published or looked up. Only the pictures of people, emoji and a quoted post in it load, on mobile
+  data at a tap. "Show" and "Read more" work, its buttons and links do nothing, and "Done" leads back to the text. A text
+  that would be refused says so instead.
 - **The app changes the text only at a tap**, and that can be undone like something typed. While the keyboard converts
   Japanese, the text is the keyboard's.
 
@@ -1259,6 +1266,10 @@ The first thing after the first release. An account opened with an npub stays re
   makes them narrow.
 - People come from the profiles on this device, by name and by NIP-05 address, twenty at most. The account's last 500
   posts say whom it wrote to and which hashtags it used. Their pictures load as in every other list of people.
+- In the preview a link has the plain card with its address, and a line says that it is filled in once the post is out. A
+  quoted post that is not on this device is only "Quoted post". The posts of a thread stand under each other with the line
+  between them, without "Replying to", and each has the time "now".
+- There is no preview that is always there under the text: over the keyboard there is no room for it.
 - The warning and its reason are kept with the draft. A warning without a reason is not kept when there is neither text
   nor picture. Emptying the text does not take it off a picture.
 - "Mention" goes on with the draft of a new post when there is one: the person comes at its end. Closing the composer

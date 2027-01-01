@@ -18543,6 +18543,27 @@
         }
       },
       "comment" : "VoiceOver: a person's picture among the emoji used last"
+    },
+    "Preview" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレビュー"
+          }
+        }
+      },
+      "comment" : "The post being written, as a list will show it"
+    },
+    "Link cards are filled in once the post is out." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクカードの内容は、投稿したあとで読み込みます。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

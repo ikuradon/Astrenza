@@ -17,6 +17,7 @@ struct ComposerMenu: View {
   @State private var isDeleting = false
   @State private var isRemovingPost = false
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.openComposerPreview) private var openPreview
 
   init(
     model: ComposerModel, canAddPictures: Bool, pick: @escaping (ComposerPictureSource) -> Void,
@@ -41,7 +42,12 @@ struct ComposerMenu: View {
         // there can be, too.
         PasteButton(supportedContentTypes: [.item], payloadAction: paste)
       }
-      Section { ComposerProtectionSwitch(model: model) }
+      Section {
+        ComposerProtectionSwitch(model: model)
+        Button("Preview", systemImage: "rectangle.and.text.magnifyingglass") { openPreview.handler() }
+          .disabled(!model.canPost)
+          .accessibilityIdentifier("composer.preview")
+      }
       Section {
         if model.canRemovePost {
           Button("Remove this post", systemImage: "minus") {

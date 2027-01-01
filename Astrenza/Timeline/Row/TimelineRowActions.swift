@@ -17,19 +17,23 @@ struct TimelineRowActions: Sendable {
   private let opensNote: @MainActor @Sendable (PostName, NoteHints?) -> Void
   /// A tap on a hashtag, in lower case: the list of the posts that have it.
   let openHashtag: @MainActor @Sendable (String) -> Void
+  /// A tap on a web link, or on its card.
+  let openWeb: @MainActor @Sendable (URL) -> Void
 
   init(
     perform: @escaping @MainActor @Sendable (TimelineRowAction) -> Void,
     openAuthor: @escaping @MainActor @Sendable (PublicKey) -> Void,
     openMedia: @escaping @MainActor @Sendable (MediaViewerItem) -> Void = { _ in },
     openNote: @escaping @MainActor @Sendable (PostName, NoteHints?) -> Void = { _, _ in },
-    openHashtag: @escaping @MainActor @Sendable (String) -> Void = { _ in }
+    openHashtag: @escaping @MainActor @Sendable (String) -> Void = { _ in },
+    openWeb: @escaping @MainActor @Sendable (URL) -> Void = { WebLinks.open($0) }
   ) {
     self.perform = perform
     self.openAuthor = openAuthor
     self.openMedia = openMedia
     opensNote = openNote
     self.openHashtag = openHashtag
+    self.openWeb = openWeb
   }
 
   static let none = TimelineRowActions(perform: { _ in }, openAuthor: { _ in })

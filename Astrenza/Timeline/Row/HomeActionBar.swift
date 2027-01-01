@@ -85,7 +85,8 @@ private struct HomeActionButtons: View {
   }
 
   @ViewBuilder private var zap: some View {
-    if ZapFeature.isOn, !isOwn, post.profile?.takesZaps == true {
+    // Without a writer nobody can say that the post is not the account's own.
+    if ZapFeature.isOn, writer != nil, !isOwn, post.profile?.takesZaps == true {
       Button {
         writer?.zap(post.author, for: post.id)
       } label: {
