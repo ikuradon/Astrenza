@@ -8,21 +8,22 @@ extension ComposerModel {
   }
 }
 
-/// In the menu, with what it means below its name: whom somebody answers may never see it.
+/// In the menu, with what it means below its name: whom the post is for may never see it.
 struct ComposerProtectionSwitch: View {
   @Bindable var model: ComposerModel
 
   var body: some View {
     Toggle(isOn: $model.isProtected) {
       Label("Protect this post", systemImage: ProtectedMark.symbol)
-      Text("Only on your own relays. People you answer see it only there.")
+      Text("Only on your own relays. People you answer or name see it only there.")
     }
     .disabled(!model.isOpen || model.isPosting)
     .accessibilityIdentifier("composer.protect")
   }
 }
 
-/// While it is on, as the menu that says so is closed.
+/// While it is on, as the menu that says so is closed. A new post says as much as a reply from the start: a line that
+/// comes with the first name would move what is written.
 struct ComposerProtectedNote: View {
   let model: ComposerModel
   /// One line has to do.
@@ -31,11 +32,13 @@ struct ComposerProtectedNote: View {
   var body: some View {
     if model.isProtected {
       Label {
-        if isShort || model.subjectID == nil {
-          Text("Protected: sent to your own relays only.").lineLimit(isShort ? 1 : nil).minimumScaleFactor(
-            isShort ? 0.7 : 1)
+        if isShort {
+          Text("Protected: sent to your own relays only.").lineLimit(1).minimumScaleFactor(0.7)
         } else {
-          Text("Protected: sent to your own relays only. Whoever you answer or quote sees it only if they read there.")
+          Text(
+            """
+            Protected: sent to your own relays only. Whoever you answer, name or quote sees it only if they read there.
+            """)
         }
       } icon: {
         Image(systemName: ProtectedMark.symbol)

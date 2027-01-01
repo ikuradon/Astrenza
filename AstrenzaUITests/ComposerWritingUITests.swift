@@ -149,7 +149,7 @@ final class ComposerWritingUITests: XCTestCase {
     }
   }
 
-  /// The post is protected, which the composer says; then nobody reposts it, and every place says why.
+  /// The post is protected, which the composer says, and who may miss it; then nobody reposts it, and every place says why.
   @MainActor
   func testAProtectedPost() {
     for (name, app) in [("english", XCUIApplication.inEnglish()), ("japanese", .inJapanese())] {
@@ -165,7 +165,7 @@ final class ComposerWritingUITests: XCTestCase {
       sleep(1)
       attach(app, "protect-\(name)-menu")
       protect.tap()
-      XCTAssertTrue(app.descendants(matching: .any)["composer.protected"].waitForExistence(timeout: 5))
+      XCTAssertTrue(says(app, name == "english" ? "name or quote" : "メンション"))
       sleep(1)
       attach(app, "protect-\(name)-composer")
       app.buttons["composer.post"].tap()
@@ -203,6 +203,14 @@ final class ComposerWritingUITests: XCTestCase {
       attach(app, "protect-\(name)-relays")
       app.terminate()
     }
+  }
+
+  /// The line that stays while a post is protected.
+  @MainActor
+  private func says(_ app: XCUIApplication, _ words: String) -> Bool {
+    app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier == 'composer.protected' AND label CONTAINS %@", words)).firstMatch
+      .waitForExistence(timeout: 5)
   }
 
   /// Whom a protected answer is for may never see it: the line that stays says so, also with the largest text, and there

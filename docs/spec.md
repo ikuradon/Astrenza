@@ -1229,8 +1229,9 @@ The first thing after the first release. An account opened with an npub stays re
 - No relay is asked where the people in it read, as that would tell whom it is for. Its deletion names nobody either.
 - It is no secret: whoever reads those relays can read it, and not every relay and app keeps to the mark.
 - A quote is a link and holds nothing of the post, so it stays possible.
-- With the largest text and pictures the composer's line is one line, also in a reply or a quote, and the post it answers
-  or quotes shows a line less, so that there is room to write.
+- The composer's line says of a new post, too, that whoever it names may not see it, before anybody is named: it would move
+  the text if it grew with the first name. With the largest text and pictures it is one line and says only where the post
+  goes, and the post that is answered or quoted shows a line less, so that there is room to write.
 
 ### Pictures in a post
 

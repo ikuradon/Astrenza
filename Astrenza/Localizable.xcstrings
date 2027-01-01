@@ -17710,22 +17710,22 @@
       },
       "comment" : "A style of letters, read by VoiceOver"
     },
-    "Only on your own relays. People you answer see it only there." : {
+    "Only on your own relays. People you answer or name see it only there." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分のリレーだけに送ります。返信の相手も、そこでしか読めません。"
+            "value" : "自分のリレーだけに送ります。返信などの相手もそこでしか読めません。"
           }
         }
       }
     },
-    "Protected: sent to your own relays only. Whoever you answer or quote sees it only if they read there." : {
+    "Protected: sent to your own relays only. Whoever you answer, name or quote sees it only if they read there." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保護: 自分の書き込み用リレーだけに送ります。返信や引用の相手には、そのリレーを読んでいる場合だけ届きます。"
+            "value" : "保護: 自分の書き込み用リレーだけに送ります。返信やメンション、引用の相手も、そこでしか読めません。"
           }
         }
       }
