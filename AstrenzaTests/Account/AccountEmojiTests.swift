@@ -186,4 +186,24 @@ struct AccountEmojiTests {
     await emoji.readLists()
     #expect(bed.notFound == 0)
   }
+
+  /// With "My relays only" the second question has nobody to ask, by design. That says something of a set only when the
+  /// first one was answered: relays that were silent are asked again with the sheet, and nothing is called missing.
+  @Test func nobodyElseToAskIsNoAnswerWhenTheOwnRelaysWereSilent() async {
+    let bed = await Bed(naming: ["gone"], holding: [])
+    let (sync, emoji) = (bed.sync, bed.writer.emoji)
+    let silent = QueryPartialReason.stopped(RelayURL("wss://silent.example.com"), .stalled(.unreachable))
+    let nobody = FakeSync.QueryAnswer(end: .partial([.noRelay]))
+    await sync.setOtherAnswers([.init(end: .partial([silent])), .init(end: .partial([silent])), nobody])
+    await emoji.open()
+    #expect(bed.notFound == 0)
+    #expect(await sync.queries.count == 3)
+
+    await sync.setOtherAnswers([FakeSync.QueryAnswer(), FakeSync.QueryAnswer(), nobody])
+    await emoji.open()
+    #expect(bed.notFound == 1)
+    #expect(await sync.queries.count == 6)
+    await emoji.open()
+    #expect(await sync.queries.count == 6)
+  }
 }

@@ -107,7 +107,8 @@ final class AccountEmoji {
     guard !missing.isEmpty else { return found }
     var question = Self.question(for: missing, areOwn: false)
     question.asksOwnRelays = true
-    return await isAnswered(question, by: sync) ? found + missing : found
+    // With "My relays only" there is nobody else to ask, which says something only when those relays answered.
+    return await isAnswered(question, by: sync, hasNobodyElse: isKnown) ? found + missing : found
   }
 
   private static func question(for sets: [EventCoordinate], areOwn: Bool) -> QuerySpec {
@@ -129,14 +130,14 @@ final class AccountEmoji {
   }
 
   /// Whether one of the relays asked answered. Some list always names a relay that is gone: waiting for that one's word
-  /// would ask all of them each time the sheet opens. With "My relays only" there is nobody else, which is an answer.
-  private func isAnswered(_ spec: QuerySpec, by sync: any AccountSync) async -> Bool {
+  /// would ask all of them each time the sheet opens. `hasNobodyElse`: that no relay is there to ask is an answer too.
+  private func isAnswered(_ spec: QuerySpec, by sync: any AccountSync, hasNobodyElse: Bool = false) async -> Bool {
     var isAnswered = false
     for await update in await sync.query(spec, readsLocal: false) {
       switch update {
       case .answered(let answers): isAnswered = isAnswered || !answers.answered.isEmpty
       case .ended(.complete): return true
-      case .ended(.partial(let reasons)): return isAnswered || spec.asksOwnRelays && reasons.contains(.noRelay)
+      case .ended(.partial(let reasons)): return isAnswered || hasNobodyElse && reasons.contains(.noRelay)
       case .local, .stored, .found: break
       }
     }
