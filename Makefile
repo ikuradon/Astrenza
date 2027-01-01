@@ -176,10 +176,11 @@ test-ui:
 	$(MAKE) test-app TEST_ONLY=AstrenzaUITests
 
 # A short round through the whole app before a pull request, some six minutes: the screen tests that open every tab and
-# the places where a break hurts most. All of them (`make test-ui`, hours) run once a day on the newest branch. None here
-# takes longer than a minute, and a new one takes the place of another: a private key opens an account, Home at the place
-# that was read, new posts above it, a post's page, a reaction, a repost, a post with pictures, a message, the search, the
-# own profile, a notification, the pages of the settings, Home in Japanese, and a profile at a large text size.
+# the places where a break hurts most. All of them (`make test-ui`, about an hour) run once a day on the newest branch.
+# None here takes longer than a minute, and a new one takes the place of another: a private key opens an account, Home at
+# the place that was read, new posts above it, a post's page, a reaction, a repost, a post with pictures, a message, the
+# search, the own profile, a notification, the pages of the settings, Home in Japanese, and a profile at a large text
+# size.
 SMOKE_TESTS := $(addprefix AstrenzaUITests/, \
   WritingUITests/testAPrivateKeyOpensAnAccountThatCanWrite \
   HomeTimelineUITests/testARelaunchRestoresTheReadingPosition \

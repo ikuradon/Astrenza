@@ -24,7 +24,9 @@ had no way to read a long post to its end. So:
   deleted when the behaviour they describe is no longer wanted.
 - **A screen test is the last resort.** A unit test costs milliseconds, a screen test half a minute on every run from
   then on. Write one only for what a finger and a real layout can show: a place that holds, a gesture, a keyboard, a
-  sheet, the order in which things open. Texts, switches and looks belong to unit tests.
+  sheet, the order in which things open. Texts, switches and looks belong to unit tests, and a step that fits into the
+  walk of a test that is there goes there. None only takes pictures: look at a new screen once in the dark, in Japanese
+  and with large text, while you build it.
 - **One review, one round of fixes.** Fix what loses data, crashes, moves the post being read or breaks a line of the
   spec. Put the rest in the pull request under "Known limits".
 - **The timeline's test tools are frozen**: the probe, the gate, the strict checkers and the replay get no new
@@ -160,7 +162,7 @@ make test-app TEST_ONLY=AstrenzaTests/SomeSuite   # app unit tests, one suite; T
 make check                      # lint, package tests, app unit tests without the slow timeline suites
 make test-timeline              # the slow timeline suites, with the checks of their own tools (not in CI)
 make test-smoke                 # a short round through the whole app: some six minutes
-make test-ui                    # all screen tests, about three hours
+make test-ui                    # all screen tests, about an hour
 make test-scripts               # tests of the scripts
 make check-release-symbols      # the Release app contains no test or debug module
 make gate-local DESTINATION='platform=iOS Simulator,id=<UDID>'   # the live timeline gate, 21 to 38 minutes
