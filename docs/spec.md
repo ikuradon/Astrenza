@@ -784,8 +784,8 @@ as soon as a relay brings it.
   - **Writing is not reading**: a post goes to the account's write relays, and a reply, a reaction or a message also to
     where its receiver reads. Nobody would see it otherwise. The account's own lists are looked for before they are
     written, as below.
-  - The account's own lists are asked of the relays it writes to as well: these are its own too, and another app leaves
-    a change there.
+  - The account's own lists and the sets of emoji it made are asked of the relays it writes to as well: these are its
+    own too, and another app leaves a change there.
 - With it, people who never publish to those relays are missing. The setting says so before it is saved, with the number
   of followed people of whom nothing from the last 30 days was found there, and "Relay diagnostics" lists them. A post
   that cannot be found says in its place that only the account's own relays were asked.

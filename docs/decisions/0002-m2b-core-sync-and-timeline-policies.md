@@ -601,8 +601,9 @@ not. So the rule sits where every read has to pass, and nobody who wants to read
 
 - **`ReadRule`** (pure) says whether a request may go to a relay, by the request alone: its kinds, authors, tags and
   search words. The exceptions are in it, each as narrow as its reason: any search; kind 1059 for the account on the
-  relays of its kind 10050; the account's own replaceable lists on its write relays and the index relays; the account's
-  kind 10002 on the bootstrap relays. One filter that is not allowed holds back the whole request.
+  relays of its kind 10050; the account's own replaceable lists on its write relays and the index relays; its lists of
+  people and sets of emoji, and the kind 5 events that name one of those by its address, on its write relays alone; the
+  account's kind 10002 on the bootstrap relays. One filter that is not allowed holds back the whole request.
 - **The newest own list, before it is changed** (`Sync.newest`), is looked for as in the other mode, because that belongs
   to writing: the change goes to the index relays with a newer date, and would replace a version there that this device
   never saw. When the relays of the stored kind 10002 are gone, the bootstrap relays are the only way to a new one. So

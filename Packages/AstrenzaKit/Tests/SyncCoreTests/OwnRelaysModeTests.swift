@@ -46,7 +46,15 @@ struct OwnRelaysModeTests {
     #expect(Self.rule.allows([search], on: Self.boot))
     #expect(Self.rule.allows([wraps], on: Self.inbox) && !Self.rule.allows([wraps], on: Self.write))
     #expect(Self.rule.allows([record], on: Self.write) && !Self.rule.allows([record], on: Self.inbox))
+    func deletions(of kind: Int) -> Filter {
+      Filter(authors: [me], kinds: [5], tagValues: ["a": ["\(kind):\(me.hex):name"]])
+    }
+    for own in [Filter(authors: [me], kinds: [30_030]), deletions(of: 30_030)] {
+      #expect(Self.rule.allows([own], on: Self.write), "\(own)")
+      #expect([Self.inbox, Self.boot, Self.index].allSatisfy { !Self.rule.allows([own], on: $0) }, "\(own)")
+    }
     let others = [
+      Filter(authors: [me], kinds: [5]), deletions(of: 30_023),
       Filter(authors: [me], kinds: [1]), Filter(authors: [Fix.account], kinds: [3]), Filter(authors: [me]),
       Filter(kinds: [1_059], tagValues: ["p": [me.hex, Fix.account.hex]]), Filter(ids: []),
     ]

@@ -118,6 +118,23 @@ struct SyncShellOwnListTests {
     }
   }
 
+  /// The sets of emoji the account made, and its word that one is deleted, are as much its own as its lists are.
+  @Test(arguments: [SyncSettings.Mode.outbox, .ownRelays])
+  func itsSetsOfEmojiAreFoundOnWhicheverRelayHasThem(mode: SyncSettings.Mode) async throws {
+    let bed = try await Self.world(mode: mode)
+    let deleted = EventCoordinate(kind: 30_030, pubkey: Fix.account.publicKey, identifier: "dogs").description
+    let set = Fix.account.sign(createdAt: Fix.now - 10, kind: 30_030, tags: [["d", "cats"]], content: "")
+    let deletion = Fix.account.sign(createdAt: Fix.now - 10, kind: 5, tags: [["a", deleted]], content: "")
+    bed.network.store([set], on: Self.written[3])
+    bed.network.store([deletion], on: Self.written[5])
+    for (kind, tags) in [(30_030, ["d": ["cats"]]), (5, ["a": [deleted]])] {
+      await OwnRelays.end(.ownLists([kind], of: Fix.account.publicKey, tags: tags), in: bed)
+      let asked = OwnRelays.requests(bed).filter { $0.value.contains { $0.kinds == [kind] } }
+      #expect(Set(asked.keys) == Set(Self.written + [Self.read]), "kind \(kind)")
+    }
+    #expect(try bed.store.event(id: set.id) == set && bed.store.event(id: deletion.id) == deletion)
+  }
+
   /// The lists of people that one relay has are told while another one says nothing, and that one is named then.
   @Test func theListsOfPeopleThatCameAreToldAtOnce() async throws {
     let list = Fix.account.sign(createdAt: Fix.now - 10, kind: 30_000, tags: [["d", "friends"]], content: "")
