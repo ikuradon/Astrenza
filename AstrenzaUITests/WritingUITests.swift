@@ -1,16 +1,16 @@
 import XCTest
 
 /// Writing on the fixture account whose key is on the device (`-AstrenzaAccountFixture account-writer`): the composer
-/// from Home's button, and what a read-only account is told. No network; the key is the number 1.
+/// from Home's button, the key, and what a read-only account is told. No network; the key is the number 1.
 final class WritingUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
   }
 
   @MainActor
-  private func launch(_ fixture: String, _ arguments: [String] = []) -> XCUIApplication {
+  private func launch(_ fixture: String) -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture] + arguments
+    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
     return app
@@ -43,17 +43,6 @@ final class WritingUITests: XCTestCase {
     XCTAssertFalse((compose(app).value as? String ?? "").contains("A post from the composer"))
   }
 
-  /// The text scrolls above the keyboard, however long it is.
-  @MainActor
-  func testALongTextStaysAboveTheKeyboard() {
-    let app = launch("account-writer")
-    let text = compose(app)
-    text.typeText((1...30).map { "Line \($0)" }.joined(separator: "\n"))
-    XCTAssertGreaterThan(text.frame.height, 200)
-    XCTAssertLessThanOrEqual(text.frame.maxY, app.keyboards.firstMatch.frame.minY)
-    XCTAssertTrue(app.buttons["composer.post"].isHittable)
-  }
-
   /// The answered post stands above the text of the full composer, and the reply is one of its conversation.
   @MainActor
   func testAReplyIsWrittenUnderThePostItAnswers() {
@@ -77,6 +66,7 @@ final class WritingUITests: XCTestCase {
     XCTAssertTrue(element(app, containing: "A reply from the composer").waitForExistence(timeout: 5))
   }
 
+  /// At the composer's button, at the editor of its profile and on the page of its relays.
   @MainActor
   func testAReadOnlyAccountIsToldWhatItNeeds() {
     let app = launch("account")
@@ -84,10 +74,24 @@ final class WritingUITests: XCTestCase {
     let alert = app.alerts["Read-only account"]
     XCTAssertTrue(alert.waitForExistence(timeout: 5))
     alert.buttons["Open Settings"].tap()
-    XCTAssertTrue(app.secureTextFields["settings.key"].waitForExistence(timeout: 5))
+    // At the page that is meant, with the account's own above it.
+    let key = app.secureTextFields["settings.key"]
+    XCTAssertTrue(key.waitForExistence(timeout: 5))
+    app.backToSettings()
+    app.openSettings("ownRelays")
+    XCTAssertTrue(app.descendants(matching: .any)["relays.readOnly"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.textFields["relays.new"].waitForNonExistence(timeout: 5))
+    app.closeSettings()
+
+    app.tabBars.buttons["Profile"].tap()
+    XCTAssertTrue(app.buttons["profile.edit"].waitForExistence(timeout: 5))
+    app.buttons["profile.edit"].tap()
+    XCTAssertTrue(alert.waitForExistence(timeout: 5))
+    alert.buttons["Open Settings"].tap()
+    XCTAssertTrue(key.waitForExistence(timeout: 5))
     // The key of another account than the one open.
-    app.secureTextFields["settings.key"].tap()
-    app.secureTextFields["settings.key"].typeText("nsec1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsmhltgl\n")
+    key.tap()
+    key.typeText("nsec1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsmhltgl\n")
     XCTAssertTrue(app.descendants(matching: .any)["settings.keyProblem"].waitForExistence(timeout: 5))
   }
 

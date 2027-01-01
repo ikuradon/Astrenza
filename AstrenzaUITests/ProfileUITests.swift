@@ -1,8 +1,8 @@
 import XCTest
 
 /// Profiles on the synthetic fixture (`-AstrenzaAccountFixture account`, debug builds; decision 0002, "Profiles"): a
-/// row's name opens its author's profile and coming back leaves Home's post being read where it was; the Profile tab
-/// shows the account's own profile, its two lists, and keeps its place across tabs; the bio's "more" and "less". No
+/// row's name opens its author's profile, which keeps its place across tabs, and coming back leaves Home's post being
+/// read where it was; the Profile tab shows the account's own profile, its two lists, and keeps its place too. No
 /// network; synthetic posts only.
 final class ProfileUITests: XCTestCase {
   override func setUp() {
@@ -58,7 +58,7 @@ final class ProfileUITests: XCTestCase {
   }
 
   /// Home's post being read, a row's name tapped (its author's profile pushed), the profile's list scrolled, and back:
-  /// the post is at the same place within 1 pt, twice.
+  /// the post is at the same place within 1 pt, twice. The first time another tab is shown in between.
   @MainActor
   func testOpeningAProfileFromHomeAndComingBackKeepsTheReadingPosition() throws {
     let app = launch()
@@ -71,10 +71,13 @@ final class ProfileUITests: XCTestCase {
     let read = try XCTUnwrap(topPost(home), "no post wholly in the list")
     attach(app, "home-before")
     for round in 1...2 {
-      // A name between the bars: one under the navigation bar counts as hittable, but the bar takes the tap.
+      // A name between the bars: one under the navigation bar counts as hittable, but the bar takes the tap. Somebody's
+      // with a profile, which the writer of the reposted note has not.
       let top = app.navigationBars.firstMatch.frame.maxY
       let bottom = app.tabBars.firstMatch.frame.minY
-      let name = home.buttons.matching(identifier: "row.name").allElementsBoundByIndex.first {
+      let names = home.buttons.matching(identifier: "row.name")
+        .matching(NSPredicate(format: "label CONTAINS 'Example Author'"))
+      let name = names.allElementsBoundByIndex.first {
         $0.frame.minY > top + 4 && $0.frame.maxY < bottom - 4
       }
       try XCTUnwrap(name, "round \(round): no row's name to tap").tap()
@@ -82,7 +85,7 @@ final class ProfileUITests: XCTestCase {
       XCTAssertTrue(header.waitForExistence(timeout: 10), "round \(round): no profile opened")
       XCTAssertTrue(element(app, containing: "Example Author").waitForExistence(timeout: 5))
       attach(app, "profile-\(round)")
-      list(app).swipeUp(velocity: .slow)
+      if round == 1 { try showAnotherTabAndComeBack(app) } else { list(app).swipeUp(velocity: .slow) }
       app.navigationBars.buttons.element(boundBy: 0).tap()
       XCTAssertTrue(home.waitForExistence(timeout: 10))
       let shown = text(app, beginning: read.prefix)
@@ -92,43 +95,30 @@ final class ProfileUITests: XCTestCase {
     attach(app, "home-after")
   }
 
-  /// A pushed profile with its bio open, scrolled, then another tab and back, twice: the post being read stays within
-  /// 1 pt and the bio stays open (the pushed screen's model and run live with the tabs, not with the screen).
+  /// The pushed profile with its bio open, scrolled, then another tab and back: the post being read stays within 1 pt
+  /// and the bio stays open (the pushed screen's model and run live with the tabs, not with the screen).
   @MainActor
-  func testAPushedProfileKeepsItsPlaceAndItsOpenBioAcrossTabs() throws {
-    let app = launch()
-    let home = app.descendants(matching: .any)["timeline.list"]
-    XCTAssertTrue(home.waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
-    let top = app.navigationBars.firstMatch.frame.maxY
-    let bottom = app.tabBars.firstMatch.frame.minY
-    let name = home.buttons.matching(identifier: "row.name").allElementsBoundByIndex.first {
-      $0.frame.minY > top + 4 && $0.frame.maxY < bottom - 4
-    }
-    try XCTUnwrap(name, "no row's name to tap").tap()
-    XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
-    let more = app.buttons["profile.more"]
+  private func showAnotherTabAndComeBack(_ app: XCUIApplication) throws {
+    let (more, less) = (app.buttons["profile.more"], app.buttons["profile.less"])
     XCTAssertTrue(more.waitForExistence(timeout: 10), "no \"more\" for a bio of six lines")
     more.tap()
-    XCTAssertTrue(app.buttons["profile.less"].waitForExistence(timeout: 5))
-    let profile = list(app)
-    profile.swipeUp(velocity: .slow)
+    XCTAssertTrue(less.waitForExistence(timeout: 5))
+    list(app).swipeUp(velocity: .slow)
     sleep(2)
-    let read = try XCTUnwrap(topPost(profile), "no post wholly in the profile's list")
+    let read = try XCTUnwrap(topPost(list(app)), "no post wholly in the profile's list")
     attach(app, "pushed-before")
-    for round in 1...2 {
-      app.tabBars.buttons["Mentions"].tap()
-      XCTAssertTrue(app.navigationBars["Mentions"].waitForExistence(timeout: 10))
-      app.tabBars.buttons["Home"].tap()
-      let shown = text(app, beginning: read.prefix)
-      XCTAssertTrue(shown.waitForExistence(timeout: 5), "round \(round): \(read.prefix) is gone")
-      XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "round \(round): \(read.prefix) moved")
-    }
+    app.tabBars.buttons["Mentions"].tap()
+    XCTAssertTrue(app.navigationBars["Mentions"].waitForExistence(timeout: 10))
+    app.tabBars.buttons["Home"].tap()
+    XCTAssertTrue(text(app, beginning: read.prefix).waitForExistence(timeout: 5), "\(read.prefix) is gone")
+    // Not that text's place: a pinned post is in the list twice.
+    let shown = try XCTUnwrap(topPost(list(app)))
+    XCTAssertEqual(shown.prefix, read.prefix)
+    XCTAssertEqual(shown.minY, read.minY, accuracy: 1, "\(read.prefix) moved in the profile")
     attach(app, "pushed-after")
-    list(app).swipeDown(velocity: .slow)
-    list(app).swipeDown(velocity: .slow)
-    XCTAssertTrue(app.buttons["profile.less"].waitForExistence(timeout: 5), "the open bio closed")
-    XCTAssertTrue(app.buttons["profile.more"].waitForNonExistence(timeout: 5))
+    for _ in 0..<2 where !less.exists { list(app).swipeDown(velocity: .slow) }
+    XCTAssertTrue(less.waitForExistence(timeout: 5), "the open bio closed")
+    XCTAssertTrue(more.waitForNonExistence(timeout: 5))
   }
 
   /// The Profile tab is the last of the five and shows the account's profile: its name, its posts without replies, and

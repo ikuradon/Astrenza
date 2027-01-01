@@ -7,10 +7,6 @@ final class ViewerDragUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   @MainActor
   func testATapShowsAndHidesWhatLiesOverThePictureAndASwipeGoesToTheNext() {
     let app = launch()
@@ -81,24 +77,31 @@ final class ViewerDragUITests: XCTestCase {
       XCTAssertEqual(box.frame.height, place.height, accuracy: 0.5, "the box changed its height")
       attach(app, "viewer-closed")
     }
-  }
 
-  /// The rows of a post's page are others than those of a list.
-  @MainActor
-  func testAPictureOnAPostsPageGoesBackToItsBoxToo() {
-    let app = launch()
-    // The empty end of the text opens the post: the strip under it is far higher than its box, and only drawn there.
+    // By its button.
+    box.tap()
+    XCTAssertTrue(picture.waitForExistence(timeout: 5))
+    tapPicture(app)
+    let close = app.buttons["media.viewer.close"]
+    XCTAssertTrue(close.waitForExistence(timeout: 5))
+    close.tap()
+    XCTAssertTrue(viewer.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(box.frame.minY, place.minY, accuracy: 0.5, "the list moved")
+    XCTAssertEqual(box.frame.height, place.height, accuracy: 0.5, "the box changed its height")
+
+    // The rows of a post's page are others than those of a list. The empty end of the text opens the post: the strip
+    // under it is far higher than its box, and only drawn there.
     app.buttons["Three pictures."].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
     let post = app.descendants(matching: .any)["post.opened"]
     XCTAssertTrue(post.waitForExistence(timeout: 10), "no post opened")
     sleep(1)
-    let box = post.buttons.matching(identifier: "row.media").firstMatch
-    let place = box.frame
-    box.tap()
-    XCTAssertTrue(app.images["media.viewer.picture"].waitForExistence(timeout: 5))
+    let boxOnPage = post.buttons.matching(identifier: "row.media").firstMatch
+    let placeOnPage = boxOnPage.frame
+    boxOnPage.tap()
+    XCTAssertTrue(picture.waitForExistence(timeout: 5))
     drag(app, by: CGVector(dx: 40, dy: 260))
-    XCTAssertTrue(app.descendants(matching: .any)["media.viewer"].waitForNonExistence(timeout: 5))
-    XCTAssertEqual(box.frame.minY, place.minY, accuracy: 0.5, "the post moved")
+    XCTAssertTrue(viewer.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(boxOnPage.frame.minY, placeOnPage.minY, accuracy: 0.5, "the post moved")
     attach(app, "viewer-closed-on-a-posts-page")
   }
 
@@ -149,13 +152,9 @@ final class ViewerDragUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(
-    _ fixture: String = "account-viewer", in app: XCUIApplication = .inEnglish(),
-    appearance: XCUIDevice.Appearance = .light, size: String? = nil
-  ) -> XCUIApplication {
-    XCUIDevice.shared.appearance = appearance
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-viewer"]
     app.launch()
     XCTAssertTrue(boxes(app).firstMatch.waitForExistence(timeout: 10))
     return app

@@ -46,8 +46,9 @@ import TimelineSources
   /// In `account-writer-rows` another one that signs is beside it, and the newest posts are of every sort
   /// (`FixtureTimeline.rows`).
   /// In `account-writer-composer` the composer has people, hashtags and emoji to suggest (`FixtureTimeline.composing`), and
-  /// in `account-writer-full` there is no room on the device for a draft; that has the other one that signs too.
-  /// In `account-writer-relays` it has a long relay list with something to say about it (`FixtureTimeline.longRelayList`).
+  /// in `account-writer-full` there is no room on the device for a draft; that has the other one that signs too, as
+  /// `account-writer-composer-two` has, where the composer suggests the same.
+  /// In `account-writer-relays` one of its relays refuses what it writes (`FixtureSync.relayRecord`).
   /// In `account-writer-people` somebody it follows says much of themselves, and it has bookmarks (`FixturePeople.swift`).
   /// In `account-writer-renamed` the relays have a list of people under a newer name, and are slow to say so.
   /// In `account-strange` somebody it follows signed every number and text that could break a screen
@@ -180,14 +181,14 @@ import TimelineSources
         try? backend.keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
         backend.accounts.append(FixtureData.writerKey.publicKey)
       }
-      if ["account-writer-rows", "account-writer-full"].contains(mode) {
+      if ["account-writer-rows", "account-writer-full", "account-writer-composer-two"].contains(mode) {
         let second = FixtureSigner.own.publicKey
         try? backend.keys.save(FixtureSigner.own, for: second)
         backend.accounts.append(second)
         backend.store(for: second).add(FixtureTimeline.secondWriter)
       }
       backend.texts.setRoom(mode == "account-writer-full" ? 0 : .max)
-      if mode == "account-writer-composer" {
+      if mode.hasPrefix("account-writer-composer") {
         let writer = FixtureData.writerKey.publicKey
         backend.store(for: writer).add(FixtureTimeline.composing + FixtureTimeline.emoji(of: writer))
         FixtureTimeline.keepEmojiPictures()
@@ -217,7 +218,6 @@ import TimelineSources
       if mode == "account-alerts" {
         for account in accounts { store(for: account).add([FixtureTimeline.relayList(of: account)].compactMap(\.self)) }
       }
-      if mode == "account-writer-relays" { store(for: account).add([FixtureTimeline.longRelayList].compactMap(\.self)) }
       if mode == "account-writer-people" { store(for: account).add(FixtureTimeline.people + FixtureTimeline.collected) }
       if mode == "account-strange" { store(for: account).add(FixtureTimeline.strange(for: account)) }
       if mode == "account-kinds" {

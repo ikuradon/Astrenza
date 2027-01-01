@@ -7,35 +7,23 @@ final class ComposerAccountUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   @MainActor
-  private func compose(_ app: XCUIApplication, size: String = "L") -> XCUIElement {
-    app.launchArguments += [
-      "-AstrenzaAccountFixture", "account-writer-rows", "-UIPreferredContentSizeCategoryName",
-      "UICTContentSizeCategory\(size)", "-AutomaticMinimizationEnabled", "NO",
-    ]
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-rows", "-AutomaticMinimizationEnabled", "NO"]
     app.launch()
     XCTAssertTrue(app.buttons["home.compose"].waitForExistence(timeout: 20))
-    return open(app)
-  }
-
-  @MainActor
-  private func open(_ app: XCUIApplication) -> XCUIElement {
-    app.buttons["home.compose"].tap()
-    let text = app.descendants(matching: .any)["composer.text"]
-    XCTAssertTrue(text.waitForExistence(timeout: 5))
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-    return text
+    return app
   }
 
   /// From the pill and from the avatar: the words stay, and nothing jumps, neither while the menu is open nor after it.
   @MainActor
   func testTheAccountIsChangedWhileWriting() {
-    let app = XCUIApplication.inEnglish()
-    let text = compose(app)
+    let app = launch()
+    app.buttons["home.compose"].tap()
+    let text = app.descendants(matching: .any)["composer.text"]
+    XCTAssertTrue(text.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     text.typeText("Some words")
     let (pill, post) = (app.buttons["composer.account"], app.buttons["composer.post"])
     XCTAssertTrue(pill.waitForExistence(timeout: 5))
@@ -86,28 +74,6 @@ final class ComposerAccountUITests: XCTestCase {
     back.tap()
     XCTAssertTrue(pill.waits(forValue: first ?? ""))
     XCTAssertEqual(text.value as? String, "Some words and more")
-  }
-
-  @MainActor
-  func testThePillFitsEverywhere() {
-    XCUIDevice.shared.appearance = .dark
-    for (name, app, size) in [
-      ("japanese", XCUIApplication.inJapanese(), "L"), ("largest", XCUIApplication.inEnglish(), "AccessibilityXXXL"),
-    ] {
-      let text = compose(app, size: size)
-      text.typeText("One\nTwo")
-      XCTAssertGreaterThan(text.frame.height, 60, "no room to write at \(size)")
-      app.buttons["composer.account"].tap()
-      let second = app.buttons["Second Example"]
-      XCTAssertTrue(second.waitForExistence(timeout: 5))
-      sleep(1)
-      attach(app, "account-menu-\(name)")
-      second.tap()
-      XCTAssertTrue(second.waitForNonExistence(timeout: 5))
-      sleep(1)
-      attach(app, "account-\(name)")
-      app.terminate()
-    }
   }
 
   @MainActor

@@ -64,9 +64,9 @@ final class StorageUITests: XCTestCase {
   // MARK: - Helpers
 
   @MainActor
-  private func open(_ arguments: String...) -> XCUIApplication {
+  private func open() -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-two"] + arguments
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-two"]
     app.launch()
     app.openSettings("storage")
     XCTAssertTrue(app.descendants(matching: .any)["storage.total"].firstMatch.waitForExistence(timeout: 30))

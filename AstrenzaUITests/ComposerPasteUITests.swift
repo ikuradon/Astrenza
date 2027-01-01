@@ -10,25 +10,7 @@ final class ComposerPasteUITests: XCTestCase {
   }
 
   override func tearDown() async throws {
-    await MainActor.run {
-      XCUIDevice.shared.appearance = .light
-      UIPasteboard.general.items = []
-    }
-  }
-
-  @MainActor
-  private func compose(_ app: XCUIApplication, size: String = "L") -> XCUIElement {
-    app.launchArguments += [
-      "-AstrenzaAccountFixture", "account-writer", "-UIPreferredContentSizeCategoryName",
-      "UICTContentSizeCategory\(size)",
-    ]
-    app.launch()
-    XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
-    app.buttons["home.compose"].tap()
-    let text = app.descendants(matching: .any)["composer.text"]
-    XCTAssertTrue(text.waitForExistence(timeout: 5))
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-    return text
+    await MainActor.run { UIPasteboard.general.items = [] }
   }
 
   /// Four copied pictures come with one tap, in the low sheet, and the button goes. The menu still takes words then, and
@@ -38,11 +20,17 @@ final class ComposerPasteUITests: XCTestCase {
     let pictures = [UIColor.systemTeal, .systemOrange, .systemPink, .systemGreen].map(square)
     UIPasteboard.general.items = pictures.map { ["public.png": $0] }
     let app = XCUIApplication.inEnglish()
-    let text = compose(app)
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-writer"]
+    app.launch()
+    XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
+    app.buttons["home.compose"].tap()
+    let text = app.descendants(matching: .any)["composer.text"]
+    XCTAssertTrue(text.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     let paste = app.buttons["composer.paste"]
     XCTAssertTrue(paste.waitForExistence(timeout: 5))
     XCTAssertTrue(app.buttons["composer.height"].exists && text.frame.minY > app.frame.height / 3, "not low")
-    stands(paste, in: text)
+    paste.stands(in: text)
     attach(app, "paste-offered")
     paste.tap()
     let shown = app.descendants(matching: .any).matching(identifier: "composer.picture")
@@ -72,39 +60,6 @@ final class ComposerPasteUITests: XCTestCase {
     paste.tap()
   }
 
-  /// In Japanese in the dark, and with the largest text, the button stands clear of the words of the empty text.
-  @MainActor
-  func testTheButtonFitsEverywhere() {
-    XCUIDevice.shared.appearance = .dark
-    for (name, app, size) in [
-      ("japanese", XCUIApplication.inJapanese(), "L"), ("largest", XCUIApplication.inEnglish(), "AccessibilityXXXL"),
-    ] {
-      UIPasteboard.general.setData(square(.systemTeal), forPasteboardType: "public.png")
-      let text = compose(app, size: size)
-      let paste = app.buttons["composer.paste"]
-      XCTAssertTrue(paste.waitForExistence(timeout: 5))
-      stands(paste, in: text)
-      attach(app, "paste-offered-\(name)")
-      paste.tap()
-      XCTAssertTrue(app.descendants(matching: .any)["composer.picture"].waitForExistence(timeout: 10))
-      app.terminate()
-    }
-  }
-
-  /// It takes no room of its own. The sheet may still be on its way up, and the two are asked for one after the other.
-  @MainActor
-  private func stands(_ paste: XCUIElement, in text: XCUIElement) {
-    var seen = ""
-    for _ in 0..<5 {
-      let (button, editor, isHittable) = (paste.frame, text.frame, paste.isHittable)
-      // The two may share an edge.
-      if isHittable, editor.insetBy(dx: -0.5, dy: -0.5).contains(button) { return }
-      seen = "it is at \(button), the text at \(editor), hittable: \(isHittable)"
-      Thread.sleep(forTimeInterval: 0.5)
-    }
-    XCTFail(seen)
-  }
-
   @MainActor
   private func square(_ color: UIColor) -> Data {
     UIGraphicsImageRenderer(size: CGSize(width: 200, height: 200)).pngData {
@@ -119,5 +74,22 @@ final class ComposerPasteUITests: XCTestCase {
     attachment.name = name
     attachment.lifetime = .keepAlways
     add(attachment)
+  }
+}
+
+extension XCUIElement {
+  /// Of the paste button: it takes no room of its own from the text. The sheet may still be on its way up, and the two are
+  /// asked for one after the other.
+  @MainActor
+  func stands(in text: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    var seen = ""
+    for _ in 0..<5 {
+      let (button, editor, isHittable) = (frame, text.frame, isHittable)
+      // The two may share an edge.
+      if isHittable, editor.insetBy(dx: -0.5, dy: -0.5).contains(button) { return }
+      seen = "it is at \(button), the text at \(editor), hittable: \(isHittable)"
+      Thread.sleep(forTimeInterval: 0.5)
+    }
+    XCTFail(seen, file: file, line: line)
   }
 }

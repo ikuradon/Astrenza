@@ -1,7 +1,6 @@
 import XCTest
 
-/// What a profile's lists show besides its posts, and posts whose content warning is open from the start
-/// (docs/spec.md, "Profile" and "A post in a list"), on the synthetic account. No network.
+/// What a profile's lists show besides its posts (docs/spec.md, "Profile"), on the synthetic account. No network.
 final class ProfileListsUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -9,7 +8,7 @@ final class ProfileListsUITests: XCTestCase {
 
   @MainActor
   func testMediaAndRepostsAreListsOfTheirOwn() {
-    let app = launch(XCUIApplication.inEnglish())
+    let app = launch()
     open(profileOf: "Example Author 3", in: app)
     let picture = cell("Synthetic picture", in: app)
     let note = cell("Synthetic note", in: app)
@@ -31,7 +30,8 @@ final class ProfileListsUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(_ app: XCUIApplication) -> XCUIApplication {
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))

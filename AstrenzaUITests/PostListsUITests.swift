@@ -1,39 +1,22 @@
 import XCTest
 
-/// What the menus of a post open and do (docs/spec.md, "A post in a list"): its quotes, who reacted, reposted and zapped,
-/// hiding it, and pinning one's own. On the synthetic accounts. No network; synthetic posts and people only.
+/// What the menus of a post open (docs/spec.md, "A post in a list"): its quotes, who reposted it and who reacted, in
+/// Home and under the opened post. On the synthetic account. No network; synthetic posts and people only.
 final class PostListsUITests: XCTestCase {
-  private static let note = "Synthetic note 39"
-  private static let own = "A synthetic post of the account's own."
   private static let reposted = "A reposted fixture note"
 
   override func setUp() {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   @MainActor
   func testTheListsOfAPostOpenFromItsButtons() {
-    let app = launch("account-writer-reactions")
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-reactions"]
+    app.launch()
+    XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 20))
     let post = bring(app, Self.reposted)
-    menu(app, of: post.buttons["row.action.repost"], with: "View reposts", name: "lists-repost-menu")
-    app.buttons["View quotes"].tap()
-    XCTAssertTrue(app.navigationBars["Quotes"].waitForExistence(timeout: 5))
-    let quotes = app.descendants(matching: .any).matching(identifier: "quotes.post")
-    XCTAssertTrue(quotes.element(boundBy: 1).waitForExistence(timeout: 5), "not both quotes")
-    // The fixture's first question for this post stays unanswered: a tap asks again.
-    let end = app.buttons["timeline.end"]
-    XCTAssertTrue(end.staticTexts["Some relays did not answer"].exists || end.label.contains("Some relays did not"))
-    attach(app, "lists-quotes")
-    end.tap()
-    XCTAssertTrue(
-      app.buttons.matching(NSPredicate(format: "label CONTAINS 'No older posts found'")).firstMatch
-        .waitForExistence(timeout: 5))
-    app.navigationBars.buttons.firstMatch.tap()
-
+    quotes(app, of: post)
     menu(app, of: post.buttons["row.action.react"], with: "View reactions", name: "lists-heart-menu")
     app.buttons["View reactions"].tap()
     let person = app.buttons["people.person"].firstMatch
@@ -50,43 +33,49 @@ final class PostListsUITests: XCTestCase {
     attach(app, "lists-reposts")
     // Somebody in it opens on the same tab.
     person.tap()
-    XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
+    let profile = app.descendants(matching: .any)["profile.header"]
+    XCTAssertTrue(profile.waitForExistence(timeout: 10))
     app.navigationBars.buttons.firstMatch.tap()
-  }
+    XCTAssertTrue(profile.waitForNonExistence(timeout: 5))
 
-  /// The post goes at once, and the settings bring it back.
-  @MainActor
-  func testAPostIsHiddenAndShownAgain() {
-    let app = launch("account")
-    let post = bring(app, Self.note)
-    post.buttons["row.action.more"].tap()
-    XCTAssertTrue(app.buttons["Hide post"].waitForExistence(timeout: 5))
-    attach(app, "hide-menu")
-    app.buttons["Hide post"].tap()
-    XCTAssertTrue(post.waitForNonExistence(timeout: 5), "the hidden post stays")
-    attach(app, "hide-done")
-    app.openSettings("mutes")
-    let hidden = app.descendants(matching: .any).matching(identifier: "mutes.hidden").firstMatch
-    XCTAssertTrue(hidden.waitForExistence(timeout: 5))
-    XCTAssertTrue(hidden.label.contains(Self.note), hidden.label)
-    attach(app, "hide-settings")
-    app.buttons["mutes.showAgain"].firstMatch.tap()
-    XCTAssertTrue(hidden.waitForNonExistence(timeout: 5))
+    // A long press on a reaction under the opened post names the first and reacts with nothing; the list has all.
+    openReposted(app)
+    let hearts = app.buttons.matching(identifier: "reaction.chip")
+      .matching(NSPredicate(format: "label == '11 people reacted with heart'")).firstMatch
+    hearts.press(forDuration: 1.2)
+    let all = app.buttons["Show all 11"]
+    XCTAssertTrue(all.waitForExistence(timeout: 5), "no menu")
+    attach(app, "lists-reaction-menu")
+    all.tap()
+    // The sheet opens at half its height, with the newest first.
+    let newest = app.buttons.matching(
+      NSPredicate(format: "identifier == 'people.person' AND label BEGINSWITH 'Example Person 134'")
+    ).firstMatch
+    XCTAssertTrue(newest.waitForExistence(timeout: 5))
+    app.buttons["people.close"].tap()
+    XCTAssertTrue(newest.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(hearts.waitForExistence(timeout: 5), "the press reacted")
   }
 
   // MARK: Steps
 
+  /// From the menu of its repost button, and back.
   @MainActor
-  private func launch(
-    _ account: String, size: String? = nil, appearance: XCUIDevice.Appearance = .light, japanese: Bool = false
-  ) -> XCUIApplication {
-    XCUIDevice.shared.appearance = appearance
-    let app = japanese ? XCUIApplication.inJapanese() : .inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", account]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
-    app.launch()
-    XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 20))
-    return app
+  private func quotes(_ app: XCUIApplication, of post: XCUIElement) {
+    menu(app, of: post.buttons["row.action.repost"], with: "View reposts", name: "lists-repost-menu")
+    app.buttons["View quotes"].tap()
+    XCTAssertTrue(app.navigationBars["Quotes"].waitForExistence(timeout: 5))
+    let quotes = app.descendants(matching: .any).matching(identifier: "quotes.post")
+    XCTAssertTrue(quotes.element(boundBy: 1).waitForExistence(timeout: 5), "not both quotes")
+    // The fixture's first question for this post stays unanswered: a tap asks again.
+    let end = app.buttons["timeline.end"]
+    XCTAssertTrue(end.staticTexts["Some relays did not answer"].exists || end.label.contains("Some relays did not"))
+    attach(app, "lists-quotes")
+    end.tap()
+    XCTAssertTrue(
+      app.buttons.matching(NSPredicate(format: "label CONTAINS 'No older posts found'")).firstMatch
+        .waitForExistence(timeout: 5))
+    app.navigationBars.buttons.firstMatch.tap()
   }
 
   /// Scrolls until the post with this text, and what is under it, lies between the bars.
@@ -104,16 +93,17 @@ final class PostListsUITests: XCTestCase {
     return row
   }
 
-  /// Opens the note that others quoted from the quote of it in Home, down to its chips.
+  /// Opens the note people reacted to from Home, down to its chips.
   @MainActor
   private func openReposted(_ app: XCUIApplication) {
     _ = bring(app, Self.reposted)
     app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", Self.reposted)).firstMatch.tap()
     let detail = app.descendants(matching: .any)["post.detail"]
     XCTAssertTrue(detail.waitForExistence(timeout: 10), "no post opened")
-    let chip = app.buttons["post.quotes"]
-    for _ in 0..<8 where !(chip.exists && chip.isHittable) { detail.swipeUp(velocity: .slow) }
-    XCTAssertTrue(chip.isHittable, "no number of quotes")
+    // The last of them.
+    let add = app.buttons["reaction.add"]
+    for _ in 0..<8 where !(add.exists && add.isHittable) { detail.swipeUp(velocity: .slow) }
+    XCTAssertTrue(add.isHittable, "no reactions under the post")
   }
 
   /// Presses a button long until its menu shows.

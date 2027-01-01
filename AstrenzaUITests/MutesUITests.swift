@@ -1,6 +1,6 @@
 import XCTest
 
-/// Muting (docs/spec.md, "Mutes") on the read-only synthetic account: nothing is signed for it. No network.
+/// Muting and hiding (docs/spec.md, "Mutes") on the read-only synthetic account: nothing is signed for it. No network.
 final class MutesUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -13,6 +13,13 @@ final class MutesUITests: XCTestCase {
     app.launch()
     let post = app.cells.containing(NSPredicate(format: "label CONTAINS 'Synthetic note 39'")).firstMatch
     XCTAssertTrue(post.waitForExistence(timeout: 10))
+    // The one below it is hidden: it goes at once.
+    let other = app.cells.containing(NSPredicate(format: "label CONTAINS 'Synthetic picture'")).firstMatch
+    other.buttons["row.action.more"].tap()
+    XCTAssertTrue(app.buttons["Hide post"].waitForExistence(timeout: 5))
+    app.buttons["Hide post"].tap()
+    XCTAssertTrue(other.waitForNonExistence(timeout: 5), "the hidden post stays")
+
     post.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1)
     let mute = app.buttons["Mute @Example Author 5"]
     XCTAssertTrue(mute.waitForExistence(timeout: 5))
@@ -30,6 +37,13 @@ final class MutesUITests: XCTestCase {
       withVelocity: .fast, thenHoldForDuration: 0)
     XCTAssertTrue(post.waitForNonExistence(timeout: 10))
 
+    changeThePage(app)
+  }
+
+  /// The pause of the person and their removal, the hidden post shown again, then a word. Nothing is tapped once the
+  /// keyboard has moved the page.
+  @MainActor
+  private func changeThePage(_ app: XCUIApplication) {
     app.openSettings("mutes")
     let person = item(app, "Example Author 5")
     XCTAssertTrue(person.waitForExistence(timeout: 5))
@@ -37,7 +51,16 @@ final class MutesUITests: XCTestCase {
     let paused = expectation(for: NSPredicate(format: "label CONTAINS 'paused'"), evaluatedWith: person)
     XCTAssertEqual(XCTWaiter.wait(for: [paused], timeout: 5), .completed, person.label)
     attach(app, "mutes-paused")
-    app.buttons.matching(identifier: "mutes.pause").firstMatch.tap()
+    app.buttons.matching(identifier: "mutes.remove").firstMatch.tap()
+    XCTAssertTrue(person.waitForNonExistence(timeout: 5))
+
+    let hidden = app.descendants(matching: .any).matching(identifier: "mutes.hidden").firstMatch
+    let again = app.buttons["mutes.showAgain"].firstMatch
+    for _ in 0..<4 where !(again.exists && again.isHittable) { app.swipeUp(velocity: .slow) }
+    XCTAssertTrue(hidden.label.contains("Synthetic picture"), hidden.label)
+    attach(app, "mutes-hidden")
+    again.tap()
+    XCTAssertTrue(hidden.waitForNonExistence(timeout: 5))
 
     let entry = app.textFields["mutes.entry"]
     entry.tap()
@@ -50,9 +73,6 @@ final class MutesUITests: XCTestCase {
     entry.typeText("nsec1")
     XCTAssertTrue(app.staticTexts["timelines.keyRefused"].waitForExistence(timeout: 5))
     XCTAssertFalse((entry.value as? String)?.contains("nsec1") == true)
-
-    app.buttons.matching(identifier: "mutes.remove").firstMatch.tap()
-    XCTAssertTrue(item(app, "Example Author 5").waitForNonExistence(timeout: 5))
   }
 
   @MainActor

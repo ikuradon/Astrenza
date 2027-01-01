@@ -1,18 +1,10 @@
 import XCTest
 
 /// The top of a profile (docs/spec.md, "Profile"): its banner up to the top of the screen, and its avatar, which goes
-/// into the bar. On the synthetic account that knows people with a banner of hills, a white one, a black one and none:
-/// for those a landscape is drawn. No network.
+/// into the bar. On the synthetic account that knows people with a banner. No network.
 final class ProfileTopUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
-  }
-
-  override func tearDown() async throws {
-    await MainActor.run {
-      XCUIDevice.shared.appearance = .light
-      XCUIDevice.shared.orientation = .portrait
-    }
   }
 
   /// Both open full screen and the list stays where it was. Scrolled, both tabs show the same top.
@@ -43,13 +35,9 @@ final class ProfileTopUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(
-    _ fixture: String = "account-banners", in app: XCUIApplication = .inEnglish(), size: String? = nil,
-    appearance: XCUIDevice.Appearance = .light
-  ) -> XCUIApplication {
-    XCUIDevice.shared.appearance = appearance
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-banners"]
     app.launch()
     XCTAssertTrue(app.buttons["row.name"].firstMatch.waitForExistence(timeout: 10))
     return app

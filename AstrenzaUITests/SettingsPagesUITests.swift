@@ -7,20 +7,34 @@ final class SettingsPagesUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   @MainActor
   func testThePages() {
-    walk(XCUIApplication.inEnglish(), named: "light", scrolls: false)
+    let app = launch()
+    app.openSettings()
+    attach(app, "settings-light")
+    app.buttons.matching(identifier: "settings.account").element(boundBy: 1).tap()
+    XCTAssertTrue(app.buttons["settings.showAccount"].waitForExistence(timeout: 5))
+    attach(app, "settings-light-another-account")
+    app.backToSettings()
+    let pages = [
+      "account", "signing", "reading", "mutes", "timelines", "display", "writing", "gestures", "links", "advanced",
+      "about",
+    ]
+    app.walkSettings(pages) { attach(app, "settings-light-\($0)") }
+    // The first page is at its end now.
+    let first = app.buttons["settings.account"].firstMatch
+    for part in 1...6 where !(first.exists && first.isHittable) {
+      attach(app, "settings-light-\(part)")
+      app.swipeDown()
+    }
+    app.closeSettings()
   }
 
-  /// The accounts are dragged into order, which Home's menu shows too, and another one is shown from its page.
+  /// The accounts are dragged into order, and another one is shown from its page. One is removed there or while they
+  /// are edited, and only after a question.
   @MainActor
   func testTheAccountsArePutInOrderAndShown() {
-    let app = XCUIApplication.inEnglish()
-    launch(app)
+    let app = launch()
     app.openSettings()
     let accounts = app.buttons.matching(identifier: "settings.account")
     let labels = accounts.allElementsBoundByIndex.map(\.label)
@@ -41,81 +55,39 @@ final class SettingsPagesUITests: XCTestCase {
     let show = app.buttons["settings.showAccount"]
     XCTAssertTrue(show.waitForExistence(timeout: 5))
     let title = app.navigationBars.firstMatch.identifier
+    app.buttons["settings.removeAccount"].firstMatch.tap()
+    let question = app.alerts.firstMatch
+    XCTAssertTrue(question.waitForExistence(timeout: 5))
+    attach(app, "settings-accounts-remove")
+    question.buttons["Cancel"].tap()
+    XCTAssertTrue(question.waitForNonExistence(timeout: 5))
     show.tap()
     XCTAssertTrue(show.waitForNonExistence(timeout: 10))
     let picture = app.buttons["home.accounts"]
     XCTAssertTrue(picture.waitForExistence(timeout: 10))
     XCTAssertTrue((picture.value as? String ?? "").contains(title), "\(title) is not shown")
+
+    app.openSettings()
+    XCTAssertEqual(accounts.count, 2)
+    app.buttons["settings.edit"].tap()
+    let remove = app.buttons.matching(identifier: "settings.removeAccount")
+      .matching(NSPredicate(format: "NOT label CONTAINS %@", title)).firstMatch
+    XCTAssertTrue(remove.waitForExistence(timeout: 5))
+    remove.tap()
+    XCTAssertTrue(question.waitForExistence(timeout: 5))
+    question.buttons["Remove"].tap()
+    XCTAssertTrue(remove.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(accounts.firstMatch.waitForExistence(timeout: 5))
+    XCTAssertEqual(accounts.count, 1)
   }
 
   @MainActor
-  private func launch(_ app: XCUIApplication, _ fixture: String = "account-two") {
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-two"]
     app.launch()
     XCTAssertTrue(app.buttons["home.accounts"].waitForExistence(timeout: 10))
-  }
-
-  /// `scrolls`: shows what is further down on each page too.
-  @MainActor
-  private func walk(
-    _ app: XCUIApplication, named name: String, in appearance: XCUIDevice.Appearance = .light, scrolls: Bool = true
-  ) {
-    XCUIDevice.shared.appearance = appearance
-    launch(app)
-    app.openSettings()
-    attach(app, "settings-\(name)")
-    app.buttons.matching(identifier: "settings.account").element(boundBy: 1).tap()
-    XCTAssertTrue(app.buttons["settings.showAccount"].waitForExistence(timeout: 5))
-    attach(app, "settings-\(name)-another-account")
-    app.backToSettings()
-    let pages = [
-      "account", "signing", "reading", "mutes", "timelines", "display", "writing", "gestures", "links", "advanced",
-      "about",
-    ]
-    app.walkSettings(pages) { page in
-      attach(app, "settings-\(name)-\(page)")
-      guard scrolls else { return }
-      app.swipeUp()
-      attach(app, "settings-\(name)-\(page)-below")
-    }
-    // The first page is at its end now.
-    let first = app.buttons["settings.account"].firstMatch
-    for part in 1...6 where !(first.exists && first.isHittable) {
-      attach(app, "settings-\(name)-\(part)")
-      app.swipeDown()
-    }
-    app.closeSettings()
-  }
-
-  @MainActor
-  private func limitTheRelays(
-    _ app: XCUIApplication, named name: String, in appearance: XCUIDevice.Appearance = .light
-  ) {
-    XCUIDevice.shared.appearance = appearance
-    launch(app)
-    app.openSettings("reading")
-    let named = app.switches["settings.asksNamedRelays"].firstMatch
-    XCTAssertTrue(named.waitForExistence(timeout: 5))
-    XCTAssertEqual(named.value as? String, "1")
-    attach(app, "settings-\(name)-reading")
-    let limit = app.switches["settings.limitsRelays"].firstMatch
-    for _ in 0..<4 where !(limit.exists && limit.isHittable) { app.swipeUp(velocity: .slow) }
-    XCTAssertEqual(limit.value as? String, "0")
-    XCTAssertTrue(app.steppers["settings.outboxBudget"].waitForNonExistence(timeout: 5))
-    attach(app, "settings-\(name)-relays-unlimited")
-    app.swipeUp(velocity: .slow)
-    attach(app, "settings-\(name)-relays-unlimited-below")
-    app.swipeDown(velocity: .slow)
-    app.turn("settings.limitsRelays")
-    for (stepper, number) in [("settings.outboxBudget", "20"), ("settings.mobileDataBudget", "8")] {
-      XCTAssertTrue(app.steppers[stepper].waitForExistence(timeout: 5))
-      let value = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value == %@", number, number))
-      XCTAssertTrue(value.firstMatch.waitForExistence(timeout: 5), "\(stepper) does not start at \(number)")
-    }
-    XCTAssertTrue(app.buttons["settings.save"].isEnabled)
-    attach(app, "settings-\(name)-relays-limited")
-    app.swipeUp(velocity: .slow)
-    attach(app, "settings-\(name)-relays-limited-below")
+    return app
   }
 
   @MainActor

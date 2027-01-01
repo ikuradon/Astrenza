@@ -7,10 +7,6 @@ final class ArticleUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   /// Its author changed it since the card's version was stored: the page gets the newer one, and so does the card.
   @MainActor
   func testAnArticleShowsInItsCardAndOnAPageOfItsOwn() {
@@ -36,32 +32,13 @@ final class ArticleUITests: XCTestCase {
   }
 
   @MainActor
-  private func lookOver(_ app: XCUIApplication, _ name: String) {
-    attach(app, "article-\(name)-home")
-    title(app).tap()
-    XCTAssertTrue(app.descendants(matching: .any)["post.opened"].waitForExistence(timeout: 10))
-    sleep(2)
-    attach(app, "article-\(name)-page")
-    app.swipeUp()
-    sleep(1)
-    attach(app, "article-\(name)-page-end")
-  }
-
-  @MainActor
-  private func launch(
-    _ app: XCUIApplication = .inEnglish(), fixture: String = "account-articles", size: String? = nil
-  ) -> XCUIApplication {
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"] }
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-articles"]
     app.launch()
     XCTAssertTrue(title(app).waitForExistence(timeout: 20))
     sleep(1)
     return app
-  }
-
-  @MainActor
-  private func chip(_ app: XCUIApplication, _ label: String) -> XCUIElement {
-    app.buttons.matching(identifier: "reaction.chip").matching(NSPredicate(format: "label == %@", label)).firstMatch
   }
 
   @MainActor

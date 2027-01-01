@@ -7,10 +7,6 @@ final class MediaViewerUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   @MainActor
   func testAVideoPlaysThePictureAfterItIsEnlargedAndTheListStaysWhereItWas() {
     let app = launch()
@@ -88,13 +84,9 @@ final class MediaViewerUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(
-    _ fixture: String = "account-videos", appearance: XCUIDevice.Appearance = .light, _ size: String? = nil
-  ) -> XCUIApplication {
-    XCUIDevice.shared.appearance = appearance
+  private func launch() -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-videos"]
     app.launch()
     return app
   }

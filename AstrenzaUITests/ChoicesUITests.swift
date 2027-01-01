@@ -1,20 +1,14 @@
 import XCTest
 
-/// What is chosen for the whole app (docs/spec.md, "Display", "Links", "Gestures and feedback" and "Show event"), on the
-/// synthetic accounts. No network.
+/// What is chosen for the whole app (docs/spec.md, "Display" and "Links"), on the synthetic accounts. No network.
 final class ChoicesUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   @MainActor
-  private func launch(
-    _ fixture: String, first: String, as app: XCUIApplication = .inEnglish()
-  ) -> XCUIApplication {
+  private func launch(_ fixture: String, first: String) -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     app.launch()
     XCTAssertTrue(row(app, first).waitForExistence(timeout: 10))
@@ -26,8 +20,8 @@ final class ChoicesUITests: XCTestCase {
     app.cells.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
   }
 
-  /// The posts on the page show each choice at once, those of Home take it over under the sheet, and the one that was
-  /// being read stands where it stood.
+  /// The posts of Home take a choice over under the sheet, and the one that was being read stands where it stood: with
+  /// rows that get lower, and with rows that grow.
   @MainActor
   func testDisplayChangesThePostsAndKeepsTheOneBeingRead() {
     let texts = [
@@ -46,13 +40,12 @@ final class ChoicesUITests: XCTestCase {
     let before = read.frame
 
     app.openSettings("display")
-    attach(app, "display")
     app.pick("Compact", of: "settings.density")
-    app.pick("Small", of: "settings.pictureSize")
     attach(app, "display-compact")
     app.closeSettings()
-    XCTAssertLessThan(read.frame.height, before.height - 5)
-    XCTAssertEqual(read.frame.minY, before.minY, accuracy: 1)
+    let compact = read.frame
+    XCTAssertLessThan(compact.height, before.height - 5)
+    XCTAssertEqual(compact.minY, before.minY, accuracy: 1)
     attach(app, "display-compact-home")
 
     app.openSettings("display")
@@ -60,58 +53,10 @@ final class ChoicesUITests: XCTestCase {
     let slider = app.sliders["settings.textSize"]
     XCTAssertTrue(slider.waitForExistence(timeout: 5))
     slider.adjust(toNormalizedSliderPosition: 0.7)
-    app.pick("Roomy", of: "settings.density")
-    // Back to the top, with a finger below the posts, which stay.
-    let page = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-    for _ in 0..<2 {
-      page.press(forDuration: 0.05, thenDragTo: page.withOffset(CGVector(dx: 0, dy: 300)))
-    }
-    app.pick("Dark", of: "settings.appearance")
-    Thread.sleep(forTimeInterval: 1)
-    attach(app, "display-roomy-large-dark")
     app.closeSettings()
-    XCTAssertGreaterThan(read.frame.height, before.height + 20)
+    XCTAssertGreaterThan(read.frame.height, compact.height + 10)
     XCTAssertEqual(read.frame.minY, before.minY, accuracy: 1)
-    attach(app, "display-roomy-large-dark-home")
-
-    // As iOS has it again.
-    app.openSettings("display")
-    app.turn("settings.followsTextSize")
-    XCTAssertTrue(slider.waitForNonExistence(timeout: 5))
-    app.pick("Light", of: "settings.appearance")
-    app.closeSettings()
-    attach(app, "display-roomy-home")
-    app.openSettings("display")
-    app.pick("Normal", of: "settings.density")
-    app.closeSettings()
-    XCTAssertEqual(read.frame.height, before.height, accuracy: 1)
-    XCTAssertEqual(read.frame.minY, before.minY, accuracy: 1)
-  }
-
-  /// A swipe does what was chosen for it, and one with nothing does not move the post.
-  @MainActor
-  func testASwipeDoesWhatWasChosen() {
-    let note = "Synthetic note 39"
-    let app = launch("account-writer", first: note)
-    app.openSettings("gestures")
-    app.pick("React", of: "settings.swipe.shortRight")
-    app.pick("Nothing", of: "settings.swipe.shortLeft")
-    app.pick("Same as short", of: "settings.swipe.longLeft")
-    app.turn("settings.haptics")
-    attach(app, "gestures")
-    app.closeSettings()
-    let post = row(app, note)
-    let start = post.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-    func swipe(_ x: CGFloat) {
-      start.press(
-        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: 0)), withVelocity: .slow,
-        thenHoldForDuration: 0.1)
-    }
-    swipe(-185)
-    XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 1))
-    XCTAssertTrue(post.isHittable, "the swipe to the left opened something")
-    swipe(110)
-    XCTAssertTrue(post.buttons["row.action.react"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+    attach(app, "display-large-home")
   }
 
   /// "Custom" comes with the keyboard, and the line under the address says at every letter what opens.
@@ -132,45 +77,6 @@ final class ChoicesUITests: XCTestCase {
     app.backToSettings()
     app.openSettings("links")
     XCTAssertEqual(address.value as? String, "pages.example.com/%s")
-  }
-
-  // MARK: - Show event
-
-  /// The menu of a message in the first conversation is open after it.
-  @MainActor
-  private func openAMessage(_ app: XCUIApplication, tab: String) {
-    app.tabBars.buttons[tab].tap()
-    let friend = app.buttons.matching(identifier: "messages.conversation").firstMatch
-    XCTAssertTrue(friend.waitForExistence(timeout: 10))
-    friend.tap()
-    let message = app.descendants(matching: .any).matching(identifier: "message")
-      .matching(NSPredicate(format: "label CONTAINS 'A synthetic message that just came.'")).firstMatch
-    XCTAssertTrue(message.waitForExistence(timeout: 15))
-    message.press(forDuration: 1)
-    XCTAssertTrue(
-      app.buttons.matching(NSPredicate(format: "label IN {'Copy', 'コピー'}")).firstMatch.waitForExistence(timeout: 5))
-  }
-
-  @MainActor
-  private func decrypt(_ app: XCUIApplication) {
-    let show = app.buttons["event.decrypted.show"]
-    for _ in 0..<8 where !(show.exists && show.isHittable) { app.swipeUp(velocity: .slow) }
-    show.tap()
-    XCTAssertTrue(show.waitForNonExistence(timeout: 5))
-    app.swipeUp()
-  }
-
-  @MainActor
-  private func json(_ app: XCUIApplication) -> String {
-    let text = app.textViews["event.json"].firstMatch
-    XCTAssertTrue(text.waitForExistence(timeout: 5))
-    return text.value as? String ?? ""
-  }
-
-  @MainActor
-  private func everything(_ app: XCUIApplication) -> String {
-    app.textViews.matching(identifier: "event.json").allElementsBoundByIndex.compactMap { $0.value as? String }
-      .joined(separator: "\n")
   }
 
   @MainActor

@@ -8,13 +8,11 @@ final class MessagesUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(
-    _ arguments: [String] = [], with fixture: String = "account-writer-messages", opening tab: String = "Messages"
-  ) -> XCUIApplication {
+  private func launch(with fixture: String = "account-writer-messages") -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture] + arguments
+    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     app.launch()
-    let button = app.tabBars.buttons[tab]
+    let button = app.tabBars.buttons["Messages"]
     XCTAssertTrue(button.waitForExistence(timeout: 10))
     button.tap()
     return app
@@ -95,16 +93,20 @@ final class MessagesUITests: XCTestCase {
     XCTAssertTrue(newest.waitForNonExistence(timeout: 5))
     XCTAssertTrue(try shownMessages(app).last?.label.contains("A synthetic answer.") == true)
 
-    // Page by page to the first one, which is of the old kind: each drag moves the text by about its own length.
-    // The first one also takes the keyboard away.
+    // Up into the page before the forty shown: each drag moves the text by about its own length. The first one also
+    // takes the keyboard away.
     let area = app.scrollViews["conversation"]
     drag(area)
     // One that went while the test typed is still counted, below the screen.
     let (keyboard, screen) = (app.keyboards.firstMatch, app.windows.firstMatch.frame)
     XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5) || keyboard.frame.minY >= screen.maxY)
-    for _ in 0..<40 {
+    var isOlderPage = false
+    for _ in 0..<30 {
       let shown = try shownMessages(app)
-      if shown.contains(where: { $0.label.contains("less private") }) { break }
+      isOlderPage = shown.contains { message in
+        (41...48).contains { message.label.contains("Synthetic message \($0):") }
+      }
+      if isOlderPage { break }
       let before = try XCTUnwrap(shown.first { $0.frame.minY > 120 })
       drag(area)
       let moved = try XCTUnwrap(
@@ -114,9 +116,8 @@ final class MessagesUITests: XCTestCase {
       if distance == 0 { continue }
       XCTAssertEqual(distance, area.frame.height * 0.45, accuracy: 250, before.label)
     }
-    XCTAssertTrue(try shownMessages(app).contains { $0.label.contains("less private") })
+    XCTAssertTrue(isOlderPage, "no older page came")
     attach(app, "conversation-old")
-    attachDark(app, "conversation-old-dark")
   }
 
   /// To somebody by their address, who takes no messages: it says why, and nothing is lost. And from a profile.

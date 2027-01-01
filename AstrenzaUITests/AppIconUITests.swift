@@ -6,10 +6,6 @@ final class AppIconUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   @MainActor
   func testATapChangesTheIconAndTheAppsOwnComesBack() {
     let app = launch()
@@ -44,9 +40,9 @@ final class AppIconUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(_ arguments: [String] = []) -> XCUIApplication {
+  private func launch() -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", "account"] + arguments
+    app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     open(app)
     return app
   }

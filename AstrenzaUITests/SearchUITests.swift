@@ -8,10 +8,9 @@ final class SearchUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(_ fixture: String = "account", size: String? = nil) -> XCUIApplication {
+  private func launch() -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+    app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     app.launch()
     XCTAssertTrue(app.tabBars.buttons["Search"].waitForExistence(timeout: 10))
     return app

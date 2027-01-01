@@ -1,15 +1,11 @@
 import NostrKit
 import XCTest
 
-/// The account's custom emoji in the settings and the set a reaction is from, on the synthetic fixture
-/// (`account-writer-reactions`, debug builds). No network; synthetic people and sets only.
+/// The account's custom emoji in the settings, on the synthetic fixture (`account-writer-reactions`, debug builds). No
+/// network; synthetic people and sets only.
 final class EmojiListUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
-  }
-
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
   }
 
   @MainActor
@@ -21,13 +17,9 @@ final class EmojiListUITests: XCTestCase {
   }
 
   @MainActor
-  private func open(
-    _ language: XCUIApplication = .inEnglish(), size: String? = nil, appearance: XCUIDevice.Appearance = .light
-  ) -> XCUIApplication {
-    XCUIDevice.shared.appearance = appearance
-    let app = language
+  private func open() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-reactions"]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     app.openSettings("emoji")
     XCTAssertTrue(sets(app).firstMatch.waitForExistence(timeout: 5))

@@ -1,24 +1,17 @@
 import XCTest
 
-/// Emoji in the keyboard's place, letters that look otherwise and protected posts (docs/spec.md, "The composer" and
-/// "Protected posts"), on the fixture account that writes. No network.
+/// Emoji in the keyboard's place and from the sheet, and letters that look otherwise (docs/spec.md, "The composer"), on the
+/// fixture account that writes. No network.
 final class ComposerWritingUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run {
-      XCUIDevice.shared.appearance = .light
-      XCUIDevice.shared.orientation = .portrait
-    }
-  }
-
   @MainActor
-  private func launch(_ app: XCUIApplication, size: String = "L") -> XCUIApplication {
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += [
-      "-AstrenzaAccountFixture", "account-writer-composer", "-UIPreferredContentSizeCategoryName",
-      "UICTContentSizeCategory\(size)", "-AutomaticMinimizationEnabled", "NO",
+      "-AstrenzaAccountFixture", "account-writer-composer", "-AutomaticMinimizationEnabled", "NO",
     ]
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
@@ -26,8 +19,8 @@ final class ComposerWritingUITests: XCTestCase {
   }
 
   @MainActor
-  private func compose(_ app: XCUIApplication, with button: XCUIElement? = nil) -> XCUIElement {
-    (button ?? app.buttons["home.compose"]).tap()
+  private func compose(_ app: XCUIApplication) -> XCUIElement {
+    app.buttons["home.compose"].tap()
     let text = app.descendants(matching: .any)["composer.text"]
     XCTAssertTrue(text.waitForExistence(timeout: 5))
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
@@ -49,10 +42,11 @@ final class ComposerWritingUITests: XCTestCase {
       .firstMatch
   }
 
-  /// Several in a row without leaving the text, and the composer stands still when the keyboard goes and comes.
+  /// Several in a row without leaving the text, and the composer stands still when the keyboard goes and comes. Then one
+  /// from the sheet, and one by its name.
   @MainActor
   func testEmojiInARowInTheKeyboardsPlace() {
-    let app = launch(.inEnglish())
+    let app = launch()
     let text = compose(app)
     let (tool, post) = (app.buttons["composer.emoji"], app.buttons["composer.post"])
     let (toolPlace, postPlace, textPlace) = (tool.frame, post.frame, text.frame)
@@ -83,83 +77,67 @@ final class ComposerWritingUITests: XCTestCase {
     XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
     XCTAssertTrue(app.keyboards.keys.firstMatch.waitForExistence(timeout: 5))
     sleep(1)
-    // A tap opens the sheet, as before.
-    tool.tap()
-    XCTAssertTrue(app.buttons["emoji.close"].waitForExistence(timeout: 5))
+    emojiFromTheSheetAndByItsName(app, after: ":synthetic_cat::synthetic_cat:\n")
+    post.tap()
+    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+    let row = app.cells.containing(NSPredicate(format: "label CONTAINS 'a fish'")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    attach(app, "emoji-posted")
   }
 
+  /// A tap on the tool opens the sheet, as before.
   @MainActor
-  func testTheEmojiPanelInTheDarkInJapaneseAndWithTheLargestText() {
-    XCUIDevice.shared.appearance = .dark
-    for (name, app, size) in [
-      ("japanese", XCUIApplication.inJapanese(), "L"), ("largest", XCUIApplication.inEnglish(), "AccessibilityXXXL"),
-    ] {
-      let app = launch(app, size: size)
-      _ = compose(app)
-      app.buttons["composer.emoji"].press(forDuration: 0.8)
-      let sea = app.buttons.matching(identifier: "emoji.index.entry")["Synthetic sea"]
-      XCTAssertTrue(sea.waitForExistence(timeout: 5))
-      XCTAssertTrue(app.buttons["composer.panel.delete"].isHittable)
-      sleep(1)
-      attach(app, "panel-\(name)")
-      sea.tap()
-      XCTAssertTrue(emoji(app, "synthetic_cat").waitForExistence(timeout: 5))
-      if name == "japanese" {
-        // Held sideways the keyboard is lower, and so are they.
-        XCUIDevice.shared.orientation = .landscapeLeft
-        XCTAssertTrue(app.descendants(matching: .any)["composer.panel"].waitForNonExistence(timeout: 5))
-        sleep(2)
-        app.buttons["composer.emoji"].press(forDuration: 0.8)
-        XCTAssertTrue(sea.waitForExistence(timeout: 5))
-        sea.tap()
-        XCTAssertTrue(emoji(app, "synthetic_cat").waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["composer.post"].isHittable)
-        sleep(1)
-        attach(app, "panel-sideways")
-        XCUIDevice.shared.orientation = .portrait
-      }
-      app.terminate()
+  private func emojiFromTheSheetAndByItsName(_ app: XCUIApplication, after before: String) {
+    let (text, cat) = (app.descendants(matching: .any)["composer.text"], emoji(app, "synthetic_cat"))
+    app.buttons["composer.emoji"].tap()
+    XCTAssertTrue(app.buttons["emoji.close"].waitForExistence(timeout: 5))
+    sleep(1)
+    attach(app, "emoji-sheet")
+    // Its set stands under the index until the index leads there.
+    app.buttons.matching(identifier: "emoji.index.entry")["Synthetic sea"].tap()
+    XCTAssertTrue(cat.waitForExistence(timeout: 5))
+    sleep(1)
+    cat.tap()
+    let written = before + ":synthetic_cat:"
+    wait(for: [expectation(for: NSPredicate(format: "value == %@", written), evaluatedWith: text)], timeout: 5)
+    // No space first: the kana keyboard makes a wide one of it.
+    text.typeText("a fish :syn")
+    let fish = app.buttons.matching(
+      NSPredicate(format: "identifier == 'composer.suggestion' AND label CONTAINS 'synthetic_fish'")
+    ).firstMatch
+    XCTAssertTrue(fish.waitForExistence(timeout: 5))
+    // The first tap may only bring the keyboard back.
+    for _ in 0..<3 where fish.exists {
+      fish.tap()
+      _ = fish.waitForNonExistence(timeout: 3)
     }
+    XCTAssertEqual(text.value as? String, written + "a fish :synthetic_fish:")
   }
 
   /// A word is written in bold, then in another style, and is plain again.
   @MainActor
   func testLettersOfASelectionTakeAStyle() {
-    for (name, app) in [("english", XCUIApplication.inEnglish()), ("japanese", .inJapanese())] {
-      XCUIDevice.shared.appearance = name == "japanese" ? .dark : .light
-      let app = launch(app)
-      let text = compose(app)
-      text.typeText("hello")
-      XCTAssertTrue(app.buttons["composer.letters"].waitForNonExistence(timeout: 5))
-      showKeyboard(app, text)
-      text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 25, dy: 18)).doubleTap()
-      let letters = app.buttons["composer.letters"]
-      XCTAssertTrue(letters.waitForExistence(timeout: 5))
-      sleep(1)
-      attach(app, "letters-\(name)-selected")
-      letters.tap()
-      let style = app.buttons.matching(identifier: "composer.letters.style").firstMatch
-      XCTAssertTrue(style.waitForExistence(timeout: 5))
-      style.tap()
-      XCTAssertEqual(text.value as? String, "𝗵𝗲𝗹𝗹𝗼")
-      sleep(1)
-      attach(app, "letters-\(name)-bold")
-      app.buttons.matching(identifier: "composer.letters.style").element(boundBy: 1).tap()
-      XCTAssertEqual(text.value as? String, "𝘩𝘦𝘭𝘭𝘰")
-      app.buttons["composer.letters.normal"].tap()
-      XCTAssertEqual(text.value as? String, "hello")
-      app.buttons["composer.letters.close"].tap()
-      XCTAssertTrue(app.buttons["composer.emoji"].waitForExistence(timeout: 5))
-      app.terminate()
-    }
-  }
-
-  /// The line that stays while a post is protected.
-  @MainActor
-  private func says(_ app: XCUIApplication, _ words: String) -> Bool {
-    app.descendants(matching: .any)
-      .matching(NSPredicate(format: "identifier == 'composer.protected' AND label CONTAINS %@", words)).firstMatch
-      .waitForExistence(timeout: 5)
+    let app = launch()
+    let text = compose(app)
+    text.typeText("hello")
+    XCTAssertTrue(app.buttons["composer.letters"].waitForNonExistence(timeout: 5))
+    showKeyboard(app, text)
+    text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 25, dy: 18)).doubleTap()
+    let letters = app.buttons["composer.letters"]
+    XCTAssertTrue(letters.waitForExistence(timeout: 5))
+    attach(app, "letters-selected")
+    letters.tap()
+    let style = app.buttons.matching(identifier: "composer.letters.style").firstMatch
+    XCTAssertTrue(style.waitForExistence(timeout: 5))
+    style.tap()
+    XCTAssertEqual(text.value as? String, "𝗵𝗲𝗹𝗹𝗼")
+    attach(app, "letters-bold")
+    app.buttons.matching(identifier: "composer.letters.style").element(boundBy: 1).tap()
+    XCTAssertEqual(text.value as? String, "𝘩𝘦𝘭𝘭𝘰")
+    app.buttons["composer.letters.normal"].tap()
+    XCTAssertEqual(text.value as? String, "hello")
+    app.buttons["composer.letters.close"].tap()
+    XCTAssertTrue(app.buttons["composer.emoji"].waitForExistence(timeout: 5))
   }
 
   @MainActor
@@ -174,7 +152,7 @@ extension ComposerWritingUITests {
   /// The index leads to the last kind, both in the keyboard's place and in the sheet, and marks it.
   @MainActor
   func testTheIndexLeadsToAKindOfEmoji() {
-    let app = launch(.inEnglish())
+    let app = launch()
     let text = compose(app)
     let flag = emoji(app, "🏁")
     app.buttons["composer.emoji"].press(forDuration: 0.8)

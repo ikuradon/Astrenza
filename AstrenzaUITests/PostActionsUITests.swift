@@ -1,7 +1,7 @@
 import XCTest
 
 /// The buttons under a post (docs/spec.md, "Writing") on the synthetic accounts that write (`account-writer`, and
-/// `account-writer-refused`, whose relay takes nothing) and on the read-only one. No network; synthetic posts only.
+/// `account-writer-refused`, whose relay takes nothing). No network; synthetic posts only.
 final class PostActionsUITests: XCTestCase {
   private static let note = "Synthetic note 39"
   private static let own = "A synthetic post of the account's own."
@@ -126,7 +126,7 @@ final class PostActionsUITests: XCTestCase {
   }
 
   /// Right to reply, left to repost, further left to the conversation; a short one does nothing, and the list scrolls as
-  /// before.
+  /// before. Then each does what was chosen for it in the settings.
   @MainActor
   func testSwipesOnAPost() {
     let app = launch("account-writer")
@@ -161,6 +161,15 @@ final class PostActionsUITests: XCTestCase {
     XCTAssertLessThan(post.frame.minY, top - 100, "the list did not scroll")
     app.swipeDown()
 
+    app.openSettings("gestures")
+    app.pick("React", of: "settings.swipe.shortRight")
+    app.pick("Nothing", of: "settings.swipe.shortLeft")
+    app.closeSettings()
+    swipe(-110)
+    XCTAssertFalse(question.waitForExistence(timeout: 1), "a swipe with nothing on it did something")
+    swipe(110)
+    XCTAssertTrue(post.buttons["row.action.react"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+
     swipe(-185)
     XCTAssertTrue(app.descendants(matching: .any)["post.opened"].waitForExistence(timeout: 5))
   }
@@ -179,13 +188,5 @@ final class PostActionsUITests: XCTestCase {
     XCTAssertTrue(unfollow.waitForExistence(timeout: 5))
     unfollow.tap()
     XCTAssertTrue(follow.wait(for: \.label, toEqual: "Follow", timeout: 5))
-  }
-
-  @MainActor
-  private func attach(_ app: XCUIApplication, _ name: String) {
-    let attachment = XCTAttachment(screenshot: app.screenshot())
-    attachment.name = name
-    attachment.lifetime = .keepAlways
-    add(attachment)
   }
 }

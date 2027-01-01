@@ -1,14 +1,9 @@
 import XCTest
 
-/// Lists of people, and timelines from a list, from relays and from an own filter (docs/spec.md, "Lists" and
-/// "Timelines") on the synthetic account. No network.
+/// Lists of people and the timeline of one (docs/spec.md, "Lists") on the synthetic account. No network.
 final class ListsUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
-  }
-
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
   }
 
   /// Somebody goes on a list and on a new one from their profile's menu; the list shows them, and its timeline opens in
@@ -84,44 +79,22 @@ final class ListsUITests: XCTestCase {
   // MARK: Steps
 
   @MainActor
-  private func launch(
-    _ fixture: String, _ positions: String = "fresh", size: String? = nil,
-    appearance: XCUIDevice.Appearance = .light
-  ) -> XCUIApplication {
-    XCUIDevice.shared.appearance = appearance
+  private func launch(_ fixture: String) -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture, "-AstrenzaFixturePositions", positions]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+    app.launchArguments += ["-AstrenzaAccountFixture", fixture, "-AstrenzaFixturePositions", "fresh"]
     app.launch()
     return app
   }
 
   @MainActor
-  private func editTimelines(_ app: XCUIApplication) {
+  private func openLists(_ app: XCUIApplication) {
     XCTAssertTrue(app.buttons["home.timeline"].waitForExistence(timeout: 10))
     app.editTimelines()
     XCTAssertTrue(app.buttons["timelines.done"].waitForExistence(timeout: 5))
-  }
-
-  @MainActor
-  private func openLists(_ app: XCUIApplication) {
-    editTimelines(app)
-    reach(app.buttons["timelines.lists"], in: app)
-    app.buttons["timelines.lists"].tap()
+    let lists = app.buttons["timelines.lists"]
+    for _ in 0..<8 where !(lists.exists && lists.isHittable) { app.swipeUp(velocity: .slow) }
+    lists.tap()
     XCTAssertTrue(list("Walkers", in: app).waitForExistence(timeout: 5))
-  }
-
-  @MainActor
-  private func openForm(_ app: XCUIApplication) {
-    editTimelines(app)
-    tap("timelines.add", in: app)
-  }
-
-  /// Whose posts the new timeline shows.
-  @MainActor
-  private func choose(_ origin: String, in app: XCUIApplication) {
-    tap("timelines.origin", in: app)
-    tap(origin, in: app)
   }
 
   @MainActor
@@ -134,27 +107,6 @@ final class ListsUITests: XCTestCase {
     let button = app.buttons[button].firstMatch
     XCTAssertTrue(button.waitForExistence(timeout: 10))
     button.tap()
-  }
-
-  @MainActor
-  private func type(_ text: String, into field: String, in app: XCUIApplication) {
-    let field = app.textFields[field]
-    reach(field, in: app)
-    field.tap()
-    field.typeText("\(text)\n")
-  }
-
-  @MainActor
-  private func reach(_ element: XCUIElement, in app: XCUIApplication) {
-    for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(element.isHittable)
-  }
-
-  /// Scrolls back to what the form's bar may cover: there it counts as hittable all the same.
-  @MainActor
-  private func uncover(_ element: XCUIElement, in app: XCUIApplication) {
-    let bar = app.navigationBars["New timeline"].frame
-    if !element.isHittable || element.frame.minY < bar.maxY { app.swipeDown(velocity: .slow) }
   }
 
   @MainActor

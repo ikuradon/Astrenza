@@ -8,14 +8,11 @@ final class NewerProfileUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   @MainActor
   func testANewerProfileMovesNothing() {
     let app = launch()
     open(app, "Example Old Name")
+    let header = app.descendants(matching: .any)["profile.header"]
     let tabs = app.descendants(matching: .any)["profile.tab.posts"]
     let place = tabs.frame
     attach(app, "newer-profile-before")
@@ -24,30 +21,23 @@ final class NewerProfileUITests: XCTestCase {
     XCTAssertEqual(tabs.frame, place, "the header changed its height")
     sleep(1)
     attach(app, "newer-profile-after")
-  }
 
-  @MainActor
-  func testAProfileNotStoredIsGreyUntilItComes() {
-    let app = launch()
+    // Of the next one nothing is stored: grey until it comes.
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(header.waitForNonExistence(timeout: 5))
     open(app, nil)
-    let tabs = app.descendants(matching: .any)["profile.tab.posts"]
-    let place = tabs.frame
-    XCTAssertTrue(
-      app.descendants(matching: .any)["profile.header"].descendants(matching: .any)["Loading"].waitForExistence(
-        timeout: 5))
+    let grey = tabs.frame
+    XCTAssertTrue(header.descendants(matching: .any)["Loading"].waitForExistence(timeout: 5))
     attach(app, "no-profile-before")
     XCTAssertTrue(app.staticTexts["Example Stranger"].waitForExistence(timeout: 10))
-    XCTAssertEqual(tabs.frame, place, "the header changed its height")
-    sleep(1)
+    XCTAssertEqual(tabs.frame, grey, "the header changed its height")
     attach(app, "no-profile-after")
   }
 
   @MainActor
-  private func launch(size: String? = nil, appearance: XCUIDevice.Appearance = .light) -> XCUIApplication {
+  private func launch() -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    XCUIDevice.shared.appearance = appearance
     app.launchArguments += ["-AstrenzaAccountFixture", "account-newer-profiles"]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     XCTAssertTrue(app.buttons["row.name"].firstMatch.waitForExistence(timeout: 10))
     return app

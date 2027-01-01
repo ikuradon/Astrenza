@@ -1,20 +1,10 @@
 import XCTest
 
-/// Launch from the stored discovery snapshot on the synthetic fixture (decision 0002, M2b-L): with a stored result the
-/// timeline shows at once, without the loading card, while discovery runs again in the background; without one the
-/// card shows; and a background result with one more follow rebuilds the timeline with the post being read in place.
-/// No network; synthetic posts only.
+/// Launch from the stored discovery snapshot on the synthetic fixture (decision 0002, M2b-L): a background result with
+/// one more follow rebuilds the timeline with the post being read in place. No network; synthetic posts only.
 final class HomeLaunchUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
-  }
-
-  @MainActor
-  func launch(_ fixture: String) -> XCUIApplication {
-    let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
-    app.launch()
-    return app
   }
 
   @MainActor
@@ -47,10 +37,13 @@ final class HomeLaunchUITests: XCTestCase {
   /// pill's tap shows them.
   @MainActor
   func testASwapWaitsUntilHomeIsLeftAndKeepsTheReadingPosition() throws {
-    let app = launch("account-swap")
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-swap"]
+    app.launch()
     let list = app.descendants(matching: .any)["timeline.list"]
     XCTAssertTrue(list.waitForExistence(timeout: 10))
     XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
+    let shown = Date.now
     list.swipeUp(velocity: .slow)
     list.swipeUp(velocity: .slow)
     sleep(2)
@@ -60,8 +53,9 @@ final class HomeLaunchUITests: XCTestCase {
     XCTAssertFalse(
       element(app, containing: "Synthetic note 2000").exists, "the swap came before the post being read was noted")
     attach(app, "swap-before")
-    // The fixture's background discovery ends 15 s after the home sync started; Home stays as it is past that.
-    sleep(20)
+    // The fixture's background discovery ends 15 s after the home sync started, which the notes waited for. Home stays
+    // as it is past that.
+    Thread.sleep(until: shown + 18)
     attach(app, "swap-waiting")
     XCTAssertEqual(pill.exists ? pill.label : nil, unread, "Home changed under the reader")
     XCTAssertEqual(element(app, containing: read.prefix).frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved")
@@ -71,9 +65,9 @@ final class HomeLaunchUITests: XCTestCase {
     while Date() < deadline && (pill.exists ? pill.label : nil) == unread { usleep(200_000) }
     XCTAssertNotEqual(pill.exists ? pill.label : nil, unread, "the unread count did not change: no rebuild")
     attach(app, "swap-after")
-    let shown = element(app, containing: read.prefix)
-    XCTAssertTrue(shown.exists, "\(read.prefix) is gone after the rebuild")
-    XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved across the rebuild")
+    let post = element(app, containing: read.prefix)
+    XCTAssertTrue(post.exists, "\(read.prefix) is gone after the rebuild")
+    XCTAssertEqual(post.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved across the rebuild")
     XCTAssertTrue(pill.label.contains("3 unread") || unread != nil, pill.label)
     pill.tap()
     XCTAssertTrue(

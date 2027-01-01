@@ -13,7 +13,7 @@ final class PinnedPostsUITests: XCTestCase {
 
   @MainActor
   func testTheNewestPinStandsAboveThePostsAndTheOtherOpens() {
-    let app = launch("account")
+    let app = launch()
     openTheProfile(app)
     let pinned = app.descendants(matching: .any)["row.pinned"].firstMatch
     XCTAssertTrue(pinned.waitForExistence(timeout: 10))
@@ -33,7 +33,7 @@ final class PinnedPostsUITests: XCTestCase {
 
   @MainActor
   func testPinsAndPlanetsInTheDarkWithLargeText() {
-    let app = launch("account", size: "UICTContentSizeCategoryAccessibilityXL", appearance: .dark)
+    let app = launch(size: "UICTContentSizeCategoryAccessibilityXL", appearance: .dark)
     attach(app, "planets-home-dark-large")
     openTheProfile(app)
     bring(app, app.descendants(matching: .any)["row.pinned"].firstMatch)
@@ -47,12 +47,10 @@ final class PinnedPostsUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(
-    _ fixture: String, size: String? = nil, appearance: XCUIDevice.Appearance = .light
-  ) -> XCUIApplication {
+  private func launch(size: String? = nil, appearance: XCUIDevice.Appearance = .light) -> XCUIApplication {
     XCUIDevice.shared.appearance = appearance
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
+    app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     XCTAssertTrue(app.buttons["row.name"].firstMatch.waitForExistence(timeout: 10))

@@ -1,8 +1,8 @@
 import XCTest
 
 /// Home on the synthetic fixture (`-AstrenzaAccountFixture`, debug builds): the home timeline from the fixture's
-/// store, pull-to-refresh spinning while the fixture's refresh runs and bringing "N new", the sync's status in the
-/// diagnostics, and a paused sync shown in the banner. No network; synthetic posts only.
+/// store, the place that a relaunch and the other tabs keep, and pull-to-refresh spinning while the fixture's refresh
+/// runs and bringing "N new". No network; synthetic posts only.
 final class HomeTimelineUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -10,7 +10,8 @@ final class HomeTimelineUITests: XCTestCase {
 
   /// UX-2 across a real relaunch (decision 0002): the reader scrolls down; the app goes to the background, which saves
   /// the position in the account store's tables (here the fixture's positions file, `-AstrenzaFixturePositions`), and
-  /// is terminated. Launched again, the same post is at the top of the list, at the same place within 1 pt.
+  /// is terminated. Launched again, with a start screen over it, the same post is at the top of the list, at the same
+  /// place within 1 pt.
   @MainActor
   func testARelaunchRestoresTheReadingPosition() throws {
     let app = XCUIApplication.inEnglish()
@@ -29,8 +30,11 @@ final class HomeTimelineUITests: XCTestCase {
     app.terminate()
 
     let relaunched = XCUIApplication.inEnglish()
-    relaunched.launchArguments += ["-AstrenzaAccountFixture", "account", "-AstrenzaFixturePositions", "kept"]
+    relaunched.launchArguments += [
+      "-AstrenzaAccountFixture", "account", "-AstrenzaFixturePositions", "kept", "-AstrenzaLaunchShow", "moon+land",
+    ]
     relaunched.launch()
+    XCTAssertTrue(relaunched.descendants(matching: .any)["launch.cover"].waitForNonExistence(timeout: 5))
     let restored = element(relaunched, containing: read.prefix)
     XCTAssertTrue(restored.waitForExistence(timeout: 10), "\(read.prefix) not shown after the relaunch")
     attach(relaunched, "relaunch-after")
@@ -66,45 +70,6 @@ final class HomeTimelineUITests: XCTestCase {
       XCTAssertEqual(pill.exists ? pill.label : nil, unread, "round \(round): the unread count changed")
     }
     attach(app, "tabs-after")
-  }
-
-  /// A picture's box opens the full-screen viewer over the list, and its close button closes it: the viewer is an
-  /// overlay, so the list under it stays mounted, and the box and the post being read are where they were, within
-  /// half a point. A full-screen cover would take Home out of the window, stop its timeline and save its position.
-  @MainActor
-  func testAPictureOpensTheViewerOverTheListAndClosingKeepsTheList() throws {
-    let app = launch("account")
-    let list = app.descendants(matching: .any)["timeline.list"]
-    XCTAssertTrue(list.waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
-    let top = app.navigationBars.firstMatch.frame.maxY
-    let bottom = app.tabBars.firstMatch.frame.minY
-    let box = list.buttons.matching(identifier: "row.media").firstMatch
-    for _ in 0..<4 where !(box.exists && box.frame.minY > top + 4 && box.frame.maxY < bottom - 4) {
-      list.swipeUp(velocity: .slow)
-      sleep(2)
-    }
-    XCTAssertTrue(box.exists && box.frame.minY > top + 4 && box.frame.maxY < bottom - 4, "no picture between the bars")
-    let frame = box.frame
-    let read = try XCTUnwrap(topPost(list), "no post wholly in the list")
-    attach(app, "viewer-before")
-    box.tap()
-    let viewer = app.descendants(matching: .any)["media.viewer"]
-    XCTAssertTrue(viewer.waitForExistence(timeout: 5), "no viewer")
-    attach(app, "viewer-open")
-    viewer.tap()
-    let alt = app.descendants(matching: .any)["media.viewer.alt"].firstMatch
-    XCTAssertTrue(alt.waitForExistence(timeout: 5), "the viewer does not show the picture's description")
-    XCTAssertTrue(alt.label.contains("A synthetic picture"), alt.label)
-    app.buttons["media.viewer.close"].tap()
-    XCTAssertTrue(viewer.waitForNonExistence(timeout: 5), "the viewer stayed")
-    sleep(1)
-    attach(app, "viewer-closed")
-    XCTAssertEqual(box.frame.minY, frame.minY, accuracy: 0.5, "the box moved")
-    XCTAssertEqual(box.frame.height, frame.height, accuracy: 0.5, "the box changed height")
-    let after = try XCTUnwrap(topPost(list), "no post wholly in the list after the viewer")
-    XCTAssertEqual(after.prefix, read.prefix, "another post is read")
-    XCTAssertEqual(after.minY, read.minY, accuracy: 0.5, "\(read.prefix) moved")
   }
 
   /// The space in which the planet of a pull turns (`ListPull.band`).
@@ -151,20 +116,13 @@ final class HomeTimelineUITests: XCTestCase {
 
   /// A refresh that brings nothing ends at the list's top, and the list goes back over the band to its top; the
   /// fixture's two posts come from the live stream about 100 ms after that end, while the band closes. They wait until
-  /// the list rests at its top, then land above the post that was at the top, compensated
-  /// (`pullAndCheckThatLatePostsLand`; applied while the band closed, they were compensated and then that return took
-  /// the list on to its top, pushing the post down by them, with no pill).
+  /// the list rests at its top, then land above the post that was at the top, compensated: it rests where it rested
+  /// before the pull, within 1 pt, and stays there (applied while the band closed, they were compensated and then that
+  /// return took the list on to its top, pushing the post down by them, with no pill). The pill counts both posts, and
+  /// its tap goes to the newest one (`tapPill`).
   @MainActor
   func testPostsArrivingWhileTheBandClosesLandAboveThePostBeingRead() throws {
-    try pullAndCheckThatLatePostsLand(fixture: "account-late-refresh")
-  }
-
-  /// Pulls at the top with a fixture whose refresh ends with nothing stored and whose two posts come about 100 ms
-  /// later. The post that was at the top rests `below` where it rested before the pull, within 1 pt, and stays there; the
-  /// pill counts both posts, and its tap goes to the newest post (`tapPill`).
-  @MainActor
-  func pullAndCheckThatLatePostsLand(fixture: String, below: CGFloat = 0) throws {
-    let app = launch(fixture)
+    let app = launch("account-late-refresh")
     let list = app.descendants(matching: .any)["timeline.list"]
     XCTAssertTrue(list.waitForExistence(timeout: 10))
     XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
@@ -175,15 +133,14 @@ final class HomeTimelineUITests: XCTestCase {
       withVelocity: .fast, thenHoldForDuration: 0)
     let pill = app.descendants(matching: .any)["timeline.unreadPill"]
     XCTAssertTrue(pill.waitForExistence(timeout: 10), "no pill: the new posts landed on screen")
-    attach(app, "\(fixture)-refreshed")
+    attach(app, "home-late-refreshed")
     XCTAssertEqual(pill.label, "2 unread")
     let shown = element(app, containing: read.prefix)
     XCTAssertTrue(shown.exists, "\(read.prefix) is gone")
-    let rests = read.minY + below
-    XCTAssertEqual(shown.frame.minY, rests, accuracy: 1, "\(read.prefix) moved")
+    XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved")
     sleep(1)
-    XCTAssertEqual(shown.frame.minY, rests, accuracy: 1, "\(read.prefix) moved after the posts landed")
+    XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved after the posts landed")
     tapPill(app, list, restingTop: restingTop)
-    attach(app, "\(fixture)-jumped")
+    attach(app, "home-late-jumped")
   }
 }

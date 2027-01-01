@@ -4,11 +4,7 @@ import XCTest
 extension JapaneseUITests {
   @MainActor
   func testTheSettingsSpeakJapanese() throws {
-    try walkTheSettings(Look(name: "default"))
-  }
-
-  @MainActor
-  private func walkTheSettings(_ look: Look) throws {
+    let look = Look(name: "default")
     let app = launch("account-writer-messages", look)
     XCTAssertTrue(app.buttons["home.accounts"].waitForExistence(timeout: 10))
     app.buttons["home.accounts"].tap()

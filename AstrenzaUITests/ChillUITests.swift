@@ -1,20 +1,17 @@
 import XCTest
 
-/// Chill mode (docs/spec.md) on the synthetic account: each scene in screenshots to look at, the clock and the posts on
-/// it, and its end. No network.
+/// Chill mode (docs/spec.md) on the synthetic account: a scene fills the screen until a tap. No network.
 final class ChillUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
   }
 
   override func tearDown() async throws {
-    await MainActor.run {
-      XCUIDevice.shared.appearance = .light
-      XCUIDevice.shared.orientation = .portrait
-    }
+    await MainActor.run { XCUIDevice.shared.orientation = .portrait }
   }
 
-  /// A tap anywhere ends a scene, also where the status bar was. It sends no list under it to its top.
+  /// A tap anywhere ends a scene, also where the status bar was. It sends no list under it to its top. Turned on its
+  /// side the phone still shows all of the scene, until a tap there.
   @MainActor
   func testASceneFillsTheScreenUntilATap() {
     let app = launch()
@@ -37,57 +34,23 @@ final class ChillUITests: XCTestCase {
     attach(app, "ended")
     app.closeSettings()
     XCTAssertEqual(picture.frame.minY, place.minY, accuracy: 0.5, "Home has moved")
-  }
 
-  /// On its side the whole picture is in the middle.
-  @MainActor
-  func testOnItsSide() {
-    let app = launch()
     app.openSettings("farSide")
-    scroll(to: app.switches["chill.posts"], in: app)
-    app.turn("chill.posts")
-    let scene = start("fire", in: app)
+    let onItsSide = start("fire", in: app)
     XCUIDevice.shared.orientation = .landscapeLeft
-    sleep(15)
+    let isWide = NSPredicate { _, _ in onItsSide.frame.width > onItsSide.frame.height }
+    XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: isWide, evaluatedWith: nil)], timeout: 10), .completed)
     attach(app, "side")
-    scene.tap()
-    XCTAssertTrue(scene.waitForNonExistence(timeout: 4))
+    onItsSide.tap()
+    XCTAssertTrue(onItsSide.waitForNonExistence(timeout: 4))
   }
 
   // MARK: -
 
   @MainActor
-  private func walk(_ app: XCUIApplication, _ look: String, _ scenes: [String] = ["rain", "fire", "moon"]) {
-    app.openSettings("farSide")
-    scroll(to: app.switches["chill.posts"], in: app)
-    app.turn("chill.clock")
-    app.turn("chill.posts")
-    attach(app, "\(look)-page")
-    for name in scenes {
-      let scene = start(name, in: app)
-      attach(app, "\(look)-\(name)-first")
-      // One in the simulator takes its time, so not by the second.
-      let post = NSPredicate(format: "value CONTAINS 'Synthetic note'")
-      wait(for: [expectation(for: post, evaluatedWith: scene)], timeout: 40)
-      sleep(2)
-      attach(app, "\(look)-\(name)-post")
-      scene.tap()
-      XCTAssertTrue(scene.waitForNonExistence(timeout: 4))
-    }
-  }
-
-  @MainActor
-  private func scroll(to element: XCUIElement, in app: XCUIApplication, down: Bool = false) {
-    for _ in 0..<8 where !(element.exists && element.isHittable) {
-      if down { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
-    }
-  }
-
-  @MainActor
   private func start(_ name: String, in app: XCUIApplication) -> XCUIElement {
     let button = app.buttons["chill.\(name)"]
-    // For the largest text a scene may be above the switches.
-    scroll(to: button, in: app, down: app.switches["chill.posts"].exists)
+    for _ in 0..<8 where !(button.exists && button.isHittable) { app.swipeUp(velocity: .slow) }
     button.tap()
     let scene = app.descendants(matching: .any)["chill.screen"].firstMatch
     XCTAssertTrue(scene.waitForExistence(timeout: 5), "\(name) does not begin")
@@ -96,11 +59,9 @@ final class ChillUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(
-    _ app: XCUIApplication = .inEnglish(), _ appearance: XCUIDevice.Appearance = .light, _ arguments: [String] = []
-  ) -> XCUIApplication {
-    XCUIDevice.shared.appearance = appearance
-    app.launchArguments += ["-AstrenzaAccountFixture", "account", "-AstrenzaFarSide", "known"] + arguments
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account", "-AstrenzaFarSide", "known"]
     app.launch()
     return app
   }

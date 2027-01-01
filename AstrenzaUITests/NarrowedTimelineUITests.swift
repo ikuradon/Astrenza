@@ -9,7 +9,7 @@ final class NarrowedTimelineUITests: XCTestCase {
 
   @MainActor
   func testHomeShowsOnlyPicturesForAMomentAndStandsWhereItStood() {
-    let app = launch(XCUIApplication.inEnglish())
+    let app = launch()
     let read = cell("Synthetic note 38", in: app)
     scroll(app)
     XCTAssertTrue(read.waitForExistence(timeout: 5))
@@ -42,7 +42,8 @@ final class NarrowedTimelineUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(_ app: XCUIApplication) -> XCUIApplication {
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))

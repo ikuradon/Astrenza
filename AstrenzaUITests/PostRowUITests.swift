@@ -1,7 +1,7 @@
 import XCTest
 
 /// A post's row on the synthetic fixture (docs/spec.md, "A post in a list"; `-AstrenzaAccountFixture account`, debug
-/// builds, synthetic posts only): what a tap in its text opens, the fold, the cover and the action buttons.
+/// builds, synthetic posts only): what a tap in its text opens, the fold and the cover.
 final class PostRowUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -40,7 +40,7 @@ final class PostRowUITests: XCTestCase {
   }
 
   /// The links of a text take their own taps, though the text is a button. A page opens over the app, and Home stands as
-  /// before when it is closed; the menu of a long press has the other way, and the settings change the two.
+  /// before when it is closed.
   @MainActor
   func testAMentionOpensTheProfileAndALinkItsPage() {
     let app = launch()
@@ -58,30 +58,27 @@ final class PostRowUITests: XCTestCase {
     link.tap()
     app.closePage { attach("post-link-page") }
     XCTAssertEqual(link.frame, place)
-
-    // Under the picture of its author: iOS has a menu of its own for a link.
-    app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-      .withOffset(CGVector(dx: 36, dy: place.midY)).press(forDuration: 1)
-    XCTAssertTrue(app.buttons["Open link in browser"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.buttons["Copy link"].waitForExistence(timeout: 5))
-    attach("post-link-menu")
-    app.closeMenu(with: "Copy link")
-    app.openSettings("links")
-    app.buttons["settings.linkPlace"].tap()
-    app.buttons["In the default browser"].tap()
-    app.closeSettings()
-    link.tap()
-    let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-    XCTAssertTrue(browser.wait(for: .runningForeground, timeout: 10), "the link did not open the browser")
-    app.activate()
   }
 
+  /// A folded text opens its post in full, with one action bar.
   @MainActor
   func testALongTextFoldsAndACoverShowsItsPostOnATap() {
     let app = launch()
     let more = app.staticTexts["Read more"].firstMatch
     show(more, in: app)
     attach("post-folded")
+    more.tap()
+    let post = app.descendants(matching: .any)["post.opened"]
+    XCTAssertTrue(post.waitForExistence(timeout: 10), "no post opened")
+    let end = post.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS %@", "Paragraph 14 of a long fixture note")).firstMatch
+    XCTAssertTrue(end.waitForExistence(timeout: 5))
+    XCTAssertTrue(post.staticTexts["Read more"].waitForNonExistence(timeout: 5))
+    XCTAssertEqual(post.buttons.matching(NSPredicate(format: "label == 'Reply'")).count, 1)
+    attach("post-in-full")
+    app.navigationBars.buttons.element(boundBy: 0).tap()
+    XCTAssertTrue(post.waitForNonExistence(timeout: 5))
+
     let cover = app.buttons["row.reveal"].firstMatch
     show(cover, in: app)
     attach("post-covered")

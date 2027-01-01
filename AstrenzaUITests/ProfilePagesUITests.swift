@@ -6,17 +6,10 @@ final class ProfilePagesUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   @MainActor
-  private func launch(
-    _ app: XCUIApplication = .inEnglish(), size: String? = nil, appearance: XCUIDevice.Appearance = .light
-  ) -> XCUIApplication {
-    XCUIDevice.shared.appearance = appearance
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-people"]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"] }
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 20))
     return app
@@ -126,32 +119,14 @@ final class ProfilePagesUITests: XCTestCase {
     attach(app, "people-reactions")
   }
 
-  /// Opens the search of a list from its menu and types, without a tap on the field.
-  @MainActor
-  private func search(_ menu: String, _ entry: String, for words: String, in app: XCUIApplication, as name: String) {
-    app.buttons[menu].tap()
-    app.reachInMenu(entry)
-    sleep(1)
-    attach(app, "\(name)-menu")
-    app.buttons[entry].tap()
-    XCTAssertTrue(app.textFields["search.field"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the field takes no typing by itself")
-    attach(app, "\(name)-empty")
-    app.typeText(words)
-    let post = app.descendants(matching: .any).matching(identifier: "search.post").firstMatch
-    XCTAssertTrue(post.waitForExistence(timeout: 10))
-    sleep(1)
-    attach(app, name)
-  }
-
   /// A list on the account's own profile, its last tab.
   @MainActor
-  private func open(_ entry: String, in app: XCUIApplication, as name: String = "people-own-profile") {
+  private func open(_ entry: String, in app: XCUIApplication) {
     app.tabBars.buttons.element(boundBy: 4).tap()
     let button = app.buttons[entry]
     XCTAssertTrue(button.waitForExistence(timeout: 10))
     sleep(1)
-    attach(app, name)
+    attach(app, "people-own-profile")
     for _ in 0..<4 where !button.isHittable { app.swipeUp(velocity: .slow) }
     button.tap()
   }

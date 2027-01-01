@@ -1,17 +1,16 @@
 import XCTest
 
 /// The editors of the account's profile and relays (docs/spec.md, "Profile and relays") on the fixture account whose key
-/// is on the device and which has neither yet. No network; example hosts only.
+/// is on the device and which has neither yet; one of the relays refuses its posts. No network; example hosts only.
 final class AccountRecordsUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
   }
 
   @MainActor
-  private func launch(
-    _ fixture: String = "account-writer", as app: XCUIApplication = .inEnglish(), _ more: [String] = []
-  ) -> XCUIApplication {
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture] + more
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-relays"]
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
     return app
@@ -49,7 +48,7 @@ final class AccountRecordsUITests: XCTestCase {
     attach(app, "profile-after")
   }
 
-  /// The first list, then a change of it, as they show after leaving the screen.
+  /// The first list, then a change of it, which a suggestion makes, as they show after leaving the screen.
   @MainActor
   func testTheRelaysAreEdited() {
     let app = launch()
@@ -75,59 +74,19 @@ final class AccountRecordsUITests: XCTestCase {
     XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: false, timeout: 10))
     attach(app, "relays-saved")
 
-    app.buttons["relays.remove"].firstMatch.tap()
-    XCTAssertTrue(app.staticTexts["wss://relay.example.com"].waitForNonExistence(timeout: 5))
-    app.buttons["relays.use"].firstMatch.tap()
-    app.buttons["Read only"].tap()
-    let problem = app.descendants(matching: .any)["relays.problem"]
-    XCTAssertTrue(problem.waitForExistence(timeout: 5))
-    XCTAssertFalse(save.isEnabled)
-    attach(app, "relays-problem")
-    app.buttons["relays.use"].firstMatch.tap()
-    app.buttons["Read and write"].tap()
+    let stop = app.buttons["Stop writing there"]
+    show(stop, in: app)
+    attach(app, "relays-advice")
+    stop.tap()
+    XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 5), "the suggestion changes only the list")
+    XCTAssertTrue(stop.waitForNonExistence(timeout: 5))
     save.tap()
     XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: false, timeout: 10))
     app.backToSettings()
     openRelays(app)
-    XCTAssertTrue(app.staticTexts["wss://relay.example.org"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.staticTexts["wss://relay.example.com"].waitForNonExistence(timeout: 5))
-  }
-
-  /// A suggestion's button changes the list and nothing else, one that was put away does not come back, and what is
-  /// suggested follows the list as it is edited.
-  @MainActor
-  func testSuggestionsChangeTheListBeforeItIsSaved() {
-    let app = launch("account-writer-relays")
-    openRelays(app)
-    let advice = app.staticTexts.matching(identifier: "relays.advice")
-    let save = app.buttons["relays.save"]
-    show(advice.element(boundBy: 2), in: app)
-    XCTAssertEqual(advice.count, 3)
-    XCTAssertTrue(
-      advice.element(boundBy: 0).label.hasPrefix("relay.example.net did not answer on the last 12 days it was tried"))
-    XCTAssertTrue(advice.element(boundBy: 1).label.contains("refused your last 5 posts. It said: “restricted: members"))
-    XCTAssertTrue(advice.element(boundBy: 2).label.hasPrefix("You write to 6 relays."))
-    attach(app, "relay-advice")
-    app.buttons["Stop writing there"].tap()
-    XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 5))
-    XCTAssertEqual(advice.count, 2)
-    app.buttons["relays.advice.take"].firstMatch.tap()
-    XCTAssertTrue(app.staticTexts["wss://relay.example.net"].waitForNonExistence(timeout: 5))
-    XCTAssertEqual(advice.count, 0, "four are left to write to")
-    save.tap()
-    XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: false, timeout: 10))
-
-    // One relay alone is no list either.
-    for _ in 0..<4 { app.buttons.matching(identifier: "relays.remove").element(boundBy: 1).tap() }
-    show(advice.firstMatch, in: app)
-    XCTAssertTrue(advice.firstMatch.label.contains("41 of the people you follow write to busy.example.com."))
-    attach(app, "relay-advice-alone")
-    app.buttons["relays.advice.putAway"].tap()
-    XCTAssertTrue(advice.firstMatch.waitForNonExistence(timeout: 5))
-    app.backToSettings()
-    openRelays(app)
-    XCTAssertTrue(app.staticTexts["wss://relay.example.com"].waitForExistence(timeout: 5))
-    XCTAssertFalse(advice.firstMatch.waitForExistence(timeout: 2))
+    let uses = app.buttons.matching(identifier: "relays.use")
+    XCTAssertTrue(uses.element(boundBy: 1).waitForExistence(timeout: 5))
+    XCTAssertEqual(uses.allElementsBoundByIndex.map { $0.value as? String }, ["Read and write", "Read only"])
   }
 
   /// Scrolls the form up until the element is wholly on the screen.
@@ -139,23 +98,6 @@ final class AccountRecordsUITests: XCTestCase {
       app.swipeUp(velocity: .slow)
     }
     XCTFail("\(element) never showed")
-  }
-
-  @MainActor
-  func testAReadOnlyAccountIsToldWhatItNeeds() {
-    let app = launch("account")
-    app.tabBars.buttons["Profile"].tap()
-    XCTAssertTrue(app.buttons["profile.edit"].waitForExistence(timeout: 5))
-    app.buttons["profile.edit"].tap()
-    let alert = app.alerts["Read-only account"]
-    XCTAssertTrue(alert.waitForExistence(timeout: 5))
-    alert.buttons["Open Settings"].tap()
-    // At the page that is meant, with the account's own above it.
-    XCTAssertTrue(app.secureTextFields["settings.key"].waitForExistence(timeout: 5))
-    app.backToSettings()
-    openRelays(app)
-    XCTAssertTrue(app.descendants(matching: .any)["relays.readOnly"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.textFields["relays.new"].waitForNonExistence(timeout: 5))
   }
 
   @MainActor

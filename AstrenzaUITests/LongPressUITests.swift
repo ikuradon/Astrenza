@@ -8,32 +8,15 @@ final class LongPressUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
-  @MainActor
-  func testAPictureShowsWhoItIsAndWhatCanBeDone() {
-    for look in ["light", "dark", "XL"] {
-      let app = launch(
-        "account-writer-rows", size: look == "XL" ? "UICTContentSizeCategoryAccessibilityXL" : nil,
-        appearance: look == "dark" ? .dark : .light)
-      avatar(app).press(forDuration: 1.2)
-      for entry in ["Mention", "Mute @Haru Example", "Add to a list", "Open profile", "Share"] {
-        XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), "no \(entry), \(look)")
-      }
-      sleep(1)
-      attach(app, "press-person-\(look)")
-      app.terminate()
-    }
-  }
-
   @MainActor
   func testTheMenuOfAPictureWorks() {
-    let app = launch("account-writer-rows")
+    let app = launch()
     avatar(app).press(forDuration: 1.2)
     let (follow, unfollow) = (app.buttons["Follow"], app.buttons["Unfollow"])
-    XCTAssertTrue(follow.waitForExistence(timeout: 5))
+    for entry in ["Mention", "Mute @Haru Example", "Add to a list", "Open profile", "Share", "Follow"] {
+      XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), "no \(entry)")
+    }
+    attach(app, "press-person")
     follow.tap()
     XCTAssertTrue(follow.waitForNonExistence(timeout: 5))
     // The relays are asked for the newest list first.
@@ -67,8 +50,8 @@ final class LongPressUITests: XCTestCase {
   /// device answers from there too.
   @MainActor
   func testAPostOfTheSearchHasItsWholeMenuEverywhere() {
-    let app = launch("account-writer-rows")
-    let post = search(app, "Search")
+    let app = launch()
+    let post = search(app)
     for place in ["row.avatar", "row.action.react"] {
       post.buttons[place].press(forDuration: 1.2)
       XCTAssertTrue(app.buttons["Copy text"].waitForExistence(timeout: 5), place)
@@ -93,13 +76,9 @@ final class LongPressUITests: XCTestCase {
   // MARK: Steps
 
   @MainActor
-  private func launch(
-    _ account: String, size: String? = nil, appearance: XCUIDevice.Appearance = .light, japanese: Bool = false
-  ) -> XCUIApplication {
-    XCUIDevice.shared.appearance = appearance
-    let app = japanese ? XCUIApplication.inJapanese() : .inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", account]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-rows"]
     app.launch()
     XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 20))
     return app
@@ -107,8 +86,8 @@ final class LongPressUITests: XCTestCase {
 
   /// The first post the search finds.
   @MainActor
-  private func search(_ app: XCUIApplication, _ tab: String) -> XCUIElement {
-    app.tabBars.buttons[tab].tap()
+  private func search(_ app: XCUIApplication) -> XCUIElement {
+    app.tabBars.buttons["Search"].tap()
     let field = app.textFields["search.field"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.tap()

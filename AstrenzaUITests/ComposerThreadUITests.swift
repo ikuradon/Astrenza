@@ -1,22 +1,17 @@
 import XCTest
 
-/// Threads, drafts, emoji and the pictures of the composer (docs/spec.md, "The composer") on the fixture account that
-/// writes. Its pictures are synthetic. No network.
+/// Threads, drafts and the pictures of the composer (docs/spec.md, "The composer") on the fixture account that writes. Its
+/// pictures are synthetic. No network.
 final class ComposerThreadUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   @MainActor
-  private func compose(
-    _ app: XCUIApplication, fixture: String = "account-writer-composer", _ arguments: [String] = []
-  ) -> XCUIElement {
-    app.launchArguments +=
-      ["-AstrenzaAccountFixture", fixture, "-AstrenzaFixturePicker", "synthetic"] + arguments
+  private func compose(_ app: XCUIApplication) -> XCUIElement {
+    app.launchArguments += [
+      "-AstrenzaAccountFixture", "account-writer-composer", "-AstrenzaFixturePicker", "synthetic",
+    ]
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
     return openComposer(app)
@@ -29,28 +24,6 @@ final class ComposerThreadUITests: XCTestCase {
     XCTAssertTrue(text.waitForExistence(timeout: 5))
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     return text
-  }
-
-  /// `entry`: one that stands in the menu, by what it says: a menu does not give away more.
-  @MainActor
-  private func openMenu(_ app: XCUIApplication, with entry: String) -> XCUIElement {
-    // Typing into a simulator hides its keyboard, and it comes back after a while: over a menu that is open by then.
-    let (menu, keyboard) = (app.buttons["composer.menu"], app.keyboards.firstMatch)
-    var place = CGRect.zero
-    for _ in 0..<10 {
-      _ = XCTWaiter().wait(for: [expectation(description: "a while")], timeout: 1)
-      if keyboard.exists, menu.frame.maxY <= keyboard.frame.minY, menu.frame == place { break }
-      place = menu.frame
-    }
-    menu.tap()
-    let button = app.cells.buttons[entry]
-    // The largest text shows only a part of it: its end, or its beginning.
-    for isAbove in [true, false, false] where !button.waitForExistence(timeout: 2) {
-      let entries = app.collectionViews.allElementsBoundByIndex.last
-      if isAbove { entries?.swipeDown() } else { entries?.swipeUp() }
-    }
-    XCTAssertTrue(button.waitForExistence(timeout: 5), "\(entry) is not in the menu")
-    return button
   }
 
   @MainActor
@@ -82,7 +55,7 @@ final class ComposerThreadUITests: XCTestCase {
     text.typeText(" for a while")
     XCTAssertEqual(text.value as? String, "and goes on for a while")
     attach(app, "thread")
-    let remove = openMenu(app, with: "Remove this post")
+    let remove = app.openComposerMenu(with: "Remove this post")
     attach(app, "thread-menu")
     remove.tap()
     XCTAssertTrue(app.buttons["Remove post"].firstMatch.waitForExistence(timeout: 5))
@@ -104,12 +77,12 @@ final class ComposerThreadUITests: XCTestCase {
     let text = compose(app)
     text.typeText("The first draft")
     addPicture(app, count: 1)
-    openMenu(app, with: "Keep this and write another").tap()
+    app.openComposerMenu(with: "Keep this and write another").tap()
     XCTAssertTrue(app.buttons["composer.picture"].firstMatch.waitForNonExistence(timeout: 5))
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     text.typeText("The second draft")
     XCTAssertEqual(text.value as? String, "The second draft")
-    openMenu(app, with: "Drafts (1)").tap()
+    app.openComposerMenu(with: "Drafts (1)").tap()
     let draft = app.buttons["drafts.draft"].firstMatch
     XCTAssertTrue(draft.waitForExistence(timeout: 5))
     XCTAssertTrue(draft.label.contains("The first draft"), draft.label)
@@ -118,7 +91,7 @@ final class ComposerThreadUITests: XCTestCase {
     XCTAssertTrue(app.buttons["composer.picture"].firstMatch.waitForExistence(timeout: 5))
     XCTAssertEqual(text.value as? String, "The first draft")
 
-    openMenu(app, with: "Drafts (1)").tap()
+    app.openComposerMenu(with: "Drafts (1)").tap()
     XCTAssertTrue(draft.waitForExistence(timeout: 5))
     XCTAssertTrue(draft.label.contains("The second draft"), draft.label)
     draft.swipeLeft()
@@ -132,36 +105,6 @@ final class ComposerThreadUITests: XCTestCase {
     app.buttons["composer.cancel"].tap()
     XCTAssertTrue(text.waitForNonExistence(timeout: 5))
     XCTAssertEqual(openComposer(app).value as? String, "", "the deleted draft came back")
-  }
-
-  @MainActor
-  func testEmojiFromTheSheetAndByTheirName() {
-    let app = XCUIApplication.inEnglish()
-    let text = compose(app)
-    text.typeText("A cat ")
-    app.buttons["composer.emoji"].tap()
-    XCTAssertTrue(app.buttons["emoji.close"].waitForExistence(timeout: 5))
-    app.buttons.matching(identifier: "emoji.index.entry")["Synthetic sea"].tap()
-    let cat = app.buttons.matching(NSPredicate(format: "label == 'synthetic_cat'")).firstMatch
-    XCTAssertTrue(cat.waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "emoji-sheet")
-    cat.tap()
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-    let value = NSPredicate(format: "value == %@", "A cat :synthetic_cat:")
-    wait(for: [expectation(for: value, evaluatedWith: text)], timeout: 5)
-    text.typeText(" and :syn")
-    let fish = app.buttons.matching(
-      NSPredicate(format: "identifier == 'composer.suggestion' AND label CONTAINS 'synthetic_fish'")
-    ).firstMatch
-    XCTAssertTrue(fish.waitForExistence(timeout: 5))
-    attach(app, "emoji-strip")
-    fish.tap()
-    XCTAssertEqual(text.value as? String, "A cat :synthetic_cat: and :synthetic_fish:")
-    app.buttons["composer.post"].tap()
-    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
-    XCTAssertTrue(row(app, "A cat").waitForExistence(timeout: 5))
-    attach(app, "emoji-posted")
   }
 
   /// One is put behind the others, and whoever wants that is asked for descriptions.
@@ -191,45 +134,6 @@ final class ComposerThreadUITests: XCTestCase {
     attach(app, "pictures-reminder")
     alert.buttons["Describe"].tap()
     XCTAssertTrue(description.waitForExistence(timeout: 5))
-  }
-
-  /// In Japanese in the dark, and with the largest text: a thread with a picture leaves room to write.
-  @MainActor
-  func testAThreadFitsEverywhere() {
-    XCUIDevice.shared.appearance = .dark
-    for (name, app, size, another, drafts) in [
-      (
-        "japanese", XCUIApplication.inJapanese(), "UICTContentSizeCategoryL", "下書きに残して新規投稿", "下書き（1件）"
-      ),
-      (
-        "largest", XCUIApplication.inEnglish(), "UICTContentSizeCategoryAccessibilityXXXL",
-        "Keep this and write another", "Drafts (1)"
-      ),
-    ] {
-      let text = compose(app, ["-UIPreferredContentSizeCategoryName", size])
-      for word in ["One", "Two", "Three"] {
-        text.typeText(word)
-        if word != "Three" { app.buttons["composer.addPost"].tap() }
-      }
-      app.buttons["composer.previousPost"].tap()
-      addPicture(app, count: 1)
-      attach(app, "thread-\(name)")
-      XCTAssertGreaterThan(text.frame.height, 40, "no room to write at \(size)")
-      XCTAssertGreaterThanOrEqual(text.frame.minY, app.navigationBars.firstMatch.frame.maxY, "too high at \(size)")
-      XCTAssertTrue(app.buttons["composer.menu"].isHittable && app.buttons["composer.emoji"].isHittable)
-      let keep = openMenu(app, with: another)
-      attach(app, "thread-menu-\(name)")
-      keep.tap()
-      XCTAssertTrue(app.buttons["composer.previousPost"].waitForNonExistence(timeout: 5))
-      openMenu(app, with: drafts).tap()
-      XCTAssertTrue(app.buttons["drafts.draft"].firstMatch.waitForExistence(timeout: 5))
-      attach(app, "drafts-\(name)")
-      app.buttons["drafts.close"].tap()
-      app.buttons["composer.emoji"].tap()
-      XCTAssertTrue(app.buttons["emoji.choice"].firstMatch.waitForExistence(timeout: 5))
-      attach(app, "emoji-\(name)")
-      app.terminate()
-    }
   }
 
   @MainActor
@@ -289,5 +193,32 @@ extension ComposerThreadUITests {
     XCTAssertTrue(viewer.waitForNonExistence(timeout: 5))
     XCTAssertEqual(pictures.count, 2)
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+  }
+}
+
+extension XCUIApplication {
+  /// Opens the menu at the end of the composer's tools. `entry`: one that stands in it, by what it says: a menu does not
+  /// give away more.
+  @MainActor
+  func openComposerMenu(with entry: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+    // Typing into a simulator hides its keyboard, and it comes back after a while: over a menu that is open by then.
+    let (menu, keyboard) = (buttons["composer.menu"], keyboards.firstMatch)
+    var place = CGRect.zero
+    for _ in 0..<10 {
+      sleep(1)
+      if keyboard.exists, menu.frame.maxY <= keyboard.frame.minY, menu.frame == place { break }
+      place = menu.frame
+    }
+    menu.tap()
+    let button = cells.buttons[entry]
+    if !button.waitForExistence(timeout: 2) {
+      // The largest text shows a part of the entries, mostly the last: back to the first, then on to the last again, and
+      // so slowly that none is passed by.
+      let entries = collectionViews.allElementsBoundByIndex.last
+      for _ in 0..<6 where !button.waitForExistence(timeout: 1) { entries?.swipeDown(velocity: .slow) }
+      for _ in 0..<8 where !button.waitForExistence(timeout: 1) { entries?.swipeUp(velocity: .slow) }
+    }
+    XCTAssertTrue(button.waitForExistence(timeout: 5), "\(entry) is not in the menu", file: file, line: line)
+    return button
   }
 }

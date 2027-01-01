@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Pictures in a post on the fixture account that writes (docs/spec.md, "Pictures in a post"): the button adds synthetic
@@ -89,11 +90,11 @@ final class ComposerPicturesUITests: XCTestCase {
   }
 
   /// With the largest text and a quoted post there is still room to write, and nothing is under the title or the
-  /// keyboard.
+  /// keyboard. So there is in a reply.
   @MainActor
   func testAQuoteWithPicturesFitsWithTheLargestText() {
     for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryAccessibilityXXXL"] {
-      let app = launch(["-UIPreferredContentSizeCategoryName", size])
+      let app = launch(["-UIPreferredContentSizeCategoryName", size, "-AutomaticMinimizationEnabled", "NO"])
       let post = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Synthetic note 39:")).firstMatch
       XCTAssertTrue(post.waitForExistence(timeout: 5))
       post.buttons["row.action.repost"].tap()
@@ -121,13 +122,53 @@ final class ComposerPicturesUITests: XCTestCase {
       XCTAssertTrue(protect.waitForExistence(timeout: 5))
       for _ in 0..<3 where !protect.isHittable { app.swipeUp() }
       protect.tap()
-      XCTAssertTrue(app.descendants(matching: .any)["composer.protected"].waitForExistence(timeout: 5))
+      let note = app.descendants(matching: .any)["composer.protected"]
+      XCTAssertTrue(note.waitForExistence(timeout: 5))
+      // Who may miss it is said where there is room for that.
+      if size.hasSuffix("CategoryL") { XCTAssertTrue(note.label.contains("name or quote"), note.label) }
       sleep(1)
       attach(app, "pictures-quote-protected-\(size.suffix(4))")
       XCTAssertGreaterThanOrEqual(text.frame.minY, app.navigationBars["Quote"].frame.maxY, "too high at \(size)")
       XCTAssertGreaterThan(text.frame.height, 40, "no room to write at \(size)")
+      if size.hasSuffix("CategoryL") {
+        app.buttons["composer.cancel"].tap()
+        XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+        aReplyLeavesTheRoomToWrite(app, to: post)
+      }
       app.terminate()
     }
+  }
+
+  /// Whatever stands around the text, the line being written stays in sight, and the answered post does not come by itself
+  /// to take its room.
+  @MainActor
+  private func aReplyLeavesTheRoomToWrite(_ app: XCUIApplication, to post: XCUIElement) {
+    addTeardownBlock { @MainActor in UIPasteboard.general.items = [] }
+    UIPasteboard.general.setData(Data("%PDF-1.4".utf8), forPasteboardType: "com.adobe.pdf")
+    post.buttons["row.action.reply"].tap()
+    let (text, menu) = (app.descendants(matching: .any)["composer.text"], app.buttons["composer.menu"])
+    XCTAssertTrue(text.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    text.typeText("One\nTwo")
+    // The keyboard leaves at the first letter in some runs, and there would be room for everything. The next touch brings
+    // it back.
+    for _ in 0..<3 where menu.frame.maxY > app.frame.height * 2 / 3 {
+      text.tap()
+      sleep(1)
+    }
+    XCTAssertLessThan(menu.frame.maxY, app.frame.height * 2 / 3, "without the keyboard")
+    app.buttons["composer.addPictures"].tap()
+    XCTAssertTrue(app.descendants(matching: .any)["composer.picture"].waitForExistence(timeout: 10))
+    app.buttons["composer.warning"].tap()
+    XCTAssertTrue(app.textFields["composer.warning.reason"].waitForExistence(timeout: 5))
+    menu.tap()
+    XCTAssertTrue(app.buttons["Paste"].waitForExistence(timeout: 5))
+    app.buttons["Paste"].tap()
+    XCTAssertTrue(app.descendants(matching: .any)["composer.problem"].waitForExistence(timeout: 5))
+    sleep(1)
+    attach(app, "pictures-reply-parts")
+    XCTAssertTrue(app.descendants(matching: .any)["composer.answered"].waitForNonExistence(timeout: 5))
+    XCTAssertGreaterThan(text.frame.height, 40, "no line to write in")
   }
 
   @MainActor

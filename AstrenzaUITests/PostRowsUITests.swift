@@ -1,27 +1,19 @@
 import XCTest
 
-/// How a post looks in a list (docs/spec.md, "A post in a list") on a synthetic account that writes, beside a second
-/// one that does, with posts of every sort (`FixtureTimeline.rows`). No network.
+/// A post in a list (docs/spec.md, "A post in a list") and the button to write one, on a synthetic account that writes,
+/// beside a second one that does (`FixtureTimeline.rows`). No network.
 final class PostRowsUITests: XCTestCase {
   private static let new = "Rows: a new post."
   private static let elsewhere = "Rows: a post by somebody with long names."
-  private static let own = "Rows: a post of the account's own."
-  private static let sorts = [
-    new, elsewhere, "Rows: a post by nobody known.", "Rows: a post without zaps.", own,
-    "Post by Haru that Sora reposted.",
-  ]
 
   override func setUp() {
     continueAfterFailure = false
   }
 
   @MainActor
-  private func launch(size: String? = nil, _ appearance: XCUIDevice.Appearance = .light) -> XCUIApplication {
+  private func launch() -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-rows"]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
-    XCUIDevice.shared.appearance = appearance
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
     app.launch()
     XCTAssertTrue(row(app, Self.new).waitForExistence(timeout: 10))
     return app
@@ -32,20 +24,6 @@ final class PostRowsUITests: XCTestCase {
     app.cells.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
   }
 
-  @MainActor
-  private func scroll(_ app: XCUIApplication, to text: String) -> XCUIElement {
-    let row = row(app, text)
-    let bottom = app.tabBars.firstMatch.frame.minY - 80
-    for _ in 0..<12 where !row.exists || row.buttons["row.action.more"].frame.maxY > bottom {
-      let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-      start.press(
-        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)), withVelocity: .slow,
-        thenHoldForDuration: 0.1)
-    }
-    XCTAssertTrue(row.waitForExistence(timeout: 5), text)
-    return row
-  }
-
   /// The name lines' button reads them out.
   @MainActor
   private func says(_ post: XCUIElement, _ text: String) {
@@ -54,28 +32,14 @@ final class PostRowsUITests: XCTestCase {
     XCTAssertEqual(XCTWaiter.wait(for: [said], timeout: 10), .completed, name.label)
   }
 
-  @MainActor
-  private func check(_ post: XCUIElement, zaps: Bool, against places: inout [String: CGFloat], _ what: String) {
-    XCTAssertEqual(post.buttons["row.action.zap"].exists, zaps, what)
-    var found: [CGFloat] = []
-    for button in ["reply", "repost", "react", "zap", "share", "more"] where button != "zap" || zaps {
-      let element = post.buttons["row.action.\(button)"]
-      XCTAssertTrue(element.waitForExistence(timeout: 5), "\(what): \(button)")
-      found.append(element.frame.midX)
-      XCTAssertEqual(element.frame.midX, places[button] ?? element.frame.midX, accuracy: 0.5, "\(what): \(button)")
-      places[button] = element.frame.midX
-    }
-    if zaps {
-      let step = found[1] - found[0]
-      for (left, right) in zip(found, found.dropFirst()) { XCTAssertEqual(right - left, step, accuracy: 1, what) }
-    }
-  }
-
-  /// Each button's long press offers what belongs to it, another account's reaction among it.
+  /// Each button's long press offers what belongs to it, another account's reaction among it. The name lines above them
+  /// say where an address points, and the sheet of a zap that no app opens its invoice.
   @MainActor
   func testALongPressOnAButtonIsAboutThatButton() {
     let app = launch()
     let post = row(app, Self.new)
+    says(post, "haru@example.com, The address points to this account")
+    says(row(app, Self.elsewhere), "The address does not point to this account")
     let heart = post.buttons["row.action.react"]
     heart.press(forDuration: 1)
     let other = app.buttons["React from Second Example"]
@@ -106,8 +70,14 @@ final class PostRowsUITests: XCTestCase {
     let send = app.buttons["zap.send"]
     XCTAssertTrue(send.waitForExistence(timeout: 10))
     XCTAssertTrue(send.label.contains("1,000 sats"), send.label)
+    send.tap()
+    let open = app.buttons["zap.openWallet"]
+    XCTAssertTrue(open.waitForExistence(timeout: 10))
+    open.tap()
+    XCTAssertTrue(app.descendants(matching: .any)["zap.opensNothing"].firstMatch.waitForExistence(timeout: 5))
+    attach(app, "zap-invoice")
     app.buttons["zap.close"].tap()
-    XCTAssertTrue(send.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(open.waitForNonExistence(timeout: 5))
 
     post.buttons["row.action.reply"].press(forDuration: 1)
     app.buttons["Reply from Second Example"].tap()

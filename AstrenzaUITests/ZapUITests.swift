@@ -16,8 +16,8 @@ final class ZapUITests: XCTestCase {
 
   @MainActor
   func testAConnectedWalletPaysAZapOnceAndAnUnknownEndIsSaid() {
-    let app = launch("account-writer")
-    connect(app, attached: "zaps-light")
+    let app = launch()
+    connect(app)
 
     let zap = row(app, Self.note).buttons["row.action.zap"]
     zap.tap()
@@ -77,25 +77,25 @@ final class ZapUITests: XCTestCase {
 
   /// Pastes the wallet's address there and goes back to Home.
   @MainActor
-  private func connect(_ app: XCUIApplication, attached name: String) {
+  private func connect(_ app: XCUIApplication) {
     openWalletSettings(app)
     let field = app.secureTextFields["zaps.address"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
-    attach(app, "\(name)-wallet-none")
+    attach(app, "zaps-light-wallet-none")
     field.tap()
     field.typeText(Self.address)
     app.buttons["zaps.connect"].tap()
     let wallet = element(app, "zaps.wallet")
     XCTAssertTrue(wallet.waitForExistence(timeout: 10))
     XCTAssertTrue(wallet.label.contains("Example Wallet"), wallet.label)
-    attach(app, "\(name)-wallet")
+    attach(app, "zaps-light-wallet")
     app.closeSettings()
   }
 
   @MainActor
-  private func launch(_ account: String, _ arguments: [String] = []) -> XCUIApplication {
+  private func launch() -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", account] + arguments
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-writer"]
     app.launch()
     XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10))
     return app

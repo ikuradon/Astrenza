@@ -1,20 +1,15 @@
 import XCTest
 
-/// Posts that quote, answer and repost what is no note (`FixtureTimeline.otherKinds`): a picture post, one under a
-/// warning, a comment and a poll. No network.
+/// Posts that quote and answer what is no note (`FixtureTimeline.otherKinds`): a picture post and a comment. No network.
 final class OtherKindsUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   @MainActor
-  private func launch(_ app: XCUIApplication = .inEnglish(), size: String? = nil) -> XCUIApplication {
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-kinds", "-developerMode", "<true/>"]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"] }
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-kinds"]
     app.launch()
     XCTAssertTrue(element(app, "The harbour at night").waitForExistence(timeout: 20))
     sleep(1)
@@ -80,15 +75,5 @@ final class OtherKindsUITests: XCTestCase {
     app.swipeDown()
     XCTAssertTrue(element(app, "The harbour at night").waitForExistence(timeout: 10))
     attach(app, "kinds-conversation-start")
-  }
-
-  @MainActor
-  private func lookOver(_ app: XCUIApplication, _ name: String) {
-    for page in 1...4 {
-      attach(app, "kinds-\(name)-\(page)")
-      scroll(app)
-      scroll(app)
-      sleep(1)
-    }
   }
 }

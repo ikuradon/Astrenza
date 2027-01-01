@@ -1,4 +1,3 @@
-import NostrTestSupport
 import XCTest
 
 /// Writing with a remote signer (docs/spec.md, "Signing in"): the synthetic one (`FixtureSigner`), in the app's own
@@ -10,7 +9,6 @@ final class SignerUITests: XCTestCase {
 
   @MainActor
   func testASignerIsConnectedAsksToWaitAndIsDisconnected() {
-    XCUIDevice.shared.appearance = .light
     let app = launch()
     connect(app, attached: "signer-light")
 

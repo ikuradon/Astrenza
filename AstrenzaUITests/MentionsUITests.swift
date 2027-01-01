@@ -41,27 +41,6 @@ final class MentionsUITests: XCTestCase {
     XCTAssertTrue(reply.waitForExistence(timeout: 5))
   }
 
-  /// With the emoji's pictures and the post's.
-  @MainActor
-  private func open(_ app: XCUIApplication, tab: String = "Mentions") -> XCUIApplication {
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-reactions"]
-    app.launch()
-    XCTAssertTrue(app.tabBars.buttons[tab].waitForExistence(timeout: 10))
-    app.tabBars.buttons[tab].tap()
-    XCTAssertTrue(app.buttons["row.activity.author"].firstMatch.waitForExistence(timeout: 10))
-    return app
-  }
-
-  /// Pictures of the list, from its top on.
-  @MainActor
-  private func lookOver(_ app: XCUIApplication, _ name: String) {
-    for page in 1...4 {
-      sleep(1)
-      attach(app, "\(name)-\(page)")
-      app.swipeUp(velocity: .slow)
-    }
-  }
-
   @MainActor
   private func attach(_ app: XCUIApplication, _ name: String) {
     let attachment = XCTAttachment(screenshot: app.screenshot())
