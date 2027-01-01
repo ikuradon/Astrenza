@@ -25,9 +25,11 @@ extension PostDetailModel {
     let asked = Int64(Date.now.timeIntervalSince1970)
     guard let end = await ended(spec, on: sync), isCurrent(sync) else { return }
     reactionsKnownUntil = max(reactionsKnownUntil, asked)
-    var isCut = false
-    if case .partial(let reasons) = end { isCut = reasons.contains { if case .cut = $0 { true } else { false } } }
-    if isCut || since == 0 { source.reactions.asked(isCut: isCut, isUnanswered: Self.isUnanswered(end)) }
+    let more = Self.cutRelays(end)
+    if !more.isEmpty || since == 0 {
+      source.reactions.asked(isCut: !more.isEmpty, isUnanswered: Self.isUnanswered(end))
+      start { await self.countReactions(of: post, on: more, sync) }
+    }
     await readReactions()
     if since == 0 { deletionsAsked = [] }
     await askForDeletions(like: spec, on: sync)

@@ -148,12 +148,18 @@ public final class PostThreadRows: TimelineSource {
       list.append((Self.reactionsID, .reactions(source.reactions.shown(on: thread.opened.id))))
     }
     let isEmpty = thread.replies.isEmpty
-    list.append((Self.repliesID, .replies(.init(status: status, isEmpty: isEmpty))))
+    list.append((Self.repliesID, .replies(.init(status: status, isEmpty: isEmpty, count: replyCount(thread)))))
     for reply in thread.replies {
       list.append((HomeTimelineSource.rowID(reply.id), .reply(place(reply))))
     }
-    list.append((Self.endID, .end(status, isEmpty: isEmpty)))
+    list.append((Self.endID, .end(status)))
     return list
+  }
+
+  /// Those found, or as many as a relay says where not all were fetched.
+  private func replyCount(_ thread: PostThread) -> Int {
+    let found = thread.replies.count { $0.missing == nil }
+    return status == .complete ? found : max(found, source.reactions.counted.replies ?? 0)
   }
 
   /// How many of the posts above the opened one collapse: those above the nearest, and above every one that was on the

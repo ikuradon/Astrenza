@@ -18,8 +18,8 @@ public enum PostThreadRow: Hashable, Sendable {
   /// Between the post and its replies.
   case replies(PostThreadReplies)
   case reply(PostThreadPlace)
-  /// Under the replies: what asking for them is doing. `isEmpty`: there are none.
-  case end(ConversationWalk.Status, isEmpty: Bool)
+  /// Under the replies: what came of asking for them.
+  case end(ConversationWalk.Status)
 
   /// The rows of the opened post, in order. The first has the post's own id, which its place on the screen goes by.
   static func opened(
@@ -133,11 +133,17 @@ public struct PostThreadPlace: Hashable, Sendable {
 /// What the line between the post and its replies says.
 public struct PostThreadReplies: Hashable, Sendable {
   public var status = ConversationWalk.Status.looking
+  /// No row stands under it, not even the place of a missing one.
   public var isEmpty = true
+  /// How many there are, unless `isAtLeast`.
+  public var count = 0
 
-  public init(status: ConversationWalk.Status = .looking, isEmpty: Bool = true) {
-    (self.status, self.isEmpty) = (status, isEmpty)
+  public init(status: ConversationWalk.Status = .looking, isEmpty: Bool = true, count: Int = 0) {
+    (self.status, self.isEmpty, self.count) = (status, isEmpty, count)
   }
+
+  /// There may be more: a relay is still asked, has more than was fetched, or said nothing.
+  public var isAtLeast: Bool { status != .complete }
 }
 
 /// A tap inside a row of a post's detail.

@@ -344,6 +344,7 @@ import RelayCore
     }
 
     private mutating func count(_ id: String, _ filters: [Filter]) -> [RelayMessage] {
+      if config.neverAnswer { return [] }
       let dmKinds: Set<Int> = [4, 1059]
       // Like relays that refuse COUNT filters that could match DMs, also without kinds.
       if filters.contains(where: { $0.kinds.map { !dmKinds.isDisjoint(with: $0) } ?? true }) {

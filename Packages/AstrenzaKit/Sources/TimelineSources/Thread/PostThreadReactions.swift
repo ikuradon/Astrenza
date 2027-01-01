@@ -30,8 +30,10 @@ public struct PostThreadReactions: Hashable, Sendable {
   public var quotesAreCut = false
   /// What the post got in zaps; `nil` while it is not known to have got any.
   public var satoshis: Int64?
-  /// Relays have more than was read: the numbers are the least there are.
+  /// The numbers are the least there are: relays have more than was read, or one that was asked said nothing.
   public var isCut = false
+  /// How many reactions a relay says it has, where that is more than were read.
+  public var counted: Int?
   /// Counts the pictures that became ready in the image cache, so the row draws again.
   public var picturesReady = 0
 
@@ -57,6 +59,17 @@ extension PostReactions {
   var named: [PublicKey] {
     (groups.map(\.people) + [reposters]).flatMap { $0.prefix(Self.namedOfEach) }.prefix(Self.namedInAll)
       + groups.prefix(PostThreadReactions.maximumChips).compactMap(\.set?.pubkey)
+  }
+}
+
+/// How many events relays say they have of a post (NIP-45), where they have more than was fetched.
+public struct PostCounts: Hashable, Sendable {
+  public var reactions: Int?
+  public var reposts: Int?
+  public var replies: Int?
+
+  public init(reactions: Int? = nil, reposts: Int? = nil, replies: Int? = nil) {
+    (self.reactions, self.reposts, self.replies) = (reactions, reposts, replies)
   }
 }
 

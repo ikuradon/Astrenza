@@ -277,6 +277,7 @@ public actor Sync {
     endCleanUps()
     wakeNoteWaiters()
     wakeOutboxCalls()
+    endCounts()
     queryStreams = QueryStreams()
     for relay in open { await pool.closeSession(key(relay)) }
     await writer.finishQueryFeeds()

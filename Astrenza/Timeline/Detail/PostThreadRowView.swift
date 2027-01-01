@@ -37,8 +37,8 @@ struct PostThreadRowView: View {
         .background { PostReplyLines(entry: place.entry).padding(.horizontal, 16) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("post.reply")
-    case .end(let status, let isEmpty):
-      PostThreadEndRow(status: status, isEmpty: isEmpty) { actions.perform(.conversation(.askAgain)) }
+    case .end(let status):
+      PostThreadEndRow(status: status) { actions.perform(.conversation(.askAgain)) }
     }
   }
 }
@@ -121,29 +121,15 @@ private struct PostReplyLinesShape: Shape {
   }
 }
 
-/// Under the replies, in one height whatever it says: what asking for them is doing, and a button where a tap asks
-/// again or for more.
+/// Under the replies, in one height also while it says nothing: a button where a tap asks again or for more. That relays
+/// are asked says the top of the screen.
 private struct PostThreadEndRow: View {
   let status: ConversationWalk.Status
-  /// There are no replies: the line above them says what is asked for.
-  let isEmpty: Bool
   let ask: () -> Void
-  @Environment(\.firstPosts) private var asked
   @ScaledMetric(relativeTo: .body) private var height = TimelineLayoutPolicy.homeGapRowHeight
 
   var body: some View {
     switch status {
-    case .looking where !isEmpty:
-      let share = LoadingShare(asked?.answers)
-      HStack(spacing: 6) {
-        LoadingPlanet(size: .small, share: share).accessibilityHidden(true)
-        Text("Looking for more replies").font(.callout.weight(.medium)).foregroundStyle(.secondary)
-      }
-      .frame(maxWidth: .infinity)
-      .frame(height: height)
-      .accessibilityElement(children: .combine)
-      .accessibilityValue(share)
-      .accessibilityIdentifier("post.end")
     case .looking, .complete:
       Color.clear.frame(height: height).accessibilityHidden(true)
     case .unanswered:

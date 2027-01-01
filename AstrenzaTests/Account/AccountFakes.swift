@@ -166,7 +166,7 @@ actor FakeSync: AccountSync {
   /// What the next queries of posts (kind 1 asked) and of anything else (a profile's lists) answer, in order; none
   /// left: complete, nothing stored, the coverage unchanged.
   var (postAnswers, otherAnswers): ([QueryAnswer], [QueryAnswer]) = ([], [])
-  var relayHints: [PublicKey: RelayURL] = [:]
+  var (relayHints, relayCounts): ([PublicKey: RelayURL], [Int: Int]) = ([:], [:])
   /// What the relays asked find for a search, one after another.
   var searchFinds: [[Event]] = []
   /// What a relay holds: a posts query by tags brings what matches it of these, instead of the next answer.

@@ -523,13 +523,18 @@ not react. What is open already, and a button that lifts without names, only clo
 ### Post detail
 
 - The opened post stands out: full text, nothing folded, its media, the exact date and time, and the action buttons.
+- **One button at the top right loads the conversation again**, as a pull does. While relays are asked it is the small
+  turning planet, the only one on the page.
 - **It has a card for everything its text names**, each once: every quote in its place, and under the pictures every web
   link that is no picture or video, in the order of the text. Ten quotes and ten links at most: the others stay links,
   and a line under the cards says so. The posts above and below it have one of each, as in a list.
 - Above it, the posts it replies to, from the start of the conversation. With four or more, the ones furthest away
   collapse into "N earlier posts", which a tap opens.
 - Under it what people did with it, as chips: **each emoji with the number of people who reacted with it**, custom ones
-  as pictures (NIP-30), one's own marked, and beside them the reposts, the quotes and what it got in zaps.
+  as pictures (NIP-30), one's own marked, and beside them the reposts, the quotes and what it got in zaps. Over the
+  replies stands how many there are. **Only an opened post has numbers; the lists have none.**
+  - **A number that may be too low says so**: "40 or more replies", or a "+" behind it. That is so while relays are
+    asked, when one of them did not answer, and when one has more than the app fetches.
   - A tap on an emoji reacts with the same one; a second tap takes back only that one.
   - A plus opens a sheet with all emoji: those used last, the account's own list (NIP-51 kind 10030) and its sets (kind
     30030), each with its name, then the ordinary ones in nine kinds. An index at the bottom leads to each of them, and a
@@ -551,7 +556,8 @@ not react. What is open already, and a button that lifts without names, only clo
 - A post that is missing between two others has a place there, with the answers to it below, and is looked for by its id.
   When it cannot be found, its place says so.
 - A row under the replies says when relays did not answer, and asks them again on a tap. Where the app stopped at a
-  limit, it says that there may be more replies, and a tap looks for them.
+  limit, it says that there may be more replies, and a tap looks for them. Else it says nothing: that relays are asked
+  says the button at the top.
 - Any post in it opens its own detail, and any author their profile.
 
 **Chosen here:** the screen opens with the opened post at the top edge and its parents above it, reachable by scrolling
@@ -585,12 +591,15 @@ it, not by whose picture it is. It loads and waits as an avatar does; in a text 
 there until then. Without a tag it stays text. The key it is called by is read out to nobody: VoiceOver says "a person's
 picture".
 
-Reactions are asked for from the relays the replies are asked from, 500 on each at most, 40 on mobile data, and new
-ones with the new replies; a "+" behind the numbers says that relays have more. What is stored shows with the post, and
-what comes later moves only what is below it, not a reply that is being read. The same relays are asked whether somebody
-took a reaction back, once for each reaction and not on mobile data. The long press names eight people and leads to the
-list of all, which shows each with the two name lines of a post; no server is asked about their addresses for it. A
-read-only account sees all this, and a tap says what is missing.
+Reactions are asked for from the relays the replies are asked from, 500 on each at most, 40 on mobile data, and new ones
+with the new replies. A relay that has more than that, of them or of the replies, is asked for the number alone where it
+says that it can count (NIP-45): three relays at most, which are connected already, for ten seconds. The largest number
+shows, for the reactions as "900 or more reactions" behind the chips, which opens the list of everybody. It is the
+relay's word, with what muted people wrote in it, and so never more than "or more". What is stored shows with the post,
+and what comes later moves only what is below it, not a reply that is being read. The same relays are asked whether
+somebody took a reaction back, once for each reaction and not on mobile data. The long press names eight people and
+leads to the list of all, which shows each with the two name lines of a post; no server is asked about their addresses
+for it. A read-only account sees all this, and a tap says what is missing.
 
 A list opened from a row begins with what was asked for, then the rest of who did what. It shows whom the device knows of
 at once and asks the relays the detail would ask, for reactions, reposts and zaps alone. While nobody is known it says

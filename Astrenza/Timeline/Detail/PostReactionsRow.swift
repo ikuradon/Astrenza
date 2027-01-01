@@ -48,6 +48,15 @@ struct PostReactionsRow: View {
           .frame(minHeight: 32)
           .accessibilityIdentifier("reaction.others")
       }
+      if let counted = reactions.counted, let first = reactions.chips.first {
+        Button("\(counted) or more reactions") { show(.reaction(first.emoji)) }
+          .font(.subheadline)
+          .buttonStyle(.plain)
+          .foregroundStyle(.tint)
+          .padding(.horizontal, 4)
+          .frame(minHeight: 32)
+          .accessibilityIdentifier("reaction.counted")
+      }
       if reactions.reposts > 0 {
         ReactionChip(part: .reposts, isOwn: reactions.isReposted, tint: .green) {
           show(.reposts)

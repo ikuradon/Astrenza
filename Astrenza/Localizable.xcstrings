@@ -3936,16 +3936,6 @@
         }
       }
     },
-    "Looking for more replies" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ほかの返信を探しています"
-          }
-        }
-      }
-    },
     "Looking for replies" : {
       "localizations" : {
         "ja" : {
@@ -18997,6 +18987,68 @@
       },
       "comment" : "VoiceOver, Mentions: everything, or only replies and mentions",
       "extractionState" : "extracted_with_value"
+    },
+    "%lld replies" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld reply"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld replies"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信%lld件"
+          }
+        }
+      },
+      "comment" : "Over the replies of an opened post: how many there are"
+    },
+    "%lld or more replies" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信%lld件以上"
+          }
+        }
+      },
+      "comment" : "Over the replies of an opened post, when there may be more than were found"
+    },
+    "%lld or more reactions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクション%lld件以上"
+          }
+        }
+      },
+      "comment" : "Under an opened post, after the reactions that were fetched: how many a relay says it has"
+    },
+    "Load again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再読み込み"
+          }
+        }
+      },
+      "comment" : "The button at the top of an opened post, read out: asks the relays again"
     }
   },
   "version" : "1.0"

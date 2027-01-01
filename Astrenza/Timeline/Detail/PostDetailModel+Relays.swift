@@ -46,6 +46,7 @@ extension PostDetailModel {
       guard isCurrent(sync) else { return }
       if question.isTop || (question.isNews && end == .complete) { knownUntil = max(knownUntil, asked) }
       lastAsked = max(lastAsked, knownUntil)
+      start { await self.countReplies(to: question, end, sync) }
       await reload()
       handle(.ended(question, end))
     case .lookUp(let lookup): await lookUp(lookup, on: sync)

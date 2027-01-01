@@ -26,6 +26,8 @@ public final class PostReactionsSource {
   private var isCutByStore = false
   /// The numbers are the least there are.
   public var isCut: Bool { isCutByRelays || isCutByStore }
+  /// What relays say they have beyond that.
+  public var counted = PostCounts()
   /// How asking relays went, for a list of people that has nobody to show: of the reactions and reposts, and of the zaps.
   public enum Asking: Sendable {
     case running
@@ -90,9 +92,12 @@ public final class PostReactionsSource {
     shown.chips = chips.prefix(most) + chips.dropFirst(most).filter(\.isOwn)
     shown.others = chips.count - shown.chips.count
     shown.isReposted = isReposted(post)
-    shown.reposts = reposters.count + (shown.isReposted ? 1 : 0)
+    shown.isCut = isCut || acts == .unanswered
+    let read = (reactions: chips.reduce(0) { $0 + $1.count }, reposts: reposters.count + (shown.isReposted ? 1 : 0))
+    shown.reposts = max(read.reposts, isCut ? counted.reposts ?? 0 : 0)
+    shown.counted = isCut ? counted.reactions.flatMap { $0 > read.reactions ? $0 : nil } : nil
     (shown.quotes, shown.quotesAreCut) = (quotes, quotesAreCut)
-    (shown.satoshis, shown.isCut, shown.picturesReady) = (satoshis, isCut, picturesReady)
+    (shown.satoshis, shown.picturesReady) = (satoshis, picturesReady)
     return shown
   }
 
