@@ -41,6 +41,7 @@ final class AppModel {
   let dataUse: DataUseModel
   @ObservationIgnored let alerts: Alerts
   @ObservationIgnored let sheets = OpenSheets()
+  @ObservationIgnored let links = OutsideLinks()
   var videos: VideoParts { backend.videos }
   /// One for the app: what an entry drops must be gone before the next one looks the same account up.
   @ObservationIgnored private(set) lazy var entry = EntryModel(
@@ -79,7 +80,8 @@ final class AppModel {
     for account in [backend.currentAccount].compactMap(\.self) + listed where tabs == nil { tabs = makeTabs(account) }
     storage.app = self
     alerts.app = self
-    sheets.areDone = { [alerts] in alerts.openTapped() }
+    links.app = self
+    sheets.areDone = { [weak self] in self?.openWhatWaits() }
   }
 
   /// Starts the session of the account the app opens with (once; the root view calls it when it appears), then the
@@ -90,7 +92,7 @@ final class AppModel {
     await alerts.lookEnded()
     tabs?.session.writer.others = self
     isOpen = true
-    alerts.openTapped()
+    openWhatWaits()
     if let tabs { await Self.start(tabs.session, launches: true) }
     await change { [self] in
       for account in backend.accounts { send(for: account) }
@@ -131,9 +133,6 @@ final class AppModel {
     isAdding = false
     entry.clear()
   }
-
-  /// Asks before removing the account, with what would be lost now.
-  func askToRemove(_ account: PublicKey) async { removing = await backend.entry(for: account) }
 
   /// Takes the account off this device. The one shown makes place for the next on the list, or for the entry screen.
   func remove(_ account: PublicKey) async {
@@ -342,6 +341,17 @@ final class AppModel {
       return false
     }
   }
+}
+
+extension AppModel {
+  /// What iOS handed the app while it could show nothing: a notification that was tapped, a link of another app.
+  private func openWhatWaits() {
+    alerts.openTapped()
+    links.openWaiting()
+  }
+
+  /// Asks before removing the account, with what would be lost now.
+  func askToRemove(_ account: PublicKey) async { removing = await backend.entry(for: account) }
 }
 
 // MARK: - Sending after a look for news

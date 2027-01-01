@@ -337,7 +337,7 @@ final class AccountTabsModel {
     }
   }
 
-  private func top(of tab: Tab) -> PushedRoute.Target? { self[keyPath: Self.path(of: tab)].last?.target }
+  func top(of tab: Tab) -> PushedRoute.Target? { self[keyPath: Self.path(of: tab)].last?.target }
 
   func push(_ target: PushedRoute.Target, _ screen: PushedScreen, on tab: Tab) {
     routes += 1

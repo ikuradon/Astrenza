@@ -2272,6 +2272,24 @@ The first thing after the first release. An account opened with an npub stays re
   account that never followed anybody sees every post whole.
 - Neither Home, somebody else's Home, a profile, Mentions, a conversation nor messages fold such posts.
 
+## Links from other apps
+
+- **A `nostr:` link in another app or on a web page opens Astrenza**, with the account that is shown and on the tab that
+  is shown: a person's profile, the page of a post or an article, the list of a hashtag (`nostr:t:word`).
+- **The address of a list of people** asks "Add this list to your timelines?" and then shows its timeline; one that is
+  there already opens at once. The address of a set of custom emoji opens that set.
+- **What it cannot show it says**, and opens nothing: a kind of event the app has no page for, or an address of which a
+  part is missing.
+- **A private key is refused**, an encrypted one too. It is neither kept nor shown nor written down anywhere.
+- **What is being written stays.** While the composer or a page with something typed in is open the link waits, as a
+  tapped notification does, and opens once it is closed. Anything else over the tabs makes way.
+
+**Chosen here:** anybody can write a link, so by itself one changes nothing: no account is switched, nobody is followed
+and no list is added without a yes. Of two links that wait the later one opens. One also waits for the start of the app
+and, where there is no account yet, for the first one. The relays an address names are asked as those in a post are. Of a
+link of more than 5,000 bytes nothing is read. When several apps on an iPhone open such links, iOS alone decides which
+one gets them, and has no setting for it.
+
 ## Preview server
 
 A server between the app and the web that hands this phone small copies of the pictures in its lists, and what linked

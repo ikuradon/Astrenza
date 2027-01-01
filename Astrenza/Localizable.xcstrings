@@ -19181,6 +19181,69 @@
           }
         }
       }
+    },
+    "Add this list to your timelines?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このリストをタイムラインに追加しますか？"
+          }
+        }
+      }
+    },
+    "The link leads to a list of people. Its timeline shows their posts, and stays on this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンク先は、人を集めたリストです。追加すると、その人たちの投稿を1つのタイムラインで読めます。タイムラインは、このiPhoneだけに保存します。"
+          }
+        }
+      }
+    },
+    "The link was not opened" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクを開けませんでした"
+          }
+        }
+      }
+    },
+    "It holds a private key, which is kept nowhere. Never give yours to anyone." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクに秘密鍵が含まれているため、開きませんでした。どこにも保存していません。秘密鍵は誰にも渡さないでください。"
+          }
+        }
+      },
+      "comment" : "Why a link from another app was not opened"
+    },
+    "It leads to something Astrenza cannot show yet." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンク先は、Astrenzaではまだ表示できません。"
+          }
+        }
+      },
+      "comment" : "Why a link from another app was not opened"
+    },
+    "It is not a whole Nostr address. Part of it may be missing." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nostrのアドレスとして読み取れません。途中で切れているかもしれません。"
+          }
+        }
+      },
+      "comment" : "Why a link from another app was not opened"
     }
   },
   "version" : "1.0"

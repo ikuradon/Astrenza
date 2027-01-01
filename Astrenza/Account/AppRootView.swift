@@ -1,9 +1,12 @@
 import SwiftUI
+import TimelineSources
 
 /// The tabs of the account shown, or the entry screen while there is none.
 struct AppRootView: View {
   /// Made once, when the view first appears: making it opens the remembered account's store and sync.
   @State private var model: AppModel?
+  /// Another app opened it before there was a model.
+  @State private var early: NostrLink?
 
   var body: some View {
     Group {
@@ -15,7 +18,13 @@ struct AppRootView: View {
       guard model == nil else { return }
       let model = AppModel(alerts: AppParts.alerts)
       self.model = model
+      if let early { model.links.opened(early) }
       await model.launch()
+    }
+    .onOpenURL { url in
+      // Read at once, so that nothing holds its text.
+      let link = NostrLink(url.absoluteString)
+      if let model { model.links.opened(link) } else { early = link }
     }
   }
 }
@@ -35,6 +44,7 @@ private struct AppScreen: View {
       }
     }
     .modifier(AppDialogs(app: app, isCovered: app.tabs?.isShowingSettings == true))
+    .presentsNotices(of: app.links)
     // For the sheets too.
     .environment(\.openSheets, app.sheets)
     // Leaving the app cancels it between two steps.
