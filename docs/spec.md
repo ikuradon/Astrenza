@@ -374,6 +374,10 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
   nothing of it shows.
 - After a relaunch, pictures and link cards that were seen before have their shape from the start.
 - A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
+- **A post that no relay has any more still shows when the repost brought it along**, as most do. It has to be the very
+  one the repost names, and its id and its signature are checked like any other's. It is taken only when a relay that
+  was asked for it answered, so that a deletion is known, and never when its author deleted it, asked for it not to be
+  spread (NIP-70) or let it end (NIP-40).
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
 - **A quote stands where the text names it**, in every list and on an opened post: between the words before it and the
   words after it. One without words after it stands last, below the pictures and the link card. A post has one quote

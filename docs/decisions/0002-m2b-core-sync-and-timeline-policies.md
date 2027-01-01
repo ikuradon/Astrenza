@@ -2016,8 +2016,8 @@ each a declared height change of the row ("Content-sized rows").
     profile, a quoted note of the profile's author that arrives while an older query runs, at or below that query's
     upper end, shows as a post instead of only filling the card. Nothing on screen moves in either case. An article
     quoted by its address (`naddr`) is looked up by that ("Quote cards (Content rows 4)"), any other address is not. The
-    embedded event of a kind 6 stays unused. Not found and failed are kept per timeline's resolvers, in memory: a
-    rebuilt timeline asks again at once.
+    event a repost carries is looked at when no relay had the note ("Reposts"). Not found and failed are kept per
+    timeline's resolvers, in memory: a rebuilt timeline asks again at once.
 - **Scheduling (plan 4.5 c, changed 2026-12-26).** Until then nothing started while the list moved, so whoever scrolled
   saw boxes nobody had asked for yet. Now pictures and profiles start while it moves, for the rows the list names
   (`resolveWindow()`); the visible rows' jobs start first, then those ahead, nearest first.
@@ -2306,8 +2306,20 @@ each a declared height change of the row ("Content-sized rows").
   would draw it (`HomePostBlock`, shared with the note row): its author's avatar, its name line with its own time, its
   text, media, link card and quote card, under the same rules, and its resolvers' jobs are those its row would ask for
   (`HomePost.Body.repost`). The target is only the stored event the `e` tag names (the store verified its id and
-  signature), never the event embedded in the repost's content, which carries no checked signature; decoding that
-  event as a candidate to verify is left for later.
+  signature), never what the repost's content holds as such.
+- **The post in the repost's content (since 2027-01-02).** NIP-18 wants the reposted event in there, and often it is the
+  only copy left. It is a candidate like an event from a relay and reaches the row by way of the store alone
+  (`Sync.takeEmbedded`): when the lookup by id of a note ended without it, the stored reposts that referenced it are
+  decoded. Taken is an event of the id the `e` tag names, by the author the tags name, with a valid id and signature, of
+  a kind a lookup reads, not addressable (the version carried may be an old one), without the NIP-70 tag, that no stored
+  deletion covers; the store refuses one that has ended. The row fills in as it does for any note that arrives late, a
+  declared change of its height.
+  - **Only after a relay answered** (`NoteLookupResult`, `Lookup.answered`): the request for the note asks for its
+    author's deletion too, so without an answer nobody could say that the post still stands, and it stays "Couldn't
+    load post". A relay that has neither the note nor its deletion cannot tell a deleted post from a lost one; nor can a
+    timeline that gets the post from a relay which ignored the deletion.
+  - It was not taken with the repost at once: most targets are on a relay, which also brings the deletion, and every
+    repost of Home would cost a second signature check.
 - **The placeholder.** Until the target is stored, and in every state that draws no note, the row draws one
   placeholder of a fixed height under the strip: a grey avatar, a name line and one status line ("Loading post",
   "Post not found", "Couldn't load post", "Deleted post", "Unsupported post (kind N)") beside the slot of mobile data
@@ -3261,7 +3273,7 @@ The owner shared an outside design note on relay transport and sync. Its points 
 ### Not adopted
 
 - Holding a row until its parent, quote or repost target resolves: the fixed placeholder and resolver prefetch reach the same goal (owner decision 2026-12-07, repost placeholder); a repost's target that arrives later grows its row as a declared change ("Reposts").
-- Drawing a repost's target from the event embedded in the repost's content: it carries no checked signature, and the stored target is read by id ("Reposts").
+- Drawing a repost's target straight from the event in the repost's content: it goes through the same checks as one from a relay and into the store, and the row reads the stored target by id ("Reposts").
 - Merging a repost with another row that shows the same note: each row keeps its own place in the order it was posted ("Reposts").
 - Verifying only a sample of events.
 - Choosing a media box, or a link card's aspect, from the cached image size: a size the timeline learned when the

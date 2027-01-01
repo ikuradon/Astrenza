@@ -123,7 +123,7 @@ public struct HomeMedia: Hashable, Sendable {
 }
 
 /// The stored note a card shows, or whose state a quote's small card or a repost's placeholder shows: never the event
-/// embedded in a repost's content (it carries no checked signature).
+/// embedded in a repost's content, which nobody has checked (`Sync` stores it once it did).
 public struct HomeRepostedNote: Hashable, Sendable {
   public let author: PublicKey
   /// The note's text; empty once its author deleted it, and for a kind the card does not draw.

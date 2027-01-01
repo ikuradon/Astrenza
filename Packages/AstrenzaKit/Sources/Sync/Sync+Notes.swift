@@ -147,10 +147,15 @@ extension Sync {
       let mobileData = noteLookups.mobileData(of: lookup)
       let context = noteContext(noteLookups.hints(of: lookup), mobileData: mobileData)
       let asked = noteLookups.asked(by: lookup)
+      let answered = noteLookups.answered(by: lookup)
       let held = (found ?? []).union(noteLookups.replaced(in: lookup))
       switch noteLookups.nextWave(lookup, found: held, context: context) {
-      case .ended(let result):
+      case .ended(var result):
+        let embedded = takeEmbedded(answered.filter { !result.found.contains($0.key) })
+        result.find(embedded.map { .id($0.id) })
+        // Before the first await: whoever waits for the lookup reads its result from then on.
         noteLookupEnded(lookup, result)
+        await writer.tell(embedded)
         // Asking only connections that are open, a list would lead nowhere.
         if !mobileData { wantLists(for: asked.filter { !result.found.contains($0.key) }) }
       case .requests(let requests):

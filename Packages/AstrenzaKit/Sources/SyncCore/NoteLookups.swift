@@ -17,6 +17,13 @@ public struct NoteLookupResult: Hashable, Sendable {
     self.notFound = notFound
     self.failed = failed
   }
+
+  /// The store holds these after all.
+  public mutating func find(_ names: [PostName]) {
+    found.formUnion(names)
+    notFound.subtract(names)
+    failed.subtract(names)
+  }
 }
 
 /// One request of a lookup's wave: a fetch on one relay for its notes.
@@ -66,6 +73,8 @@ public struct NoteLookups: Hashable, Sendable {
     /// Notes a relay asked for did not answer (any end but EOSE), or sent but the store did not write, and all of
     /// them after a store read failed.
     var unanswered: Set<PostName> = []
+    /// Notes a relay answered for, whether it had them or not.
+    var answered: Set<PostName> = []
     /// The ids that turned out to be old versions of an article: the store keeps only the newest.
     var replaced: Set<PostName> = []
   }
@@ -110,6 +119,13 @@ public struct NoteLookups: Hashable, Sendable {
     return lookup.hints.filter { lookup.ids.contains($0.key) && $0.value.author != nil }.reduce(into: [:]) {
       $0[$1.key] = NotesAgain.Note(hints: $1.value, asked: lookup.asked[$1.key] ?? [])
     }
+  }
+
+  /// The notes of a running lookup whose author is known and for which a relay answered, so for that author's deletion
+  /// of them too.
+  public func answered(by lookup: Int) -> [PostName: NoteHints] {
+    guard let lookup = lookups[lookup] else { return [:] }
+    return lookup.hints.filter { lookup.answered.contains($0.key) && $0.value.author != nil }
   }
 
   /// The running requests on a relay, by id order.
@@ -207,7 +223,7 @@ public struct NoteLookups: Hashable, Sendable {
   public mutating func finished(_ id: RequestID, answered: Bool) -> Int? {
     guard let request = requests.removeValue(forKey: id), var lookup = lookups[request.lookup] else { return nil }
     lookup.running.remove(id)
-    if !answered { lookup.unanswered.formUnion(request.ids) }
+    if answered { lookup.answered.formUnion(request.ids) } else { lookup.unanswered.formUnion(request.ids) }
     lookups[request.lookup] = lookup
     return lookup.running.isEmpty ? request.lookup : nil
   }
