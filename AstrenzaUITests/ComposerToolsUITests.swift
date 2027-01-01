@@ -131,10 +131,16 @@ final class ComposerToolsUITests: XCTestCase {
   }
 }
 
-/// What of the composer fits in Japanese in the dark, and with the largest text: one screen after the other.
+/// What of the composer fits in Japanese and with the largest text, both in the dark: one screen after the other.
 extension ComposerToolsUITests {
   @MainActor
-  func testTheToolsFitEverywhere() {
+  func testTheToolsFitInJapanese() { theToolsFit(.inJapanese(), "japanese", size: "L") }
+
+  @MainActor
+  func testTheToolsFitWithTheLargestText() { theToolsFit(.inEnglish(), "largest", size: "AccessibilityXXXL") }
+
+  @MainActor
+  private func theToolsFit(_ app: XCUIApplication, _ name: String, size: String) {
     addTeardownBlock { @MainActor in UIPasteboard.general.items = [] }
     XCUIDevice.shared.appearance = .dark
     let picture = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 200)).pngData {
@@ -142,29 +148,24 @@ extension ComposerToolsUITests {
       $0.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
     }
     UIPasteboard.general.setData(picture, forPasteboardType: "public.png")
-    for (name, app, size) in [
-      ("japanese", XCUIApplication.inJapanese(), "L"), ("largest", XCUIApplication.inEnglish(), "AccessibilityXXXL"),
-    ] {
-      let text = compose(
-        app, fixture: "account-writer-composer-two",
-        [
-          "-AstrenzaFixturePicker", "synthetic", "-UIPreferredContentSizeCategoryName",
-          "UICTContentSizeCategory\(size)", "-AutomaticMinimizationEnabled", "NO",
-        ])
-      let paste = app.buttons["composer.paste"]
-      XCTAssertTrue(paste.waitForExistence(timeout: 5))
-      paste.stands(in: text)
-      attach("paste-offered-\(name)")
-      theEmojiFit(app, name)
-      theRowFits(app, text, name)
-      aThreadFits(app, text, name)
-      theAccountFits(app, text, name)
-      app.buttons["composer.cancel"].tap()
-      XCTAssertTrue(text.waitForNonExistence(timeout: 5))
-      aReplyFits(app, name)
-      thePeopleFit(app, text, name)
-      app.terminate()
-    }
+    let text = compose(
+      app, fixture: "account-writer-composer-two",
+      [
+        "-AstrenzaFixturePicker", "synthetic", "-UIPreferredContentSizeCategoryName",
+        "UICTContentSizeCategory\(size)", "-AutomaticMinimizationEnabled", "NO",
+      ])
+    let paste = app.buttons["composer.paste"]
+    XCTAssertTrue(paste.waitForExistence(timeout: 5))
+    paste.stands(in: text)
+    attach("paste-offered-\(name)")
+    theEmojiFit(app, name)
+    theRowFits(app, text, name)
+    aThreadFits(app, text, name)
+    theAccountFits(app, text, name)
+    app.buttons["composer.cancel"].tap()
+    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+    aReplyFits(app, name)
+    thePeopleFit(app, text, name)
   }
 
   /// In the keyboard's place, and for the phone held sideways, where the keyboard is lower, and so are they.
