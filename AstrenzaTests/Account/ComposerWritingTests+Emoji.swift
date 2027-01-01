@@ -2,8 +2,10 @@ import Compose
 import Foundation
 import HomeTimeline
 import NostrKit
+import NostrTestSupport
 import Pictures
 import Testing
+import TimelineSources
 import UIKit
 import UniformTypeIdentifiers
 
@@ -48,6 +50,45 @@ extension ComposerWritingTests {
     #expect(post.content == "見て:cat:❤️ 。 :wave: :none:")
     #expect(post.customEmojiByShortcode.keys.sorted() == ["cat", "wave"])
     #expect(post.customEmojiByShortcode["cat"]?.imageURL == Self.cat)
+  }
+
+  /// Somebody's picture stands in the text by the name everybody knows, goes as a whole, and is posted as the one they
+  /// have by then. A typed one is that of whom this device knows. Nobody is told.
+  @Test func somebodysPictureIsPostedAsTheirNewestOne() async throws {
+    func profile(of signer: TestSigner, _ name: String, at time: Int64, _ file: String) -> Event {
+      signer.sign(
+        createdAt: time, kind: 0, content: #"{"name":"\#(name)","picture":"https://media.example.com/\#(file)"}"#)
+    }
+    let writer = try await writer()
+    let store = FixtureEventStore([
+      profile(of: Self.hanako, "ハナコ", at: 1, "old.png"), profile(of: Self.namesake, "ジロウ", at: 1, "other.png"),
+    ])
+    composer.backend.timelineStore = store
+    let model = await composer.open(.newPost, writer)
+    var petnames = Petnames()
+    petnames.give("synthetic aunt", to: Self.hanako.publicKey)
+    let found = try await writer.emoji.suggestions()?.people("aunt", petnames: petnames)
+    let person = try #require(found?.first)
+    writer.emoji.offered(person)
+    let picture = try #require(person.emoji)
+    model.insert(picture)
+    #expect(model.text == ":@ハナコ:" && model.word == nil, "the strip looks for nobody")
+    model.insert(picture)
+    #expect(model.deleteEmoji() && model.text == ":@ハナコ:")
+
+    store.add([profile(of: Self.hanako, "ハナコ", at: 2, "new.png")])
+    let (hanako, other) = (
+      try NIP19Entity.npub(Self.hanako.publicKey).bech32(), try NIP19Entity.npub(Self.namesake.publicKey).bech32()
+    )
+    model.text += " :\(other):"
+    await model.post()
+    let post = try #require(await composer.sync.published.first)
+    #expect(post.content == ":\(hanako): :\(other):")
+    #expect(
+      post.customEmojiByShortcode.mapValues(\.imageURL) == [
+        hanako: "https://media.example.com/new.png", other: "https://media.example.com/other.png",
+      ])
+    #expect(post.tags(named: "p").isEmpty)
   }
 
   /// One text view shows one post of the thread after the other, and each keeps its own text.

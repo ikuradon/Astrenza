@@ -14,6 +14,8 @@ struct EmojiGrid: View {
   let activity: OwnActivityModel
   /// What is reacted to: what it was given is marked.
   var post: EventID?
+  /// Found by the same search. They stand below the emoji, and move none of them when they come.
+  var people: [SearchPerson] = []
   let pick: (ReactionEmoji) -> Void
   /// Many times more than are on the screen: thousands of an account's own would fill the memory.
   @State private var pictures = AccountPictures(atMost: 400)
@@ -31,11 +33,22 @@ struct EmojiGrid: View {
               EmojiHeading(title: title).accessibilityFocused($heading, equals: row.id.section)
             case .emoji(let emoji):
               EmojiRow(
-                emoji: emoji, columns: model.board.columns, activity: activity, post: post, pictures: pictures,
-                pick: pick)
+                emoji: emoji, columns: model.board.columns, account: self.emoji, activity: activity, post: post,
+                pictures: pictures, pick: pick)
             }
           }
           .frame(height: model.rowHeight)
+        }
+        if !people.isEmpty {
+          EmojiHeading(title: String(localized: "People")).frame(height: model.rowHeight)
+          ForEach(people) { person in
+            if let picture = person.emoji {
+              EmojiPersonRow(person: person, isGiven: post.map(activity.emoji(on:))?.contains(picture) == true) {
+                emoji.offered(person)
+                pick(picture)
+              }
+            }
+          }
         }
       }
       .padding(.horizontal, 12)
@@ -88,6 +101,7 @@ private struct EmojiHeading: View {
 private struct EmojiRow: View {
   let emoji: [ReactionEmoji]
   let columns: Int
+  let account: AccountEmoji
   let activity: OwnActivityModel
   let post: EventID?
   let pictures: AccountPictures
@@ -110,7 +124,7 @@ private struct EmojiRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(emoji.spoken)
+        .accessibilityLabel(account.spoken(emoji))
         .accessibilityAddTraits(isGiven ? .isSelected : [])
         .accessibilityIdentifier("emoji.choice")
       }
@@ -126,4 +140,36 @@ private struct EmojiRow: View {
       pictures.load(custom, by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
     }
   }
+}
+
+/// Somebody whose picture can be picked, as a list of people has them.
+private struct EmojiPersonRow: View {
+  let person: SearchPerson
+  let isGiven: Bool
+  let pick: () -> Void
+  @ScaledMetric(relativeTo: .body) private var size = 40.0
+
+  var body: some View {
+    Button(action: pick) {
+      HStack(spacing: 12) {
+        SheetAvatar(author: person.id, profile: person.profile, size: size)
+        HomePersonLines(person: person.id, profile: person.profile, picturesReady: 0, verdict: nil)
+        Spacer(minLength: 0)
+      }
+      .lineLimit(1)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 6)
+      .background(isGiven ? Color.accentColor.opacity(0.15) : .clear, in: .rect(cornerRadius: 10))
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(isGiven ? .isSelected : [])
+    .accessibilityIdentifier("emoji.person")
+  }
+}
+
+extension SearchPerson {
+  /// Their picture to pick.
+  var emoji: ReactionEmoji? { profile.emoji(of: id).map(ReactionEmoji.init) }
 }

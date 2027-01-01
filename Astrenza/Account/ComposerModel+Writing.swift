@@ -20,8 +20,11 @@ extension ComposerModel {
 
   /// The name, the hashtag or the emoji being written; nil also while something is selected.
   var word: WordBeingWritten? {
-    guard let cursor = selected, cursor.isEmpty else { return nil }
-    return WordBeingWritten(in: text, at: cursor.upperBound)
+    guard let cursor = selected, cursor.isEmpty, let word = WordBeingWritten(in: text, at: cursor.upperBound) else {
+      return nil
+    }
+    // Somebody's picture stands there as `:@name:`. Neither that name nor what follows its last colon is one.
+    return draft.facePlaces.contains { $0.overlaps(word.range) } ? nil : word
   }
 
   /// Nil for more than one selection, and for one that is not of this text any more.
@@ -74,6 +77,10 @@ extension ComposerModel {
   func deleteEmoji() -> Bool {
     ComposerTextEdit.endConversion()
     guard let cursor = selected, cursor.isEmpty else { return false }
+    if let face = draft.facePlaces.first(where: { $0.upperBound == cursor.lowerBound }) {
+      put("", in: face)
+      return true
+    }
     let before = text[..<cursor.lowerBound]
     let names = (draft.emoji + ownEmoji).map { ":\($0.shortcode):" }
     guard let name = names.first(where: { before.hasSuffix($0) }) else { return false }
@@ -82,6 +89,10 @@ extension ComposerModel {
   }
 
   private func written(_ emoji: ReactionEmoji) -> String {
+    if let custom = emoji.custom, let person = custom.person {
+      let name = writer.emoji.names[person]
+      return draft.picture(custom, of: person, named: name, shortKey: HomeKeyLabel.short(person))
+    }
     if let custom = emoji.custom { return ":\(draft.shortcode(for: custom)):" }
     // What a like is, as a text has it.
     return emoji == .heart ? "\u{2764}\u{FE0F}" : emoji.content

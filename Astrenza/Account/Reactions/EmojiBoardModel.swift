@@ -68,8 +68,16 @@ final class EmojiBoardModel {
 
   /// Begins at the top with the emoji of an account.
   func open(_ emoji: AccountEmoji, _ activity: OwnActivityModel) {
-    (last, own) = (activity.lastEmoji(Self.mostUsed), emoji.lists)
+    let used = activity.lastEmoji(Self.mostUsed)
+    (last, own) = (used, emoji.lists)
     lay(at: .top)
+    Task {
+      let current = await emoji.current(used)
+      // Another account may have it by now.
+      guard last == used, current != used else { return }
+      last = current
+      layWhenResting()
+    }
   }
 
   func readUnicode() async {

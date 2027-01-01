@@ -527,7 +527,8 @@ reaction under an opened post.
   - Where a custom emoji says which set it is from, the long press has "Emoji set of …" too, with the name of whoever
     made the set: it opens the set, which can be added there ("Custom emoji").
   - **Somebody's picture can be an emoji**: `:npub1…:` with its address, as nostter and lumilumi write it, here and in
-    every text. It is round, as avatars are.
+    every text. It is round, as avatars are. The search in the sheet finds people by name too, those with a picture,
+    from this device.
   - The same lists open from the menus of the post's row in every list, over it: "View reposts", "View reactions" and
     "View zaps".
 - Below it, every reply, oldest first, with replies to replies under the one they answer. Lines lead from a post to the
@@ -600,6 +601,10 @@ there, skin tones too. It puts an emoji's own name before the words it is also k
 country, families and professions have names too. A Japanese name is found before it is converted where Unicode has it in
 kana, and by a part of it; an English one without its accents, and by the beginning of a word in it. Of the custom ones,
 those of just that name come first, then those whose name begins with it. While something is searched there is no index.
+People stand below the emoji, 20 at most, the followed ones first. They are found by the names and addresses "@" finds
+them by, also by a name of one's own.
+
+Among the emoji used last somebody's picture is the one they have now, and VoiceOver says whose it is.
 
 Each time the sheet opens the account's relays are asked whether the list is a newer one ("Relays and data"), since
 another app may have changed it a moment ago. A newer list shows as soon as it is there, and the sets it names are asked
@@ -1232,6 +1237,10 @@ The first thing after the first release. An account opened with an npub stays re
   around an emoji, as one can follow another.
 - A `:name:` that is typed and not picked is a custom emoji when it is one of the account's own. When two picked ones have
   the same name, the second gets a number: a post has one picture for each name.
+- Somebody's picture stands in the text as `:@name:`, by the name they chose, and goes out as `:npub1…:` with the picture
+  that person has by then. It tells nobody. Delete below the emoji takes it away as a whole. A typed `:npub1…:` gets the
+  picture this device knows; of somebody it does not know it stays as typed. Whoever has no picture is not offered: a
+  planet has no address. People come from the sheet and not after ":", where no Japanese name can be written.
 - The sets the account's list of emoji names are asked for once a day while the app runs, and the list itself each time,
   when the sheet or the emoji in the keyboard's place open or the first ":name" is written ("Post detail" says where).
   The relays learn nothing of the word.

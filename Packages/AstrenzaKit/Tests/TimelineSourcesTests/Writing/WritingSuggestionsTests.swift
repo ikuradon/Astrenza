@@ -46,6 +46,18 @@ struct WritingSuggestionsTests {
     #expect(uncle.map { $0.profile.name } == ["Uncle Bob"] && uncle.map { $0.profile.publicName } == ["not alice"])
   }
 
+  /// The emoji picker wants people with a picture only: those without one do not push them out.
+  @Test func whoIsNotWantedTakesNobodysPlace() async throws {
+    let others = (0..<SearchFeed.peopleLimit).map {
+      TestSigner(label: "writing-other-\($0)").sign(createdAt: 1, kind: 0, content: #"{"name":"Ali"}"#)
+    }
+    let store = PostThreadSourceTests.SharedStore(
+      others + [Self.alice.sign(createdAt: 1, kind: 0, content: #"{"name":"Alice","picture":"https://a.example/1"}"#)])
+    let suggestions = WritingSuggestions(store: store, account: Self.me.publicKey)
+    #expect(try await suggestions.people("ali").count == WritingSuggestions.limit)
+    #expect(try await suggestions.people("ali") { $0.profile.picture != nil }.map(\.id) == [Self.alice.publicKey])
+  }
+
   /// Each letter ends the search for the one before, which reads many profiles: it goes on, and somebody is found before
   /// the typing stops.
   @Test func peopleAreFoundWhileSomebodyTypes() async throws {

@@ -66,7 +66,9 @@ struct ComposerToolBar: View {
     .tapFeedback(panels)
     .picksPictures(for: model, from: $picking)
     .sheet(isPresented: $isChoosingEmoji, onDismiss: writeChosen) {
-      EmojiPicker(emoji: model.writer.emoji, activity: model.writer.activity, post: nil) { emoji in
+      EmojiPicker(
+        emoji: model.writer.emoji, activity: model.writer.activity, post: nil, petnames: model.home.petnames.names
+      ) { emoji in
         chosen = emoji
         isChoosingEmoji = false
       }

@@ -82,7 +82,8 @@ extension AccountWriter {
   }
 
   /// The draft as it is posted: each person in it with a relay their posts are found on, and what its shortcodes stand
-  /// for. One that was typed and not picked counts when it is one of the account's own.
+  /// for. One that was typed and not picked counts when it is one of the account's own, or the picture of somebody this
+  /// device has one of; whose picture was picked may have another one by now.
   func finished(_ draft: PostDraft) async -> FinishedPost {
     var relays: [PublicKey: RelayURL] = [:]
     for person in draft.mentioned { relays[person] = await relayHint(for: person) }
@@ -91,10 +92,15 @@ extension AccountWriter {
       await emoji.readLists()
       own = emoji.lists.sections.flatMap(\.emoji).compactMap(\.custom)
     }
+    let text = draft.written(seenOn: relays)
+    let pictures = await emoji.pictures(of: Array(CustomEmoji.people(in: text).prefix(Self.mostPictures)))
     return FinishedPost(
-      text: draft.written(seenOn: relays), emoji: draft.emoji + own, warning: draft.contentWarning,
+      text: text, emoji: pictures.values + draft.emoji + own, warning: draft.contentWarning,
       notTold: draft.notTold, isProtected: draft.isProtected)
   }
+
+  /// As many different emoji as a text has (`ContentLimits.emojiDistinct`).
+  private static let mostPictures = 20
 
   func draft(at place: DraftPlace) async -> ThreadDraft { await drafts.draft(at: place) }
 

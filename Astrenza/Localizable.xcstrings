@@ -18532,6 +18532,17 @@
         }
       },
       "comment" : "What somebody reacted with, in a sentence or alone"
+    },
+    "Picture of %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のアイコン"
+          }
+        }
+      },
+      "comment" : "VoiceOver: a person's picture among the emoji used last"
     }
   },
   "version" : "1.0"
