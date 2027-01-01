@@ -79,7 +79,7 @@ final class PetnameUITests: XCTestCase {
     let publicName = app.descendants(matching: .any)["profile.publicName"]
     XCTAssertTrue(publicName.waitForExistence(timeout: 5))
     XCTAssertTrue(publicName.label.contains("Mara of the Garden"), publicName.label)
-    XCTAssertTrue(app.staticTexts["Aunt Ida"].firstMatch.exists)
+    XCTAssertTrue(app.staticTexts["Aunt Ida"].firstMatch.waitForExistence(timeout: 5))
     attach(app, "petname-profile")
 
     app.buttons["profile.menu"].tap()

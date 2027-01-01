@@ -23,8 +23,8 @@ final class FarSideUITests: XCTestCase {
       app.buttons["about.planet"], app.staticTexts["about.hint"], app.buttons["settings.farSide"]
     )
     XCTAssertTrue(planet.waitForExistence(timeout: 5))
-    XCTAssertTrue(hint.exists)
-    XCTAssertFalse(row.exists)
+    XCTAssertTrue(hint.waitForExistence(timeout: 5))
+    XCTAssertTrue(row.waitForNonExistence(timeout: 5))
     attach(app, "about")
     XCTAssertEqual(planet.value as? String, "The moon is on the left")
     planet.tap()
@@ -39,7 +39,7 @@ final class FarSideUITests: XCTestCase {
 
     back(app)
     XCTAssertTrue(row.waitForExistence(timeout: 5))
-    XCTAssertFalse(hint.exists)
+    XCTAssertTrue(hint.waitForNonExistence(timeout: 5))
     XCTAssertEqual(planet.value as? String, "The moon is on the far side")
     attach(app, "about-known")
     row.tap()
@@ -48,7 +48,7 @@ final class FarSideUITests: XCTestCase {
     attach(app, "end")
     hide.tap()
     XCTAssertTrue(hint.waitForExistence(timeout: 5), "it does not lead back")
-    XCTAssertFalse(row.exists)
+    XCTAssertTrue(row.waitForNonExistence(timeout: 5))
     XCTAssertEqual(planet.value as? String, "The moon is on the left")
   }
 
@@ -196,15 +196,13 @@ final class FarSideUITests: XCTestCase {
       attach(app, "\(look)-page-\(part)")
     }
     app.backToSettings()
-    for page in ["farSide.loading", "farSide.pull", "farSide.heart", "farSide.repost", "farSideFound", "farSideStarts"]
-    {
-      app.openSettings(page)
+    let pages = ["farSide.loading", "farSide.pull", "farSide.heart", "farSide.repost", "farSideFound", "farSideStarts"]
+    app.walkSettings(pages) { page in
       film("\(look)-\(page.replacing(".", with: "-"))", page.hasPrefix("farSide.") ? 3 : 1, every: 400_000)
       for part in 1...(page == "farSideFound" ? 3 : 1) {
         app.swipeUp()
         attach(app, "\(look)-\(page.replacing(".", with: "-"))-below-\(part)")
       }
-      app.backToSettings()
     }
   }
 

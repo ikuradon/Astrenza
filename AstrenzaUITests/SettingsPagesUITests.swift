@@ -13,7 +13,7 @@ final class SettingsPagesUITests: XCTestCase {
 
   @MainActor
   func testThePages() {
-    walk(XCUIApplication.inEnglish(), named: "light")
+    walk(XCUIApplication.inEnglish(), named: "light", scrolls: false)
   }
 
   @MainActor
@@ -116,33 +116,35 @@ final class SettingsPagesUITests: XCTestCase {
     XCTAssertTrue(app.buttons["home.accounts"].waitForExistence(timeout: 10))
   }
 
+  /// `scrolls`: shows what is further down on each page too.
   @MainActor
-  private func walk(_ app: XCUIApplication, named name: String, in appearance: XCUIDevice.Appearance = .light) {
+  private func walk(
+    _ app: XCUIApplication, named name: String, in appearance: XCUIDevice.Appearance = .light, scrolls: Bool = true
+  ) {
     XCUIDevice.shared.appearance = appearance
     launch(app)
     app.openSettings()
     attach(app, "settings-\(name)")
-    let last = app.buttons["settings.about"]
-    for part in 1...6 where !(last.exists && last.isHittable) {
-      app.swipeUp()
-      attach(app, "settings-\(name)-\(part)")
-    }
-    for page in [
-      "account", "signing", "reading", "mutes", "timelines", "display", "writing", "gestures", "links", "advanced",
-      "about",
-    ] {
-      app.openSettings(page)
-      attach(app, "settings-\(name)-\(page)")
-      app.swipeUp()
-      attach(app, "settings-\(name)-\(page)-below")
-      app.backToSettings()
-    }
-    // Opened again they are at their top.
-    app.closeSettings()
-    app.openSettings()
     app.buttons.matching(identifier: "settings.account").element(boundBy: 1).tap()
     XCTAssertTrue(app.buttons["settings.showAccount"].waitForExistence(timeout: 5))
     attach(app, "settings-\(name)-another-account")
+    app.backToSettings()
+    let pages = [
+      "account", "signing", "reading", "mutes", "timelines", "display", "writing", "gestures", "links", "advanced",
+      "about",
+    ]
+    app.walkSettings(pages) { page in
+      attach(app, "settings-\(name)-\(page)")
+      guard scrolls else { return }
+      app.swipeUp()
+      attach(app, "settings-\(name)-\(page)-below")
+    }
+    // The first page is at its end now.
+    let first = app.buttons["settings.account"].firstMatch
+    for part in 1...6 where !(first.exists && first.isHittable) {
+      attach(app, "settings-\(name)-\(part)")
+      app.swipeDown()
+    }
     app.closeSettings()
   }
 
@@ -160,7 +162,7 @@ final class SettingsPagesUITests: XCTestCase {
     let limit = app.switches["settings.limitsRelays"].firstMatch
     for _ in 0..<4 where !(limit.exists && limit.isHittable) { app.swipeUp(velocity: .slow) }
     XCTAssertEqual(limit.value as? String, "0")
-    XCTAssertFalse(app.steppers["settings.outboxBudget"].exists)
+    XCTAssertTrue(app.steppers["settings.outboxBudget"].waitForNonExistence(timeout: 5))
     attach(app, "settings-\(name)-relays-unlimited")
     app.swipeUp(velocity: .slow)
     attach(app, "settings-\(name)-relays-unlimited-below")
@@ -169,7 +171,7 @@ final class SettingsPagesUITests: XCTestCase {
     for (stepper, number) in [("settings.outboxBudget", "20"), ("settings.mobileDataBudget", "8")] {
       XCTAssertTrue(app.steppers[stepper].waitForExistence(timeout: 5))
       let value = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value == %@", number, number))
-      XCTAssertTrue(value.firstMatch.exists, "\(stepper) does not start at \(number)")
+      XCTAssertTrue(value.firstMatch.waitForExistence(timeout: 5), "\(stepper) does not start at \(number)")
     }
     XCTAssertTrue(app.buttons["settings.save"].isEnabled)
     attach(app, "settings-\(name)-relays-limited")

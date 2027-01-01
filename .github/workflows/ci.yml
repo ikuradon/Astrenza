@@ -17,51 +17,54 @@ env:
   PREFERRED_XCODE: "27"
   # iOS simulator runtime major version to test against.
   IOS_RUNTIME_MAJOR: "27"
+  # Whether the run is main's: a push to it or a pull request into it. Any other run is light (below). The name of the
+  # job `build-test` repeats the condition, because a job's name cannot read `env`.
+  FOR_MAIN: ${{ github.event_name == 'push' || github.base_ref == 'main' }}
 
 # Deterministic checks only. The live timeline probe (candidate gate, probe controls, soak) depends on the
 # runner's frame timing and runs locally before a pull request instead: `make gate-local`.
 #
-# A pull request into main that changes only documentation (scripts/ci_changes.py) runs lint only; the macOS test jobs
-# (the script tests with them) and the Linux job are skipped, and `Build and test` passes when lint passed.
+# Everything runs for main. A pull request into another branch is one of a stack, pushed often, and hosted Macs are
+# scarce: it gets lint, the Linux job and one Mac, and a job more only when it touches what that job guards
+# (scripts/ci_changes.py). What it leaves out runs at the latest for main, and before that for the next branch of the
+# stack that touches it. A pull request that changes nothing but documentation runs lint alone. A push to main always
+# runs everything.
 
 jobs:
   changes:
-    # Whether the change is more than documentation. A pull request into main is compared with its base commit. A push
-    # to main, a pull request into another branch and any change whose diff cannot be computed count as code and run
-    # everything: a stacked pull request retargeted to main keeps its checks without a new run, and its diff to main
-    # then holds the code of the branch below it.
+    # What the change needs: its diff to the base commit, read by scripts/ci_changes.py. A push, or a diff that cannot be
+    # computed, hands the script no path, and then everything runs.
     name: Changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       code: ${{ steps.classify.outputs.code }}
+      shards: ${{ steps.classify.outputs.shards }}
+      release: ${{ steps.classify.outputs.release }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Classify the changed paths
         id: classify
         env:
-          EVENT: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          result=code=true
-          # --no-renames lists a moved file under its old path too, so moving code into docs/ is not docs-only.
-          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [ -n "$BASE_SHA" ] \
-            && git fetch --no-tags --depth=1 origin "$BASE_SHA" \
-            && paths="$(git -c core.quotePath=false diff --name-only --no-renames "$BASE_SHA" HEAD)"; then
-            printf '%s\n' "$paths"
-            result="$(printf '%s\n' "$paths" | python3 scripts/ci_changes.py classify)" || result=code=true
+          paths=
+          if [ -n "$BASE_SHA" ] && git fetch --no-tags --depth=1 origin "$BASE_SHA"; then
+            # --no-renames lists a moved file under its old path too, so moving code into docs/ is not docs-only.
+            paths="$(git -c core.quotePath=false diff --name-only --no-renames "$BASE_SHA" HEAD)" || paths=
           fi
-          case "$result" in code=false) ;; *) result=code=true ;; esac
-          echo "$result" | tee -a "$GITHUB_OUTPUT"
+          printf '%s\n' "$paths"
+          # Not in one pipe with tee, which would hide a failure of the script.
+          result="$(printf '%s\n' "$paths" | python3 scripts/ci_changes.py classify)"
+          printf '%s\n' "$result" | tee -a "$GITHUB_OUTPUT"
 
   lint:
     # SwiftLint and swift-format, both strict (`make lint`), for every change. On Linux, since lint needs no Apple tool
     # and hosted macOS runners are scarce. Each linter runs from an image pinned by digest: SwiftLint's official image
     # (SwiftLint with the Swift runtime and SourceKit it was built with) and the Linux job's Swift image, whose
-    # toolchain brings swift-format; both see the checkout read-only at its own path. The script tests run in the
-    # package job: they build a macOS-only package tool and run Xcode's own tools.
+    # toolchain brings swift-format; both see the checkout read-only at its own path. The script tests run on a Mac,
+    # after the app tests: they build a macOS-only package tool and run Xcode's own tools.
     name: Lint
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -90,11 +93,10 @@ jobs:
   package:
     name: Package tests and release check
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.release == 'true'
     # GitHub's image with macOS 27 and Xcode 27. Not `macos-26`: its Xcode is 26, which cannot build for iOS 27.
     runs-on: xcode-27
-    # Up to 30 minutes on a hosted runner (package tests 12, script tests 4, Release build and check 13); the limit only
-    # stops a hung run.
+    # Some 36 minutes on a hosted runner (package tests 19, Release build and check 17); the limit only stops a hung run.
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -112,12 +114,11 @@ jobs:
           key: swiftpm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
 
       - name: Test AstrenzaKit (swift test)
+        # Not in a light run: the Linux job tests the pure targets, and the Apple-only ones would take a Mac ten minutes
+        # more (six to build the package again for macOS, three of tests). `make test-package` runs them before the pull
+        # request is opened.
+        if: env.FOR_MAIN == 'true'
         run: make test-package
-
-      - name: Report checker and gate summary tests
-        # Here, not in the lint job on Linux: they build the macOS-only spike-rejudge tool and the release check's tests
-        # build real Mach-O files with Xcode's clang, lipo, nm and otool.
-        run: make test-scripts
 
       - name: Release artifacts name no debug harness module
         # The test signer, the fake relays and the world loop are linked by the test bundles only (AstrenzaTests,
@@ -128,9 +129,10 @@ jobs:
 
   app-tests:
     # AstrenzaTests only (including the frame-stepped timeline container simulation); the UI tests are the live gate
-    # (`make gate-local`). The shards are defined in the Makefile (`make test-app-shard`): `rest` runs every suite the
-    # other shards do not, so a new suite is never left out; only the one with videos is in no shard (Makefile,
-    # SHARD_NEEDS_VIDEO). The test action builds the Debug app with the tests.
+    # (`make gate-local`). The shards are defined in the Makefile (`make test-app-shard`): `rest` runs for every change
+    # of code and holds every suite the two slow ones do not, so a new suite is never left out; only the one with videos
+    # is in no shard (Makefile, SHARD_NEEDS_VIDEO). Each shard builds the Debug app itself: a build handed on would make
+    # the run wait for a Mac twice.
     name: App tests (${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -139,7 +141,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [container, gap-replay, rest]
+        shard: ${{ fromJSON(needs.changes.outputs.shards) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -169,8 +171,8 @@ jobs:
           exit 1
 
       - name: Test app (unit tests, ${{ matrix.shard }} shard)
-        # Each shard takes 8 to 12 minutes to build and up to 22 minutes of tests on a hosted runner; the limit leaves
-        # room for a slow runner and only stops a hung run.
+        # On a hosted runner each shard takes some 12 minutes until the first test, then 16 (`rest`) to 21 minutes; the
+        # limit leaves room for a slow runner and only stops a hung run.
         timeout-minutes: 55
         run: make test-app-shard SHARD=${{ matrix.shard }} DESTINATION="$DESTINATION" RESULT_BUNDLE="$RUNNER_TEMP/TestResults-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
 
@@ -183,13 +185,28 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      - name: Report checker and gate summary tests
+        # Also after a failed app test, so that one run tells both.
+        if: ${{ !cancelled() && matrix.shard == 'rest' }}
+        run: make test-scripts
+
   build-test:
-    # Branch protection requires this check by its name; the test jobs report under their own names. It passes when
-    # the classification and lint succeeded, and every other job in `needs` succeeded, or, for a documentation-only
-    # change, was skipped; a failed, cancelled or otherwise skipped job, lint included, fails it (scripts/ci_changes.py
-    # verdict). A new test job goes into `needs`. The Linux job is in it because the pure targets' Linux build is
-    # blocking (decision 0002, R2).
-    name: Build and test
+    # Branch protection of main requires the check `Build and test`; the other jobs report under their own names. It
+    # passes when lint succeeded and every other job did, or when a change of documentation alone skipped them all; a
+    # failed, cancelled or otherwise skipped job fails it (scripts/ci_changes.py verdict). A new job goes into `needs`.
+    # The Linux job is in it because the pure targets' Linux build is blocking (decision 0002, R2).
+    #
+    # A light run never counts for main, also when its pull request gets main as its base later and keeps the checks it
+    # has. GitHub's rules ("Troubleshooting required status checks") leave one safe way, the job's name:
+    # - A light run has no job named `Build and test`. GitHub then waits for that check and blocks the merge until a push
+    #   or closing and opening the pull request starts a run for main. A rerun does not: it keeps the event, and with it
+    #   the base, of the first attempt.
+    # - It has to be the name, not an `if`: a skipped job counts as passed. So this job is never skipped.
+    # - `pull_request` has no `types`, so a change of the base starts no run. `edited` would, but it stands for an edit of
+    #   the title as well, and a required check is read from the workflow's newest run alone: that edit would stop a
+    #   running check and take the place of a red one.
+    # - Should name and run ever disagree, the verdict refuses a run that left a job out.
+    name: ${{ (github.event_name == 'push' || github.base_ref == 'main') && 'Build and test' || 'Light run, no check for main' }}
     if: always()
     needs: [changes, lint, package, app-tests, linux]
     runs-on: ubuntu-24.04
@@ -197,7 +214,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Every test job succeeded, or was skipped for a documentation-only change
+      - name: Verdict
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: python3 scripts/ci_changes.py verdict

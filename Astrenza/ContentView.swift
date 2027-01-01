@@ -37,7 +37,10 @@ enum AppParts {
   /// The live accounts, or in a debug build the synthetic fixture the UI tests launch with.
   private static func makeBackend() -> any AccountBackend {
     #if DEBUG
-      if let fixture = FixtureAccountBackend.fromLaunchArguments() { return fixture }
+      if let fixture = FixtureAccountBackend.fromLaunchArguments() {
+        FixtureAnimations.countOnce()
+        return fixture
+      }
     #endif
     return LiveAccountBackend()
   }

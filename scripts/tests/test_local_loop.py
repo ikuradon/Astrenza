@@ -1,6 +1,6 @@
-"""`make check` and `make test-timeline` split AstrenzaTests between them, and `make test-app-ci-runtime` runs on an
-existing simulator of CI's model and iOS version (run with `make test-scripts`). The Makefile is read from make's dry
-run, which runs no command of these targets."""
+"""`make check` and `make test-timeline` split AstrenzaTests between them, `make test-smoke` names screen tests that are
+there, and `make test-app-ci-runtime` runs on an existing simulator of CI's model and iOS version (run with
+`make test-scripts`). The Makefile is read from make's dry run, which runs no command of these targets."""
 import glob
 import io
 import json
@@ -28,6 +28,20 @@ def dry_run(*arguments, destination="DESTINATION=fixture"):
 
 def filters(output, flag):
     return re.findall(rf"(?<!\S)-{flag}:(\S+)", output)
+
+
+def screen_tests():
+    """Every screen test as "Suite/testName": a suite is one class, in its own file or in extensions of it."""
+    tests = set()
+    for path in glob.glob(os.path.join(ROOT, "AstrenzaUITests", "**", "*.swift"), recursive=True):
+        suite = None
+        with open(path, encoding="utf-8") as source:
+            for line in source:
+                if declared := re.match(r"(?:final )?(?:class|extension) (\w+)", line):
+                    suite = declared.group(1)
+                elif test := re.match(r"\s+func (test\w+)\(\)", line):
+                    tests.add(f"{suite}/{test.group(1)}")
+    return tests
 
 
 def dedicated_shard_suites():
@@ -66,6 +80,14 @@ class LocalLoopTests(unittest.TestCase):
             suite = entry.split("/", 1)[1]
             self.assertRegex(sources, rf"\b(struct|class|enum|actor) {re.escape(suite)}\b",
                              f"{suite} is listed, but no test file declares it")
+
+    def test_every_screen_test_of_the_short_round_exists(self):
+        # xcodebuild runs the others and says nothing about a name it does not find.
+        listed = filters(dry_run("test-smoke"), "only-testing")
+        self.assertGreater(len(listed), 0)
+        self.assertEqual(len(listed), len(set(listed)), "a test is listed twice")
+        missing = {entry.removeprefix("AstrenzaUITests/") for entry in listed} - screen_tests()
+        self.assertEqual(missing, set(), "these are listed, but no file has them")
 
     def test_check_lints_then_tests_the_package_then_the_app(self):
         lines = dry_run("check").splitlines()

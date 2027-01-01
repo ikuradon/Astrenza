@@ -62,8 +62,8 @@ final class PostDetailUITests: XCTestCase {
     let post = app.descendants(matching: .any)["post.opened"]
     XCTAssertTrue(post.waitForExistence(timeout: 10), "no post opened")
     let end = post.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", last)).firstMatch
-    XCTAssertTrue(end.exists)
-    XCTAssertFalse(post.staticTexts["Read more"].exists)
+    XCTAssertTrue(end.waitForExistence(timeout: 5))
+    XCTAssertTrue(post.staticTexts["Read more"].waitForNonExistence(timeout: 5))
     XCTAssertEqual(post.buttons.matching(NSPredicate(format: "label == 'Reply'")).count, 1)
     sleep(1)
     attach(app, "long-post")
@@ -136,7 +136,9 @@ final class PostDetailUITests: XCTestCase {
       detail.swipeUp(velocity: .slow)
       sleep(1)
     }
-    XCTAssertTrue(app.descendants(matching: .any)["post.missing"].firstMatch.exists, "no place for the missing post")
+    XCTAssertTrue(
+      app.descendants(matching: .any)["post.missing"].firstMatch.waitForExistence(timeout: 5),
+      "no place for the missing post")
     attach(app, "\(name)-end")
     XCTAssertTrue(again.label.contains("Try again"))
     again.tap()
@@ -160,7 +162,7 @@ final class PostDetailUITests: XCTestCase {
     sleep(1)
     attach(app, "post")
     XCTAssertEqual(post.frame.minY, app.navigationBars.firstMatch.frame.maxY, accuracy: 2, "the post is not on top")
-    XCTAssertTrue(app.descendants(matching: .any)["post.date"].exists)
+    XCTAssertTrue(app.descendants(matching: .any)["post.date"].waitForExistence(timeout: 5))
     let detail = app.descendants(matching: .any)["post.detail"]
     detail.swipeDown(velocity: .slow)
     XCTAssertTrue(element(app, containing: "A synthetic question that starts").isHittable, "no parent above the post")

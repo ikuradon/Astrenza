@@ -76,7 +76,7 @@ final class AccountRecordsUITests: XCTestCase {
     attach(app, "relays-saved")
 
     app.buttons["relays.remove"].firstMatch.tap()
-    XCTAssertFalse(app.staticTexts["wss://relay.example.com"].exists)
+    XCTAssertTrue(app.staticTexts["wss://relay.example.com"].waitForNonExistence(timeout: 5))
     app.buttons["relays.use"].firstMatch.tap()
     app.buttons["Read only"].tap()
     let problem = app.descendants(matching: .any)["relays.problem"]
@@ -90,7 +90,7 @@ final class AccountRecordsUITests: XCTestCase {
     app.backToSettings()
     openRelays(app)
     XCTAssertTrue(app.staticTexts["wss://relay.example.org"].waitForExistence(timeout: 5))
-    XCTAssertFalse(app.staticTexts["wss://relay.example.com"].exists)
+    XCTAssertTrue(app.staticTexts["wss://relay.example.com"].waitForNonExistence(timeout: 5))
   }
 
   /// A suggestion's button changes the list and nothing else, one that was put away does not come back, and what is
@@ -172,7 +172,7 @@ final class AccountRecordsUITests: XCTestCase {
     app.backToSettings()
     openRelays(app)
     XCTAssertTrue(app.descendants(matching: .any)["relays.readOnly"].waitForExistence(timeout: 5))
-    XCTAssertFalse(app.textFields["relays.new"].exists)
+    XCTAssertTrue(app.textFields["relays.new"].waitForNonExistence(timeout: 5))
   }
 
   @MainActor

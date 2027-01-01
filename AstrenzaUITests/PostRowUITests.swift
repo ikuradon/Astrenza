@@ -63,7 +63,7 @@ final class PostRowUITests: XCTestCase {
     app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
       .withOffset(CGVector(dx: 36, dy: place.midY)).press(forDuration: 1)
     XCTAssertTrue(app.buttons["Open link in browser"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.buttons["Copy link"].exists)
+    XCTAssertTrue(app.buttons["Copy link"].waitForExistence(timeout: 5))
     attach("post-link-menu")
     app.closeMenu(with: "Copy link")
     app.openSettings("links")
@@ -87,7 +87,7 @@ final class PostRowUITests: XCTestCase {
     attach("post-covered")
     let hidden = app.descendants(matching: .any)
       .matching(NSPredicate(format: "label BEGINSWITH %@", "The fixture note under the content warning.")).firstMatch
-    XCTAssertFalse(hidden.exists)
+    XCTAssertTrue(hidden.waitForNonExistence(timeout: 5))
     cover.tap()
     XCTAssertTrue(hidden.waitForExistence(timeout: 5))
     attach("post-revealed")
@@ -121,12 +121,12 @@ final class PostRowUITests: XCTestCase {
       // Time to build the list again, which must not happen.
       Thread.sleep(forTimeInterval: 1)
       attach("post-revealed-after-the-page-\(bySwipe ? "swiped" : "closed")")
-      XCTAssertFalse(cover.exists, "the post is covered again")
+      XCTAssertTrue(cover.waitForNonExistence(timeout: 5), "the post is covered again")
       XCTAssertEqual(link.frame, place)
       XCTAssertEqual(next.frame, below)
     }
     let newest = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Synthetic note 39:")).firstMatch
-    XCTAssertFalse(newest.exists)
+    XCTAssertTrue(newest.waitForNonExistence(timeout: 5))
     statusBar.tap()
     XCTAssertTrue(newest.waitForExistence(timeout: 5), "that place is not the status bar")
   }

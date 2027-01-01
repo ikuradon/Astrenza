@@ -50,7 +50,7 @@ final class MediaViewerUITests: XCTestCase {
 
     // Back at the video, which waits for a tap, and at the picture, which is whole again.
     app.buttons["media.viewer.previous"].tap()
-    XCTAssertFalse(time.exists)
+    XCTAssertTrue(time.waitForNonExistence(timeout: 5))
     attach(app, "video-waits")
     app.buttons["media.viewer.next"].tap()
     XCTAssertEqual(picture.frame.width, whole.width, accuracy: 1)
@@ -106,7 +106,7 @@ final class MediaViewerUITests: XCTestCase {
     let app = launch("account-videos-mobile")
     let video = app.buttons["Video: The sun crosses the sky"]
     XCTAssertTrue(video.waitForExistence(timeout: 10))
-    XCTAssertTrue(app.buttons["Load"].exists)
+    XCTAssertTrue(app.buttons["Load"].waitForExistence(timeout: 5))
     // Not on the button that loads the picture, which lies over the middle of both.
     video.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
     let time = showButtons(app)
@@ -146,7 +146,8 @@ final class MediaViewerUITests: XCTestCase {
   private func showButtons(_ app: XCUIApplication) -> XCUIElement {
     let viewer = app.descendants(matching: .any)["media.viewer"]
     XCTAssertTrue(viewer.waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["media.viewer.close"].exists, "the buttons are there before a tap")
+    XCTAssertTrue(
+      app.buttons["media.viewer.close"].waitForNonExistence(timeout: 5), "the buttons are there before a tap")
     viewer.tap()
     let time = app.staticTexts["media.viewer.time"]
     XCTAssertTrue(time.waitForExistence(timeout: 20))

@@ -14,10 +14,10 @@ final class ProfileListsUITests: XCTestCase {
     let picture = cell("Synthetic picture", in: app)
     let note = cell("Synthetic note", in: app)
     XCTAssertTrue(picture.waitForExistence(timeout: 10))
-    XCTAssertTrue(note.exists)
+    XCTAssertTrue(note.waitForExistence(timeout: 5))
     app.buttons["profile.tab.media"].tap()
     XCTAssertTrue(note.waitForNonExistence(timeout: 5))
-    XCTAssertTrue(picture.exists)
+    XCTAssertTrue(picture.waitForExistence(timeout: 5))
     XCTAssertTrue(app.buttons["profile.tab.media"].isSelected)
     attach("profile-media")
     app.navigationBars.buttons.firstMatch.tap()
@@ -70,7 +70,7 @@ final class ProfileListsUITests: XCTestCase {
     let words = app.descendants(matching: .any)["row.warning"].firstMatch
     XCTAssertTrue(words.waitForExistence(timeout: 10))
     XCTAssertEqual(words.label, "Content warning: the end of a story")
-    XCTAssertTrue(cell("The fixture note under the content warning.", in: app).exists)
+    XCTAssertTrue(cell("The fixture note under the content warning.", in: app).waitForExistence(timeout: 5))
     show(words, in: app)
     attach("warning-open-in-a-profile")
     // On its first words: the link further on opens its page.

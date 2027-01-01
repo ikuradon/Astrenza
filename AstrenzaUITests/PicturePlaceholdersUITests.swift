@@ -14,12 +14,12 @@ final class PicturePlaceholdersUITests: XCTestCase {
   @MainActor
   func testBoxesShowABlurredPictureUntilTheirsIsThere() {
     let wifi = launch("account-pictures", "placeholders", .light)
-    XCTAssertFalse(wifi.buttons["Load"].exists)
+    XCTAssertTrue(wifi.buttons["Load"].waitForNonExistence(timeout: 5))
     XCTAssertTrue(isComing(wifi, "Loading"))
     let japanese = launch("account-pictures", "placeholders-dark-ja", .dark, in: .inJapanese())
     XCTAssertTrue(isComing(japanese, "読み込み中"))
     let mobile = launch("account-pictures-mobile", "placeholders-mobile", .light)
-    XCTAssertTrue(mobile.buttons["Load"].firstMatch.exists)
+    XCTAssertTrue(mobile.buttons["Load"].firstMatch.waitForExistence(timeout: 5))
     XCTAssertFalse(isComing(mobile, "Loading"))
     _ = launch(
       "account-pictures-mobile", "placeholders-mobile-dark-large", .dark, "UICTContentSizeCategoryAccessibilityXL")

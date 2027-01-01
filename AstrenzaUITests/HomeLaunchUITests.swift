@@ -53,14 +53,14 @@ final class HomeLaunchUITests: XCTestCase {
     while !list.exists && Date() < deadline {
       if card.exists { cardSeen = true }
     }
-    XCTAssertTrue(list.exists, "no timeline")
+    XCTAssertTrue(list.waitForExistence(timeout: 5), "no timeline")
     XCTAssertFalse(cardSeen, "the loading card showed although a stored result was in use")
     XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
-    XCTAssertFalse(card.exists)
+    XCTAssertTrue(card.waitForNonExistence(timeout: 5))
     attach(app, "launch-snapshot")
     app.buttons["home.diagnostics"].tap()
     XCTAssertTrue(element(app, containing: "stored result").waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "running again in the background").exists)
+    XCTAssertTrue(element(app, containing: "running again in the background").waitForExistence(timeout: 5))
     attach(app, "launch-snapshot-diagnostics")
   }
 
@@ -70,8 +70,8 @@ final class HomeLaunchUITests: XCTestCase {
     let app = launch("account-no-snapshot")
     let card = app.descendants(matching: .any)["home.discovery"]
     XCTAssertTrue(card.waitForExistence(timeout: 10), "no loading card without a stored result")
-    XCTAssertTrue(app.staticTexts["Looking for the people you follow"].exists)
-    XCTAssertFalse(app.descendants(matching: .any)["timeline.list"].exists)
+    XCTAssertTrue(app.staticTexts["Looking for the people you follow"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForNonExistence(timeout: 5))
     attach(app, "launch-no-snapshot")
   }
 

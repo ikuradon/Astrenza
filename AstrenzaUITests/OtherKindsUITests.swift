@@ -101,7 +101,7 @@ final class OtherKindsUITests: XCTestCase {
       entry.tap()
       let json = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS '1068'")).firstMatch
       for _ in 0..<4 where !json.exists { app.swipeUp() }
-      XCTAssertTrue(json.exists, "the poll's event of the \(name)")
+      XCTAssertTrue(json.waitForExistence(timeout: 5), "the poll's event of the \(name)")
       attach(app, "kinds-event-\(name)")
       app.buttons["event.done"].tap()
     }

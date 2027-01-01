@@ -1,5 +1,5 @@
-"""CI's docs-only filter: which changes skip the macOS jobs, when the required `Build and test` check passes, and the
-workflow's wiring of both (run with `make test-scripts`)."""
+"""What a CI run does for which change, when the required `Build and test` check passes, above all that a light run
+never counts for main, and the workflow's wiring of both (run with `make test-scripts`)."""
 import json
 import os
 import re
@@ -11,7 +11,13 @@ import unittest
 ROOT = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir)
 SCRIPT = os.path.join(ROOT, "scripts", "ci_changes.py")
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "ci.yml")
-GATE = "if: needs.changes.outputs.code == 'true'"
+# The run is main's. GitHub compares strings without regard to case, so only its own expression may say it.
+FOR_MAIN = "github.event_name == 'push' || github.base_ref == 'main'"
+# What `classify` prints: for main or an unknown change, for documentation, and for a light run that touches nothing
+# guarded.
+EVERYTHING = {"code": "true", "shards": '["container", "workloads", "rest"]', "release": "true"}
+NOTHING = {"code": "false", "shards": "[]", "release": "false"}
+LIGHT = {"code": "true", "shards": '["rest"]', "release": "false"}
 STUB_GIT = """#!/bin/sh
 echo "$*" >> "$STUB_LOG"
 case " $* " in
@@ -22,21 +28,25 @@ exit 1
 """
 
 
-def classify(*paths):
+def parsed(text):
+    return dict(line.split("=", 1) for line in text.splitlines())
+
+
+def classify(*paths, for_main="true"):
     result = subprocess.run([sys.executable, SCRIPT, "classify"], input="".join(f"{path}\n" for path in paths),
-                            capture_output=True, text=True, check=True)
-    return result.stdout.strip()
+                            env=dict(os.environ, FOR_MAIN=for_main), capture_output=True, text=True, check=True)
+    return parsed(result.stdout)
 
 
-def verdict(needs):
-    environment = dict(os.environ, NEEDS=json.dumps(needs))
+def verdict(needs, for_main="true"):
+    environment = dict(os.environ, NEEDS=json.dumps(needs), FOR_MAIN=for_main)
     return subprocess.run([sys.executable, SCRIPT, "verdict"], env=environment, capture_output=True,
                           text=True).returncode
 
 
-def needs(code, **results):
+def needs(outputs, **results):
     """The `needs` of `Build and test`: the classification, lint (succeeded unless given) and the given jobs."""
-    jobs = {"changes": {"result": "success", "outputs": {"code": code}}, "lint": {"result": "success", "outputs": {}}}
+    jobs = {"changes": {"result": "success", "outputs": dict(outputs)}, "lint": {"result": "success", "outputs": {}}}
     jobs.update({name.replace("_", "-"): {"result": result, "outputs": {}} for name, result in results.items()})
     return jobs
 
@@ -77,112 +87,154 @@ def classify_step():
     return "\n".join(body) + "\n"
 
 
-def run_classify_step(event, base_ref="main", base_sha="b" * 40, diff="", fetch_status=0, diff_status=0,
-                      classifier=None):
-    """Runs the classify step with a stub git (and, given `classifier`, a stub python3 that runs that shell code);
-    returns its output value and the git commands it ran."""
+def run_classify_step(for_main="true", base_sha="b" * 40, diff="", fetch_status=0, diff_status=0):
+    """Runs the classify step with a stub git; returns its outputs and the git commands it ran."""
     with tempfile.TemporaryDirectory() as directory:
-        stubs = {"git": STUB_GIT}
-        if classifier is not None:
-            stubs["python3"] = "#!/bin/sh\n" + classifier + "\n"
-        for name, text in stubs.items():
-            stub = os.path.join(directory, name)
-            with open(stub, "w", encoding="utf-8") as script:
-                script.write(text)
-            os.chmod(stub, 0o755)
+        stub = os.path.join(directory, "git")
+        with open(stub, "w", encoding="utf-8") as script:
+            script.write(STUB_GIT)
+        os.chmod(stub, 0o755)
         output, log = os.path.join(directory, "output"), os.path.join(directory, "git.log")
         open(output, "w").close()
         open(log, "w").close()
         environment = dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"], GITHUB_OUTPUT=output,
-                           EVENT=event, BASE_REF=base_ref, BASE_SHA=base_sha, STUB_LOG=log, STUB_DIFF=diff,
+                           FOR_MAIN=for_main, BASE_SHA=base_sha, STUB_LOG=log, STUB_DIFF=diff,
                            STUB_FETCH_STATUS=str(fetch_status), STUB_DIFF_STATUS=str(diff_status))
         subprocess.run(["bash", "-e", "-c", classify_step()], cwd=ROOT, env=environment, capture_output=True,
                        check=True)
         with open(output, encoding="utf-8") as result, open(log, encoding="utf-8") as commands:
-            return result.read().strip(), commands.read().splitlines()
+            return parsed(result.read()), commands.read().splitlines()
 
 
 class ClassifyTests(unittest.TestCase):
-    def test_documentation_alone_skips_the_code_checks(self):
-        self.assertEqual(classify("docs/plan/v1-plan.md"), "code=false")
-        self.assertEqual(classify("README.md", "AGENTS.md", "docs/decisions/0005-example.md"), "code=false")
-        self.assertEqual(classify("docs/images/diagram.svg"), "code=false")
+    def test_documentation_alone_needs_nothing_but_lint(self):
+        for paths in (["docs/plan/v1-plan.md"], ["README.md", "AGENTS.md", "docs/decisions/0005-example.md"],
+                      ["docs/images/diagram.svg"]):
+            self.assertEqual(classify(*paths), NOTHING, paths)
+            self.assertEqual(classify(*paths, for_main="false"), NOTHING, paths)
 
-    def test_a_source_file_is_code(self):
-        self.assertEqual(classify("docs/plan/v1-plan.md", "Astrenza/Account/AppModel.swift"), "code=true")
-        self.assertEqual(classify("Packages/AstrenzaKit/Sources/SyncCore/OutboxPlanner.swift"), "code=true")
-
-    def test_the_build_and_its_checks_are_always_code(self):
+    def test_any_code_runs_everything_for_main(self):
         for path in ("Makefile", "scripts/gate-local.sh", "scripts/notes.md", ".github/workflows/ci.yml",
                      ".github/notes.md", "Config/Local.xcconfig.example", "Config/notes.md",
                      "Astrenza.xcodeproj/project.pbxproj", "Astrenza.xcodeproj/notes.md",
-                     "Packages/AstrenzaKit/Package.swift", "Packages/AstrenzaKit/Package.resolved", ".swiftlint.yml"):
-            self.assertEqual(classify(path), "code=true", path)
-            self.assertEqual(classify("README.md", path), "code=true", path)
+                     "Packages/AstrenzaKit/Package.swift", "Packages/AstrenzaKit/Package.resolved", ".swiftlint.yml",
+                     "Packages/AstrenzaKit/Sources/SyncCore/OutboxPlanner.swift",
+                     "Packages/AstrenzaKit/Tests/RelayPoolTests/Traces/README.md", "Astrenza/Notes.md",
+                     "AstrenzaTests/Notes.md", "AstrenzaUITests/Notes.md", "NOTES.MD", '"docs/\\346\\227\\245.md"'):
+            self.assertEqual(classify(path), EVERYTHING, path)
+            self.assertEqual(classify("README.md", path), EVERYTHING, path)
 
-    def test_markdown_that_a_target_or_test_can_read_is_code(self):
-        for path in ("Packages/AstrenzaKit/Tests/RelayPoolTests/Traces/README.md", "Astrenza/Notes.md",
-                     "AstrenzaTests/Notes.md", "AstrenzaUITests/Notes.md"):
-            self.assertEqual(classify(path), "code=true", path)
+    def test_only_the_exact_word_makes_a_run_light(self):
+        path = "Astrenza/Account/AppModel.swift"
+        self.assertEqual(classify(path, for_main="false"), LIGHT)
+        for for_main in ("", "False", "true", "no"):
+            self.assertEqual(classify(path, for_main=for_main), EVERYTHING, for_main)
 
-    def test_no_changed_path_is_code(self):
-        self.assertEqual(classify(), "code=true")
-        self.assertEqual(classify(""), "code=true")
+    def test_a_light_run_runs_the_slow_suites_for_what_places_a_row(self):
+        kit = "Packages/AstrenzaKit/Sources/"
+        for path in ("Astrenza/Timeline/Collection/TimelineStackLayout.swift", "Astrenza/Timeline/TimelineStore.swift",
+                     "Astrenza/Timeline/Home/HomeGapRow.swift", "Astrenza/Timeline/Row/TimelineLayoutPolicy.swift",
+                     "Astrenza/Timeline/Profile/ProfileRows.swift", kit + "TimelineSources/TimelineGrowthHold.swift",
+                     kit + "TimelineSources/Home/HomeTimelineSource+Gaps.swift",
+                     kit + "TimelineSpikeKit/AnchorPicker.swift", kit + "HomeTimeline/HomeMaterializer+Rows.swift",
+                     kit + "RelayWorld/World.swift",
+                     "AstrenzaTests/Timeline/Simulation/ContainerSimulation.swift",
+                     "AstrenzaTests/Timeline/Home/HomeWorkloadTests.swift"):
+            self.assertEqual(classify("README.md", path, for_main="false"),
+                             dict(LIGHT, shards=EVERYTHING["shards"]), path)
+        for path in ("Astrenza/Timeline/Row/PostMenu.swift", "Astrenza/Timeline/Search/SearchView.swift",
+                     kit + "TimelineSources/Mentions/MentionsFeed.swift", kit + "HomeTimeline/EmojiLists.swift",
+                     "Packages/AstrenzaKit/Tests/TimelineSourcesTests/MomentumLatchTests.swift",
+                     "AstrenzaTests/Timeline/PostMenuTests.swift"):
+            self.assertEqual(classify(path, for_main="false"), LIGHT, path)
 
-    def test_a_quoted_or_differently_cased_name_is_code(self):
-        self.assertEqual(classify('"docs/\\346\\227\\245.md"'), "code=true")
-        self.assertEqual(classify("NOTES.MD"), "code=true")
+    def test_a_light_run_checks_the_release_app_when_its_link_or_its_sources_change(self):
+        paths = ["Packages/AstrenzaKit/Package.swift", "Packages/AstrenzaKit/Package.resolved", "Config/Info.plist",
+                 "Astrenza.xcodeproj/project.pbxproj", "scripts/check_release_symbols.py"]
+        # Read from the project, so that a folder left out of the Release app later is not forgotten here.
+        with open(os.path.join(ROOT, "Astrenza.xcodeproj", "project.pbxproj"), encoding="utf-8") as project:
+            lists = re.findall(r"EXCLUDED_SOURCE_FILE_NAMES = \((.*?)\);", project.read(), re.DOTALL)
+        left_out = [path for paths in lists for path in re.findall(r'"\$\(SRCROOT\)/([^"]+)"', paths)]
+        self.assertGreater(len(left_out), 0)
+        for path in paths + [path.replace("*", "Some.swift") for path in left_out]:
+            self.assertEqual(classify(path, for_main="false")["release"], "true", path)
+
+    def test_what_decides_the_jobs_runs_them_all(self):
+        for path in ("Makefile", ".github/workflows/ci.yml", ".github/scripts/select-xcode.sh", "scripts/ci_changes.py",
+                     '"Astrenza/a\\tb.swift"'):
+            self.assertEqual(classify(path, for_main="false"), EVERYTHING, path)
+
+    def test_a_change_that_cannot_be_read_runs_everything(self):
+        self.assertEqual(classify(for_main="false"), EVERYTHING)
+        self.assertEqual(classify("", for_main="false"), EVERYTHING)
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_a_docs_only_pull_request_into_main_skips_the_code_checks(self):
-        result, commands = run_classify_step("pull_request", diff="docs/plan/v1-plan.md\nREADME.md\n")
-        self.assertEqual(result, "code=false")
+    def test_the_change_is_compared_with_its_base_and_a_moved_file_listed_twice(self):
+        result, commands = run_classify_step(for_main="false", diff="docs/spec.md\nAstrenza/Account/AppModel.swift\n")
+        self.assertEqual(result, LIGHT)
         diffs = [command for command in commands if command.split()[2:3] == ["diff"]]
         self.assertEqual(len(diffs), 1, commands)
         self.assertIn("--no-renames", diffs[0].split(), "a moved file must be listed under its old path too")
         self.assertTrue(diffs[0].endswith(f"{'b' * 40} HEAD"), diffs[0])
 
-    def test_a_code_change_runs_the_code_checks(self):
-        result, _ = run_classify_step("pull_request", diff="docs/plan/v1-plan.md\nMakefile\n")
-        self.assertEqual(result, "code=true")
-
-    def test_everything_but_a_pull_request_into_main_runs_the_code_checks(self):
+    def test_a_push_and_a_diff_that_cannot_be_computed_run_everything(self):
         docs = "docs/plan/v1-plan.md\n"
-        for arguments in ({"event": "push"}, {"event": "pull_request", "base_ref": "feature/stacked"},
-                          {"event": "pull_request", "base_ref": ""}, {"event": "pull_request", "base_sha": ""}):
-            result, commands = run_classify_step(diff=docs, **arguments)
-            self.assertEqual(result, "code=true", arguments)
-            self.assertEqual(commands, [], arguments)
-
-    def test_a_diff_that_cannot_be_computed_runs_the_code_checks(self):
-        docs = "docs/plan/v1-plan.md\n"
-        self.assertEqual(run_classify_step("pull_request", diff=docs, fetch_status=1)[0], "code=true")
-        self.assertEqual(run_classify_step("pull_request", diff=docs, diff_status=128)[0], "code=true")
-        self.assertEqual(run_classify_step("pull_request", diff="")[0], "code=true")
-
-    def test_only_an_exact_docs_verdict_skips_the_code_checks(self):
-        docs = "docs/plan/v1-plan.md\n"
-        self.assertEqual(run_classify_step("pull_request", diff=docs, classifier="echo code=false")[0], "code=false")
-        for classifier in ("echo code=FALSE", "echo", "printf 'code=false\\ncode=false\\n'", "echo code=false; exit 1",
-                           "exit 1"):
-            self.assertEqual(run_classify_step("pull_request", diff=docs, classifier=classifier)[0], "code=true",
-                             classifier)
+        for failure in ({"base_sha": ""}, {"fetch_status": 1}, {"diff_status": 128}, {"diff": ""}):
+            for for_main in ("true", "false"):
+                arguments = dict({"diff": docs, "for_main": for_main}, **failure)
+                self.assertEqual(run_classify_step(**arguments)[0], EVERYTHING, arguments)
 
     def test_every_job_gated_on_the_classification_is_in_the_required_check(self):
         jobs = workflow_jobs()
-        aggregators = [job for job, lines in jobs.items() if "    name: Build and test" in lines]
-        self.assertEqual(len(aggregators), 1)
-        lines = jobs[aggregators[0]]
-        self.assertIn("    if: always()", lines)
-        needs = [re.match(r"^    needs: \[(.*)\]$", line) for line in lines]
-        needs = [name.strip() for match in needs if match for name in match.group(1).split(",")]
-        gated = sorted(job for job, lines in jobs.items() if f"    {GATE}" in lines)
-        self.assertEqual(gated, ["app-tests", "linux", "package"])
-        self.assertEqual(sorted(needs), sorted(["changes", "lint"] + gated))
-        for job, lines in jobs.items():
-            if "    needs: changes" in lines:
-                self.assertIn(f"    {GATE}", lines, job)
+        gates = {job: job_value(job, "if") for job in jobs if job_value(job, "needs") == "changes"}
+        self.assertEqual(gates, {"app-tests": "needs.changes.outputs.code == 'true'",
+                                 "linux": "needs.changes.outputs.code == 'true'",
+                                 "package": "needs.changes.outputs.release == 'true'"})
+        self.assertEqual(sorted(re.findall(r"[\w-]+", job_value("build-test", "needs"))),
+                         sorted(["changes", "lint", *gates]))
+
+    def test_only_the_package_tests_are_left_out_of_a_job_that_runs(self):
+        conditions = [line.strip() for job in ("package", "linux", "lint") for line in workflow_jobs()[job]
+                      if line.startswith("        if:")]
+        self.assertEqual(conditions, ["if: env.FOR_MAIN == 'true'"])
+
+
+class LightRunTests(unittest.TestCase):
+    """A light run never counts for main. A stacked pull request that gets main as its base keeps its checks without a
+    new run, and GitHub takes a skipped job for a passed one, so the required name must be missing from a light run."""
+
+    def test_no_job_of_a_light_run_has_the_name_main_requires(self):
+        with open(WORKFLOW, encoding="utf-8") as workflow:
+            text = workflow.read()
+        self.assertEqual(re.findall(r"^  FOR_MAIN: (.*)$", text, re.MULTILINE), ["${{ " + FOR_MAIN + " }}"])
+        names = {job: job_value(job, "name") for job in workflow_jobs()}
+        self.assertEqual(names.pop("build-test"),
+                         "${{ (" + FOR_MAIN + ") && 'Build and test' || 'Light run, no check for main' }}")
+        self.assertEqual([name for name in names.values() if name is None or "build and test" in name.lower()], [])
+
+    def test_the_required_check_is_never_skipped(self):
+        self.assertEqual(job_value("build-test", "if"), "always()")
+        self.assertEqual([line for line in workflow_jobs()["build-test"] if line.startswith("        if:")], [])
+
+    def test_an_edit_of_a_pull_request_starts_no_run(self):
+        # `edited` stands for the title as well, and its run would take the place of a red check.
+        with open(WORKFLOW, encoding="utf-8") as workflow:
+            triggers = workflow.read().split("\non:\n", 1)[1].split("\n\n", 1)[0]
+        self.assertEqual(triggers, "  pull_request:\n  push:\n    branches: [main]")
+
+    def test_the_verdict_refuses_a_light_run_for_main(self):
+        slow = dict(LIGHT, shards=EVERYTHING["shards"])
+        for outputs in (LIGHT, slow, dict(LIGHT, release="true"), dict(EVERYTHING, shards='["rest"]')):
+            for package in ("success", "skipped"):
+                jobs = needs(outputs, package=package, app_tests="success", linux="success")
+                self.assertNotEqual(verdict(jobs), 0, (outputs, package))
+
+    def test_a_light_run_reports_through_its_jobs_alone(self):
+        # Green whatever they say: a red one here would keep ci_rerun.py from rerunning a job that got no Mac.
+        for result in ("success", "failure"):
+            jobs = needs(LIGHT, package="skipped", app_tests=result, linux="success")
+            self.assertEqual(verdict(jobs, for_main="false"), 0, result)
 
 
 def job_value(job, key):
@@ -232,54 +284,55 @@ class LintJobTests(unittest.TestCase):
         self.assertEqual(commands[0], "lint-tool lint --strict --quiet")
         self.assertTrue(commands[1].startswith("format-tool lint --strict --recursive Astrenza "), commands[1])
 
-    def test_the_script_tests_run_on_macos(self):
+    def test_the_script_tests_run_on_macos_once_for_every_change_of_code(self):
         # GitHub names its images with macOS after the system or after the Xcode they carry.
-        self.assertRegex(job_value("package", "runs-on"), r"^(macos|xcode)-")
+        self.assertRegex(job_value("app-tests", "runs-on"), r"^(macos|xcode)-")
         runs = [job for job, lines in workflow_jobs().items() if "        run: make test-scripts" in lines]
-        self.assertEqual(runs, ["package"])
+        self.assertEqual(runs, ["app-tests"])
+        self.assertIn("        if: ${{ !cancelled() && matrix.shard == 'rest' }}", workflow_jobs()["app-tests"])
 
 
 class VerdictTests(unittest.TestCase):
     def test_a_code_change_passes_only_when_every_test_job_succeeded(self):
-        self.assertEqual(verdict(needs("true", package="success", app_tests="success")), 0)
+        self.assertEqual(verdict(needs(EVERYTHING, package="success", app_tests="success")), 0)
         for result in ("failure", "cancelled", "skipped"):
-            self.assertNotEqual(verdict(needs("true", package="success", app_tests=result)), 0, result)
-            self.assertNotEqual(verdict(needs("true", package=result, app_tests="success")), 0, result)
+            self.assertNotEqual(verdict(needs(EVERYTHING, package="success", app_tests=result)), 0, result)
+            self.assertNotEqual(verdict(needs(EVERYTHING, package=result, app_tests="success")), 0, result)
 
     def test_a_documentation_change_passes_when_the_test_jobs_were_skipped(self):
-        self.assertEqual(verdict(needs("false", package="skipped", app_tests="skipped")), 0)
+        self.assertEqual(verdict(needs(NOTHING, package="skipped", app_tests="skipped")), 0)
         for result in ("failure", "cancelled", "success"):
-            self.assertNotEqual(verdict(needs("false", package="skipped", app_tests=result)), 0, result)
+            self.assertNotEqual(verdict(needs(NOTHING, package="skipped", app_tests=result)), 0, result)
 
     def test_lint_must_succeed_for_every_change(self):
-        for code, others in (("true", "success"), ("false", "skipped")):
-            self.assertEqual(verdict(needs(code, lint="success", package=others, app_tests=others)), 0, code)
+        for outputs, others in ((EVERYTHING, "success"), (NOTHING, "skipped")):
+            self.assertEqual(verdict(needs(outputs, lint="success", package=others, app_tests=others)), 0, outputs)
             for result in ("failure", "cancelled", "skipped"):
-                self.assertNotEqual(verdict(needs(code, lint=result, package=others, app_tests=others)), 0,
-                                    (code, result))
-            without_lint = needs(code, package=others, app_tests=others)
+                self.assertNotEqual(verdict(needs(outputs, lint=result, package=others, app_tests=others)), 0,
+                                    (outputs, result))
+            without_lint = needs(outputs, package=others, app_tests=others)
             del without_lint["lint"]
-            self.assertNotEqual(verdict(without_lint), 0, code)
+            self.assertNotEqual(verdict(without_lint), 0, outputs)
 
     def test_a_documentation_change_fails_when_lint_fails_although_the_test_jobs_were_skipped(self):
-        self.assertNotEqual(verdict(needs("false", lint="failure", package="skipped", app_tests="skipped")), 0)
-        self.assertNotEqual(verdict(needs("false", lint="skipped", package="skipped", app_tests="skipped")), 0)
+        self.assertNotEqual(verdict(needs(NOTHING, lint="failure", package="skipped", app_tests="skipped")), 0)
+        self.assertNotEqual(verdict(needs(NOTHING, lint="skipped", package="skipped", app_tests="skipped")), 0)
 
     def test_lint_alone_is_not_enough(self):
-        self.assertNotEqual(verdict(needs("true")), 0)
-        self.assertNotEqual(verdict(needs("false")), 0)
+        self.assertNotEqual(verdict(needs(EVERYTHING)), 0)
+        self.assertNotEqual(verdict(needs(NOTHING)), 0)
 
     def test_a_failed_or_missing_classification_fails(self):
         for result in ("failure", "cancelled", "skipped"):
-            jobs = needs("false", package="skipped", app_tests="skipped")
+            jobs = needs(NOTHING, package="skipped", app_tests="skipped")
             jobs["changes"]["result"] = result
             self.assertNotEqual(verdict(jobs), 0, result)
-        unclassified = needs("", package="skipped", app_tests="skipped")
+        unclassified = needs({"code": "", "shards": "", "release": ""}, package="skipped", app_tests="skipped")
         self.assertNotEqual(verdict(unclassified), 0)
-        without_changes = needs("true", package="success", app_tests="success")
+        without_changes = needs(EVERYTHING, package="success", app_tests="success")
         del without_changes["changes"]
         self.assertNotEqual(verdict(without_changes), 0)
-        self.assertNotEqual(verdict(needs("false")), 0)
+        self.assertNotEqual(verdict(needs(NOTHING)), 0)
 
     def test_unreadable_results_fail(self):
         environment = dict(os.environ, NEEDS="not json")

@@ -1,0 +1,26 @@
+import XCTest
+
+/// XCTest's own waits look for the first time after a whole second, also for what is there already: that was more than a
+/// quarter of the time of all screen tests. These have the same names, so in this target they take their place, and look
+/// at once.
+extension XCUIElement {
+  @MainActor
+  func waitForExistence(timeout: TimeInterval) -> Bool { looks(for: timeout) { exists } }
+
+  @MainActor
+  func waitForNonExistence(timeout: TimeInterval) -> Bool { looks(for: timeout) { !exists } }
+
+  @MainActor
+  private func looks(for timeout: TimeInterval, _ isSo: () -> Bool) -> Bool {
+    if isSo() { return true }
+    let end = Date(timeIntervalSinceNow: timeout)
+    while Date.now < end {
+      RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+      guard isSo() else { continue }
+      // What came meanwhile may still move. A tap waits for the end of that, but reading a frame does not.
+      RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
+      return true
+    }
+    return false
+  }
+}

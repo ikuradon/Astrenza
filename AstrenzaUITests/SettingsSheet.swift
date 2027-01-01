@@ -17,24 +17,46 @@ extension XCUIApplication {
       XCTAssertTrue(done.waitForExistence(timeout: 10), file: file, line: line)
     }
     guard let page else { return }
+    for row in Self.way(to: page) { follow("settings.\(row)", file: file, line: line) }
+  }
+
+  /// The pages on the way to one of them, itself last, as `openSettings` names them.
+  private static func way(to page: String) -> [String] {
     let first = [
       "unsent", "account", "display", "links", "gestures", "tabs", "alerts", "appIcon", "writing", "storage", "dataUse",
       "advanced", "about",
     ]
-    if !first.contains(page) {
-      let above =
-        ["diagnostics": ["advanced"], "licences": ["about"], "farSide": ["about"]][page]
-        ?? (page.hasPrefix("farSide") ? ["about", "farSide"] : ["account"])
-      for page in above { follow("settings.\(page)", file: file, line: line) }
+    if first.contains(page) { return [page] }
+    let above =
+      ["diagnostics": ["advanced"], "licences": ["about"], "farSide": ["about"]][page]
+      ?? (page.hasPrefix("farSide") ? ["about", "farSide"] : ["account"])
+    return above + [page]
+  }
+
+  /// Opens one of their pages after the other, and the first page at the end. It goes back only as far as the next page
+  /// needs, so the pages stand in the order of their rows. `look` ends on the page it was called on.
+  @MainActor
+  func walkSettings(
+    _ pages: [String], file: StaticString = #filePath, line: UInt = #line, look: @MainActor (String) throws -> Void
+  ) rethrows {
+    openSettings(file: file, line: line)
+    var here: [String] = []
+    for page in pages {
+      let way = Self.way(to: page)
+      let shared = zip(here, way).prefix { $0 == $1 }.count
+      for _ in shared..<here.count { navigationBars.buttons.firstMatch.tap() }
+      for row in way[shared...] { follow("settings.\(row)", file: file, line: line) }
+      here = way
+      try look(page)
     }
-    follow("settings.\(page)", file: file, line: line)
+    backToSettings(file: file, line: line)
   }
 
   /// Goes back to their first page.
   @MainActor
   func backToSettings(file: StaticString = #filePath, line: UInt = #line) {
     let done = buttons["settings.done"]
-    for _ in 0..<3 where !done.waitForExistence(timeout: 1) { navigationBars.buttons.firstMatch.tap() }
+    for _ in 0..<3 where !done.waitForExistence(timeout: 0.3) { navigationBars.buttons.firstMatch.tap() }
     XCTAssertTrue(done.waitForExistence(timeout: 5), file: file, line: line)
   }
 
@@ -77,23 +99,30 @@ extension XCUIApplication {
   @MainActor
   private func follow(_ row: String, file: StaticString, line: UInt) {
     let link = buttons[row].firstMatch
-    _ = link.waitForExistence(timeout: 2)
+    _ = link.waitForExistence(timeout: 0.5)
     let end = windows.firstMatch.frame.maxY - 30
-    for step in 0..<40 {
+    var isAtEnd = false
+    for turn in 0..<40 {
       if link.exists {
         let isAbove = link.frame.minY < navigationBars.firstMatch.frame.maxY
         if !isAbove, link.isHittable, link.frame.maxY < end { break }
         if isAbove { swipeDown(velocity: .slow) } else { swipeUp(velocity: .slow) }
-      } else if step < 10 {
-        swipeUp(velocity: .slow)
-      } else {
+      } else if isAtEnd {
         swipeDown(velocity: .slow)
+      } else {
+        // At the end a swipe changes nothing, unless something on the page moves by itself.
+        let before = allThatShows
+        swipeUp(velocity: .slow)
+        isAtEnd = turn > 9 || allThatShows == before
       }
     }
     XCTAssertTrue(link.exists && link.isHittable, "no row \(row)", file: file, line: line)
     link.tap()
     XCTAssertTrue(link.waitForNonExistence(timeout: 5), "\(row) leads nowhere", file: file, line: line)
   }
+
+  @MainActor
+  private var allThatShows: NSDictionary? { (try? snapshot())?.dictionaryRepresentation as NSDictionary? }
 }
 
 extension XCUIApplication {
@@ -115,7 +144,7 @@ extension XCUIApplication {
     for _ in 0..<3 where !(button.waitForExistence(timeout: 3) && button.isHittable) {
       collectionViews.allElementsBoundByIndex.last?.swipeUp()
     }
-    XCTAssertTrue(button.exists, entry, file: file, line: line)
+    XCTAssertTrue(button.waitForExistence(timeout: 5), entry, file: file, line: line)
   }
 
   /// Closes the menu of a long press, which has `entry`, with a tap at the right edge, beside it and the lifted post.
@@ -148,7 +177,7 @@ extension XCUIApplication {
       }
       _ = bar.waitForNonExistence(timeout: 3)
     }
-    XCTAssertFalse(bar.exists, "the page does not close", file: file, line: line)
+    XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "the page does not close", file: file, line: line)
   }
 
   /// A finger that comes in over the left edge and goes across the screen. `givenUp`: it stops on the way and is lifted.

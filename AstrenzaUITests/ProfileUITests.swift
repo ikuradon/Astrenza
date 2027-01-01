@@ -127,7 +127,7 @@ final class ProfileUITests: XCTestCase {
     list(app).swipeDown(velocity: .slow)
     list(app).swipeDown(velocity: .slow)
     XCTAssertTrue(app.buttons["profile.less"].waitForExistence(timeout: 5), "the open bio closed")
-    XCTAssertFalse(app.buttons["profile.more"].exists)
+    XCTAssertTrue(app.buttons["profile.more"].waitForNonExistence(timeout: 5))
   }
 
   /// The Profile tab is the last of the five and shows the account's profile: its name, its posts without replies, and
@@ -145,7 +145,8 @@ final class ProfileUITests: XCTestCase {
     XCTAssertTrue(element(app, containing: "Example Reader").waitForExistence(timeout: 10))
     let posts = list(app)
     XCTAssertTrue(element(app, containing: "Synthetic note 3058").waitForExistence(timeout: 10))
-    XCTAssertFalse(element(app, containing: "Synthetic reply").exists, "a reply shows under Posts")
+    XCTAssertTrue(
+      element(app, containing: "Synthetic reply").waitForNonExistence(timeout: 5), "a reply shows under Posts")
     attach(app, "profile-posts")
 
     app.descendants(matching: .any)["profile.tab.replies"].tap()

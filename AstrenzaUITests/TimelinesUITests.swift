@@ -33,7 +33,7 @@ final class TimelinesUITests: XCTestCase {
     media.tap()
     XCTAssertTrue(post(in: app, "Synthetic picture").waitForExistence(timeout: 5))
     XCTAssertEqual(title.value as? String, "Media")
-    XCTAssertFalse(post(in: app, "Synthetic note").exists)
+    XCTAssertTrue(post(in: app, "Synthetic note").waitForNonExistence(timeout: 5))
     attach(app, "timelines-media")
     // The older posts have no picture: the list says so instead of loading on and on.
     let end = app.descendants(matching: .any)
@@ -108,13 +108,13 @@ final class TimelinesUITests: XCTestCase {
     add("hashtag", in: app)
     XCTAssertTrue(post(in: app, "Tagged note 19").waitForExistence(timeout: 5))
     XCTAssertEqual(title.value as? String, "#synthetic")
-    XCTAssertFalse(post(in: app, "Synthetic note").exists)
+    XCTAssertTrue(post(in: app, "Synthetic note").waitForNonExistence(timeout: 5))
     attach(app, "timelines-hashtag")
     // The settings' own way to the diagnostics names it too.
     app.openSettings("diagnostics")
     let named = app.staticTexts["diagnostics.timeline"]
     for _ in 0..<6 where !named.exists { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(named.exists)
+    XCTAssertTrue(named.waitForExistence(timeout: 5))
     attach(app, "timelines-diagnostics")
     app.closeSettings()
     app.swipeUp(velocity: .slow)

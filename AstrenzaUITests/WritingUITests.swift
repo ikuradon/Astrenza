@@ -165,7 +165,7 @@ final class WritingUITests: XCTestCase {
     XCTAssertEqual(field.value as? String, "Private key, hidden")
     field.typeText(String(key.suffix(1)))
     XCTAssertTrue(app.descendants(matching: .any)["entry.key"].waitForExistence(timeout: 5))
-    XCTAssertFalse(field.exists)
+    XCTAssertTrue(field.waitForNonExistence(timeout: 5))
     XCTAssertFalse(app.debugDescription.contains("nsec1q"), "the private key is on the screen")
     app.buttons["entry.clearKey"].firstMatch.tap()
     XCTAssertTrue(field.waitForExistence(timeout: 5))

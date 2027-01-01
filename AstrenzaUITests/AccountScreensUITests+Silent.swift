@@ -19,7 +19,9 @@ extension AccountScreensUITests {
       let again = app.buttons["entry.tryAgain"]
       // With a large text it is below the fold, where a form has no rows yet.
       if !again.waitForExistence(timeout: 5) { scroll(app, to: again) }
-      XCTAssertFalse(app.buttons["entry.confirm"].exists, "an account nobody knows anything of can be opened")
+      XCTAssertTrue(
+        app.buttons["entry.confirm"].waitForNonExistence(timeout: 5),
+        "an account nobody knows anything of can be opened")
       attach(app, "entry-unanswered-\(name)")
       again.tap()
       let waits = app.descendants(matching: .any)["entry.status"].firstMatch

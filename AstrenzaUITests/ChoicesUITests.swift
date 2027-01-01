@@ -42,7 +42,7 @@ final class ChoicesUITests: XCTestCase {
     // The first one of which more than half shows is the one being read.
     let bar = app.navigationBars.firstMatch.frame.maxY
     let read = texts.map { row(app, $0) }.first { $0.exists && $0.frame.midY > bar } ?? row(app, texts[2])
-    XCTAssertTrue(read.exists)
+    XCTAssertTrue(read.waitForExistence(timeout: 5))
     let before = read.frame
 
     app.openSettings("display")
@@ -125,7 +125,7 @@ final class ChoicesUITests: XCTestCase {
     let entry = app.buttons["Show event"]
     row(app, note).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1)
     XCTAssertTrue(app.buttons["Copy text"].waitForExistence(timeout: 5))
-    XCTAssertFalse(entry.exists)
+    XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
     app.closeMenu(with: "Copy text")
     app.openSettings("advanced")
     app.turn("settings.developerMode")

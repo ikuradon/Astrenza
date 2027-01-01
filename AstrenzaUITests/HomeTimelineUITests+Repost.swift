@@ -13,7 +13,7 @@ extension HomeTimelineUITests {
     XCTAssertTrue(strip.waitForExistence(timeout: 10), "no repost strip")
     XCTAssertFalse((strip.value as? String ?? "").isEmpty, "the strip shows no time of the repost")
     let note = element(app, containing: "A reposted fixture note")
-    XCTAssertTrue(note.exists, "the reposted note is not drawn")
+    XCTAssertTrue(note.waitForExistence(timeout: 5), "the reposted note is not drawn")
     XCTAssertGreaterThan(note.frame.minY, strip.frame.maxY, "the note is not below the strip")
     attach(app, "home-repost")
   }

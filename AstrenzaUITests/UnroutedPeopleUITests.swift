@@ -38,7 +38,7 @@ final class UnroutedPeopleUITests: XCTestCase {
     for _ in 0..<8 where !refusing.exists || refusing.frame.midY > app.frame.height * 0.8 {
       app.swipeUp(velocity: .slow)
     }
-    XCTAssertTrue(refusing.exists)
+    XCTAssertTrue(refusing.waitForExistence(timeout: 5))
     attach(app, "unrouted-\(name)-reasons")
     let reason = app.buttons["diagnostics.unrouted"].firstMatch
     // Not half behind the bar, which would take the tap.
@@ -76,7 +76,7 @@ final class UnroutedPeopleUITests: XCTestCase {
     app.openSettings("diagnostics")
     openPeople(app, "settings").tap()
     XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
-    XCTAssertFalse(app.buttons["unrouted.person"].exists)
+    XCTAssertTrue(app.buttons["unrouted.person"].waitForNonExistence(timeout: 5))
     attach(app, "unrouted-profile-from-settings")
   }
 

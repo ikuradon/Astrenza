@@ -38,7 +38,7 @@ final class ProfileTopUITests: XCTestCase {
     attach(app, "profile-top-on-the-way-replies")
     drag(app, up: 200)
     attach(app, "profile-top-in-the-bar")
-    XCTAssertTrue(app.navigationBars["Example Author 2"].exists)
+    XCTAssertTrue(app.navigationBars["Example Author 2"].waitForExistence(timeout: 5))
     app.navigationBars.buttons.firstMatch.tap()
   }
 
@@ -81,7 +81,7 @@ final class ProfileTopUITests: XCTestCase {
     app = launch(in: .inJapanese())
     app.tabBars.buttons["プロフィール"].tap()
     XCTAssertTrue(app.buttons["バナー画像"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.buttons["アイコン画像"].exists)
+    XCTAssertTrue(app.buttons["アイコン画像"].waitForExistence(timeout: 5))
     attach(app, "profile-top-japanese")
     XCUIDevice.shared.orientation = .landscapeLeft
     sleep(2)
