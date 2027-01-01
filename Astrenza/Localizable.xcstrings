@@ -13318,7 +13318,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ジェスチャと触覚"
+            "value" : "ジェスチャ・サウンド・触覚"
           }
         }
       }
@@ -19178,6 +19178,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "写真に保存できませんでした。"
+          }
+        }
+      }
+    },
+    "Sounds" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サウンド"
+          }
+        }
+      },
+      "comment" : "A switch: short sounds for what is done in the app"
+    },
+    "Short sounds when you send something, react or repost, and when a pull is far enough. They are silent when the iPhone is, and music goes on." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿やメッセージを送ったとき、リアクションやリポストをしたとき、下に引っ張って更新の位置に届いたときに、短い音が鳴ります。iPhoneが消音のときは鳴りません。再生中の音楽は止まりません。"
           }
         }
       }

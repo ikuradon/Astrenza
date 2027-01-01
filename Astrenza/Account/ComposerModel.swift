@@ -344,6 +344,7 @@ extension ComposerModel {
       return
     }
     isPosted = true
+    ActionSound.sent.play()
     keep(ThreadDraft())
     await pictures.posted(draft.id, isLast: true)
   }

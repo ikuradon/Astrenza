@@ -227,6 +227,7 @@ final class PullFeedback {
   }
 
   func play(_ passed: PullReach.Passed) {
+    if passed == .threshold { ActionSound.pull.play() }
     guard AppPreferences.shared.haptics else { return }
     switch passed {
     case .threshold: threshold.impactOccurred()

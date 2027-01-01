@@ -110,6 +110,7 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   something is typed in it (`holdsWriting`).
 - `Images/`: how pictures are loaded and shown, and `PictureKeeper`, which copies, saves and shares the original of one
   (`Timeline/Row/PictureMenu.swift` is the menu that asks for it).
+- `ActionSound.swift`: the sounds of what was done, computed by the app, and the one place that plays them.
 - `WebLinks.swift`: the one place that opens web links; `PageWindow.swift`: the window of a page over the app;
   `Account/OutsideLinks.swift`: the `nostr:` links other apps open (`NostrLink` in `TimelineSources` reads them).
 - `Launch/`: the start screen. `LaunchShows.swift` alone says what it can show, how often and for how long,

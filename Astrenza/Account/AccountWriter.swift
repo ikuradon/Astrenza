@@ -342,6 +342,7 @@ final class AccountWriter {
     }
     // Before the store's own word of it arrives, so the button the user tapped changes at once.
     activity.apply([event])
+    ActionSound(for: event)?.play()
     return event
   }
 }

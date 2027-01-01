@@ -2468,11 +2468,17 @@ gives them their links by itself then. The menu names 20 links at most and none 
 - **Haptics** can be switched off: the light tap of the iPhone when one reacts and when a swipe is far enough, the two
   that a pull has ("A pull"), and the one that says that a repost or a reaction from another account is done
   ("Writing").
+- **Sounds** are off until they are switched on: a short, soft one when a post or a message is sent, for a reaction, for
+  a repost, and when a pull is far enough. They stop no music, and are silent when the iPhone is.
 
 **Chosen here:** a short swipe can do nothing, and a long one the same as the short one, which is the default to the
 right. What a post cannot do is left out: a long swipe does what the short one does then, and a side with nothing on it
 does not move the post. The app has no feedback for anything that did not happen under the finger, but for a repost or a
 reaction from another account: the buttons on the screen are not that account's, so nothing else says that it is done.
+
+A sound comes with the tap, like the filled heart, and not when a relay took what was written. Taking something back has
+none. The app computes the four itself, and iOS plays them like the sounds of its keyboard: as loud as the ringer, over
+what else is playing. Switching them on plays the one for a sent post.
 
 ### Show event
 

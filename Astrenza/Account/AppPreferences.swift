@@ -30,6 +30,7 @@ final class AppPreferences {
     case articleAddress
     case swipes
     case haptics
+    case sounds
     case developerMode
     /// Read and written by `Alerts`, which there is without a screen too.
     case alertWay
@@ -93,6 +94,10 @@ final class AppPreferences {
   var haptics: Bool {
     didSet { keep(haptics, as: .haptics) }
   }
+  /// What was done here sounds (`ActionSound`).
+  var sounds: Bool {
+    didSet { keep(sounds, as: .sounds) }
+  }
   /// The menus have "Show event".
   var developerMode: Bool {
     didSet { keep(developerMode, as: .developerMode) }
@@ -128,6 +133,7 @@ final class AppPreferences {
     articlePages = pages(.articleViewer, .articleAddress)
     swipes = SwipeChoices(stored: stored(.swipes) ?? [:])
     haptics = stored(.haptics) ?? true
+    sounds = stored(.sounds) ?? false
     developerMode = stored(.developerMode) ?? false
   }
 

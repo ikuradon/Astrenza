@@ -26,6 +26,7 @@ struct AppPreferencesTests {
     #expect(preferences.linkPlace == .app && preferences.swipes == SwipeChoices())
     #expect(preferences.postPages == WebPages() && preferences.articlePages == WebPages())
     #expect(!preferences.remindsOfDescriptions && !preferences.namesApp)
+    #expect(!preferences.sounds)
   }
 
   @Test func everyChoiceIsKept() throws {
@@ -45,6 +46,7 @@ struct AppPreferencesTests {
     chosen.swipes[.longRight] = .zap
     chosen.swipes[.shortLeft] = nil
     chosen.haptics = false
+    chosen.sounds = true
     chosen.developerMode = true
     let next = AppPreferences(store: try files.backend().preferences)
     #expect(next.absoluteTimes && next.appearance == .dark && next.textSize == .accessibility2)
@@ -52,6 +54,7 @@ struct AppPreferencesTests {
     #expect(next.linkPlace == .browser && next.linksOpenTheirApps)
     #expect(next.postPages == chosen.postPages && next.articlePages == chosen.articlePages)
     #expect(!next.haptics && next.developerMode && next.remindsOfDescriptions && next.namesApp)
+    #expect(next.sounds)
     // The size follows iOS again.
     next.textSize = nil
     #expect(AppPreferences(store: try files.backend().preferences).textSize == nil)

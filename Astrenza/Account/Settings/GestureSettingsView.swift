@@ -38,6 +38,18 @@ struct GestureSettingsView: View {
           or a reaction from another account is done.
           """)
       }
+      Section {
+        Toggle("Sounds", isOn: $preferences.sounds)
+          .accessibilityIdentifier("settings.sounds")
+          // So that one hears what was switched on.
+          .onChange(of: preferences.sounds) { ActionSound.sent.play() }
+      } footer: {
+        Text(
+          """
+          Short sounds when you send something, react or repost, and when a pull is far enough. They are silent when \
+          the iPhone is, and music goes on.
+          """)
+      }
     }
     .navigationTitle("Gestures and feedback")
     .navigationBarTitleDisplayMode(.inline)
