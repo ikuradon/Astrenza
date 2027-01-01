@@ -63,14 +63,14 @@ struct ComposerAvatar: View {
 private struct ComposerAccountMenu<Label: View>: View {
   let model: ComposerModel
   @ViewBuilder let label: Label
+  @State private var drawn = AccountMenuPictures()
 
   var body: some View {
     let pictures = model.home.others?.pictures
-    let ready = pictures?.ready ?? 0
     Menu {
-      if let pictures {
+      if pictures != nil {
         AccountChoice(
-          title: "Post from", entries: model.author.choices, pictures: pictures, picturesReady: ready,
+          title: "Post from", entries: model.author.choices, pictures: drawn.images,
           selection: Binding {
             model.writer.account
           } set: { account in
@@ -79,7 +79,9 @@ private struct ComposerAccountMenu<Label: View>: View {
       }
     } label: {
       label.opacity(model.author.isChanging ? 0.4 : 1).animation(.default.delay(0.3), value: model.author.isChanging)
+        .overlay { TouchSign { drawn.menuOpens() } }
     }
+    .drawsPictures(drawn, of: model.author.choices, from: pictures)
     .menuStyle(.button)
     .buttonStyle(ComposerAccountButtonStyle())
     .disabled(!model.canChangeAccount)

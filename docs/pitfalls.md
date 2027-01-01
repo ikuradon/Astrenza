@@ -227,6 +227,9 @@ Every change that moves rows goes through the container's batches. The rules (de
   (`HomeMediaView`).
 - **A width that a `Layout` returned comes back rounded to pixels.** Comparing it with what a text wants, without a
   tolerance of a point, finds no room for the text it was made for.
+- **A menu that is made anew while it is open loses the tap on it.** SwiftUI makes a `Menu` anew for every change of what
+  it shows, and an image drawn anew is another one. Draw such an image once, and change nothing while the menu may be open
+  (`AccountMenuPictures`). `onAppear` in a menu says that it was made, not that it opened.
 
 ## Tests
 
