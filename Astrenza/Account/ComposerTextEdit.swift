@@ -166,14 +166,17 @@ final class ComposerEditor: NSObject, UITextPasteDelegate {
   ) {
     let provider = item.itemProvider
     let thing = CopiedThing(provider)
-    switch thing {
-    case .text, .picture(_, hasWords: true): item.setDefaultResult()
-    case .address(let address):
-      // As a finished text: what the text view is told later to load itself does not always come (iOS 27.3).
-      Task {
-        if case .words(let words) = await address.value { item.setResult(string: words) } else { item.setNoResult() }
+    let words: (@Sendable () async -> String?)? =
+      switch thing {
+      case .text, .picture(_, hasWords: true): CopiedThing.words(of: provider)
+      case .address(let address): { if case .words(let words) = await address.value { words } else { nil } }
+      default: nil
       }
-    default: item.setNoResult()
+    if let words {
+      // As a finished text, a plain one too: what the text view loads itself does not always come (iOS 27.3).
+      Task { if let words = await words() { item.setResult(string: words) } else { item.setNoResult() } }
+    } else {
+      item.setNoResult()
     }
     pasted.append(thing.pictures(from: provider))
     guard pasted.count == 1 else { return }
