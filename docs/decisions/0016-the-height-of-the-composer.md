@@ -17,6 +17,11 @@ So the sheet has one detent at any time, and the app changes its number:
   how high the text is, and where the keyboard begins; the sum is what is needed. No part's height depends on the
   sheet's, so there is no loop between the two. The text's height is the text view's `contentSize`, observed
   (`ComposerEditor`), which also has the lines that are still being converted. Nothing is set on the text view.
+- **The room of one part is always counted**, whether it shows or not: the line that says whom the post tells
+  (`ComposerPeopleLine.height`). It comes in the middle of a word, and the sheet, which stands on the keyboard, would lift
+  the text by it. The text has that room while the line is not there. Low is 32 points higher for that, but in a reply,
+  where the line took the place of one above the text. On a phone held sideways the line stands between the tools instead:
+  the keyboard leaves the text little more than a line there.
 - **The detent is asked for at every step of an animation** (`ComposerSheetDetent`, an `Animatable` modifier). SwiftUI does
   not animate a change of the detents: the sheet jumped in one frame.
 - **Two numbers are the system's, measured**: over the keyboard it adds the room of the home indicator less its own margin
@@ -55,4 +60,5 @@ So the sheet has one detent at any time, and the app changes its number:
   the keyboard while a menu is open: the sheet goes 27 points down with it, and back when the menu closes. Making the
   sheet higher for that long was tried. A new height counts only once the keyboard has moved, so the sheet went down and
   up again at the opening, and up and down at the closing.
-- What is added to the composer goes into one of the parts `ComposerSheet.Part` names, or the sheet is too low by it.
+- What is added to the composer goes into one of the parts `ComposerSheet.Part` names, or the sheet is too low by it. What
+  comes by itself while somebody writes needs its room from the start.

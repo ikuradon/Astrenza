@@ -84,7 +84,8 @@ struct SyncShellBroadcastTests {
     #expect(Self.progress(await bed.state.deliveries[post.id]?.relays) == [Self.picked: .taken])
   }
 
-  /// A protected post of somebody else's (NIP-70), a message, one that is not here, and relays nothing is sent to.
+  /// A protected post of somebody else's (NIP-70), a message, one that is not here, and relays nothing is sent to. One of
+  /// the account's own goes to its write relays, and nowhere else.
   @Test func whatMayNotBeSentOnIsRefused() async throws {
     let protected = Self.theirs([["-"]])
     let message = Self.theirs([["p", Fix.account.publicKey.hex]], kind: 4)
@@ -99,9 +100,10 @@ struct SyncShellBroadcastTests {
     await #expect(throws: PublishError.noRelay) {
       try await bed.sync.broadcast(ownProtected.id, to: [Outbox.index, RelayURL("wss" + "://localhost")])
     }
-    try await bed.sync.broadcast(ownProtected.id, to: [Self.picked])
+    await #expect(throws: PublishError.noRelay) { try await bed.sync.broadcast(ownProtected.id, to: [Self.picked]) }
+    try await bed.sync.broadcast(ownProtected.id, to: [Self.picked, Fix.own])
     await bed.settle()
-    #expect(bed.network.relay(Self.picked)?.events.map(\.id) == [ownProtected.id])
+    #expect(Outbox.holds(Fix.own, ownProtected, in: bed) && !Outbox.holds(Self.picked, ownProtected, in: bed))
   }
 
   /// A post its author gave an end (NIP-40) goes to no further relay after it, although a list still shows it; and a relay

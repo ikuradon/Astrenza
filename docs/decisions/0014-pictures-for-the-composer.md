@@ -1,7 +1,7 @@
 # 0014: The camera, and what was copied, come through UIKit
 
 Status: accepted (docs/spec.md, "Pictures in a post").
-Date: 2026-12-26, changed on 2026-12-31: a copied picture could not be pasted on a phone.
+Date: 2026-12-26, changed on 2026-12-31: a copied picture could not be pasted on a phone; on 2027-01-01: words got lost.
 
 ## Decision
 
@@ -10,8 +10,8 @@ Date: 2026-12-26, changed on 2026-12-31: a copied picture could not be pasted on
   text, the keyboard's own suggestion, Command-V, something let go over the text, and the app's two buttons, which hand
   what they got to the text view (`paste(itemProviders:)`). The text view's `pasteConfiguration` takes files and folders of
   any kind, but no bare "item": that is a picture of the post while it is moved, and it may come over the text.
-  `CopiedThing` says of each thing by its kinds what it is: words, which the text view puts in itself; pictures, which
-  the composer takes; or neither, which gets a sentence.
+  `CopiedThing` says of each thing by its kinds what it is: words, which go into the text; pictures, which the composer
+  takes; or neither, which gets a sentence.
 - **The composer's text view says itself that it can paste.** `UITextView` answers `canPerformAction(paste:)` with yes
   for a text alone, whatever its paste configuration takes and although `canPaste(_:)` says yes (measured on iOS 27.3).
   So "Paste" was missing from the menu for a copied picture, and the keyboard's suggestion and Command-V did nothing:
@@ -24,10 +24,10 @@ Date: 2026-12-26, changed on 2026-12-31: a copied picture could not be pasted on
   MB that calls itself a picture is not held in memory. The Files app has no address on the clipboard but the file under
   its own kind (`public.jpeg`), beside one of its own. An address of a file, as other apps copy it, is opened as one
   from the file picker is.
+- **Words come as a finished text.** The delegate loads them itself and answers with them. `setDefaultResult()`, with
+  which the text view loads them, lost the words in about one of three pastes into an empty text (iOS 27.3).
 - **An address is looked at before it goes into the text.** That of a file has the same kinds as that of a web page, and
-  would name the file and its folders in the post. The delegate answers with the finished text then:
-  `setDefaultResult()` is only for an answer at once. Called later, it left the text empty in about one paste of four
-  (iOS 27.3).
+  would name the file and its folders in the post.
 - **Pictures in a part of a web page** are in its RTFD, which Safari copies beside the words. It is read without the
   network, unlike HTML.
 - **Files come from SwiftUI's `fileImporter`**, the order of the pictures from `reorderContainer`. Neither needs UIKit.

@@ -29,10 +29,11 @@ public enum PublishPlanner {
 
   /// The people the event is for: the keys of its `p` tags, each once, without its author. None for what the account
   /// says of itself, and for its lists of people: they name people without being for them. None for a wrapped message
-  /// either, which must not go where people read posts (`MessageRoutes`).
+  /// either, which must not go where people read posts (`MessageRoutes`). None for a protected post (NIP-70): it stays on
+  /// the account's own relays, and nobody is asked for anybody's.
   public static func people(of event: Event) -> [PublicKey] {
     guard AccountRecord(rawValue: event.kind) == nil, event.kind != MessageRoutes.wrapKind,
-      !PeopleList.kinds.contains(event.kind)
+      !PeopleList.kinds.contains(event.kind), !event.isProtected
     else { return [] }
     var seen: Set<PublicKey> = [event.pubkey]
     return event.tags(named: "p").compactMap { $0.value.flatMap(PublicKey.init(hex:)) }

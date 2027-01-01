@@ -44,6 +44,7 @@ final class ComposerModel {
   private(set) var subject = Subject.loading
   let author: ComposerAuthor
   let pictures: ComposerPictures
+  let people = ComposerPeople()
   /// The draft as it is stored; nil: the store did not take it, and it is saved again at the next chance.
   @ObservationIgnored private var kept: ThreadDraft? = ThreadDraft()
   /// The composer is gone from the screen.

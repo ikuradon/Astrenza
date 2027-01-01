@@ -59,6 +59,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | text of a post | 本文 | 文章 only for writing in general |
 | fold (a post) | 折りたたむ | |
 | pin, pinned | 固定, 固定された投稿 | badge 「固定」 |
+| protect, protected (a post, NIP-70) | 保護, 保護された投稿 | badge 「保護」 |
 | bookmark | ブックマーク | |
 | relay | リレー | |
 | write relays, read relays, message relays | 書き込み用リレー, 読み取り用リレー, メッセージ用リレー | |

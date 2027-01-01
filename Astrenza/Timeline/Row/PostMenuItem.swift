@@ -11,6 +11,8 @@ struct PostMenuItem {
   var children: [PostMenuItem] = []
   /// What is to be known before one of the children is chosen: it stands over them.
   var note: String?
+  /// Why it cannot be chosen: it is grey, with this under it.
+  var refusal: String?
   var perform: @MainActor () -> Void = {}
 
   /// The groups as UIKit shows them, a line between two.
@@ -29,7 +31,8 @@ struct PostMenuItem {
         title: title, image: image,
         children: note.map { [UIMenu(title: $0, options: .displayInline, children: choices)] } ?? choices)
     }
-    return UIAction(title: title, image: image, attributes: isDestructive ? .destructive : []) { _ in perform() }
+    let attributes: UIMenuElement.Attributes = refusal != nil ? .disabled : isDestructive ? .destructive : []
+    return UIAction(title: title, subtitle: refusal, image: image, attributes: attributes) { _ in perform() }
   }
 }
 
@@ -47,16 +50,26 @@ struct MenuItems: View {
   private func items(_ items: [PostMenuItem]) -> some View {
     ForEach(Array(items.enumerated()), id: \.offset) { _, item in
       if item.children.isEmpty {
-        Button(item.title, systemImage: item.symbol, role: item.isDestructive ? .destructive : nil) { item.perform() }
+        button(item)
       } else {
         Menu(item.title, systemImage: item.symbol) {
           Section(item.note ?? "") {
             ForEach(Array(item.children.enumerated()), id: \.offset) { _, child in
-              Button(child.title, systemImage: child.symbol) { child.perform() }
+              button(child)
             }
           }
         }
       }
     }
+  }
+
+  private func button(_ item: PostMenuItem) -> some View {
+    Button(role: item.isDestructive ? .destructive : nil) {
+      item.perform()
+    } label: {
+      Label(item.title, systemImage: item.symbol)
+      if let refusal = item.refusal { Text(verbatim: refusal) }
+    }
+    .disabled(item.refusal != nil)
   }
 }

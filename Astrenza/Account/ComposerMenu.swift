@@ -2,7 +2,7 @@ import Store
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// At the end of the row of tools: other ways to a picture, what was copied, and the drafts.
+/// At the end of the row of tools: other ways to a picture, what was copied, who gets the post, and the drafts.
 struct ComposerMenu: View {
   let model: ComposerModel
   let canAddPictures: Bool
@@ -41,6 +41,7 @@ struct ComposerMenu: View {
         // there can be, too.
         PasteButton(supportedContentTypes: [.item], payloadAction: paste)
       }
+      Section { ComposerProtectionSwitch(model: model) }
       Section {
         if model.canRemovePost {
           Button("Remove this post", systemImage: "minus") {

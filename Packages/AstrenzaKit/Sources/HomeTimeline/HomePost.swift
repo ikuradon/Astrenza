@@ -252,6 +252,8 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   /// (empty: a profile without a name). A name that arrives changes the text, so it is part of the row's layout.
   public let mentions: [PublicKey]
   public var mentionNames: [PublicKey: String] = [:]
+  /// NIP-70: its author wants nobody else to spread it, so it cannot be reposted.
+  public internal(set) var isProtected = false
   /// NIP-36: the text and media are covered by a fixed-height cover (its reason, which may be empty).
   public let contentWarning: String?
   /// The user revealed what the content warning covers, in this row of this list (a tap, one way).
@@ -317,6 +319,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
         emoji: event.customEmojiByShortcode.mapValues(\.imageURL),
         card: parsed.quote.map { HomeCardNote(id: $0, hints: parsed.quoteHints) }, runs: parsed.runs)
       kind = event.kind
+      isProtected = event.isProtected
       answered = HomeAnswered(by: event)
     case 6, 16:
       let repost = Repost(event: event)

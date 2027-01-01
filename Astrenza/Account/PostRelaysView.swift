@@ -35,7 +35,7 @@ struct PostRelaysView: View {
     return Section {
       if lines.isEmpty { Text("No relay is known for this post.").foregroundStyle(.secondary) }
       ForEach(lines) { PostRelayRow(line: $0, model: model) }
-      if model.canBroadcast { NewPostRelayField(model: model) }
+      if model.reach == .open { NewPostRelayField(model: model) }
       if let problem = model.problem {
         Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
           .accessibilityIdentifier("postRelays.problem")
@@ -47,6 +47,7 @@ struct PostRelaysView: View {
     } footer: {
       switch model.reach {
       case .open: Text("Picked relays get the post when you broadcast it, up to \(Broadcast.relayLimit) at once.")
+      case .ownRelays: Text("This post is protected, so it is sent to your own relays only.")
       case .authorOnly: Text("Only its author can send this post to more relays.")
       case .notStored: Text("This post is not stored on this device, so it cannot be sent on.")
       case .unknown: EmptyView()
@@ -98,7 +99,7 @@ private struct PostRelayRow: View {
   @ScaledMetric private var symbolWidth = 22
 
   var body: some View {
-    if model.canBroadcast, line.canBePicked {
+    if model.canPick(line) {
       let isPicked = model.isPicked(line)
       Button {
         model.toggle(line)

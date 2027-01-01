@@ -46,7 +46,11 @@ final class PostRelaysModel {
   }
 
   /// Whether the post can be sent on, and why not.
-  enum Reach { case unknown, open, authorOnly, notStored }
+  enum Reach {
+    case unknown, open, authorOnly, notStored
+    /// A protected post of the account's own (NIP-70): its write relays may have it, and no other one.
+    case ownRelays
+  }
 
   /// Relays asked at a time.
   private static let askedAtOnce = 4
@@ -79,11 +83,16 @@ final class PostRelaysModel {
     let post = post
     sources = (await writer.read { try $0.relays(seen: post) } ?? []).sorted()
     let event = try? await writer.stored(post)
-    reach = event.map { Broadcast.allows($0, by: writer.account) ? .open : .authorOnly } ?? .notStored
+    reach = event.map(reach(of:)) ?? .notStored
     if canBroadcast { own = await writer.sync?.writeRelays() ?? [] }
   }
 
-  var canBroadcast: Bool { reach == .open }
+  private func reach(of event: Event) -> Reach {
+    guard Broadcast.allows(event, by: writer.account) else { return .authorOnly }
+    return event.isProtected ? .ownRelays : .open
+  }
+
+  var canBroadcast: Bool { [.open, .ownRelays].contains(reach) }
 
   // MARK: What is known
 
@@ -153,7 +162,11 @@ final class PostRelaysModel {
 
   // MARK: Sending
 
-  func isPicked(_ line: Line) -> Bool { line.canBePicked && (choices[line.relay] ?? line.lacksPost) }
+  func canPick(_ line: Line) -> Bool { canBroadcast && line.canBePicked && mayHavePost(line.relay) }
+
+  private func mayHavePost(_ relay: RelayURL) -> Bool { reach != .ownRelays || own.contains(relay) }
+
+  func isPicked(_ line: Line) -> Bool { canPick(line) && (choices[line.relay] ?? line.lacksPost) }
 
   /// Where the broadcast goes.
   var picked: [RelayURL] { Array(lines.filter(isPicked).map(\.relay).prefix(Broadcast.relayLimit)) }
@@ -194,7 +207,7 @@ final class PostRelaysModel {
   var missed: [RelayURL] {
     let sent = Set(sent.map(\.relay))
     return lines.filter { sent.contains($0.relay) && [.refused, .silent, .triedAgain].contains($0.standing) }
-      .map(\.relay)
+      .map(\.relay).filter(mayHavePost)
   }
 
   /// A post no relay took starts over on all of its relays, as in its row.

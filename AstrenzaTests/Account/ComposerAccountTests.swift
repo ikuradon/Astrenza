@@ -52,6 +52,7 @@ struct ComposerAccountTests {
     let composer = await open(writer, .reply(to: post.id))
     #expect(composer.author.choices.map(\.account) == [shown.publicKey, other.publicKey])
     composer.text = "an answer"
+    composer.isProtected = true
     await composer.addPictures(ComposerPicturesTests.picks(1, 2))
     let server = backend.base.pictures.server
     server.refuse(2, with: .status(413))
@@ -69,9 +70,28 @@ struct ComposerAccountTests {
     await eventually { app.guests.isEmpty && app.closing.isEmpty }
     let sent = try #require(backend.published.first)
     #expect(backend.published.count == 1 && sent.pubkey == other.publicKey && sent.mediaAttachments.count == 2)
-    #expect(sent.tags(named: "e").map(\.value) == [post.id.hex])
+    #expect(sent.tags(named: "e").map(\.value) == [post.id.hex] && sent.isProtected)
     #expect(backend.doubled.isEmpty && app.problem == nil)
     #expect(await open(writer, .reply(to: post.id)).toKeep.isEmpty)
+  }
+
+  /// The ticks stay, and the account that posts it is nobody to tell.
+  @Test func whoIsToldGoesAlongToAnotherAccount() async throws {
+    let (_, writer) = try await launched()
+    let composer = await open(writer, .reply(to: post.id))
+    await composer.readSubject()
+    let name = composer.draft.mention(other.publicKey, named: "Other", shortKey: "npub1")
+    composer.text = "ask @\(name)"
+    composer.tell(alice.publicKey, false)
+    #expect(composer.reach?.people == [alice.publicKey, other.publicKey])
+    #expect(composer.reach?.told == [other.publicKey])
+    await composer.write(as: other.publicKey)
+    #expect(composer.reach?.people == [alice.publicKey] && composer.reach?.told == [])
+    await composer.post()
+    composer.close()
+    let sent = try #require(backend.published.first)
+    #expect(sent.pubkey == other.publicKey && sent.tags(named: "p").isEmpty)
+    #expect(sent.tags(named: "e").map(\.value) == [post.id.hex])
   }
 
   /// It is the draft of the account whose composer it was, and remembers who posts it; a tap on the first one gives it

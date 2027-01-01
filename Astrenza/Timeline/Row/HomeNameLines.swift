@@ -14,20 +14,22 @@ struct HomeNameLines: View {
     VStack(alignment: .leading, spacing: 0) {
       HomeNameLine(
         author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady,
-        createdAt: post.createdAt)
+        createdAt: post.createdAt, isProtected: post.isProtected)
       HomeAddressLine(author: post.author, profile: post.profile, verdict: post.resolved.nip05)
     }
   }
 }
 
 /// The first line: the stored profile's name (its custom emoji as fixed glyphs), else the short key; the `@name` where
-/// it says something else; the time at the right edge. The `@name` gives way first, then the name.
+/// it says something else; the time at the right edge, and the mark of a protected post before it. The `@name` gives way
+/// first, then the name.
 struct HomeNameLine: View {
   let author: PublicKey
   let profile: HomeProfile?
   /// See `HomeAvatarCircle.picturesReady`: the name draws its custom emoji.
   let picturesReady: Int
   let createdAt: Int64
+  let isProtected: Bool
   @ScaledMetric(relativeTo: .subheadline) private var height = TimelineLayoutPolicy.nameLineHeight
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -36,6 +38,7 @@ struct HomeNameLine: View {
       NameAndHandle(name: name.font(.subheadline.weight(.semibold)), handle: profile?.handle)
         .layoutPriority(0.5)
       Spacer(minLength: 4)
+      if isProtected { ProtectedMark() }
       HomeRowTime(createdAt: createdAt)
     }
     .frame(height: height)

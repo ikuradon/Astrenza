@@ -78,6 +78,10 @@ enum CopiedThing {
     }
   }
 
+  static func words(of provider: NSItemProvider) -> @Sendable () async -> String? {
+    object(of: provider, as: String.self)
+  }
+
   private static func object<Object: _ObjectiveCBridgeable & Sendable>(
     of provider: NSItemProvider, as type: Object.Type
   ) -> @Sendable () async -> Object? where Object._ObjectiveCType: NSItemProviderReading {

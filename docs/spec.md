@@ -318,8 +318,8 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 ### A post in a list
 
 - Two lines beside the avatar. The first: the display name, then in a fainter colour the `@name` when it says something
-  else, and the time at the right edge. The second: the NIP-05 address, else the short npub. Then the text, media, link
-  card and quote, then the buttons.
+  else, and the time at the right edge, with a small shield before it on a protected post ("Protected posts"). The
+  second: the NIP-05 address, else the short npub. Then the text, media, link card and quote, then the buttons.
 - **A reply says whom and what it answers**: above its text stand "Replying to" with the name and one line of that post,
   in every list. A tap opens the post answered.
 - The time is an age ("20s", "9m", "3h", "2d") that counts on by itself, and the date after a week. Settings, "Date
@@ -914,7 +914,7 @@ The first thing after the first release. An account opened with an npub stays re
 | # | Behaviour |
 | --- | --- |
 | W1 | **A button on Home opens the composer**: a sheet right above the keyboard with the text, the account's avatar, and Post. Without a text or a picture there is nothing to post. |
-| W2 | **Reply** opens it saying whom it answers, with the answered post above the text once there is room. The people of the conversation are told (`p` tags), and the reply names its root and its parent (NIP-10). |
+| W2 | **Reply** opens it saying whom it answers, with the answered post above the text once there is room. The people of the conversation are told (`p` tags), but for those the user leaves out ("The composer"), and the reply names its root and its parent (NIP-10). |
 | W3 | **The heart reacts at once** and fills; a second tap takes that reaction back, not one with another emoji. Those are given in the post's detail, and with a long press on the heart. |
 | W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back. |
 | W5 | **A post of one's own can be deleted**, after a question. It leaves every list at once. |
@@ -968,10 +968,10 @@ The first thing after the first release. An account opened with an npub stays re
   always, and the app asks iOS for the time to finish when it is left. A post that failed leaves the composer open with
   its text and the reason. A private key in the text or in the reason of a warning is left out of the draft.
 - Home goes on behind the composer: one that followed the newest post still does, and shows the new post at once.
-- A line above the text of a reply names whom it answers. Once the composer was pulled to full it also shows up to five
-  lines of that post, or its content warning. One that grew to full by itself has no room for them. They take none from
-  the writing: beside a picture, a warning or a message over the keyboard there are fewer of them, or none. On a phone
-  held sideways one line shows where there is room.
+- The line over the tools names whom a reply answers ("The composer"). Once the composer was pulled to full it also shows
+  up to five lines of that post above the text, or its content warning. One that grew to full by itself has no room for
+  them. They take none from the writing: beside a picture, a warning or a message over the keyboard there are fewer of
+  them, or none. On a phone held sideways one line shows where there is room.
 - A quote ends with the quoted post's `nostr:` address on a line of its own, where other apps look for it, and tells its
   author. Without a text it is not posted: that is a repost.
 - A follow list is changed only when at least half of the account's write relays (the first five are asked, also in
@@ -987,13 +987,13 @@ The first thing after the first release. An account opened with an npub stays re
   shows what lifting the finger will do. In lists only, not in a post's detail; on a pushed screen a swipe to the right
   goes back.
 - "Repost" in the long press's menu does not ask again: the menu was the question.
-- Hashtags and mentions in a text get their tags, a mention tells the person. A text or a warning that holds a private key
-  is refused.
+- Hashtags and mentions in a text get their tags. A mention tells the person, unless the user leaves them out. A text or a
+  warning that holds a private key is refused.
 - A text is posted as written, with the addresses of picked people in place of their names ("The composer"), up to
   16,384 bytes (about 5,400 Japanese characters) and 500 links, mentions and hashtags; a longer one is refused and stays
   in the composer.
 - A reply tells the answered post's author, the people its text names and, up to 50 people in all, those the answered
-  post named. A post its author marked as protected (NIP-70) cannot be reposted.
+  post named. A post its author protected cannot be reposted ("Protected posts").
 - The heart sends "+", and is filled by a red heart from another app too. A custom emoji is sent with its picture and the
   set it is from.
 - Share offers the post's `nostr:` address, on read-only accounts too. The other buttons of a read-only account say that
@@ -1029,7 +1029,20 @@ The first thing after the first release. An account opened with an npub stays re
 - **All of that comes from this device.** No relay is asked for a word that is being written.
 - **The emoji button opens the sheet the reactions have**, with the same emoji: those used last, common ones, the account's
   own, and a search. A custom one stands in the text as `:name:` and is posted with its picture (NIP-30).
+- **A long press on that button puts the emoji in the keyboard's place**, to write several in a row: those used last, the
+  account's own in their sets, common ones. Below them stand a space, delete, a new line and a key that brings the keyboard
+  back. The composer does not move when one takes the other's place.
+- **Selected letters can look otherwise**: bold, italic, handwriting, typewriter and others, for apps that show a post
+  without such things. While Latin letters or digits are selected, "Aa" stands in the place of the number of characters.
+  It opens a strip with the styles, each shown on the selected word itself, and "Normal" to go back. The strip says that
+  screen readers may not read such letters.
 - **A picked person stands in the text as "@name"**, and is posted as their address (`nostr:nprofile…`). They are told.
+- **A line over the tools says whom the post tells**, once there is somebody: "Tells Ann, Ben and 3 more", with their
+  pictures. In a reply they are the person it answers and the people of that conversation. Beside them stand the hashtags.
+  What is there was recognised, and nothing else goes out.
+- **A tap on that line opens these people, each with a tick.** Whoever has none is not told: they get no `p` tag, and the
+  post does not go to the relays they read. The one a reply answers can be left out too. The name in the text stays a link,
+  and the reply an answer to that post. The page says that the name still stands in the post, for everybody to read.
 - **"Mention" in a profile's menu** opens the composer with that person.
 - **The app changes the text only at a tap**, and that can be undone like something typed. While the keyboard converts
   Japanese, the text is the keyboard's.
@@ -1042,6 +1055,22 @@ The first thing after the first release. An account opened with an npub stays re
   again. The people, hashtags and emoji that are offered are that account's too, and a remote signer asked is its own.
 - When the account that was chosen can post no more, as after it was removed, the composer says so and names the one that
   posts instead. Once a post of a thread is out, the rest is its account's, and the button does nothing.
+- The room for the line of the people told is always there, below the text: when the line comes, in the middle of a word,
+  neither the text nor the composer moves. Only in a full one that is written to its end the text goes up for it.
+- That line reads the post as it goes out, at every letter, so a hashtag stands there while it is written, in the small
+  letters it is found by. A "@name" that was typed and not picked is not in it: nobody is told.
+- It names the first two people and shows three pictures. Where two names have no room it names one, or only says how many
+  they are: "Tells 5 people". The hashtags have two fifths of it at least and can be drawn along. It is one line at the
+  largest text sizes too, and no larger than the tools. On a phone held sideways it stands between the tools.
+- When nobody is left it says "Tells nobody", so that a tap still leads to the ticks.
+- **A reply always says whose post it answers.** Mostly that is the first person it tells. Under a post of one's own, or
+  when that person was left out, "Replying to" and the name stand before the people told, who are only their pictures where
+  there is no room for more.
+- The ticks are kept with the draft and stay when another account is chosen to post. The account that posts is never among
+  the people. Whoever was left out stays so when their name is taken out of the text and picked again.
+- Each post of a thread has ticks of its own. The next one tells whom the one before it told, and not whom that one left
+  out, unless its own text names them.
+- Of a conversation with more than 50 people the first 50 are there. Leaving one out calls nobody else in their place.
 - Low is as high as what is around the text and three lines of it need. A pull up from anywhere leads to full and a pull
   down to low, however far it goes, and a short one goes back. The composer stays full or low also when it goes on with
   another draft.
@@ -1072,7 +1101,20 @@ The first thing after the first release. An account opened with an npub stays re
 - A `:name:` that is typed and not picked is a custom emoji when it is one of the account's own. When two picked ones have
   the same name, the second gets a number: a post has one picture for each name.
 - The sets the account's list of emoji names are asked for once a day while the app runs, and the list itself each time,
-  when the sheet opens or the first ":name" is written ("Post detail" says where). The relays learn nothing of the word.
+  when the sheet or the emoji in the keyboard's place open or the first ":name" is written ("Post detail" says where).
+  The relays learn nothing of the word.
+- The emoji in the keyboard's place are as high as the keyboard was last, and those of the account that posts. The ones
+  used last are those the account reacted with, as in the sheet. They stay in their order while they are open. They go
+  when the writing goes on elsewhere, as in the line for the reason. VoiceOver has them as an action of the button.
+- With the Japanese kana keyboard the composer sinks a little when the keys come back for the first time, and stays
+  there: the keyboard comes back without its empty row for candidates.
+- The styles are letters of their own in Unicode, so every app shows them. There are only those a muted word and the
+  search still find, and none for Japanese. Links, picked names, hashtags, custom emoji, addresses and keys in the
+  selection stay as they are. The text stays selected, to try another style.
+- An address stays also where the app makes no link of it: with Japanese in it, or without `https://`, such as a
+  relay's, a NIP-05 or lightning address, an invoice. What only looks like one, as "Node.js" does, stays as well.
+- "①" is no style: none makes or changes it. Letters of full width ("ＡＢＣ") are one, whoever typed them, and "Normal"
+  makes them narrow.
 - People come from the profiles on this device, by name and by NIP-05 address, twenty at most. The account's last 500
   posts say whom it wrote to and which hashtags it used. Their pictures load as in every other list of people.
 - The warning and its reason are kept with the draft. A warning without a reason is not kept when there is neither text
@@ -1080,7 +1122,7 @@ The first thing after the first release. An account opened with an npub stays re
 - "Mention" goes on with the draft of a new post when there is one: the person comes at its end. Closing the composer
   without writing more leaves that draft as it was.
 - At the largest text sizes the row stays as low as it is, so that there is room to write. A long press on a tool shows
-  it large.
+  it large, but for the emoji.
 
 ### Drafts
 
@@ -1143,7 +1185,7 @@ The first thing after the first release. An account opened with an npub stays re
 - **Broadcast** sends a post to more relays, whoever wrote it: to those that lack it, or to picked ones, twenty at most.
   It goes on after a relaunch, as one's own posts do.
 - A broadcast signs nothing and works on a read-only account: the relays get the post as its author signed it. Posts that
-  others marked as protected (NIP-70) and messages are not sent on.
+  others protected and messages are not sent on.
 
 **Chosen here:**
 
@@ -1169,6 +1211,29 @@ The first thing after the first release. An account opened with an npub stays re
   lists are not in it.
 - A relay that asks who is writing is answered as for one's own posts: the account's own relays without a question, others
   never. Their refusal stands on the page.
+
+### Protected posts
+
+- **"Protect this post" in the composer's menu** marks a post as one that only its author may hand to a relay (NIP-70). The
+  switch says what that means, and a line in the composer says that it is on.
+- **It goes to the account's own write relays and to nobody else's**, whoever it answers, names or quotes. They hear of it
+  only where they read those relays, which the switch says too. That stays so when it is sent again, after a relaunch, and
+  on the page of its relays, which has no field for another one there.
+- **A small shield stands before the time** of a protected post, whoever wrote it, also where it is quoted. An opened one
+  says "Protected" beside its date.
+- **Nobody reposts it**: the button is grey, and a tap on it says why and offers a quote. In the menus the entry is grey,
+  with the reason under it.
+
+**Chosen here:**
+
+- The switch is off at each new post and is kept with a draft that has something in it. The next post of a thread begins as
+  the one before it.
+- No relay is asked where the people in it read, as that would tell whom it is for. Its deletion names nobody either.
+- It is no secret: whoever reads those relays can read it, and not every relay and app keeps to the mark.
+- A quote is a link and holds nothing of the post, so it stays possible.
+- The composer's line says of a new post, too, that whoever it names may not see it, before anybody is named: it would move
+  the text if it grew with the first name. With the largest text and pictures it is one line and says only where the post
+  goes, and the post that is answered or quoted shows a line less, so that there is room to write.
 
 ### Pictures in a post
 
@@ -1234,8 +1299,9 @@ The first thing after the first release. An account opened with an npub stays re
   post that is not on the device any more, a text that is too long or holds a private key.
 - A picture that is on another server than the one that counts now is uploaded again. One that was uploaded for a draft
   long ago is not: when the server dropped it meanwhile, the post shows no picture.
-- At the largest text sizes the post that is answered or quoted is drawn smaller beside pictures, and makes room for the
-  reason when a post did not go out.
+- At the largest text sizes the post that is answered or quoted and the account's avatar are drawn smaller beside
+  pictures, the avatar also on a phone held sideways. At every size that post makes room for the reason when a post with
+  pictures did not go out.
 - The key signs a permission for each upload: this file, this server, five minutes. It goes to that server only. A
   remote signer is asked for each of them and then for the post: up to five questions for a post with four pictures.
   The composer says the number beforehand. When it took more than half of the five minutes, it is asked for that

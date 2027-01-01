@@ -44,8 +44,11 @@ final class ComposerThreadUITests: XCTestCase {
     }
     menu.tap()
     let button = app.cells.buttons[entry]
-    // The largest text shows only its end.
-    if !button.waitForExistence(timeout: 2) { app.collectionViews.allElementsBoundByIndex.last?.swipeDown() }
+    // The largest text shows only a part of it: its end, or its beginning.
+    for isAbove in [true, false, false] where !button.waitForExistence(timeout: 2) {
+      let entries = app.collectionViews.allElementsBoundByIndex.last
+      if isAbove { entries?.swipeDown() } else { entries?.swipeUp() }
+    }
     XCTAssertTrue(button.waitForExistence(timeout: 5), "\(entry) is not in the menu")
     return button
   }

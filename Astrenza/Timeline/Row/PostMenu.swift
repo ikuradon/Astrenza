@@ -84,9 +84,13 @@ struct PostMenu {
   private var repost: PostMenuItem {
     let isReposted = writer.activity.isReposted(id)
     return PostMenuItem(
-      title: isReposted ? String(localized: "Undo repost") : String(localized: "Repost"), symbol: "arrow.2.squarepath"
+      title: isReposted ? String(localized: "Undo repost") : String(localized: "Repost"), symbol: "arrow.2.squarepath",
+      refusal: isReposted ? nil : refusal
     ) { Task { if isReposted { await writer.undoRepost(of: id) } else { await writer.repost(id) } } }
   }
+
+  /// Why nobody reposts it.
+  private var refusal: String? { post.isProtected ? ProtectedMark.refusal : nil }
 
   private var quote: PostMenuItem {
     PostMenuItem(title: String(localized: "Quote"), symbol: "quote.bubble") { writer.compose(at: .quote(of: id)) }
@@ -141,7 +145,9 @@ struct PostMenu {
   }
 
   private func repost(from other: AccountListEntry) -> PostMenuItem {
-    item(String(localized: "Repost from \(other.title)"), .repost(id), from: other)
+    var item = item(String(localized: "Repost from \(other.title)"), .repost(id), from: other)
+    item.refusal = refusal
+    return item
   }
 
   private func react(from other: AccountListEntry) -> PostMenuItem {
@@ -270,7 +276,8 @@ extension PostMenu {
       return
     }
     // A swipe is done sooner than meant: this one asks.
-    if writer.canWrite { writer.reposting = id } else { writer.problem = .readOnly }
+    guard writer.canWrite else { return writer.tell(.readOnly) }
+    if repost.refusal == nil { writer.reposting = id } else { writer.tell(.refused(.protected)) }
   }
 
   private func item(for action: SwipeAction) -> PostMenuItem? {

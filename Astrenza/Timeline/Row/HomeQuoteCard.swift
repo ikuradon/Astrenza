@@ -105,6 +105,7 @@ private struct HomeQuoteAuthorLine: View {
             .lineLimit(1)
         }
         Spacer(minLength: 4)
+        if post.isProtected { ProtectedMark() }
         HomeRowTime(createdAt: post.createdAt)
       }
       .frame(height: height)

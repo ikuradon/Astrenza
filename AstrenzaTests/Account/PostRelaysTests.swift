@@ -23,7 +23,8 @@ extension FakeSync {
 /// How a post went out, on its menu button and on its page of relays (docs/spec.md, "How a post went out").
 @MainActor
 struct PostRelaysTests {
-  private static let account = TestSigner(label: "relays").publicKey
+  private static let signer = TestSigner(label: "relays")
+  private static let account = signer.publicKey
   private static let author = TestSigner(label: "relays-author")
   private static let post = author.sign(createdAt: 1_700_000_000, kind: 1, content: "a post")
   private static let (one, two, three) = (
@@ -203,5 +204,21 @@ struct PostRelaysTests {
     #expect(model.reach == .authorOnly && model.picked.isEmpty)
     await model.broadcast()
     #expect(await sync.broadcasts.isEmpty)
+  }
+
+  /// One's own goes to the write relays that lack it, and to none of the others it came from or was sent to.
+  @Test func anOwnProtectedPostIsSentToTheOwnRelaysAlone() async {
+    let post = Self.signer.sign(createdAt: 1_700_000_000, kind: 1, tags: [["-"]], content: "a protected post")
+    await sync.writes(to: [Self.one, Self.two])
+    await sync.answersChecks([Self.one: .lacks, Self.two: .lacks, Self.three: .lacks, FixtureData.relays[0]: .lacks])
+    let refused = OutboxRelay(relay: Self.three, progress: .refused, reason: "blocked: no")
+    let known = Delivery(id: post.id, relays: [OutboxRelay(relay: Self.one, progress: .taken), refused], endedAt: 1)
+    let model = await model(post, known: [post.id: known])
+    #expect(model.reach == .ownRelays && model.missed.isEmpty)
+    await model.check()
+    #expect(model.lines.count == 4 && model.picked == [Self.one, Self.two])
+    #expect(model.lines.filter(model.canPick).map(\.relay) == [Self.one, Self.two])
+    await model.broadcast()
+    #expect(await sync.broadcasts == [[Self.one, Self.two]])
   }
 }

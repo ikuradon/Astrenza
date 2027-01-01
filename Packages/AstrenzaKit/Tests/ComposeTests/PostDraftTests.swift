@@ -162,6 +162,19 @@ struct WordBeingWrittenTests {
 struct ThreadDraftTests {
   private let alice = TestSigner(label: "thread-draft-alice").publicKey
 
+  /// Alone, too, as beside pictures, which are kept elsewhere: a post must not go out unprotected, or tell somebody, after
+  /// it was a draft. What goes on in the next post of the thread is protected as well.
+  @Test func whoMaySeeAPostIsKept() throws {
+    let hidden = PostDraft(notTold: [alice])
+    var thread = ThreadDraft(PostDraft(isProtected: true))
+    thread.add(after: 0)
+    for thread in [ThreadDraft(hidden), ThreadDraft(PostDraft(isProtected: true)), thread] {
+      #expect(!thread.isEmpty)
+      #expect(try JSONDecoder().decode(ThreadDraft.self, from: JSONEncoder().encode(thread)) == thread)
+    }
+    #expect(thread[1].isProtected)
+  }
+
   /// Text is cut out of one post and put into another: its names stay their people's.
   @Test func theNamesOfOnePostAreThoseOfAll() throws {
     var thread = ThreadDraft()

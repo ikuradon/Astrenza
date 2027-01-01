@@ -56,7 +56,7 @@ private struct HomeActionButtons: View {
       }
       .accessibilityLabel("Reply")
       .accessibilityIdentifier("row.action.reply")
-      HomeRepostButton(post: post.id, writer: writer)
+      HomeRepostButton(post: post.id, isProtected: post.isProtected, writer: writer)
       HomeReactButton(post: post.id, writer: writer)
       zap
       Button {
@@ -109,29 +109,35 @@ private struct HomeActionIcon: View {
   }
 }
 
-/// Asks once, and offers to take the repost back once it is done; a quote is written in the composer.
+/// Asks once, and offers to take the repost back once it is done; a quote is written in the composer. Grey for a
+/// protected post: the dialog says why, and offers the quote alone.
 private struct HomeRepostButton: View {
   let post: EventID
+  let isProtected: Bool
   let writer: AccountWriter?
   @State private var asked: EventID?
   @State private var moment: PostMoment?
 
   var body: some View {
     let isReposted = writer?.activity.isReposted(post) ?? false
+    let isRefused = isProtected && !isReposted
     Button {
       if writer?.canWrite == true { asked = post } else { writer?.problem = .readOnly }
     } label: {
       HomeActionIcon(symbol: "arrow.2.squarepath")
-        .foregroundStyle(isReposted ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+        .foregroundStyle(
+          isReposted ? AnyShapeStyle(.green) : isRefused ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.secondary)
+        )
         .plays(moment?.shown(on: post, isDone: isReposted))
     }
     .accessibilityLabel("Repost")
+    .accessibilityHint(isRefused ? ProtectedMark.refusal : "")
     .accessibilityAddTraits(isReposted ? .isSelected : [])
     .accessibilityIdentifier("row.action.repost")
-    .rowDialog(for: $asked) { post in
+    .rowDialog(for: $asked, note: isRefused ? ProtectedMark.refusal : nil) { post in
       if writer?.activity.isReposted(post) == true {
         Button("Undo repost", role: .destructive) { Task { await writer?.undoRepost(of: post) } }
-      } else {
+      } else if !isRefused {
         Button("Repost") {
           $moment.play([.repostMoon], on: post)
           Task { await writer?.repost(post) }
@@ -144,13 +150,16 @@ private struct HomeRepostButton: View {
 
 extension View {
   /// A dialog at a row's button. It keeps the post it was opened for: the row's cell may draw another one by the time
-  /// it is answered.
+  /// it is answered. `note` stands over its buttons.
   fileprivate func rowDialog(
-    for post: Binding<EventID?>, @ViewBuilder actions: @escaping (EventID) -> some View
+    for post: Binding<EventID?>, note: String? = nil, @ViewBuilder actions: @escaping (EventID) -> some View
   ) -> some View {
     confirmationDialog(
       "Post", isPresented: Binding(get: { post.wrappedValue != nil }, set: { if !$0 { post.wrappedValue = nil } }),
-      titleVisibility: .hidden, presenting: post.wrappedValue, actions: actions)
+      titleVisibility: .hidden, presenting: post.wrappedValue, actions: actions
+    ) { _ in
+      if let note { Text(verbatim: note) }
+    }
   }
 }
 

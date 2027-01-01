@@ -19,13 +19,10 @@ struct PostDetailOpenedPost: View {
       ReplyingToLine(answered: post.answered).environment(\.replyingTo, .goesUp)
       HomePostBody(post: post, row: post.id, isOpened: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-      Text(
-        Date(written: post.createdAt),
-        format: Date.FormatStyle(date: .long, time: .shortened)
-      )
-      .font(.subheadline)
-      .foregroundStyle(.secondary)
-      .accessibilityIdentifier("post.date")
+      date
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .accessibilityIdentifier("post.date")
       VStack(spacing: 4) {
         Divider()
         // A row's text, and with it the buttons, begin beside the picture.
@@ -42,6 +39,14 @@ struct PostDetailOpenedPost: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("post.opened")
+  }
+
+  private var date: Text {
+    let date = Text(Date(written: post.createdAt), format: Date.FormatStyle(date: .long, time: .shortened))
+    guard post.isProtected else { return date }
+    return Text(
+      "\(date)  \(Image(systemName: ProtectedMark.symbol)) Protected",
+      comment: "Under an opened post: its date, a small shield, and that its author does not want others to pass it on")
   }
 }
 

@@ -25,7 +25,7 @@ extension ComposerModel {
   }
 
   /// Nil for more than one selection, and for one that is not of this text any more.
-  private var selected: Range<String.Index>? {
+  var selected: Range<String.Index>? {
     guard let selection else { return text.endIndex..<text.endIndex }
     guard case .selection(let range) = selection.indices, range.upperBound <= text.endIndex else { return nil }
     return range
@@ -66,6 +66,20 @@ extension ComposerModel {
     put(written(emoji), in: place)
   }
 
+  /// Those a post is sent with when their names are typed.
+  var ownEmoji: [CustomEmoji] { writer.emoji.lists.sections.flatMap(\.emoji).compactMap(\.custom) }
+
+  /// Takes the custom emoji right before the cursor away, name and all; false: there is none.
+  func deleteEmoji() -> Bool {
+    ComposerTextEdit.endConversion()
+    guard let cursor = selected, cursor.isEmpty else { return false }
+    let before = text[..<cursor.lowerBound]
+    let names = (draft.emoji + ownEmoji).map { ":\($0.shortcode):" }
+    guard let name = names.first(where: { before.hasSuffix($0) }) else { return false }
+    put("", in: text.index(cursor.lowerBound, offsetBy: -name.count)..<cursor.lowerBound)
+    return true
+  }
+
   private func written(_ emoji: ReactionEmoji) -> String {
     if let custom = emoji.custom { return ":\(draft.shortcode(for: custom)):" }
     // What a like is, as a text has it.
@@ -79,10 +93,10 @@ extension ComposerModel {
     put(name + " ", in: word.range.lowerBound..<end)
   }
 
-  private func put(_ new: String, in range: Range<String.Index>) {
+  func put(_ new: String, in range: Range<String.Index>, staysSelected: Bool = false) {
     var changed = text
     changed.replaceSubrange(range, with: new)
-    ComposerTextEdit.replace(range, in: text, with: new)
+    ComposerTextEdit.replace(range, in: text, with: new, staysSelected: staysSelected)
     guard text != changed else { return }
     // Without the keyboard: the cursor goes to the end.
     text = changed
