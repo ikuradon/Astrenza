@@ -30,18 +30,19 @@ public actor WritingSuggestions {
   }
 
   /// Those whose name or address, or the name the user gave them, holds what was typed, the followed ones first; before
-  /// anything was typed those the account wrote to last.
-  public func people(_ typed: String, petnames: Petnames = .none) async throws -> [SearchPerson] {
+  /// anything was typed those the account wrote to last. Only those that are wanted, so that nobody else takes a place.
+  public func people(
+    _ typed: String, petnames: Petnames = .none, where isWanted: @Sendable (SearchPerson) -> Bool = { _ in true }
+  ) async throws -> [SearchPerson] {
     let written = try read()
     guard !typed.isEmpty else {
       let last = try await feed.people(written.people, follows: written.follows, petnames: petnames)
-      return Array(last.prefix(Self.limit))
+      return Array(last.filter(isWanted).prefix(Self.limit))
     }
     var found: [SearchPerson] = []
     for words in Self.spellings(typed).compactMap(SearchWords.init) {
-      found += try await feed.people(words, follows: written.follows, petnames: petnames).filter { person in
-        !found.contains { $0.id == person.id }
-      }
+      let new = try await feed.people(words, follows: written.follows, petnames: petnames, where: isWanted)
+      found += new.filter { person in !found.contains { $0.id == person.id } }
     }
     return Array((found.filter(\.isFollowed) + found.filter { !$0.isFollowed }).prefix(Self.limit))
   }

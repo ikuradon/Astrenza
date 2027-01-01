@@ -45,7 +45,7 @@ final class ComposerWritingUITests: XCTestCase {
 
   @MainActor
   private func emoji(_ app: XCUIApplication, _ label: String) -> XCUIElement {
-    app.buttons.matching(identifier: "composer.panel.emoji").matching(NSPredicate(format: "label == %@", label))
+    app.buttons.matching(identifier: "emoji.choice").matching(NSPredicate(format: "label == %@", label))
       .firstMatch
   }
 
@@ -97,16 +97,21 @@ final class ComposerWritingUITests: XCTestCase {
       let app = launch(app, size: size)
       _ = compose(app)
       app.buttons["composer.emoji"].press(forDuration: 0.8)
-      XCTAssertTrue(emoji(app, "synthetic_cat").waitForExistence(timeout: 5))
+      let sea = app.buttons.matching(identifier: "emoji.index.entry")["Synthetic sea"]
+      XCTAssertTrue(sea.waitForExistence(timeout: 5))
       XCTAssertTrue(app.buttons["composer.panel.delete"].isHittable)
       sleep(1)
       attach(app, "panel-\(name)")
+      sea.tap()
+      XCTAssertTrue(emoji(app, "synthetic_cat").waitForExistence(timeout: 5))
       if name == "japanese" {
         // Held sideways the keyboard is lower, and so are they.
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertTrue(app.descendants(matching: .any)["composer.panel"].waitForNonExistence(timeout: 5))
         sleep(2)
         app.buttons["composer.emoji"].press(forDuration: 0.8)
+        XCTAssertTrue(sea.waitForExistence(timeout: 5))
+        sea.tap()
         XCTAssertTrue(emoji(app, "synthetic_cat").waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["composer.post"].isHittable)
         sleep(1)
@@ -243,5 +248,44 @@ final class ComposerWritingUITests: XCTestCase {
     let attachment = XCTAttachment(screenshot: app.screenshot())
     (attachment.name, attachment.lifetime) = (name, .keepAlways)
     add(attachment)
+  }
+}
+
+extension ComposerWritingUITests {
+  /// The index leads to the last kind, both in the keyboard's place and in the sheet, and marks it.
+  @MainActor
+  func testTheIndexLeadsToAKindOfEmoji() {
+    let app = launch(.inEnglish())
+    let text = compose(app)
+    let flag = emoji(app, "🏁")
+    app.buttons["composer.emoji"].press(forDuration: 0.8)
+    showFlags(app)
+    XCTAssertTrue(flag.waitForExistence(timeout: 5) && flag.isHittable)
+    attach(app, "panel-flags")
+    flag.tap()
+    XCTAssertEqual(text.value as? String, "🏁")
+    app.buttons["composer.panel.keyboard"].tap()
+    XCTAssertTrue(app.keyboards.keys.firstMatch.waitForExistence(timeout: 5))
+    sleep(1)
+    app.buttons["composer.emoji"].tap()
+    XCTAssertTrue(app.buttons["emoji.close"].waitForExistence(timeout: 5))
+    showFlags(app)
+    XCTAssertTrue(flag.waitForExistence(timeout: 5) && flag.isHittable)
+    attach(app, "sheet-flags")
+  }
+
+  @MainActor
+  private func showFlags(_ app: XCUIApplication) {
+    let index = app.descendants(matching: .any)["emoji.index"]
+    XCTAssertTrue(index.waitForExistence(timeout: 5))
+    sleep(1)
+    let flags = app.buttons.matching(identifier: "emoji.index.entry")["Flags"]
+    // Out of sight it is there, but has no place that `isHittable` could ask for.
+    let strip = index.frame.insetBy(dx: -1, dy: -1)
+    for _ in 0..<4 where !(flags.exists && strip.contains(flags.frame)) { index.swipeLeft() }
+    XCTAssertFalse(flags.isSelected)
+    flags.tap()
+    sleep(1)
+    XCTAssertTrue(flags.isSelected)
   }
 }

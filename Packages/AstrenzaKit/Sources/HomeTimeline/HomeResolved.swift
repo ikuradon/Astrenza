@@ -26,6 +26,18 @@ public struct HomeResolved: Hashable, Sendable {
   public init() {}
 }
 
+extension ImageUse {
+  /// What the picture of an emoji of this name is for. Somebody's picture is their avatar wherever it stands: it may be as
+  /// large as one and is most often on the device already.
+  public static func emoji(named shortcode: String) -> ImageUse {
+    CustomEmoji.person(named: shortcode) == nil ? .emoji : .avatar
+  }
+}
+
+extension CustomEmoji {
+  public var use: ImageUse { .emoji(named: shortcode) }
+}
+
 public enum HomeEmojiText {
   /// Emoji drawn in one text, at most: a row draws its text as one paragraph of runs, and an author can repeat a
   /// shortcode thousands of times.
@@ -69,6 +81,11 @@ public enum HomeEmojiText {
       return (shortcode, url)
     }
   }
+
+  /// Their pictures, and what each is for.
+  public static func pictures(in text: String, emoji: [String: String]) -> [(url: String, use: ImageUse)] {
+    used(in: text, emoji: emoji).map { ($0.url, .emoji(named: $0.shortcode)) }
+  }
 }
 
 extension HomeEmojiText {
@@ -77,7 +94,8 @@ extension HomeEmojiText {
   public static func waitingForTap(
     _ text: String, emoji: [String: String], ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool
   ) -> [ResolveJob] {
-    used(in: text, emoji: emoji).map(\.url).filter { loadable($0) && !ready($0, .emoji) }.map { .image($0, .emoji) }
+    pictures(in: text, emoji: emoji).filter { loadable($0.url) && !ready($0.url, $0.use) }
+      .map { .image($0.url, $0.use) }
   }
 }
 
@@ -187,7 +205,7 @@ extension HomePost {
       jobs.append(.nip05(author, address: address))
     }
     if let url = profile.picture, let job = wanted(url, .avatar) { jobs.append(job) }
-    return jobs + Self.emojiURLs(in: profile.name ?? "", profile.emoji).compactMap { wanted($0, .emoji) }
+    return jobs + HomeEmojiText.pictures(in: profile.name ?? "", emoji: profile.emoji).compactMap(wanted)
   }
 
   /// The profiles of the people the text names, its emoji and the media pictures (no video, four at most).
@@ -213,11 +231,7 @@ extension HomePost {
   /// The profiles of the people the text names, and its emoji.
   func textJobs(_ wanted: (String, ImageUse) -> ResolveJob?) -> [ResolveJob] {
     mentions.filter { mentionNames[$0] == nil && $0 != author }.map(ResolveJob.profile)
-      + Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
-  }
-
-  private static func emojiURLs(in text: String, _ emoji: [String: String]) -> [String] {
-    HomeEmojiText.used(in: text, emoji: emoji).map(\.url)
+      + HomeEmojiText.pictures(in: text, emoji: emoji).compactMap(wanted)
   }
 
   /// Every picture URL the post may draw, for matching a picture that became ready: a few dozen at most, since the

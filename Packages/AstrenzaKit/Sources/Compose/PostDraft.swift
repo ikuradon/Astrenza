@@ -4,7 +4,7 @@ import NostrCrypto
 import NostrKit
 import RelayCore
 
-/// Somebody picked for a draft: the text has them as `@name`, the post as their address.
+/// Somebody picked for a draft: the text has them as `@name`, the post as their address. Their picture is `:@name:`.
 public struct Mention: Hashable, Sendable {
   /// As the text has it after the "@".
   public let name: String
@@ -25,7 +25,7 @@ public struct PostDraft: Hashable, Identifiable, Sendable {
   /// Whom the `@names` in the text stand for. A name stays its person's for as long as there is a draft, also while the
   /// text does not have it: undoing or pasting may bring it back, and must not make it somebody else.
   public private(set) var mentions: [Mention]
-  /// The custom emoji picked for it: what a `:shortcode:` in the text stands for.
+  /// The custom emoji picked for it: what a `:shortcode:` in the text stands for, and somebody's picture.
   public private(set) var emoji: [CustomEmoji]
   /// The reason the post is covered for, which may be empty; `nil`: it is not covered.
   public var contentWarning: String?
@@ -69,7 +69,7 @@ public struct PostDraft: Hashable, Identifiable, Sendable {
   /// What to write for `custom`, which it stands for from now on. One that is called as another one gets a number: a
   /// post has one picture for each shortcode.
   public mutating func shortcode(for custom: CustomEmoji) -> String {
-    if let known = emoji.first(where: { $0.imageURL == custom.imageURL }) { return known.shortcode }
+    if let known = emoji.first(where: { $0.imageURL == custom.imageURL && $0.person == nil }) { return known.shortcode }
     var named = custom
     var number = 1
     while emoji.contains(where: { $0.shortcode == named.shortcode }) {
@@ -81,6 +81,17 @@ public struct PostDraft: Hashable, Identifiable, Sendable {
     emoji.append(named)
     return named.shortcode
   }
+
+  /// What to write for somebody's picture: their name, as nobody could read 63 letters of a key in the middle of a text.
+  public mutating func picture(
+    _ picture: CustomEmoji, of person: PublicKey, named name: String?, shortKey: String
+  ) -> String {
+    if !emoji.contains(where: { $0.shortcode == picture.shortcode }) { emoji.append(picture) }
+    return ":@\(mention(person, named: name, shortKey: shortKey)):"
+  }
+
+  /// Where the text has somebody's picture, with both colons.
+  public var facePlaces: [Range<String.Index>] { places.filter(\.isPicture).map(\.range) }
 
   // MARK: People
 
@@ -103,35 +114,42 @@ public struct PostDraft: Hashable, Identifiable, Sendable {
     "@＠".unicodeScalars.contains(scalar) || scalar.properties.isWhitespace || "@\(scalar)".count == 1
   }
 
-  /// Those the text names now, each once.
+  /// Those the text names now, each once. A picture of somebody does not name them.
   public var mentioned: [PublicKey] {
     var seen: Set<PublicKey> = []
-    return places.map(\.key).filter { seen.insert($0).inserted }
+    return places.filter { !$0.isPicture }.map(\.key).filter { seen.insert($0).inserted }
   }
 
-  /// The text as it is posted: an address in place of each `@name`, with a relay the person's posts are found on.
+  /// The text as it is posted: an address in place of each `@name`, with a relay the person's posts are found on, and
+  /// `:npub1…:` for somebody's picture.
   public func written(seenOn relays: [PublicKey: RelayURL] = [:]) -> String {
     var written = ""
     var index = text.startIndex
     for place in places {
       written += text[index..<place.range.lowerBound]
+      index = place.range.upperBound
+      if place.isPicture, let picture = emoji.first(where: { $0.person == place.key }) {
+        // The colon would make that word the start of their address, which tells them.
+        if written.suffix(5).lowercased() == "nostr" { written += " " }
+        written += ":\(picture.shortcode):"
+        continue
+      }
       // Two addresses in a row would be read as one that is none.
       if written.unicodeScalars.last?.isASCIIWordPart == true { written += " " }
       let hint = EventDraft.hint(relays[place.key])
       let pointer = ProfilePointer(pubkey: place.key, relays: hint.isEmpty ? [] : [hint])
       written += (try? NostrURI.uri(for: .nprofile(pointer))) ?? String(text[place.range])
-      index = place.range.upperBound
     }
     return written + text[index...]
   }
 
   /// Where the text has the name of somebody picked, the longest one that fits. Not inside a word, an address or a
   /// link, and not as the start of a longer word: "@ali" is not in "@alice". A script without spaces goes on after a
-  /// name, as in "@花子さん".
-  var places: [(range: Range<String.Index>, key: PublicKey)] {
+  /// name, as in "@花子さん". With a colon of its own on either side it is the picture of somebody whose picture was picked.
+  var places: [Place] {
     let longestFirst = mentions.sorted { $0.name.count > $1.name.count }
     guard !longestFirst.isEmpty else { return [] }
-    var places: [(range: Range<String.Index>, key: PublicKey)] = []
+    var places: [Place] = []
     var index = text.startIndex
     while let sign = text[index...].firstIndex(of: "@") {
       let start = text.index(after: sign)
@@ -141,12 +159,28 @@ public struct PostDraft: Hashable, Identifiable, Sendable {
       for mention in longestFirst where text[start...].starts(with: mention.name) {
         let end = text.index(start, offsetBy: mention.name.count)
         guard text[end...].unicodeScalars.first?.isSpacedWordPart != true else { continue }
-        places.append((sign..<end, mention.key))
-        index = end
+        let place = place(of: mention.key, sign..<end, isNext: follows)
+        places.append(place)
+        index = place.range.upperBound
         break
       }
     }
     return places
+  }
+
+  struct Place {
+    let range: Range<String.Index>
+    let key: PublicKey
+    var isPicture = false
+  }
+
+  /// `isNext`: another place ends where this one begins, so the colon before it is that one's.
+  private func place(of person: PublicKey, _ name: Range<String.Index>, isNext: Bool) -> Place {
+    guard !isNext, text[..<name.lowerBound].last == ":", text[name.upperBound...].first == ":",
+      emoji.contains(where: { $0.person == person })
+    else { return Place(range: name, key: person) }
+    let colons = text.index(before: name.lowerBound)..<text.index(after: name.upperBound)
+    return Place(range: colons, key: person, isPicture: true)
   }
 
   // MARK: Length

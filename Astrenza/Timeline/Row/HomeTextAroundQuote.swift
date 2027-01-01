@@ -15,9 +15,9 @@ struct HomeTextAroundQuote: View {
   @ScaledMetric(relativeTo: .subheadline) private var moreHeight = TimelineLayoutPolicy.readMoreHeight
   @Environment(\.rowLook) private var look
   @Environment(\.timelineRowActions) private var actions
+  @Environment(\.postLines) private var lines
 
   var body: some View {
-    let lines = TimelineLayoutPolicy.postLineLimit
     let (before, after) = sides
     return HomeFoldAroundLayout(spacing: look.bodySpacing) {
       if !before.isEmpty {
@@ -62,7 +62,7 @@ struct HomeTextAroundQuote: View {
 
   /// Never drawn: with one line more than the fold it says whether a text goes on, whatever its length.
   private func measure(_ runs: [HomeTextRun]) -> some View {
-    stretch(runs, TimelineLayoutPolicy.postLineLimit + 1).hidden().accessibilityHidden(true)
+    stretch(runs, lines + 1).hidden().accessibilityHidden(true)
   }
 
   /// VoiceOver reads the two texts as one, in the order they were written and with every link, where the first stands. A
@@ -72,7 +72,7 @@ struct HomeTextAroundQuote: View {
       text
         .accessibilityRepresentation {
           // In the font the words are drawn in, so that the links of the first text are where they are seen.
-          HomePostText(post: post, length: .fitting(lines: TimelineLayoutPolicy.postLineLimit))
+          HomePostText(post: post, length: .fitting(lines: lines))
         }
         .accessibilityIdentifier("row.text")
     } else {

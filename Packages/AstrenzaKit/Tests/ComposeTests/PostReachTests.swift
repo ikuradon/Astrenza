@@ -72,6 +72,27 @@ struct PostReachTests {
     #expect(event.tags(named: "q") == all.tags(named: "q"))
   }
 
+  /// An emoji that was picked and one of the account's own that was typed go out with a picture, each once and in the
+  /// order of the text. Any other name stays letters.
+  @Test func anEmojiIsThereWhenItGoesOutWithAPicture() throws {
+    let (cat, wave) = (
+      try #require(CustomEmoji(tag: ["emoji", "cat", "https://media.example.com/cat.png"])),
+      try #require(CustomEmoji(tag: ["emoji", "wave", "https://media.example.com/wave.png"]))
+    )
+    // The account has another one of that name.
+    let other = try #require(CustomEmoji(tag: ["emoji", "cat", "https://media.example.com/other.png"]))
+    var draft = PostDraft()
+    let name = draft.shortcode(for: cat)
+    draft.text = ":wave: :\(name): :none: :\(name): 12:30"
+    let tags = draft.writtenTags(people: [], own: [other, wave])
+    let reach = PostReach(tags, in: .alone, by: Self.me.publicKey, notTold: [])
+    #expect(reach.emoji == [wave, cat] && !reach.isEmpty)
+    let posted = try EventDraft.note(draft.written(), emoji: draft.emoji + [other, wave], createdAt: 200)
+    #expect(posted.tags.compactMap(CustomEmoji.init(tag:)) == reach.emoji)
+    let picked = PostReach(draft.writtenTags, in: .alone, by: Self.me.publicKey, notTold: [])
+    #expect(picked.emoji == [cat])
+  }
+
   /// Of a long conversation: nobody takes the place of somebody who is not told.
   @Test func aTickTakenAwayCallsNobodyElse() throws {
     let crowd = try (0..<80).map { number in

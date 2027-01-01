@@ -1,5 +1,6 @@
 import Foundation
 import HomeTimeline
+import NostrKit
 import Resolvers
 import TimelineSources
 
@@ -16,12 +17,13 @@ enum PostTranslation {
     return !languages.languages(of: said).isSubset(of: own)
   }
 
-  /// The text as the row shows it, an article's title first: a name for a person, and no code of a post.
+  /// The text as the row shows it, an article's title first: a name for a person, and no code of a post nor the key that
+  /// somebody's picture is called by.
   static func text(of post: HomePost) -> String {
     let words = post.runs.map { run -> String in
       switch run {
       case .text(let text), .hashtag(let text): text
-      case .emoji(let shortcode, _): ":\(shortcode):"
+      case .emoji(let shortcode, _): CustomEmoji.person(named: shortcode) == nil ? ":\(shortcode):" : ""
       case .link(_, let url): url
       case .mention(let person): "@" + (post.mentionNames[person] ?? HomeKeyLabel.short(person))
       case .note: ""

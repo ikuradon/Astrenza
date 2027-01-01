@@ -234,7 +234,9 @@ extension HomeActivityRow {
       guard others > 0 else { return String(localized: "\(name) liked your post") }
       return String(localized: "\(name) and \(others) others liked your post")
     case .reaction:
-      let with = emoji.map(\.spoken).formatted(.list(type: .and))
+      // The pictures of two people are the same words.
+      let words = emoji.map(\.spoken).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+      let with = words.formatted(.list(type: .and))
       guard others > 0 else { return String(localized: "\(name) reacted with \(with) to your post") }
       return String(localized: "\(name) and \(others) others reacted with \(with) to your post")
     case .zap(let satoshis, _): return spokenZap(ZapText.sats(satoshis), by: name, for: post.card)

@@ -66,7 +66,9 @@ struct ComposerToolBar: View {
     .tapFeedback(panels)
     .picksPictures(for: model, from: $picking)
     .sheet(isPresented: $isChoosingEmoji, onDismiss: writeChosen) {
-      EmojiPicker(emoji: model.writer.emoji, activity: model.writer.activity, post: nil) { emoji in
+      EmojiPicker(
+        emoji: model.writer.emoji, activity: model.writer.activity, post: nil, petnames: model.home.petnames.names
+      ) { emoji in
         chosen = emoji
         isChoosingEmoji = false
       }
@@ -300,7 +302,9 @@ private struct ComposerSuggestionStrip: View {
               write { model.pick(emoji) }
             } label: {
               ReactionGlyph(emoji: emoji, picturesReady: pictures.ready, pictures: pictures, isLarge: true)
-              if let custom = emoji.custom { Text(verbatim: ":\(custom.shortcode):").lineLimit(1) }
+              if let custom = emoji.custom, custom.person == nil {
+                Text(verbatim: ":\(custom.shortcode):").lineLimit(1)
+              }
             }
             .accessibilityLabel(emoji.spoken)
             .task(id: emoji) { load(emoji) }
@@ -315,8 +319,8 @@ private struct ComposerSuggestionStrip: View {
   }
 
   private func load(_ emoji: ReactionEmoji) {
-    guard let picture = emoji.custom?.imageURL else { return }
-    pictures.load([picture], as: .emoji, by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
+    guard let custom = emoji.custom else { return }
+    pictures.load([custom], by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
   }
 
   private func cell(

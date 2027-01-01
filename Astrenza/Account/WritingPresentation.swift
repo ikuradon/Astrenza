@@ -41,7 +41,9 @@ private struct WritingPresentation: ViewModifier {
       .sheet(item: $writer.showingRelays, onDismiss: writer.sheetClosed) { PostRelaysView(post: $0.id, writer: writer) }
       .sheet(item: $writer.showingEvent, onDismiss: writer.sheetClosed) { EventView(request: $0, writer: writer) }
       .sheet(item: $writer.choosingEmoji, onDismiss: writer.sheetClosed) { request in
-        EmojiPicker(emoji: writer.emoji, activity: writer.activity, post: request.id) { emoji in
+        EmojiPicker(
+          emoji: writer.emoji, activity: writer.activity, post: request.id, petnames: writer.petnames.names
+        ) { emoji in
           writer.choosingEmoji = nil
           Task { await writer.toggleReaction(to: request.id, with: emoji) }
         }

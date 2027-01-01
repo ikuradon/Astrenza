@@ -1,6 +1,8 @@
 import HTTPFetch
 import HomeTimeline
+import NostrKit
 import SwiftUI
+import TimelineSources
 import UIKit
 
 /// Draws NIP-30 custom emoji inline as a fixed-size picture (plan 4.5 a: "Custom emoji render in a fixed box sized to
@@ -9,7 +11,8 @@ import UIKit
 /// Why one image of one size in both states: an inline image is one unbreakable glyph with a fixed advance, so the
 /// line breaks are the same before and after the picture loads (the same reason as `MentionLabelImage`). The box is a
 /// square of the text style's line height at the row's Dynamic Type size; the picture is fitted inside it, whatever
-/// its own size.
+/// its own size. Somebody's picture (`person`) fills it and is round, as avatars are, and is a circle in their colour
+/// before it is there.
 @MainActor
 enum EmojiGlyph {
   struct Rendered {
@@ -22,8 +25,10 @@ enum EmojiGlyph {
   private static var cache: [String: Rendered] = [:]
   static let capacity = 400
 
-  static func text(url: String, picture: DecodedImage?, style: UIFont.TextStyle, size: DynamicTypeSize) -> Text {
-    let rendered = render(url: url, picture: picture, style: style, size: size)
+  static func text(
+    url: String, picture: DecodedImage?, person: PublicKey? = nil, style: UIFont.TextStyle, size: DynamicTypeSize
+  ) -> Text {
+    let rendered = render(url: url, picture: picture, person: person, style: style, size: size)
     return Text(Image(uiImage: rendered.image)).baselineOffset(rendered.baselineOffset)
   }
 
@@ -32,27 +37,35 @@ enum EmojiGlyph {
     ceil(font(style, size).lineHeight)
   }
 
-  static func render(url: String, picture: DecodedImage?, style: UIFont.TextStyle, size: DynamicTypeSize) -> Rendered {
+  static func render(
+    url: String, picture: DecodedImage?, person: PublicKey? = nil, style: UIFont.TextStyle, size: DynamicTypeSize
+  ) -> Rendered {
     let font = font(style, size)
     let side = ceil(font.lineHeight)
     let scale = 3.0
-    let key = "\(url)|\(picture != nil)|\(side)|\(scale)"
+    let key = "\(url)|\(picture != nil)|\(side)|\(scale)|\(person?.hex ?? "")"
     if let cached = cache[key] { return cached }
     let format = UIGraphicsImageRendererFormat()
     format.scale = scale
     let box = CGRect(x: 0, y: 0, width: side, height: side)
     let image = UIGraphicsImageRenderer(size: box.size, format: format).image { context in
+      if let person {
+        UIBezierPath(ovalIn: box).addClip()
+        // Also under a picture one can see through.
+        UIColor(TimelineAuthorIdentity.publicKey(person).placeholderColor).setFill()
+        context.fill(box)
+      }
       if let picture {
         let width = CGFloat(picture.pixelWidth)
         let height = CGFloat(picture.pixelHeight)
-        let fit = min(side / width, side / height)
+        let fit = person == nil ? min(side / width, side / height) : max(side / width, side / height)
         let drawn = CGRect(
           x: (side - width * fit) / 2, y: (side - height * fit) / 2, width: width * fit, height: height * fit)
         // Core Graphics draws bottom-up: flip so the picture is upright.
         context.cgContext.translateBy(x: 0, y: side)
         context.cgContext.scaleBy(x: 1, y: -1)
         context.cgContext.draw(picture.cgImage, in: drawn)
-      } else {
+      } else if person == nil {
         UIColor.systemGray.withAlphaComponent(0.25).setFill()
         UIBezierPath(roundedRect: box.insetBy(dx: side * 0.1, dy: side * 0.1), cornerRadius: side * 0.2).fill()
       }

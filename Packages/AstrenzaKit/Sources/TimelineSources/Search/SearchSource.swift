@@ -89,7 +89,9 @@ public final class SearchSource: PostRowsSource {
   private func pictures(of people: [SearchPerson]) -> [ResolveJob] {
     people.flatMap { person in
       (person.profile.picture.map { [ResolveJob.image($0, .avatar)] } ?? [])
-        + HomeEmojiText.used(in: person.profile.name ?? "", emoji: person.profile.emoji).map { .image($0.url, .emoji) }
+        + HomeEmojiText.pictures(in: person.profile.name ?? "", emoji: person.profile.emoji).map {
+          .image($0.url, $0.use)
+        }
     }
   }
 

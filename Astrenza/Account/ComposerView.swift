@@ -126,6 +126,7 @@ private struct ComposerPage: View {
       AccessibilityNotification.Announcement(problem.message).post()
     }
     .modifier(DescriptionReminder(model: model, isShown: $isReminding, described: $described, post: post))
+    .modifier(ComposerPreviewed(model: model))
     .onDisappear { model.close() }
   }
 

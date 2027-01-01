@@ -32,4 +32,13 @@ struct ReactionEmojiTests {
     #expect(cat != reaction(":cat:", [["emoji", "cat", "https://example.com/other.png"]]))
     #expect(reaction(":cat:", [["emoji", "cat", "http://example.com/cat.png"]]) == .heart, "cannot be drawn")
   }
+
+  /// Somebody's picture is named by their key, which is longer than any other name.
+  @Test func somebodysPictureIsAnEmoji() throws {
+    let npub = try NIP19Entity.npub(Synthetic.pubkeyA).bech32()
+    let found = reaction(":\(npub):", [["emoji", npub, "https://example.com/ann.png"]])
+    #expect(found?.custom?.imageURL == "https://example.com/ann.png" && found != .heart)
+    #expect(found?.custom?.person == Synthetic.pubkeyA)
+    #expect(reaction(":cat:", [["emoji", "cat", "https://example.com/cat.png"]])?.custom?.person == nil)
+  }
 }

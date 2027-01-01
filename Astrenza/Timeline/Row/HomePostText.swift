@@ -117,10 +117,15 @@ struct HomePostText: View {
 
 }
 
+extension EnvironmentValues {
+  /// How many lines of a post's text show before it folds.
+  @Entry var postLines = TimelineLayoutPolicy.postLineLimit
+}
+
 extension TimelineRowActions {
   @MainActor func follow(_ link: HomeTextLink) {
     switch link {
-    case .web(let page): WebLinks.open(page)
+    case .web(let page): openWeb(page)
     case .author(let key): openAuthor(key)
     case .note(let post, let hints): openNote(post, hints: hints)
     case .hashtag(let hashtag): openHashtag(hashtag)

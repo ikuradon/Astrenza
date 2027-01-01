@@ -38,6 +38,8 @@ final class AccountEmoji {
   private(set) var isUnsure = false
   /// Counts what relays sent of the sets: an opened one is read again then.
   private(set) var arrivals = 0
+  /// What people call themselves whose picture was offered: a text has them by this name.
+  private(set) var names: [PublicKey: String] = [:]
 
   /// So long a set is not asked for again: its maker may add to it, and one that was not found may come.
   private static let rest: TimeInterval = 24 * 3600
@@ -287,6 +289,53 @@ final class AccountEmoji {
         deletion.pubkey == set.pubkey && deletion.tags.contains { $0.name == "a" && $0.value == set.description }
       }
     }
+  }
+}
+
+// Somebody's picture is an emoji as well (`CustomEmoji.person`). All of this comes from the device.
+extension AccountEmoji {
+  /// The emoji used last, with the pictures people have by now, each once.
+  func current(_ last: [ReactionEmoji]) async -> [ReactionEmoji] {
+    let pictures = await pictures(of: last.compactMap(\.custom?.person))
+    var seen: Set<ReactionEmoji> = []
+    return last.map { emoji in
+      emoji.custom?.person.flatMap { pictures[$0] }.map(ReactionEmoji.init) ?? emoji
+    }.filter { seen.insert($0).inserted }
+  }
+
+  /// Of those whose profile is here and has one that can be loaded.
+  func pictures(of people: [PublicKey]) async -> [PublicKey: CustomEmoji] {
+    guard !people.isEmpty else { return [:] }
+    let found = await writer?.read { store in
+      try store.events(matching: Filter(authors: Set(people).sorted(), kinds: [0])).compactMap { event in
+        ProfileMetadata(event: event).map { (event.pubkey, HomeProfile($0)) }
+      }
+    }
+    let profiles = Dictionary(found ?? []) { newest, _ in newest }
+    for (person, profile) in profiles { names[person] = profile.publicName }
+    return Dictionary(
+      uniqueKeysWithValues: profiles.compactMap { person, profile in profile.emoji(of: person).map { (person, $0) } })
+  }
+
+  func offered(_ person: SearchPerson) { names[person.id] = person.profile.publicName }
+
+  /// What VoiceOver says for an emoji used last.
+  func spoken(_ emoji: ReactionEmoji) -> String {
+    guard let name = emoji.custom?.person.flatMap({ names[$0] }) else { return emoji.spoken }
+    return String(localized: "Picture of \(name)", comment: "VoiceOver: a person's picture among the emoji used last")
+  }
+
+  /// Finds people by their names. It remembers every profile, so it goes with the sheet that asks.
+  func suggestions() -> WritingSuggestions? {
+    guard let writer, let store = try? writer.backend.timelineStore(for: writer.account) else { return nil }
+    return WritingSuggestions(store: store, account: writer.account)
+  }
+}
+
+extension HomeProfile {
+  /// Their picture to react with or to write; nil without one: the planet that stands for it has no address to send.
+  func emoji(of person: PublicKey) -> CustomEmoji? {
+    picture.flatMap { HomeTimelineSource.isLoadable($0) ? CustomEmoji(pictureOf: person, at: $0) : nil }
   }
 }
 

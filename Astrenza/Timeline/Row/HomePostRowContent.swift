@@ -160,6 +160,7 @@ struct HomePostBody: View {
   @ScaledMetric(relativeTo: .body) private var coverHeight = TimelineLayoutPolicy.contentWarningHeight
   @Environment(\.timelineRowActions) private var actions
   @Environment(\.rowLook) private var look
+  @Environment(\.postLines) private var lines
 
   var body: some View {
     VStack(alignment: .leading, spacing: look.bodySpacing) {
@@ -207,7 +208,7 @@ struct HomePostBody: View {
     } else if post.hasWords {
       // The opened post's: whole, and larger.
       HomePostText(
-        post: post, length: isOpened ? .full : .folded(lines: TimelineLayoutPolicy.postLineLimit),
+        post: post, length: isOpened ? .full : .folded(lines: lines),
         style: isOpened ? .title3 : .body, font: isOpened ? .title3 : .body
       )
       .accessibilityIdentifier("row.text")
@@ -283,7 +284,7 @@ struct HomeLinkCard: View {
 
   /// Only a web address is opened, as in the text (`HomeTextLink`).
   private func open() {
-    if let url = URL(string: url), case .web(let page) = HomeTextLink(url) { WebLinks.open(page) }
+    if let url = URL(string: url), case .web(let page) = HomeTextLink(url) { actions.openWeb(page) }
   }
 
   @ViewBuilder private func lines(_ layout: HomeLinkCardLayout) -> some View {

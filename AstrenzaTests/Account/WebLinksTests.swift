@@ -1,4 +1,5 @@
 import Foundation
+import HomeTimeline
 import Testing
 
 @testable import Astrenza
@@ -33,5 +34,22 @@ struct WebLinksTests {
     #expect(await opened(.app, inTheirApps: true) == ["app", "here"])
     // iOS itself gives it to its app then.
     #expect(await opened(.browser, inTheirApps: true, hasApp: true) == ["browser"])
+  }
+
+  /// The codes are made up and name nothing.
+  @Test func aPostAndAnArticleOpenOnTheSitesChosenForThem() {
+    let preferences = AppPreferences(store: MemoryPreferences())
+    func pages() -> [String?] {
+      ["nostr:nevent1made0up0post", "nostr:naddr1made0up0article"].map {
+        WebLinks.page(of: $0, as: preferences)?.absoluteString
+      }
+    }
+    #expect(pages() == ["https://njump.me/nevent1made0up0post", "https://njump.me/naddr1made0up0article"])
+    preferences.postPages.viewer = .primal
+    preferences.articlePages = WebPages(viewer: .own, address: "example.com/read")
+    #expect(pages() == ["https://primal.net/e/nevent1made0up0post", "https://example.com/read/naddr1made0up0article"])
+    // "Open in browser" leads somewhere while the address is being typed.
+    preferences.articlePages.address = "http://example"
+    #expect(pages().last == "https://njump.me/naddr1made0up0article")
   }
 }

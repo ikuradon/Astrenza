@@ -17,10 +17,13 @@ enum HomeRichText {
     var parts: [Text] = []
     var words = AttributedString()
     for run in runs {
-      if case .emoji(_, let url) = run {
+      if case .emoji(let shortcode, let url) = run {
         if !words.characters.isEmpty { parts.append(Text(words)) }
         words = AttributedString()
-        parts.append(EmojiGlyph.text(url: url, picture: picture(url), style: style, size: size))
+        let person = CustomEmoji.person(named: shortcode)
+        // Somebody's picture is kept as their avatar.
+        let loaded = person.flatMap { _ in ResolverDisplay.shared.image(url, .avatar) } ?? picture(url)
+        parts.append(EmojiGlyph.text(url: url, picture: loaded, person: person, style: style, size: size))
       } else {
         words += attributed(run, names: names)
       }

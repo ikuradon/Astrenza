@@ -15737,17 +15737,6 @@
         }
       }
     },
-    "The search for an emoji knows its Japanese names from here." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "絵文字の検索で使う日本語の名前は、このデータから取っています。"
-          }
-        }
-      },
-      "comment" : "Licences, below Unicode CLDR"
-    },
     "The far side of the moon" : {
       "localizations" : {
         "ja" : {
@@ -18408,6 +18397,282 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "カスタム絵文字の最新のリストをリレーで確認できなかったため、変更していません。"
+          }
+        }
+      }
+    },
+    "Smileys & Emotion" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顔と気持ち"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "People & Body" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "人と体"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Animals & Nature" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動物と自然"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Food & Drink" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "食べ物と飲み物"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Activity" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "活動"
+          }
+        }
+      },
+      "comment" : "A kind of emoji: sports, games and festivities"
+    },
+    "Travel & Places" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旅行と場所"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Objects" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "物"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Symbols" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記号"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Flags" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旗"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Kinds of emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字の種類"
+          }
+        }
+      },
+      "comment" : "Read out for the strip that leads to each kind of emoji"
+    },
+    "The list of emoji and the names the search knows come from here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字の一覧と、検索で使う名前の出典です。"
+          }
+        }
+      },
+      "comment" : "Licences, below Unicode CLDR"
+    },
+    "a person’s picture" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ユーザのアイコン"
+          }
+        }
+      },
+      "comment" : "What somebody reacted with, in a sentence or alone"
+    },
+    "Picture of %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のアイコン"
+          }
+        }
+      },
+      "comment" : "VoiceOver: a person's picture among the emoji used last"
+    },
+    "Preview" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレビュー"
+          }
+        }
+      },
+      "comment" : "The post being written, as a list will show it"
+    },
+    "Link cards are filled in once the post is out." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクカードの内容は、投稿したあとで読み込みます。"
+          }
+        }
+      }
+    },
+    "Opens the preview" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレビューを開きます"
+          }
+        }
+      }
+    },
+    "Custom emoji: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム絵文字: %@"
+          }
+        }
+      },
+      "comment" : "VoiceOver: the custom emoji in the post being written, by their names"
+    },
+    "Where \"Open in browser\" leads" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「ブラウザで開く」の開く先"
+          }
+        }
+      }
+    },
+    "Articles" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記事"
+          }
+        }
+      }
+    },
+    "Custom" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム"
+          }
+        }
+      }
+    },
+    "\"Open in browser\" and \"Read the article\" open these sites. Whoever runs a site can see which posts you open there." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「ブラウザで開く」と「記事を読む」で開くサイトです。サイトの管理者には、そこで開いた投稿がわかります。"
+          }
+        }
+      }
+    },
+    "The post's address goes to the end, or where %@ stands." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿のアドレスは末尾に付きます。途中に入れるときは、その場所に%@と書いてください。"
+          }
+        }
+      }
+    },
+    "Opens %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開くページ: %@"
+          }
+        }
+      },
+      "comment" : "The address of a page that is opened"
+    },
+    "Until then njump.me opens." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "それまではnjump.meで開きます。"
+          }
+        }
+      }
+    },
+    "Address of the site for posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を開くサイトのアドレス"
+          }
+        }
+      }
+    },
+    "Address of the site for articles" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記事を開くサイトのアドレス"
           }
         }
       }

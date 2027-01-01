@@ -61,8 +61,8 @@ struct HomeActivitySentenceButton: View {
     let display = ResolverDisplay.shared
     let isWaiting =
       display.picturesWait
-      && sentence.emoji.compactMap(\.custom?.imageURL).contains {
-        HomeTimelineSource.isLoadable($0) && display.image($0, .emoji) == nil
+      && sentence.emoji.compactMap(\.custom).contains {
+        HomeTimelineSource.isLoadable($0.imageURL) && display.image($0.imageURL, $0.use) == nil
       }
     Button {
       if isWaiting { actions.loadPictures(of: post) } else { actions.openPeople(of: post) }
@@ -158,9 +158,10 @@ struct HomeActivitySentenceText: View {
   /// In its own colours: the grey of the words would fade it.
   private func glyph(of emoji: ReactionEmoji) -> Text {
     if emoji == .heart { return Text(Image(systemName: "heart.fill")).foregroundStyle(.pink) }
-    guard let url = emoji.custom?.imageURL else { return Text(verbatim: emoji.content) }
+    guard let custom = emoji.custom else { return Text(verbatim: emoji.content) }
     return EmojiGlyph.text(
-      url: url, picture: ResolverDisplay.shared.image(url, .emoji), style: .subheadline, size: dynamicTypeSize)
+      url: custom.imageURL, picture: ResolverDisplay.shared.image(custom.imageURL, custom.use), person: custom.person,
+      style: .subheadline, size: dynamicTypeSize)
   }
 
   private func joined(_ parts: [Text]) -> Text { HomeRichText.joined(parts[...]) }

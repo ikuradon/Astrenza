@@ -56,16 +56,20 @@ public actor SearchFeed {
   // MARK: People
 
   /// The people whose name, display name, NIP-05 address or petname holds the words: those the account follows first, then
-  /// those whose name begins with them. By a petname also somebody nothing is stored of.
+  /// those whose name begins with them. By a petname also somebody nothing is stored of. Who is not wanted takes nobody's
+  /// place among them.
   public func people(
-    _ words: SearchWords, follows: Set<PublicKey>, petnames: Petnames = .none
+    _ words: SearchWords, follows: Set<PublicKey>, petnames: Petnames = .none,
+    where isWanted: @Sendable (SearchPerson) -> Bool = { _ in true }
   ) throws -> [SearchPerson] {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let words = words.asName
     let known = try known()
     let found = petnames.people.union(known.keys).compactMap { key -> (person: SearchPerson, begins: Bool)? in
       let texts = (known[key]?.texts ?? []) + (petnames[key].map { [FoldedText($0)] } ?? [])
-      guard words.areIn(texts), let person = Self.person(key, known, follows, petnames) else { return nil }
+      guard words.areIn(texts), let person = Self.person(key, known, follows, petnames), isWanted(person) else {
+        return nil
+      }
       return (person, words.begin(texts))
     }
     return found.sorted { lhs, rhs in

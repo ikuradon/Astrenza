@@ -98,6 +98,42 @@ struct PostDraftPeopleTests {
     #expect(try JSONDecoder().decode(PostDraft.self, from: JSONEncoder().encode(draft)) == draft)
   }
 
+  /// `:@name:` is the picture, which names and tells nobody, and only once it was picked in this draft.
+  @Test func aPickedPictureTellsNobody() throws {
+    let npub = try NIP19Entity.npub(hanako).bech32()
+    let picture = try #require(CustomEmoji(pictureOf: hanako, at: "https://media.example.com/hanako.png"))
+    func tags(_ draft: PostDraft) throws -> [NostrKit.Tag] {
+      try EventDraft.note(draft.written(), emoji: draft.emoji, createdAt: 1).tags
+    }
+    var draft = draft((hanako, "花子"))
+    draft.text = "cc:@花子: "
+    #expect(draft.written() == "cc:\(try address(hanako)): " && draft.facePlaces.isEmpty)
+
+    #expect(draft.picture(picture, of: hanako, named: "花子", shortKey: "npub1") == ":@花子:")
+    draft.text = "@花子さん、:@花子:"
+    #expect(draft.written() == "\(try address(hanako))さん、:\(npub):")
+    #expect(try tags(draft) == [["p", hanako.hex], ["emoji", npub, picture.imageURL]])
+    #expect(draft.facePlaces.map { String(draft.text[$0]) } == [":@花子:"])
+
+    draft.text = ":@花子::@花子:"
+    #expect(draft.written() == ":\(npub)::\(npub):" && draft.mentioned.isEmpty)
+    #expect(try tags(draft) == [["emoji", npub, picture.imageURL]])
+    // The colon in the middle is the picture's.
+    draft.text = ":@花子:@花子:"
+    #expect(draft.written() == ":\(npub):\(try address(hanako)):" && draft.mentioned == [hanako])
+  }
+
+  /// Right behind the word "nostr" its colon would make an address of it, and the person would be told.
+  @Test(arguments: ["I love nostr", "I love Nostr", "今日もNOSTR"])
+  func aPictureAfterTheWordNostrTellsNobody(_ word: String) throws {
+    let picture = try #require(CustomEmoji(pictureOf: hanako, at: "https://media.example.com/hanako.png"))
+    var draft = PostDraft()
+    draft.text = word + draft.picture(picture, of: hanako, named: "花子", shortKey: "npub1") + "!"
+    #expect(draft.written() == "\(word) :\(picture.shortcode):!")
+    let note = try EventDraft.note(draft.written(), emoji: draft.emoji, createdAt: 1)
+    #expect(note.tags == [["emoji", picture.shortcode, picture.imageURL]])
+  }
+
   @Test func theLengthSaysWhatIsLeftOnlyNearTheEnd() {
     #expect(PostDraft("絵文字👨‍👩‍👧").length(withAddresses: 0) == .written(4))
     #expect(PostDraft(String(repeating: "a", count: 16_000)).length(withAddresses: 0) == .left(384))

@@ -1,4 +1,5 @@
 import Foundation
+import HomeTimeline
 import Observation
 import SwiftUI
 import UIKit
@@ -22,6 +23,10 @@ final class AppPreferences {
     case opensWarnings
     case linkPlace
     case linksOpenTheirApps
+    case postViewer
+    case postAddress
+    case articleViewer
+    case articleAddress
     case swipes
     case haptics
     case developerMode
@@ -67,6 +72,14 @@ final class AppPreferences {
   var linksOpenTheirApps: Bool {
     didSet { keep(linksOpenTheirApps, as: .linksOpenTheirApps) }
   }
+  /// The site a post opens on with "Open in browser" (`WebLinks.page`).
+  var postPages: WebPages {
+    didSet { keep(postPages, as: .postViewer, .postAddress) }
+  }
+  /// The same for an article, "Read the article" too.
+  var articlePages: WebPages {
+    didSet { keep(articlePages, as: .articleViewer, .articleAddress) }
+  }
   /// What the four swipes on a post do.
   var swipes: SwipeChoices {
     didSet { keep(swipes.stored, as: .swipes) }
@@ -91,6 +104,9 @@ final class AppPreferences {
       guard let word: String = stored(name) else { return nil }
       return Choice(rawValue: word)
     }
+    func pages(_ viewer: Name, _ address: Name) -> WebPages {
+      WebPages(viewer: choice(viewer) ?? .njump, address: stored(address) ?? "")
+    }
     tabs = TabOrder.complete(stored(.tabOrder) ?? [])
     absoluteTimes = stored(.absoluteTimes) ?? false
     remindsOfDescriptions = stored(.remindsOfDescriptions) ?? false
@@ -102,12 +118,20 @@ final class AppPreferences {
     opensWarnings = stored(.opensWarnings) ?? false
     linkPlace = choice(.linkPlace) ?? .app
     linksOpenTheirApps = stored(.linksOpenTheirApps) ?? false
+    postPages = pages(.postViewer, .postAddress)
+    articlePages = pages(.articleViewer, .articleAddress)
     swipes = SwipeChoices(stored: stored(.swipes) ?? [:])
     haptics = stored(.haptics) ?? true
     developerMode = stored(.developerMode) ?? false
   }
 
   private func keep(_ value: Any?, as name: Name) { store.set(value, forKey: name.rawValue) }
+
+  /// Nothing for njump.me and for an empty address: a later version's default reaches who chose nothing.
+  private func keep(_ pages: WebPages, as viewer: Name, _ address: Name) {
+    keep(pages.viewer == .njump ? nil : pages.viewer.rawValue, as: viewer)
+    keep(pages.address.isEmpty ? nil : pages.address, as: address)
+  }
 }
 
 /// Light or dark, for the whole app.

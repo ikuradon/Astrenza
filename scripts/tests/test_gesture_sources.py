@@ -9,11 +9,11 @@ are the only users, in `Astrenza/Timeline/Probe`, beside four of the app's own (
 one pan nothing waits for, and the menus of the post in the lists SwiftUI draws and of a message, which
 are screens of their own; and the full-screen viewer's drag, tap, double tap and the scrolling of its long alt text
 (decision 0009), whose views lie over the tabs and hold no list. The composer, a sheet without a list, has strips that
-scroll sideways and emoji in the keyboard's place, changes its text through the text
-view (decision 0013) and is pulled to another height (decision 0016), and the text of an event is a text view in a sheet
-of its own (decision 0015). A pull reads where the list's own pan ends (decision 0011), as the probe's recorder does: a
-target, no recognizer. The timeline logic the app uses from the package (`TimelineSources`) is scanned too: it imports
-no UI framework, but a gesture behind `#if canImport(SwiftUI)` would still build there.
+scroll sideways, changes its text through the text view (decision 0013) and is pulled to another height (decision 0016).
+The emoji to choose from and their index scroll in a sheet or in the keyboard's place, and the text of an event is a
+text view in a sheet of its own (decision 0015). A pull reads where the list's own pan ends (decision 0011), as the
+probe's recorder does: a target, no recognizer. The timeline logic the app uses from the package (`TimelineSources`) is
+scanned too: it imports no UI framework, but a gesture behind `#if canImport(SwiftUI)` would still build there.
 """
 import os
 import re
@@ -43,9 +43,11 @@ VIEWER_STAGE = os.path.join("Astrenza", "Account", "ViewerStage.swift")
 VIEWER_ALT_TEXT = os.path.join("Astrenza", "Account", "ViewerAltText.swift")
 LIST_PULL = os.path.join("Astrenza", "Loading", "ListPull.swift")
 COMPOSER_TOOLS = os.path.join("Astrenza", "Account", "ComposerTools.swift")
-COMPOSER_PEOPLE = os.path.join("Astrenza", "Account", "ComposerPeople.swift")
+COMPOSER_FOUND = os.path.join("Astrenza", "Account", "ComposerFound.swift")
+COMPOSER_PREVIEW = os.path.join("Astrenza", "Account", "ComposerPreview.swift")
 COMPOSER_LETTERS = os.path.join("Astrenza", "Account", "ComposerLetters.swift")
-COMPOSER_EMOJI_PANEL = os.path.join("Astrenza", "Account", "ComposerEmojiPanel.swift")
+EMOJI_GRID = os.path.join("Astrenza", "Account", "Reactions", "EmojiGrid.swift")
+EMOJI_INDEX = os.path.join("Astrenza", "Account", "Reactions", "EmojiIndex.swift")
 COMPOSER_SHEET = os.path.join("Astrenza", "Account", "ComposerSheet.swift")
 COMPOSER_SHEET_PULL = os.path.join("Astrenza", "Account", "ComposerSheetPull.swift")
 COMPOSER_TEXT_EDIT = os.path.join("Astrenza", "Account", "ComposerTextEdit.swift")
@@ -75,10 +77,12 @@ ALLOWED = {
     EVENT_TEXT: re.compile(r"\bUITextView\b"),
     VIEWER_ALT_TEXT: re.compile(r"\bScrollView\s*[({]|\.onTapGesture\b"),
     COMPOSER_TOOLS: re.compile(r"\bScrollView\s*[({]"),
-    COMPOSER_PEOPLE: re.compile(r"\bScrollView\s*[({]"),
+    COMPOSER_FOUND: re.compile(r"\bScrollView\s*[({]"),
     COMPOSER_LETTERS: re.compile(r"\bScrollView\s*[({]"),
-    # In the keyboard's place.
-    COMPOSER_EMOJI_PANEL: re.compile(r"\bScrollView\s*[({]"),
+    # In a sheet of their own or in the keyboard's place.
+    COMPOSER_PREVIEW: re.compile(r"\bScrollView\s*[({]"),
+    EMOJI_GRID: re.compile(r"\bScrollView\s*[({]"),
+    EMOJI_INDEX: re.compile(r"\bScrollView\s*[({]"),
     COMPOSER_TEXT_EDIT: re.compile(r"\bUITextView\b"),
     # The whole sheet's own, which the system's pan of the same sheet waits for.
     COMPOSER_SHEET: re.compile(r"\.gesture\("),

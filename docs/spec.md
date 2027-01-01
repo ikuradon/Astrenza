@@ -435,9 +435,10 @@ only while the list stands still and nothing else is loading. It goes to the rel
 profiles the device lacks, and a question nobody answered is asked again after five minutes. When each of 2,000 people
 was asked about is kept on the device, in the file named below.
 
-"Open in browser" opens the post's page on njump.me, which shows any post to whoever has no Nostr app. The app itself
-asks that site nothing. Translate stands on a post when the phone recognises its language and it is none of those in the
-phone's settings; for a language it does not have yet, iOS offers a download.
+"Open in browser" opens the post's page on the site chosen under "Links", njump.me unless another is chosen. It shows a
+post to whoever has no Nostr app. The app itself asks that site nothing. Translate stands on a post when the phone
+recognises its language and it is none of those in the phone's settings; for a language it does not have yet, iOS offers
+a download.
 
 The text a planet is drawn from is the public key in hexadecimal digits, in lower case: stellarid takes any text and
 says nothing about keys. The avatar is the middle of its picture, the planet and a rim of the sky around it, since moons
@@ -519,14 +520,16 @@ reaction under an opened post.
 - Under it what people did with it, as chips: **each emoji with the number of people who reacted with it**, custom ones
   as pictures (NIP-30), one's own marked, and beside them the reposts, the quotes and what it got in zaps.
   - A tap on an emoji reacts with the same one; a second tap takes back only that one.
-  - A plus opens a sheet with the emoji used last, common ones, the account's own custom ones (its emoji list, NIP-51
-    kind 10030, and the sets that names, kind 30030) and a search. Over the account's own it says how many sets and emoji
-    there are and from which day the list is ("2 sets, 40 emoji, list of 12/30/2026"), which tells whether this phone
-    has the version another app wrote, and how many sets were not found.
+  - A plus opens a sheet with all emoji: those used last, the account's own list (NIP-51 kind 10030) and its sets (kind
+    30030), each with its name, then the ordinary ones in nine kinds. An index at the bottom leads to each of them, and a
+    search finds them in English and Japanese.
   - A long press on a chip says who it was, and a tap on a name opens the profile. A tap on the reposts or the zaps
     lists everybody, one on the quotes the posts that quote it.
   - Where a custom emoji says which set it is from, the long press has "Emoji set of …" too, with the name of whoever
     made the set: it opens the set, which can be added there ("Custom emoji").
+  - **Somebody's picture can be an emoji**: `:npub1…:` with its address, as nostter and lumilumi write it, here and in
+    every text. It is round, as avatars are. The search in the sheet finds people by name too, those with a picture,
+    from this device.
   - The same lists open from the menus of the post's row in every list, over it: "View reposts", "View reactions" and
     "View zaps".
 - Below it, every reply, oldest first, with replies to replies under the one they answer. Lines lead from a post to the
@@ -564,7 +567,12 @@ Who reacted counts once for each emoji. "+", a red heart, words, and a custom em
 hearts; "-" is not counted. Reactions and reposts of muted people do not count, and the list of who zapped leaves them
 out. The emoji of the most people come first when the post opens; later ones go to the end and none changes its place
 under a finger, until a pull sorts them again. Up to 24 emoji show, and the account's own; "N more" lists the others. On
-mobile data a custom emoji that waits shows its name.
+mobile data a custom emoji that waits shows its name, and for somebody's picture their planet stands there.
+
+Somebody's picture is the one the post or the reaction names, also after that person took another. Mutes go by who wrote
+it, not by whose picture it is. It loads and waits as an avatar does; in a text a circle in that person's colour stands
+there until then. Without a tag it stays text. The key it is called by is read out to nobody: VoiceOver says "a person's
+picture".
 
 Reactions are asked for from the relays the replies are asked from, 500 on each at most, 40 on mobile data, and new
 ones with the new replies; a "+" behind the numbers says that relays have more. What is stored shows with the post, and
@@ -581,10 +589,24 @@ nobody anything; only the entry does.
 The number of quotes shows once one is known. One question for them goes out with the one for the reactions, when the post
 opens and at a pull. A muted or deleted quote does not count.
 
+The index has a sign for each kind and the first emoji of each own section, and marks where the list is. With more than
+six own sections a key at its end leads from these to the ordinary ones and back. Common emoji stand there until one row
+of others was used. When a set arrives, the row at the top stays. It can move what stands below that row, so a tap in
+the half second after it picks nothing: it was meant for the emoji that stood there before. On mobile data an own section
+whose picture waits has the first letter of its name in the index.
+
+The ordinary emoji are those every iOS the app runs on can draw (Unicode 17). Skin tones and newer emoji are not
+offered; they can be typed.
+
 The search takes the English and Japanese names of emoji, the names of the account's custom ones, and any emoji typed
-there, flags and skin tones too. A Japanese name is found before it is converted where Unicode has it in kana, and by a
-part of it; emoji of just that name come first. Of the custom ones, those of just that name come first too, then those
-whose name begins with it.
+there, skin tones too. It puts an emoji's own name before the words it is also known by; flags are found by their
+country, families and professions have names too. A Japanese name is found before it is converted where Unicode has it in
+kana, and by a part of it; an English one without its accents, and by the beginning of a word in it. Of the custom ones,
+those of just that name come first, then those whose name begins with it. While something is searched there is no index.
+People stand below the emoji, 20 at most, the followed ones first. They are found by the names and addresses "@" finds
+them by, also by a name of one's own.
+
+Among the emoji used last somebody's picture is the one they have now, and VoiceOver says whose it is.
 
 Each time the sheet opens the account's relays are asked whether the list is a newer one ("Relays and data"), since
 another app may have changed it a moment ago. A newer list shows as soon as it is there, and the sets it names are asked
@@ -632,8 +654,8 @@ The page of an article says what it is about, and leads to its text.
 
 - It is the page any post has: the article's picture, title and summary with its author, the date and the buttons, what
   people did with it, and the answers to it.
-- **"Read the article"** opens its text as a web page, where "Links" in the settings says. Reading an article inside the
-  app comes later, as work of its own.
+- **"Read the article"** opens its text as a web page, on the site chosen for articles under "Links", in Astrenza or in
+  the default browser as every web link. Reading an article inside the app comes later, as work of its own.
 - **The page goes by the article's address**, which stays the same when its author changes the article: they send the
   whole article again as a new version. What the device has shows at once. The relays its author writes to are asked for
   a newer version, and it takes the place of the older one, also while the page is open. The answers below stay where
@@ -884,6 +906,9 @@ as soon as a relay brings it.
   blurred, under the Load button. A link shows its card after a tap, too, and one whose page was read before has it
   without a tap in every list opened after that. Through the user's own preview server both load without a tap there
   ("Preview server").
+- The preview of a post that is being written ("The composer") asks no relay and reads no linked page. Of its pictures
+  those of people, emoji and a quoted post load as in any list, and none of the post's own by itself: an attached one is
+  here already, and one whose address stands in the text waits for a tap.
 - Tabs: Home, Mentions, Messages, Search, Profile, in the order the user gives them ("Tabs"). They are those of the
   account shown.
 - Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on
@@ -1144,23 +1169,31 @@ The first thing after the first release. An account opened with an npub stays re
   first. A tap puts it in. Right after the sign of a name or a hashtag they are the people the account wrote to last and
   the hashtags it used last.
 - **All of that comes from this device.** No relay is asked for a word that is being written.
-- **The emoji button opens the sheet the reactions have**, with the same emoji: those used last, common ones, the account's
-  own, and a search. A custom one stands in the text as `:name:` and is posted with its picture (NIP-30).
-- **A long press on that button puts the emoji in the keyboard's place**, to write several in a row: those used last, the
-  account's own in their sets, common ones. Below them stand a space, delete, a new line and a key that brings the keyboard
-  back. The composer does not move when one takes the other's place.
+- **The emoji button opens the sheet the reactions have** ("Post detail"). A custom one stands in the text as `:name:` and
+  is posted with its picture (NIP-30).
+- **A long press on that button puts the same emoji with the same index in the keyboard's place**, to write several in a
+  row. Below them stand a space, delete, a new line and a key that brings the keyboard back. The composer does not move
+  when one takes the other's place.
 - **Selected letters can look otherwise**: bold, italic, handwriting, typewriter and others, for apps that show a post
   without such things. While Latin letters or digits are selected, "Aa" stands in the place of the number of characters.
   It opens a strip with the styles, each shown on the selected word itself, and "Normal" to go back. The strip says that
   screen readers may not read such letters.
 - **A picked person stands in the text as "@name"**, and is posted as their address (`nostr:nprofile…`). They are told.
 - **A line over the tools says whom the post tells**, once there is somebody: "Tells Ann, Ben and 3 more", with their
-  pictures. In a reply they are the person it answers and the people of that conversation. Beside them stand the hashtags.
-  What is there was recognised, and nothing else goes out.
-- **A tap on that line opens these people, each with a tick.** Whoever has none is not told: they get no `p` tag, and the
-  post does not go to the relays they read. The one a reply answers can be left out too. The name in the text stays a link,
-  and the reply an answer to that post. The page says that the name still stands in the post, for everybody to read.
+  pictures. In a reply they are the person it answers and the people of that conversation. Beside them stand the custom
+  emoji, as pictures, and the hashtags. What is there was recognised, and nothing else goes out: a `:name:` that is
+  missing there is posted as these letters. A tap on the emoji opens the preview.
+- **A tap on the people in that line opens them, each with a tick.** Whoever has none is not told: they get no `p` tag,
+  and the post does not go to the relays they read. The one a reply answers can be left out too. The name in the text
+  stays a link, and the reply an answer to that post. The page says that the name still stands in the post, for
+  everybody to read.
 - **"Mention" in a profile's menu** opens the composer with that person.
+- **"Preview" in the menu shows the post as a list will show it**, a thread with all its posts: the emoji as pictures, the
+  names as links, the pictures, the cover of a warning and the quoted post. It is made from what is on this device:
+  nothing is uploaded, published or looked up. Only the pictures of people, emoji and a quoted post in it load, on mobile
+  data at a tap. A picture whose address stands in the text always waits for a tap, as its server would hear of a post
+  that is not out. "Show" and "Read more" work, its buttons and links do nothing, and "Done" leads back to the text. A
+  text that would be refused says so instead.
 - **The app changes the text only at a tap**, and that can be undone like something typed. While the keyboard converts
   Japanese, the text is the keyboard's.
 
@@ -1177,8 +1210,9 @@ The first thing after the first release. An account opened with an npub stays re
 - That line reads the post as it goes out, at every letter, so a hashtag stands there while it is written, in the small
   letters it is found by. A "@name" that was typed and not picked is not in it: nobody is told.
 - It names the first two people and shows three pictures. Where two names have no room it names one, or only says how many
-  they are: "Tells 5 people". The hashtags have two fifths of it at least and can be drawn along. It is one line at the
-  largest text sizes too, and no larger than the tools. On a phone held sideways it stands between the tools.
+  they are: "Tells 5 people". The emoji and the hashtags have two fifths of it at least and can be drawn along. It is
+  one line at the largest text sizes too, and no larger than the tools. On a phone held sideways it stands between the
+  tools.
 - When nobody is left it says "Tells nobody", so that a tap still leads to the ticks.
 - **A reply always says whose post it answers.** Mostly that is the first person it tells. Under a post of one's own, or
   when that person was left out, "Replying to" and the name stand before the people told, who are only their pictures where
@@ -1213,16 +1247,24 @@ The first thing after the first release. An account opened with an npub stays re
 - A name in katakana is found by its hiragana, before it is converted. One in kanji is found once it is converted. A name
   with spaces is found by one of its words.
 - An emoji is looked for from the first letter after ":" among the account's own and from the second among all others, by
-  their English names. A ":" in a word, a time or an address begins none. Nothing is put around an emoji, as one can follow
-  another.
+  their English names and the words Unicode gives them. A ":" in a word, a time or an address begins none. Nothing is put
+  around an emoji, as one can follow another.
+- In the text itself a custom emoji stays `:name:` (decision 0013). The line over the tools has each once, in the order
+  of the text. On mobile data one whose picture is not on this device stands there by its name.
 - A `:name:` that is typed and not picked is a custom emoji when it is one of the account's own. When two picked ones have
   the same name, the second gets a number: a post has one picture for each name.
+- Somebody's picture stands in the text as `:@name:`, by the name they chose, and goes out as `:npub1…:` with the picture
+  that person has by then. It tells nobody: right behind the word "nostr" it goes out with a space before it, as the two
+  would be that person's address. Delete below the emoji takes it away as a whole. A typed `:npub1…:` gets the picture
+  this device knows; of somebody it does not know it stays as typed. Whoever has no picture is not offered: a planet has
+  no address. People come from the sheet and not after ":", where no Japanese name can be written.
 - The sets the account's list of emoji names are asked for once a day while the app runs, and the list itself each time,
   when the sheet or the emoji in the keyboard's place open or the first ":name" is written ("Post detail" says where).
   The relays learn nothing of the word.
 - The emoji in the keyboard's place are as high as the keyboard was last, and those of the account that posts. The ones
   used last are those the account reacted with, as in the sheet. They stay in their order while they are open. They go
-  when the writing goes on elsewhere, as in the line for the reason. VoiceOver has them as an action of the button.
+  when the writing goes on elsewhere, as in the line for the reason. VoiceOver has them as an action of the button. There
+  is no search among them. On a phone held sideways the index and the keys share one row.
 - With the Japanese kana keyboard the composer sinks a little when the keys come back for the first time, and stays
   there: the keyboard comes back without its empty row for candidates.
 - The styles are letters of their own in Unicode, so every app shows them. There are only those a muted word and the
@@ -1234,6 +1276,10 @@ The first thing after the first release. An account opened with an npub stays re
   makes them narrow.
 - People come from the profiles on this device, by name and by NIP-05 address, twenty at most. The account's last 500
   posts say whom it wrote to and which hashtags it used. Their pictures load as in every other list of people.
+- In the preview a link has the plain card with its address, and a line says that it is filled in once the post is out. A
+  quoted post that is not on this device is only "Quoted post". The posts of a thread stand under each other with the line
+  between them, without "Replying to", and each has the time "now".
+- There is no preview that is always there under the text: over the keyboard there is no room for it.
 - The warning and its reason are kept with the draft. A warning without a reason is not kept when there is neither text
   nor picture. Emptying the text does not take it off a picture.
 - "Mention" goes on with the draft of a new post when there is one: the person comes at its end. Closing the composer
@@ -1698,7 +1744,8 @@ The first thing after the first release. An account opened with an npub stays re
   - **The sets**, in the order of the list: the name, who made it, how many emoji it has and the first of them. A tap
     opens the set, with all its emoji and their names.
   - **"Single emoji"**, those the list names by themselves. Two of one name with different pictures are two.
-  - Above them how many there are and from which day the list is, as in the sheet to choose one.
+  - Above them how many there are and from which day the list is ("2 sets, 40 emoji, list of 12/30/2026"), which tells
+    whether this phone has the version another app wrote, and how many sets were not found.
 - **A set that was not found stands there too**, with the relays that were asked for it, and can be left like any other.
   So does one that its maker deleted.
 - A set is left with a swipe or with "Edit", which drags the sets into another order as well, or with "Remove set" on its
@@ -2011,8 +2058,8 @@ The first thing after the first release. An account opened with an npub stays re
   when the account's key is on this iPhone and can be read at that moment, so not while the phone is locked: then the
   next look tells of it. With a remote signer it never comes, and the account's page says so.
 - A notification says who did what, and the text of the post. A post with a content warning shows the warning alone, and
-  one that is nothing but the address of an article "Quotes an article". With two accounts or more that are told of, it
-  names the account.
+  one that is nothing but the address of an article "Quotes an article". A reaction with somebody's picture says so and
+  names no key. With two accounts or more that are told of, it names the account.
 - **Nothing is told that the badges of Mentions and Messages do not count as new**, but for the posts of chosen people, and
   nothing twice. What came before notifications were turned on is not told.
 - A tap opens the post on the Mentions tab of its account, whichever account was shown, a zap for the person opens
@@ -2305,12 +2352,22 @@ its width.
 - **"Open links in their apps"**, off by default, gives a link to the app on this iPhone it belongs to first.
 - **A long press on a post** offers to open its link the other way, and "Copy link". With several links each of the two
   asks which. The menu of a message has them too. One on a link's card is about that link ("Long press").
+- **The site that shows a post on the web is chosen**, and one for articles beside it: njump.me, which is the default,
+  nostter, Jumble, Primal, or an address of one's own that begins with `https://`. "Open in browser" on a post and "Read
+  the article" lead there. Under "Custom" a line says at every letter what opens.
 
 **Chosen here:** closing the page leaves everything as it was: a post that was uncovered stays so, what a search found is
 still there, a text being written goes on where it was with its keyboard, and nothing has moved. A swipe given up half
 way leaves the page. A pull down does not close it. With the default browser there is no switch for the apps, since iOS
 gives them their links by itself then. The menu names 20 links at most and none of a covered text. A post's own page
 ("Open in browser"), the page of a signer and a video that cannot be played are no links in a text and open as they did.
+
+- An address of one's own gets the post's code at its end, where `%s` stands, or in place of a code that is in it
+  already, as in an address copied from that site. Until it is valid, njump.me opens. There is no Save, and the address
+  stays while another site is chosen. What could be a private key leaves the field and is not kept.
+- The address of something the app has no page for, such as a live stream, opens on njump.me whatever is chosen: a site
+  for articles would not show it.
+- "Share" and "Copy address" give the `nostr:` address whatever is chosen, since every Nostr app takes it.
 
 ### Gestures and feedback
 

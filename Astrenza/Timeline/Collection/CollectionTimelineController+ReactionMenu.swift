@@ -43,6 +43,8 @@ extension CollectionTimelineController {
 
   private static func title(_ part: PostReactionsPart) -> String {
     switch part {
+    // Its name is a key, which nobody can read: the chip shows the picture.
+    case .reaction(let emoji) where emoji.custom?.person != nil: ""
     case .reaction(let emoji): emoji == .heart ? "\u{2764}\u{FE0F}" : emoji.content
     case .reposts: String(localized: "Reposts")
     case .zaps: String(localized: "Zaps")

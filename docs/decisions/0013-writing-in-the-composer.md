@@ -38,5 +38,9 @@ binding then brings the new text and the new cursor back, in the same call.
   composer need more of the text view than this one change.
 - **A sheet or a view of the app's over the keyboard for the emoji:** a sheet takes the focus, and the keyboard goes and
   comes for each emoji; a view cannot lie over the keyboard, which is in a window of its own.
+- **Custom emoji as pictures in the text:** `TextEditor` has no attachments. A `UITextView` of the app's own has them,
+  and would bring back the faults with Japanese input this record is about: each is put in by a change of the text, also
+  while the keyboard converts it. The line over the tools and the preview show the pictures instead. Should they be
+  wanted in the text all the same, a picture laid over its `:name:`, which stays as it is, is the first thing to try.
 - **Setting the text and leaving the cursor at the end:** a name put into the middle of a sentence sends the writer to
   its end.

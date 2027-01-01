@@ -42,7 +42,7 @@ public enum AlertText: Hashable, Sendable {
     let words = (shown?.runs ?? []).map { run in
       switch run {
       case .text(let text), .hashtag(let text): text
-      case .emoji(let shortcode, _): ":\(shortcode):"
+      case .emoji(let shortcode, _): CustomEmoji.person(named: shortcode).map { "@\(name($0))" } ?? ":\(shortcode):"
       case .link(let label, _): label
       case .mention(let person): "@\(name(person))"
       case .note(.id(let id), _): Self.short(.note(id))

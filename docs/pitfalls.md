@@ -257,6 +257,8 @@ The testing rule, verbatim:
   opening of the composer in thirty) says that one begins which runs already or is over, and one too many is counted
   until the app is started anew. Nothing runs in the app then. On the fixture account the app puts the count right
   (`FixtureAnimations`): a test that still waits there has met an animation without an end, so look for that one.
+- **What lies under a bar of a sheet counts as hittable** (`safeAreaBar`), and a tap on it does nothing. Bring a row out
+  from under the bar before tapping it; the emoji have their index for that.
 - **A paste handed to a text view in a unit test says nothing of a phone**: `paste(itemProviders:)` worked for a picture
   while no person could paste one, as the text view did not offer it (decision 0014). Ask `canPerformAction` too, and
   paste once in a UI test: its runner is another app, whose copied things iOS guards as it does any other's. Unit tests

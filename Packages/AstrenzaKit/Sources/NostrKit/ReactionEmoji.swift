@@ -7,8 +7,9 @@ public struct ReactionEmoji: Hashable, Sendable, Identifiable {
 
   /// A like without an emoji.
   public static let heart = ReactionEmoji(content: "+", custom: nil)
-  /// Bytes one takes at most: an emoji with its modifiers, or a shortcode. Its text is untrusted.
-  static let maximumBytes = 64
+  /// Bytes one takes at most: an emoji with its modifiers, or a shortcode, which may be somebody's whole key. Its text is
+  /// untrusted.
+  static let maximumBytes = 128
 
   private init(content: String, custom: CustomEmoji?) { (self.content, self.custom) = (content, custom) }
 
