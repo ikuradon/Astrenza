@@ -108,6 +108,16 @@ extension XCUIApplication {
     entry.tap()
   }
 
+  /// Scrolls the open menu to an entry near its end, which the phone's height may cut off.
+  @MainActor
+  func reachInMenu(_ entry: String, file: StaticString = #filePath, line: UInt = #line) {
+    let button = buttons[entry]
+    for _ in 0..<3 where !(button.waitForExistence(timeout: 3) && button.isHittable) {
+      collectionViews.allElementsBoundByIndex.last?.swipeUp()
+    }
+    XCTAssertTrue(button.exists, entry, file: file, line: line)
+  }
+
   /// Closes the menu of a long press, which has `entry`, with a tap at the right edge, beside it and the lifted post.
   @MainActor
   func closeMenu(with entry: String, file: StaticString = #filePath, line: UInt = #line) {

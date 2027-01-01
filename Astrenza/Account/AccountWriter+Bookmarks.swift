@@ -27,8 +27,9 @@ extension AccountWriter {
       }
     } catch {
       // What was tapped since goes with it: the menus say what the list holds, and one alert says why.
-      settle(bookmarkTaps)
+      let dropped = bookmarkTaps
       bookmarkTaps = []
+      settle(dropped)
       tell(error)
     }
   }

@@ -181,13 +181,10 @@ final class ProfilePagesUITests: XCTestCase {
   @MainActor
   private func search(_ menu: String, _ entry: String, for words: String, in app: XCUIApplication, as name: String) {
     app.buttons[menu].tap()
-    let search = app.buttons[entry]
-    for _ in 0..<3 where !(search.waitForExistence(timeout: 3) && search.isHittable) {
-      app.collectionViews.allElementsBoundByIndex.last?.swipeUp()
-    }
+    app.reachInMenu(entry)
     sleep(1)
     attach(app, "\(name)-menu")
-    search.tap()
+    app.buttons[entry].tap()
     XCTAssertTrue(app.textFields["search.field"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the field takes no typing by itself")
     attach(app, "\(name)-empty")

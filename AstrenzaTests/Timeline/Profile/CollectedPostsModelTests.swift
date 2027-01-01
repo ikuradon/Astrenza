@@ -46,7 +46,8 @@ struct CollectedPostsModelTests {
     defer { run.cancel() }
     await eventually { model.end == .exhausted && model.source.notShown == 1 }
     #expect(model.source.posts == notes.reversed().map(\.id))
-    #expect(await sync.noteLookups.allSatisfy { Set($0.ids) == [.id(notes[1].id), .id(note(1).id)] && !$0.tapped })
+    let lookups = await sync.noteLookups
+    #expect(Set(lookups.flatMap(\.ids)) == [.id(notes[1].id), .id(note(1).id)] && !lookups.contains(where: \.tapped))
   }
 
   /// The relays are asked page by page. What the device has from further down than they were asked waits for the next
