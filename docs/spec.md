@@ -1166,7 +1166,8 @@ The first thing after the first release. An account opened with an npub stays re
   them. They take none from the writing: beside a picture, a warning or a message over the keyboard there are fewer of
   them, or none. On a phone held sideways one line shows where there is room.
 - A quote ends with the quoted post's `nostr:` address on a line of its own, where other apps look for it, and tells its
-  author. Without a text it is not posted: that is a repost.
+  author, unless the settings say otherwise ("Writing posts") or the user leaves them out. Without a text it is not
+  posted: that is a repost.
 - A follow list is changed only when at least half of the account's write relays (the first five are asked, also in
   "My relays only") said what the newest one is; a first list is written only when every write relay and every index
   relay answered that there is none. When it is not changed, the app names the relays that did not answer. All other
@@ -1265,6 +1266,9 @@ The first thing after the first release. An account opened with an npub stays re
   one line at the largest text sizes too, and no larger than the tools. On a phone held sideways it stands between the
   tools.
 - When nobody is left it says "Tells nobody", so that a tap still leads to the ticks.
+- With "Notify the person you quote" switched off, a new quote begins with its author unticked. They are on the page,
+  and a tick there or their name picked in the text tells them after all. A draft keeps the ticks it has. The quote
+  still names whose post it quotes, so another app may tell them all the same.
 - **A reply always says whose post it answers.** Mostly that is the first person it tells. Under a post of one's own, or
   when that person was left out, "Replying to" and the name stand before the people told, who are only their pictures where
   there is no room for more.
@@ -2392,8 +2396,8 @@ below the one for the whole app, since one looks for all of it in one place.
   "Timelines", "Custom emoji", "Preview server", "Upload server", "Wallet and zaps", and "Remove from this device". The
   page of an account that is not shown has "Show this account" and the removal.
 - **General**: "Display", "App icon", "Tabs", "Notifications" (with a page for each account, whether it is shown or
-  not), "Writing posts" (the reminder to describe pictures, the app's name in posts), "Gestures and feedback", "Links",
-  "Language", "Storage" and "Data use".
+  not), "Writing posts" (whether a quote tells whose post it is, the reminder to describe pictures, the app's name in
+  posts), "Gestures and feedback", "Links", "Language", "Storage" and "Data use".
 - **About**: "Advanced" with the relay diagnostics and "Developer mode", and "About Astrenza" with the version, where
   the source is, the licences of the code by others in the app, and something to find ("The far side of the moon").
 - **What is chosen counts at once.** Only a change that connects the relays anew or publishes something, and the address

@@ -51,6 +51,8 @@ final class ComposerModel {
   @ObservationIgnored private var isClosed = false
   /// Whom the composer was opened for.
   @ObservationIgnored private let person: ComposedPerson?
+  /// A new quote tells whose post it is, as it was set when the composer opened.
+  @ObservationIgnored var tellsQuoted = AppPreferences.shared.tellsQuoted
   /// The reasons of warnings that were taken away, should they come back, by post.
   @ObservationIgnored private var reasons: [String: String] = [:]
 
@@ -82,18 +84,13 @@ final class ComposerModel {
       && thread.posts.contains(where: hasContent)
   }
 
-  func hasContent(_ post: PostDraft) -> Bool { !post.isBlank || pictures.has(post.id) }
-
-  var length: PostDraft.Length {
-    draft.length(withAddresses: pictures.items(of: draft.id).count + (showsQuoted ? 1 : 0))
-  }
-
   // MARK: - The draft
 
   /// Brings back the draft of the place.
   func open() async {
     guard !isOpen else { return }
     var thread = await home.draft(at: place)
+    let untold = await leftOut(of: thread)
     // Before anything else: only the store of who posts it knows what of the thread is out.
     let isLeft = await !takeAuthor(of: &thread)
     let (first, signed) = (thread.posts[0].id, thread.signed)
@@ -103,6 +100,8 @@ final class ComposerModel {
     let isGone = if let last { await writer.isGone(last) } else { false }
     guard !isOpen, !isClosed else { return }
     pictures.open(posts: thread.posts.map(\.id))
+    // Pictures alone are a draft too, which keeps its ticks.
+    if let untold, pictures.items.isEmpty { thread[0].notTold = [untold] }
     // What another account uploaded is no use to this one.
     if isLeft { pictures.authorChanged() }
     thread.signed = nil

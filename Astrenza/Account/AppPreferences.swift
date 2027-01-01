@@ -15,6 +15,7 @@ final class AppPreferences {
   enum Name: String {
     case tabOrder
     case absoluteTimes
+    case tellsQuoted
     case remindsOfDescriptions
     case namesApp
     case appearance
@@ -44,6 +45,10 @@ final class AppPreferences {
   /// Posts say their date and time instead of their age (`PostTime`).
   var absoluteTimes: Bool {
     didSet { keep(absoluteTimes, as: .absoluteTimes) }
+  }
+  /// A new quote tells whose post it is (`ComposerModel.leftOut`).
+  var tellsQuoted: Bool {
+    didSet { keep(tellsQuoted, as: .tellsQuoted) }
   }
   /// The composer asks before pictures without a description are posted (`DescriptionReminder`).
   var remindsOfDescriptions: Bool {
@@ -119,6 +124,7 @@ final class AppPreferences {
     }
     tabs = TabOrder.complete(stored(.tabOrder) ?? [])
     absoluteTimes = stored(.absoluteTimes) ?? false
+    tellsQuoted = stored(.tellsQuoted) ?? true
     remindsOfDescriptions = stored(.remindsOfDescriptions) ?? false
     namesApp = stored(.namesApp) ?? false
     appearance = choice(.appearance) ?? .system

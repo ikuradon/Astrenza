@@ -19182,6 +19182,26 @@
         }
       }
     },
+    "Notify the person you quote" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用した相手に通知"
+          }
+        }
+      }
+    },
+    "New quotes begin this way. To change it for one post, tap who is told above the keyboard. When this is off, everybody can still see the quote, and some apps may tell the person anyway." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しく引用するときの初期設定です。投稿ごとに変えるには、キーボードの上に出る通知先をタップします。オフにしても引用は誰でも見られ、アプリによっては相手に通知が届くことがあります。"
+          }
+        }
+      }
+    },
     "Sounds" : {
       "localizations" : {
         "ja" : {

@@ -7,6 +7,16 @@ struct WritingSettingsView: View {
   var body: some View {
     Form {
       Section {
+        Toggle("Notify the person you quote", isOn: $preferences.tellsQuoted)
+          .accessibilityIdentifier("settings.tellsQuoted")
+      } footer: {
+        Text(
+          """
+          New quotes begin this way. To change it for one post, tap who is told above the keyboard. When this is off, \
+          everybody can still see the quote, and some apps may tell the person anyway.
+          """)
+      }
+      Section {
         Toggle("Remind me to describe pictures", isOn: $preferences.remindsOfDescriptions)
           .accessibilityIdentifier("settings.remindsOfDescriptions")
       } footer: {
