@@ -41,9 +41,9 @@ struct SearchScopeTests {
     let feed = SearchFeed(store: Store([]), scope: scope)
     #expect(try await feed.found(others + own).events == own, "a relay sends what it likes")
 
-    let question = scope.question("tea")
-    #expect(question.authors == [Self.alice.publicKey] && question.kinds == [1] && question.search == "tea")
-    #expect(!question.recordsCoverage && question.pages == 1)
+    let questions = scope.questions("tea")
+    #expect(questions.map(\.authors) == [[Self.alice.publicKey]] && questions.map(\.search) == ["tea"])
+    #expect(questions.map(\.kinds) == [[1]] && questions.map(\.recordsCoverage) == [false])
   }
 
   /// A timeline's own posts with the words: of the people it shows, a repost as the post it is about, and only what its
@@ -61,7 +61,7 @@ struct SearchScopeTests {
     let people = [Self.me, Self.alice, Self.bob].map(\.publicKey)
     let home = HomeFeed(store: Store(events), authors: people).scope
     #expect(try await Self.found("tea", in: home, of: events) == [stranger, other, plain, picture].map(\.id))
-    #expect(home.isOnRelays && home.question("tea").authors == people)
+    #expect(home.isOnRelays && home.questions("tea").map(\.authors) == [people])
 
     let media = HomeFeed(store: Store(events), authors: people, condition: HomeCondition(.media)).scope
     #expect(try await Self.found("tea", in: media, of: events) == [stranger, other, picture].map(\.id))
@@ -85,8 +85,19 @@ struct SearchScopeTests {
     let events = [tagged, Self.note(200, "tea", by: Self.carol)]
     let scope = HomeFeed(store: Store(events), authors: [], subject: .hashtags(["nostr"])).scope
     #expect(try await Self.found("tea", in: scope, of: events) == [tagged.id])
-    #expect(scope.question("tea").tags == ["t": ["nostr"]] && scope.question("tea").authors.isEmpty)
+    let questions = scope.questions("tea")
+    #expect(questions.map(\.tags) == [["t": ["nostr"]]] && questions.map(\.authors) == [[]])
     #expect(try await SearchFeed(store: Store([]), scope: scope).found(events).events == [tagged])
+  }
+
+  /// Who follows many is asked about in pieces, each of which a relay's message holds, and nobody is left out.
+  @Test func manyPeopleAreAskedForInPieces() throws {
+    let people = try (1...1_100).map { number in
+      let hex = String(number, radix: 16)
+      return try #require(PublicKey(hex: String(repeating: "0", count: 64 - hex.count) + hex))
+    }
+    let pieces = HomeFeed(store: Store([]), authors: people).scope.questions("tea").map(\.authors)
+    #expect(pieces.map(\.count) == [500, 500, 100] && pieces.flatMap(\.self) == people)
   }
 
   /// Everything typed there is words, a name of somebody too; a private key is refused as anywhere.

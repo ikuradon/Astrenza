@@ -59,14 +59,18 @@ extension SearchModel {
   /// `pull`: what is found until it is over shows at its end (`pull()`). `false`: these words go to no relay.
   private func ask(_ relays: SearchRelays, until pull: PullRound? = nil) -> Bool {
     guard let asked = askable, let sync, let feed else { return false }
-    var spec =
-      list?.scope.question(asked)
-      ?? QuerySpec(authors: [], kinds: [1], search: asked, pages: 1, recordsCoverage: false)
-    spec.relays = relays.relays
+    let specs =
+      list?.scope.questions(asked)
+      ?? [QuerySpec(authors: [], kinds: [1], search: asked, pages: 1, recordsCoverage: false)]
     pulls.first.end()
-    question = Task { [spec] in
-      let end = await find(spec, on: sync, from: feed, until: pull)
-      if !Task.isCancelled { asking = .ended(relays, unanswered: PostDetailModel.isUnanswered(end)) }
+    question = Task {
+      var isUnanswered = false
+      for var spec in specs where !Task.isCancelled {
+        spec.relays = relays.relays
+        let end = await find(spec, on: sync, from: feed, until: pull)
+        isUnanswered = isUnanswered || PostDetailModel.isUnanswered(end)
+      }
+      if !Task.isCancelled { asking = .ended(relays, unanswered: isUnanswered) }
       pull?.hear(.ended)
     }
     return true

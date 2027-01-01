@@ -60,12 +60,19 @@ public struct SearchScope: Sendable {
   /// A relay can find posts of the list by their words: not in one of reposts alone, whose own text is empty.
   public var isOnRelays: Bool { posts.kinds?.contains(1) != false && condition.kinds.contains(1) }
 
-  /// The question for `words`: the list's own filter with them, for posts alone. What it finds is judged by all the
-  /// rest (`holds`).
-  public func question(_ words: String) -> QuerySpec {
-    QuerySpec(
-      authors: posts.authors ?? [], kinds: [1], tags: posts.tagValues,
-      search: [posts.search, words].compactMap(\.self).joined(separator: " "), pages: 1, recordsCoverage: false)
+  /// The questions for `words`: the list's own filter with them, for posts alone. What they find is judged by all the
+  /// rest (`holds`). More than one only for a list of many people, whose names do not fit into a message many relays take
+  /// (`PostFilter.valueLimit`).
+  public func questions(_ words: String) -> [QuerySpec] {
+    let search = [posts.search, words].compactMap(\.self).joined(separator: " ")
+    let all = QuerySpec(
+      authors: [], kinds: [1], tags: posts.tagValues, search: search, pages: 1, recordsCoverage: false)
+    guard let people = posts.authors else { return [all] }
+    return stride(from: 0, to: people.count, by: PostFilter.valueLimit).map { start in
+      var some = all
+      some.authors = Array(people[start...].prefix(PostFilter.valueLimit))
+      return some
+    }
   }
 
   /// A post a relay found is one of the list: nobody else says so.

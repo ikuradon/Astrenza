@@ -2061,8 +2061,8 @@ The first thing after the first release. An account opened with an npub stays re
   mobile data, each once for one answer. The private part of the search list is not read.
 - A search in somebody's posts asks the relays that person writes to, as far as they say that they search, and with "My
   relays only" none of them. Without such a one, and for a timeline, the same relays are asked as in this tab, for the
-  people, hashtags or filter of that list. For a timeline of certain relays only those of them that search are, since
-  what another one has does not belong to it. The screen says which, as here.
+  people, hashtags or filter of that list, 500 people at a time. For a timeline of certain relays only those of them
+  that search are, since what another one has does not belong to it. The screen says which, as here.
 - What a search in a timeline finds is what that timeline shows: a repost counts as the post it is about, and its
   conditions hold, also for what relays send. It is searched as it was when the search was opened, and its older posts
   on this device too. In one of reposts alone no relay is asked: a repost has no words of its own. Somebody's reposts
