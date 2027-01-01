@@ -230,6 +230,9 @@ Every change that moves rows goes through the container's batches. The rules (de
 - **A menu that is made anew while it is open loses the tap on it.** SwiftUI makes a `Menu` anew for every change of what
   it shows, and an image drawn anew is another one. Draw such an image once, and change nothing while the menu may be open
   (`AccountMenuPictures`). `onAppear` in a menu says that it was made, not that it opened.
+- **iOS takes a list to its top at a tap on the tab that is shown.** The tab's binding hears the same tab again before the
+  list moves, and the scroll view's delegate hears nothing (`scrollViewShouldScrollToTop` is for the status bar alone).
+  A list that stands under something else on its screen, as the one of Search does, it leaves where it is.
 
 ## Tests
 

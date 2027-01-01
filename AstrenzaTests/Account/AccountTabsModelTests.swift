@@ -218,6 +218,24 @@ struct AccountTabsModelTests {
 }
 
 extension AccountTabsModelTests {
+  /// On the tab that is shown, and only there: with a screen pushed over the list, the tap leads back to the list.
+  @Test func aTapOnTheShownTabIsForItsList() async throws {
+    final class List: ListOfTab {
+      var taps = 0
+      func tabTapped() { taps += 1 }
+    }
+    let (tabs, _) = try await tabs()
+    let list = List()
+    tabs.taps[.mentions]?.list = list
+    tabs.tapped(.mentions)
+    #expect(tabs.selection == .mentions && list.taps == 0)
+    tabs.tapped(.mentions)
+    #expect(list.taps == 1)
+    tabs.open(alice.publicKey, on: .mentions)
+    tabs.tapped(.mentions)
+    #expect(list.taps == 1)
+  }
+
   /// A background result with other follows, then one with other routes only, starts no home sync: Home rebuilds in
   /// place for the follows, and the Profile tab and a pushed profile (one author each, not the follows) keep their runs
   /// and lists and fetch nothing again.

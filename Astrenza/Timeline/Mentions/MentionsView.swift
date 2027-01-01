@@ -8,12 +8,13 @@ struct MentionsView: View {
   let model: MentionsTimelineModel
   /// A post or a profile opened from the list is on top of it.
   let isCovered: Bool
+  var taps: TabTaps?
   @State private var wasCovered = false
 
   var body: some View {
     Group {
       if let source = model.source {
-        CollectionTimelineList(source: source)
+        CollectionTimelineList(source: source, taps: taps)
           .id(ObjectIdentifier(source))
           .overlay {
             if isEmpty(source) {

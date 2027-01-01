@@ -19,6 +19,7 @@ struct MessagesView: View {
   let model: MessagesModel
   let openRequests: () -> Void
   let chooseRelays: () -> Void
+  var taps: TabTaps?
   @State private var isWritingNew = false
   @Environment(\.openConversation) private var open
   @Environment(\.showSettings) private var showSettings
@@ -72,7 +73,7 @@ struct MessagesView: View {
         }
       }
     }
-    .refreshesOnPull(telling: model.pulls.relays) { await model.pull() }
+    .refreshesOnPull(telling: model.pulls.relays, taps: taps) { await model.pull() }
     .saysWhatPullsBrought(model.pulls)
     .navigationTitle("Messages")
     .navigationBarTitleDisplayMode(.inline)

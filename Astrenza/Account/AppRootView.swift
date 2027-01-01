@@ -125,12 +125,12 @@ struct AccountTabs: View {
   }
 
   var body: some View {
-    TabView(selection: $tabs.selection) {
+    TabView(selection: Binding(get: { tabs.selection }, set: { tabs.tapped($0) })) {
       ForEach(app.preferences.tabs, id: \.self) { tab in
         Tab(tab.title, systemImage: tab.symbol, value: tab) { screen(of: tab) }
           .badge(badge(of: tab).map { Text(verbatim: $0) })
           // The badge alone is not read out.
-          .accessibilityValue(badge(of: tab).map { Text("\($0) new") } ?? Text(verbatim: ""))
+          .accessibilityValue(spokenBadge(of: tab))
       }
     }
     .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.open($0) })
@@ -187,24 +187,25 @@ struct AccountTabs: View {
       .editsTimelines(tabs.timelines, people: tabs.messages.people)
     case .mentions:
       NavigationStack(path: $tabs.mentionsPath) {
-        MentionsView(model: tabs.mentions, isCovered: !tabs.mentionsPath.isEmpty)
+        MentionsView(model: tabs.mentions, isCovered: !tabs.mentionsPath.isEmpty, taps: tabs.taps[.mentions])
           .pushedScreens(tabs, on: .mentions)
       }
     case .messages:
       NavigationStack(path: $tabs.messagesPath) {
         MessagesView(
-          model: tabs.messages, openRequests: tabs.openMessageRequests, chooseRelays: tabs.openMessageRelays
+          model: tabs.messages, openRequests: tabs.openMessageRequests, chooseRelays: tabs.openMessageRelays,
+          taps: tabs.taps[.messages]
         )
         .pushedScreens(tabs, on: .messages)
       }
     case .search:
       NavigationStack(path: $tabs.searchPath) {
-        SearchView(model: tabs.search, timelines: tabs.timelines)
+        SearchView(model: tabs.search, timelines: tabs.timelines, taps: tabs.taps[.search])
           .pushedScreens(tabs, on: .search)
       }
     case .profile:
       NavigationStack(path: $tabs.profilePath) {
-        ProfileView(model: tabs.profile, timelines: tabs.timelines)
+        ProfileView(model: tabs.profile, timelines: tabs.timelines, taps: tabs.taps[.profile])
           .pushedScreens(tabs, on: .profile)
       }
     }
@@ -214,7 +215,17 @@ struct AccountTabs: View {
     switch tab {
     case .mentions: return tabs.mentions.badge
     case .messages: return tabs.messages.unread > 0 ? tabs.messages.unread.formatted() : nil
-    case .home, .search, .profile: return nil
+    // A dot. Home itself has the pill, and asks nobody here how many there are.
+    case .home: return tabs.selection != .home && tabs.home.source?.hasNew == true ? "" : nil
+    case .search, .profile: return nil
+    }
+  }
+
+  private func spokenBadge(of tab: AccountTabsModel.Tab) -> Text {
+    switch badge(of: tab) {
+    case ""?: Text("New posts", comment: "VoiceOver, the tab Home: it has a dot")
+    case let count?: Text("\(count) new")
+    case nil: Text(verbatim: "")
     }
   }
 }

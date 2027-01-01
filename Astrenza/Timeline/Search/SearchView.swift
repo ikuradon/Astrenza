@@ -12,6 +12,7 @@ import TimelineSources
 struct SearchView: View {
   @Bindable var model: SearchModel
   let timelines: TimelinesModel
+  var taps: TabTaps?
   /// The search a timeline is being made of.
   @State private var kept: KeptSearch?
   @Environment(\.timelineOpenAuthor) private var openAuthor
@@ -33,7 +34,7 @@ struct SearchView: View {
         .listStyle(.plain)
         .environment(\.defaultMinListRowHeight, 0)
         .scrollDismissesKeyboard(.immediately)
-        .refreshesOnPull(telling: model.pulls.relays) { await model.pull() }
+        .refreshesOnPull(telling: model.pulls.relays, taps: taps) { await model.pull() }
         .saysWhatPullsBrought(model.pulls)
         .onScrollPhaseChange { _, phase in source.moving(in: phase) }
         .onChange(of: model.term) { scroll.scrollTo(Self.top, anchor: .top) }

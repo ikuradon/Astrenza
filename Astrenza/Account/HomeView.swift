@@ -20,7 +20,7 @@ struct HomeView: View {
     Group {
       if let source = model.source {
         // A restarted sync's source is another list: the list never keeps a stopped source.
-        CollectionTimelineList(source: source)
+        CollectionTimelineList(source: source, taps: tabs.taps[.home])
           .id(ObjectIdentifier(source))
           .overlay {
             if let condition = model.timeline?.condition { NothingFits(source: source, condition: condition) }

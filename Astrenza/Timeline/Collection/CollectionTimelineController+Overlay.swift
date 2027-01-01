@@ -6,9 +6,30 @@ import TimelineSources
 extension CollectionTimelineController {
   /// The pill's tap: goes to the newest post, and follows from there (`+Follow`).
   func unreadPillTapped() {
+    if !isAtTop { source.leftForTop() }
     endTapToken(.jump)
     jumpsToNewest = true
     source.jumpToNewest()
+  }
+}
+
+/// Its tab tapped while it is shown (docs/spec.md, "Tabs").
+extension CollectionTimelineController: ListOfTab {
+  /// iOS takes the list to its top, as for a tap on the status bar, but tells its delegate nothing of it. At the top the
+  /// tap leads back to the place the list was last left for its top.
+  func tabTapped() {
+    wakeFrames()
+    guard isAtTop else {
+      // Tapped again on the way there, it stays the place it was left at.
+      if !goesToTop { source.leftForTop() }
+      restoredReferenceEnded(.userScroll)
+      endTapToken(.scrollToTop)
+      goesToTop = true
+      return
+    }
+    goesToTop = false
+    // Not in the tap, where iOS would take the list to its top again.
+    Task { if !source.goBack() { movedByUser = true } }
   }
 }
 

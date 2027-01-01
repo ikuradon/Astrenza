@@ -17,6 +17,8 @@ struct ProfileView: View {
   @Environment(\.accountWriter) private var writer
   @Environment(\.openConversation) private var openConversation
   @Environment(\.showSettings) private var showSettings
+  /// Of the tab, for the profile that is its first screen.
+  var taps: TabTaps?
   @Environment(\.alerts) private var alerts
   @State private var bellProblem: Alerts.BellProblem?
 
@@ -24,7 +26,7 @@ struct ProfileView: View {
     Group {
       if let source = model.shown {
         // Each list is its own container: switching tabs builds the other with the header where it was.
-        CollectionTimelineList(source: source)
+        CollectionTimelineList(source: source, taps: taps)
           .id(ObjectIdentifier(source))
       } else {
         LatePlanet()

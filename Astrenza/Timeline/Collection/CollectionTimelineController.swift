@@ -103,6 +103,8 @@ final class CollectionTimelineController: UIViewController {
   var followsTop = false
   /// The user moved the list, and where that move ends has not been looked at yet (`settleFollow`).
   var movedByUser = false
+  /// The list's tab was tapped, and iOS takes the list to its top.
+  var goesToTop = false
   /// The pill was tapped, and the jump it asked for has not placed its row yet.
   var jumpsToNewest = false
   /// The banner and the avatar of a profile's header (`+ProfileTop`), once it was laid out.

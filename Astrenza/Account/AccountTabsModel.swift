@@ -102,6 +102,8 @@ final class AccountTabsModel {
   }
 
   var selection = Tab.home
+  /// The list on the first screen of each.
+  @ObservationIgnored let taps = Dictionary(uniqueKeysWithValues: Tab.allCases.map { ($0, TabTaps()) })
   /// The settings are open, in a sheet over the tabs. Their model stays when it closes, with every change not saved yet.
   var isShowingSettings = false
   /// Their pages that are open, for `showSettings(_:)`.
@@ -156,6 +158,13 @@ final class AccountTabsModel {
     profile.openPage = { [weak self] in self?.open($0, of: session.account, on: .profile) }
     timelines.changed = { [weak self] in self?.showChosenTimeline() }
     session.writer.openList = { [weak self] in self?.open($0, of: $1) }
+  }
+
+  /// A tap on `tab`. On the one that is shown, its list goes to its top or back (`TabTaps`); a screen pushed on it is left,
+  /// which iOS does itself.
+  func tapped(_ tab: Tab) {
+    if tab == selection, self[keyPath: Self.path(of: tab)].isEmpty { taps[tab]?.list?.tabTapped() }
+    selection = tab
   }
 
   /// What starts a new run of Home's timeline: a home sync started (a restart with new settings starts another).

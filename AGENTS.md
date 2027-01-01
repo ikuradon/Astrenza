@@ -83,9 +83,9 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 The app (`Astrenza/`) links every library above except the test and debug ones:
 
 - `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), `AccountWriter` (what the
-  account writes) and the composer, Home, profile, diagnostics; `AccountMenuPictures`, which keeps the accounts' menu as
-  it is while it is open; `SettingsView`, the settings' first page, and `Account/Settings/`, their pages
-  (`SettingsPage` names them all) and rows;
+  account writes) and the composer, Home, profile, diagnostics; `TabTaps`, what a tap on the tab that is shown does with
+  its list; `AccountMenuPictures`, which keeps the accounts' menu as it is while it is open; `SettingsView`, the
+  settings' first page, and `Account/Settings/`, their pages (`SettingsPage` names them all) and rows;
   `AppPreferences`, what is chosen for the whole app, with `WindowLook` for the appearance and the text size (decision
   0015); `Account/Events/`: "Show event";
   `Account/Reactions/`: who reacted to a post (`PostPeople` opens that list from a row), the emoji to choose from, in a

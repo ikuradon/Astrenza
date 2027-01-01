@@ -6,21 +6,23 @@ extension View {
   /// Lets this list, one that SwiftUI draws, be pulled as the timelines are (`ListPull`). In place of `.refreshable`,
   /// whose control starts while the finger is still down. It comes after the list's `accessibilityIdentifier`, which
   /// would name what stands behind the list too.
-  /// `relays`: whom a pull waits for, when it is known.
-  func refreshesOnPull(telling relays: RelayWait? = nil, _ refresh: @escaping @MainActor () async -> Void) -> some View
-  {
-    modifier(PulledList(relays: relays, refresh: refresh))
+  /// `relays`: whom a pull waits for, when it is known. `taps`: of the tab whose first screen it is.
+  func refreshesOnPull(
+    telling relays: RelayWait? = nil, taps: TabTaps? = nil, _ refresh: @escaping @MainActor () async -> Void
+  ) -> some View {
+    modifier(PulledList(relays: relays, taps: taps, refresh: refresh))
   }
 }
 
 private struct PulledList: ViewModifier {
   let relays: RelayWait?
+  let taps: TabTaps?
   let refresh: @MainActor () async -> Void
   @State private var pulled = PullTarget()
 
   func body(content: Content) -> some View {
     content
-      .background { ListFinder(target: pulled, relays: relays, refresh: refresh).accessibilityHidden(true) }
+      .background { ListFinder(target: pulled, relays: relays, taps: taps, refresh: refresh).accessibilityHidden(true) }
       .overlay(alignment: .top) { RefreshElement { pulled.pull?.run() } }
   }
 }
@@ -56,23 +58,27 @@ struct RefreshElement: View {
 private struct ListFinder: UIViewRepresentable {
   let target: PullTarget
   let relays: RelayWait?
+  let taps: TabTaps?
   let refresh: @MainActor () async -> Void
 
   func makeUIView(context: Context) -> FinderView { FinderView() }
 
   func updateUIView(_ view: FinderView, context: Context) {
     (view.target, view.relays, view.refresh) = (target, relays, refresh)
+    taps?.list = view
     view.find()
   }
 
   static func dismantleUIView(_ view: FinderView, coordinator: ()) { view.pull?.leave() }
 
-  final class FinderView: UIView {
+  final class FinderView: UIView, ListOfTab {
     weak var target: PullTarget?
     var relays: RelayWait?
     var refresh: @MainActor () async -> Void = {}
     private(set) var pull: ListPull?
     private weak var list: UICollectionView?
+    /// How far down the list was when its tab was tapped.
+    private var left: CGFloat?
 
     override func didMoveToWindow() {
       super.didMoveToWindow()
@@ -97,6 +103,30 @@ private struct ListFinder: UIViewRepresentable {
         control.removeFromSuperview()
       }
     }
+
+    func tabTapped() {
+      guard let list else { return }
+      guard list.contentOffset.y <= Self.top(of: list) + 1 else {
+        left = list.contentOffset.y
+        // iOS does it for some lists only: under the field of Search it leaves the list where it is.
+        return scroll(list, to: Self.top(of: list))
+      }
+      guard let place = left else { return }
+      left = nil
+      scroll(list, to: place)
+    }
+
+    /// After the tap, in which iOS may take the list to its top.
+    private func scroll(_ list: UICollectionView, to place: CGFloat) {
+      Task {
+        let end = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+        list.setContentOffset(
+          CGPoint(x: list.contentOffset.x, y: max(Self.top(of: list), min(place, end))),
+          animated: !UIAccessibility.isReduceMotionEnabled)
+      }
+    }
+
+    private static func top(of list: UICollectionView) -> CGFloat { -list.adjustedContentInset.top }
 
     private func run() {
       Task { [refresh, pull] in

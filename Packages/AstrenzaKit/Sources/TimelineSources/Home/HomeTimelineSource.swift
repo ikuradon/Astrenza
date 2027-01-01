@@ -35,6 +35,9 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var unread = HomeUnread() { didSet { countChanged() } }
   /// The unread posts above the reader, shown or held (the pill, "↑ N").
   public private(set) var unreadCount = 0
+  /// Posts by others wait above the reader, also those that came while the list was behind another tab, where it counts
+  /// nothing (`lookForNew()`).
+  public internal(set) var hasNew = false
   /// The pill was tapped: the next tick that holds no top insert jumps to the newest post.
   @ObservationIgnored var jumpRequested = false { didSet { rest.wake() } }
   /// The post to save for the last reading position the list reported: the post itself, or for a row that is not saved
@@ -48,6 +51,8 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var opening = Opening.none
   @ObservationIgnored public private(set) var pendingRestoreHolds = false
   @ObservationIgnored public internal(set) var pendingRestoreMayLackRows = false
+  /// Where the reader was when they went to the top (`goBack()`).
+  @ObservationIgnored var placeLeft: PlaceLeft?
   /// The relaunch restore `pendingRestore` came from, to pick its post again (`retargetGoneRestore()`).
   @ObservationIgnored var restoreRequest: HomeRestore?
   /// The saved position a fallback restore stands in for (the saved post was not shown, so another post took its
@@ -257,6 +262,7 @@ public final class HomeTimelineSource: TimelineSource {
     if touchesRange(events) { unread.rangeTouched() }
     if !update.isEmpty { pending.append(update) }
     check(muted)
+    lookForNew()
   }
 
   // MARK: Lookup
@@ -313,6 +319,7 @@ public final class HomeTimelineSource: TimelineSource {
     let count = unread.unreadCount + spanUnreadCount + unread.rangeCountAbove
     if unreadCount != count { unreadCount = count }
     countIsStale = false
+    lookForNew()
   }
 
   // MARK: Tick

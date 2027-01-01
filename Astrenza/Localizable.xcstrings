@@ -18886,6 +18886,17 @@
         }
       }
     },
+    "New posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿あり"
+          }
+        }
+      },
+      "comment" : "VoiceOver, the tab Home: it has a dot"
+    },
     "Reactions and reposts" : {
       "localizations" : {
         "ja" : {

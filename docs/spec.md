@@ -24,7 +24,7 @@ a profile all work on real relays on the owner's iPhone.
 | H3 | **A gap marker shows where posts are missing**, for example when the newest page does not reach the stored posts. It names the missing time range. Any number of markers can show at once. |
 | H4 | **Tapping a marker fills it from the side being read.** In the upper half of the screen it fills from its older end (the arrow points up), in the lower half from its newer end (the arrow points down). What is left stays a marker. |
 | H5 | **The timeline keeps arriving while the app is open.** New posts go in above without moving the post being read. |
-| H6 | **At the very top the list follows the newest post.** It starts when the user goes to the top (a scroll, the pill, the status bar), and stops when they scroll away. A relaunch restores instead (H1) and does not follow until the user goes to the top. |
+| H6 | **At the very top the list follows the newest post.** It starts when the user goes to the top (a scroll, the pill, the status bar, a tap on its tab), and stops when they scroll away. A relaunch restores instead (H1) and does not follow until the user goes to the top. |
 | H7 | **One pill, "↑ N"**, for everything unread above, posts that just arrived included. It falls as the user reads up, says "999+" past 999, and a tap goes to the newest post. There is no second pill for new posts. |
 | H8 | **Infinite scroll.** Older posts load by themselves near the bottom, from the device first, then from the relays. No "load more" tap in normal use; a tap is only for retrying after a failure, after a day with no posts, and on mobile data. |
 | H9 | **Nothing on screen moves without the user's action**, whatever loads late: names, pictures, link cards, quotes, new posts, gap fills. |
@@ -2614,9 +2614,20 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 - Settings have "Tabs", a list of the tabs to drag into the wanted order. It is one order for the whole app, whatever
   account is shown.
 - Every tab can be moved, and none can be hidden. The order starts as Home, Mentions, Messages, Search, Profile.
+- **A tap on the tab that is shown** goes back to the tab's first screen. There it takes the list to its top, and at the
+  top back to where the reader was, with what was unread there. It is the same in every tab.
+- **Home's tab has a dot** while another tab is shown and posts wait above the place in Home. It has no number: Home's pill
+  counts.
 
-**Chosen here:** the app opens on Home wherever Home stands. A tab that comes with a later version takes its default place
-in an order made before, and one that is gone, as Settings are, leaves it.
+**Chosen here:**
+
+- The app opens on Home wherever Home stands. A tab that comes with a later version takes its default place in an order
+  made before, and one that is gone, as Settings are, leaves it.
+- In a timeline the way back works after the pill and the status bar as well. What came meanwhile is unread too. The place
+  is forgotten once the reader scrolls on from elsewhere, and when the app ends. When its post is gone, the next older one
+  takes its place.
+- The dot is there for posts by others alone, and for the timeline that Home shows, also one the user made. It stays until
+  Home is shown.
 
 ## Language
 

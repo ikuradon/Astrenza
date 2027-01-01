@@ -141,6 +141,12 @@ public protocol TimelineSource: AnyObject {
   var opensAtNewest: Bool { get }
   /// The user went to the top of the list, or the list followed a new post there: every post counts as read.
   func reachedNewest()
+  /// The user goes to the top with one tap: the list remembers where they were, and what was unread there.
+  func leftForTop()
+  /// Back to that place. False: there is none.
+  func goBack() -> Bool
+  /// The user scrolled on from elsewhere.
+  func forgetPlaceLeft()
   /// Rows that late inserts and removals waiting under rule R11 would insert or remove. The app shows no count of them;
   /// a pull to refresh reads whether any are left.
   var waitingLateCount: Int { get }
@@ -318,6 +324,9 @@ extension TimelineSource {
   public var opensAtNewest: Bool { false }
   public var pendingRestoreMayLackRows: Bool { false }
   public func reachedNewest() {}
+  public func leftForTop() {}
+  public func goBack() -> Bool { false }
+  public func forgetPlaceLeft() {}
   public func loadGap(_ id: TimelineRowID, end: HomeLoadEnd) {}
   public func acceptsOlderEnd(for id: TimelineRowID) -> Bool { false }
   public func loadRowTapped(_ tap: TimelineLoadTap) {}
