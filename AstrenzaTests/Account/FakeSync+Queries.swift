@@ -16,7 +16,18 @@ extension FakeSync {
     var events: [Event] = []
     var coverage: [ClosedRange<Int64>]?
     var end: QueryEnd = .complete
+    /// The relays that are named to have answered.
+    var answered: Set<RelayURL> = []
   }
+
+  func report(_ answer: QueryAnswer, to continuation: AsyncStream<QueryUpdate>.Continuation) {
+    if !answer.answered.isEmpty { continuation.yield(.answered(RelayAnswers(answered: answer.answered))) }
+    continuation.yield(.ended(answer.end))
+  }
+
+  /// Where somebody writes.
+  func relayHint(for author: PublicKey) -> RelayURL? { relayHints[author] }
+  func setRelayHint(for author: PublicKey, _ relay: RelayURL) { relayHints[author] = relay }
 
   /// One of the account's own relays: what it holds and what it was asked for.
   struct InboxRelay: Sendable {

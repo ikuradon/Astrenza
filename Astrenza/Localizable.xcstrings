@@ -18097,6 +18097,320 @@
       },
       "comment" : "Title of the sheet to give somebody a name of one's own, or to change it: between two buttons",
       "extractionState" : "extracted_with_value"
+    },
+    "Custom emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム絵文字"
+          }
+        }
+      },
+      "comment" : "A page of an account's settings: the sets of emoji it has and its single ones"
+    },
+    "Single emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セット以外の絵文字"
+          }
+        }
+      },
+      "comment" : "The custom emoji an account has that are in no set"
+    },
+    "%lld emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字%lld個"
+          }
+        }
+      },
+      "comment" : "How many a set has, or an account outside of its sets"
+    },
+    "Private emoji from other apps are not shown." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのアプリで追加した非公開の絵文字は、表示していません。"
+          }
+        }
+      }
+    },
+    "Sets" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セット"
+          }
+        }
+      },
+      "comment" : "The heading over an account's sets of custom emoji"
+    },
+    "Everybody can see which sets and emoji you have. Apps offer them in this order." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どのセットや絵文字を追加しているかは、誰でも見られます。絵文字を選ぶ画面には、この順番で並びます。"
+          }
+        }
+      }
+    },
+    "No custom emoji yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム絵文字はまだありません"
+          }
+        }
+      }
+    },
+    "Not every relay answered. A set may be missing here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一部のリレーから応答がありません。ここにないセットがあるかもしれません。"
+          }
+        }
+      }
+    },
+    "Add a set" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セットを追加"
+          }
+        }
+      },
+      "comment" : "The heading over the field for the address of a set of custom emoji"
+    },
+    "Address: naddr1…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アドレス: naddr1…"
+          }
+        }
+      }
+    },
+    "Address of an emoji set" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字セットのアドレス"
+          }
+        }
+      }
+    },
+    "This is not the address of an emoji set. One begins with “naddr1”." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「naddr1」で始まる、絵文字セットのアドレスを入力してください。"
+          }
+        }
+      }
+    },
+    "Made by" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作者"
+          }
+        }
+      },
+      "comment" : "The heading over the person who made a set of custom emoji"
+    },
+    "This set has no emoji that can be shown." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このセットには、表示できる絵文字がありません。"
+          }
+        }
+      }
+    },
+    "Add set" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セットを追加"
+          }
+        }
+      },
+      "comment" : "The button on the page of a set of custom emoji"
+    },
+    "Remove set" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セットを外す"
+          }
+        }
+      },
+      "comment" : "The button on the page of a set of custom emoji: the account does not have it any more"
+    },
+    "By %@, %lld emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作者: %1$@、絵文字%2$lld個"
+          }
+        }
+      },
+      "comment" : "Under the name of a set of custom emoji: who made it and how many it has"
+    },
+    "By %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作者: %@"
+          }
+        }
+      },
+      "comment" : "Under the name of a set of custom emoji: who made it"
+    },
+    "Set without a name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前のないセット"
+          }
+        }
+      }
+    },
+    "Not offered: only the first %lld sets are." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字を選ぶ画面には表示していません。表示するのは、先頭の%lld件のセットまでです。"
+          }
+        }
+      }
+    },
+    "Not offered: the sets before it have %lld emoji together, the most there can be." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字を選ぶ画面には表示していません。ここより上のセットだけで、上限の%lld個に達しています。"
+          }
+        }
+      }
+    },
+    "Only its first %lld are offered: with the sets before it that is %lld, the most there can be." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字を選ぶ画面には、先頭の%1$lld個だけを表示します。ここより上のセットと合わせて、上限の%2$lld個に達しています。"
+          }
+        }
+      }
+    },
+    "Its maker deleted this set." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作者がこのセットを削除しました。"
+          }
+        }
+      }
+    },
+    "Looking for this set…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このセットを検索中…"
+          }
+        }
+      }
+    },
+    "Not found on %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@では見つかりません。"
+          }
+        }
+      },
+      "comment" : "Of a set of custom emoji; the relays that were asked"
+    },
+    "Not found. Looked for on the relays of its maker and on %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "見つかりません。作者のリレーと%@を確認しました。"
+          }
+        }
+      },
+      "comment" : "Of a set of custom emoji; the other relays that were asked"
+    },
+    "Not found on any relay that was asked." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "問い合わせたリレーでは見つかりません。"
+          }
+        }
+      }
+    },
+    "Emoji set of this reaction" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このリアクションの絵文字セット"
+          }
+        }
+      },
+      "comment" : "Read out by VoiceOver: opens the set a reaction's custom emoji is from"
+    },
+    "Emoji set of %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の絵文字セット"
+          }
+        }
+      },
+      "comment" : "In the menu of a reaction: opens the set its custom emoji is from; who made the set"
+    },
+    "Your relays did not say what your newest list of custom emoji is, so it was not changed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム絵文字の最新のリストをリレーで確認できなかったため、変更していません。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

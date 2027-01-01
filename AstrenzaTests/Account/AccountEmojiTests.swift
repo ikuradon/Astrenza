@@ -187,6 +187,27 @@ struct AccountEmojiTests {
     #expect(bed.notFound == 0)
   }
 
+  /// A set from an address somebody typed, which no list names: its maker's relays are asked, then those the account reads
+  /// from, and those the address names only when nobody else has it. Until then the page says where it was looked for.
+  @Test func aSetIsLookedForWhereItsAddressSaysLast() async {
+    let bed = await Bed(naming: [], holding: [])
+    let (sync, emoji, address) = (bed.sync, bed.writer.emoji, EmojiLists.address(of: Self.set("cats")))
+    let (makers, own) = (RelayURL("wss://one.example.com"), RelayURL("wss://two.example.com"))
+    let named = RelayURL("wss://three.example.com")
+    await sync.setOtherAnswers([.init(answered: [makers]), .init(), .init(answered: [own])])
+    await emoji.look(for: address)
+    #expect(await emoji.found(address) == .missing)
+    #expect(emoji.remark(onMissing: address, isDeleted: false) == "Not found on one.example.com and two.example.com.")
+
+    await sync.setOtherAnswers([.init(), .init(), .init(), .init(events: [Self.set("cats")])])
+    await emoji.look(for: address, hints: [named])
+    #expect(await emoji.found(address)?.set?.emoji.count == 1)
+    #expect(await sync.queries.map(\.spec.relays) == [nil, nil, nil, nil, nil, nil, [named]])
+    // It is here now: nobody is asked again today.
+    await emoji.look(for: address, hints: [named])
+    #expect(await sync.queries.count == 7)
+  }
+
   /// With "My relays only" the second question has nobody to ask, by design. That says something of a set only when the
   /// first one was answered: relays that were silent are asked again with the sheet, and nothing is called missing.
   @Test func nobodyElseToAskIsNoAnswerWhenTheOwnRelaysWereSilent() async {

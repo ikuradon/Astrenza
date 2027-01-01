@@ -131,28 +131,10 @@ struct EmojiPicker: View {
     }
   }
 
-  /// How many the account has and since when it lists them, to be compared with another app, and what is missing of them.
   private var summary: some View {
-    Section {
-      VStack(alignment: .leading, spacing: 2) {
-        count.accessibilityIdentifier("emoji.count")
-        if emoji.notFound > 0 {
-          Text("\(emoji.notFound) sets were not found").accessibilityIdentifier("emoji.notFound")
-        }
-      }
-      .font(.footnote)
-      .foregroundStyle(.secondary)
-    }
-    .listRowSeparator(.hidden)
-    .listSectionSeparator(.hidden)
-  }
-
-  private var count: Text? {
-    let lists = emoji.lists
-    guard let time = lists.listedAt else { return nil }
-    let day = Date(timeIntervalSince1970: TimeInterval(time)).formatted(date: .numeric, time: .omitted)
-    if lists.setCount > 0 { return Text("\(lists.setCount) sets, \(lists.emojiCount) emoji, list of \(day)") }
-    return lists.emojiCount > 0 ? Text("\(lists.emojiCount) emoji, list of \(day)") : Text("List of \(day)")
+    Section { EmojiCount(emoji: emoji).font(.footnote).foregroundStyle(.secondary) }
+      .listRowSeparator(.hidden)
+      .listSectionSeparator(.hidden)
   }
 
   private struct Row: Identifiable {

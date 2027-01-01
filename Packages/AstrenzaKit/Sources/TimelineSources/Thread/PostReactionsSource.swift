@@ -11,6 +11,7 @@ public final class PostReactionsSource {
   /// refresh puts those with the most people first again.
   private var emoji: [ReactionEmoji] = []
   private var people: [ReactionEmoji: [PublicKey]] = [:]
+  private var sets: [ReactionEmoji: EventCoordinate] = [:]
   private var reposters: [PublicKey] = []
   /// The versions an opened article was shown in, the newest last. The store keeps only that one, so a tap reacts to
   /// it, while the others' reactions are to the version the page was opened with.
@@ -78,7 +79,10 @@ public final class PostReactionsSource {
       let given = mine.contains(emoji) ? posts.filter { own?.emoji(on: $0).contains(emoji) == true } : []
       let count = (people[emoji]?.count ?? 0) + (given.isEmpty ? 0 : 1)
       return count == 0
-        ? nil : .init(emoji: emoji, count: count, isOwn: !given.isEmpty, posts: given.isEmpty ? posts.suffix(1) : given)
+        ? nil
+        : .init(
+          emoji: emoji, count: count, isOwn: !given.isEmpty, posts: given.isEmpty ? posts.suffix(1) : given,
+          set: set(of: .reaction(emoji)))
     }
     let listed = Set(emoji)
     let chips = (emoji + mine.filter { !listed.contains($0) }).compactMap(chip)
@@ -90,6 +94,12 @@ public final class PostReactionsSource {
     (shown.quotes, shown.quotesAreCut) = (quotes, quotesAreCut)
     (shown.satoshis, shown.isCut, shown.picturesReady) = (satoshis, isCut, picturesReady)
     return shown
+  }
+
+  /// The set of emoji a custom one is from, as whoever reacted with it says.
+  func set(of part: PostReactionsPart) -> EventCoordinate? {
+    guard case .reaction(let emoji) = part, emoji.custom != nil else { return nil }
+    return sets[emoji] ?? emoji.custom?.setAddress.flatMap { $0.kind == EmojiList.setKind ? $0 : nil }
   }
 
   /// Everybody who did it, the account first.
@@ -119,6 +129,8 @@ public final class PostReactionsSource {
     let groups = read.reactions.groups
     let next = Dictionary(uniqueKeysWithValues: groups.map { ($0.emoji, $0.people.filter { $0 != me }) })
     if next != people { people = next }
+    let from = groups.reduce(into: [:]) { $0[$1.emoji] = $1.set }
+    if from != sets { sets = from }
     let known = sortsAgain ? [] : emoji
     sortsAgain = false
     let isKnown = Set(known)

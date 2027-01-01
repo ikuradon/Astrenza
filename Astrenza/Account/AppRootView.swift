@@ -142,6 +142,7 @@ struct AccountTabs: View {
     .environment(\.showSettings, ShowSettings { [tabs] in tabs.showSettings($0) })
     .environment(\.alerts, app.alerts)
     .presentsWriting(of: tabs.session.writer, isCovered: tabs.isShowingSettings) { tabs.showSettings($0) }
+    .presentsEmojiSets(of: tabs.session.writer, people: tabs.messages.people)
     .sheet(isPresented: $tabs.isShowingSettings) {
       SettingsView(app: app, tabs: tabs)
         .modifier(AppDialogs(app: app))

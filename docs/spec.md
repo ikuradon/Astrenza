@@ -525,6 +525,8 @@ reaction under an opened post.
     has the version another app wrote, and how many sets were not found.
   - A long press on a chip says who it was, and a tap on a name opens the profile. A tap on the reposts or the zaps
     lists everybody, one on the quotes the posts that quote it.
+  - Where a custom emoji says which set it is from, the long press has "Emoji set of …" too, with the name of whoever
+    made the set: it opens the set, which can be added there ("Custom emoji").
   - The same lists open from the menus of the post's row in every list, over it: "View reposts", "View reactions" and
     "View zaps".
 - Below it, every reply, oldest first, with replies to replies under the one they answer. Lines lead from a post to the
@@ -582,7 +584,7 @@ opens and at a pull. A muted or deleted quote does not count.
 The search takes the English and Japanese names of emoji, the names of the account's custom ones, and any emoji typed
 there, flags and skin tones too. A Japanese name is found before it is converted where Unicode has it in kana, and by a
 part of it; emoji of just that name come first. Of the custom ones, those of just that name come first too, then those
-whose name begins with it. The app does not change the emoji list.
+whose name begins with it.
 
 Each time the sheet opens the account's relays are asked whether the list is a newer one ("Relays and data"), since
 another app may have changed it a moment ago. A newer list shows as soon as it is there, and the sets it names are asked
@@ -1687,6 +1689,42 @@ The first thing after the first release. An account opened with an npub stays re
 - A list named "mute" of kind 30000, in which old apps kept muted people, is not offered.
 - A read-only account sees its lists and can make timelines of them, and changes none.
 
+## Custom emoji
+
+- "Custom emoji", on the account's page in Settings, has what every app offers the account when it reacts and writes: its
+  public emoji list (NIP-51, kind 10030).
+  - **The sets**, in the order of the list: the name, who made it, how many emoji it has and the first of them. A tap
+    opens the set, with all its emoji and their names.
+  - **"Single emoji"**, those the list names by themselves. Two of one name with different pictures are two.
+  - Above them how many there are and from which day the list is, as in the sheet to choose one.
+- **A set that was not found stands there too**, with the relays that were asked for it, and can be left like any other.
+  So does one that its maker deleted.
+- A set is left with a swipe or with "Edit", which drags the sets into another order as well, or with "Remove set" on its
+  page. Single emoji are removed the same way.
+- **A set is added by its address** (`naddr1…`), which opens it first: its emoji, who made it, and "Add set". From a
+  reaction it opens over the post ("Post detail").
+- **A change never overwrites what another app wrote.** It is made as with "Lists": only on the newest version, asked for
+  at that moment, and not at all when too few relays answer. Then what was changed stands there as before, and the page
+  says why. Tags the app does not know and the private part stay as they are, each in its place.
+- A set or an emoji the sheet does not offer says so: beyond 200 sets, or 10,000 emoji together ("Post detail").
+
+**Chosen here:**
+
+- Each change counts at once, without a Save, as with the lists of people. What is changed while "Edit" is on is one
+  change, made when it is turned off or the page is left; what is changed while another change is on its way goes with the
+  next one.
+- A new set comes last. The relay named with it in the list is one its maker writes to, never the one where it happened
+  to be found: everybody can read the list, and would learn from it what the phone asks.
+- A set of an address is looked for where its maker writes, then on the account's own read relays, and then on up to
+  three relays that the address names, unless "Ask relays named in posts" is off or only the account's own relays are
+  read. One that was not found is looked for again each time its page opens. "Add set" comes once the set is there.
+- The sets of several people are asked for together, and the app does not know then which relay was asked for which of
+  them. So the list names the account's own relays and says "the relays of its maker"; the set's page, which asks for that
+  one alone, names them all.
+- The menus of posts and profiles have no entry for emoji. Somebody who reacted is told nothing when their set is added.
+- A read-only account sees all of it and changes nothing.
+- Emoji another app put into the private part of the list are not shown, and a line says so.
+
 ## Mutes
 
 - People, words, hashtags and regular expressions can be muted, each for 6 hours, 1 day, 1 week, 1 month or for good.
@@ -2209,8 +2247,8 @@ below the one for the whole app, since one looks for all of it in one place.
   drags them into the order in which Home's menu lists them too, and removes one.
 - **An account's page**: "Edit profile", "Private key or signer", "Your relays", "Message relays", "Reading and
   data" (where posts are read from, how many relays, mobile data mode, the bootstrap relays), "Mutes and spam",
-  "Timelines", "Preview server", "Upload server", "Wallet and zaps", and "Remove from this device". The page of an
-  account that is not shown has "Show this account" and the removal.
+  "Timelines", "Custom emoji", "Preview server", "Upload server", "Wallet and zaps", and "Remove from this device". The
+  page of an account that is not shown has "Show this account" and the removal.
 - **General**: "Display", "App icon", "Tabs", "Notifications" (with a page for each account, whether it is shown or not),
   "Writing posts" (the reminder to describe pictures), "Gestures and feedback", "Links", "Language", "Storage" and "Data
   use".
@@ -2220,7 +2258,7 @@ below the one for the whole app, since one looks for all of it in one place.
   of the upload server, wait for Save: "Reading and data", "Your relays", "Message relays" and "Upload server". Going
   back or closing the settings keeps it, and "Not saved" stands on the row that leads there and on the account's row,
   until it is saved or taken back. Save also adds the address of a relay that was typed and not added yet. "Your lists", under "Timelines", are the exception: each change there is published at
-  the tap, as everywhere else ("Lists"), and only a new name has its Save.
+  the tap, as everywhere else ("Lists"), and only a new name has its Save. So are those under "Custom emoji".
 - **What is wrong is said where one looks first**: a signer that does not answer, a preview server that fails, no relay
   list, on the account's row and on the row of the page that mends it.
 - Where the app says that something is missing, "Open Settings" opens the page where it is entered. Back leads from
@@ -2234,9 +2272,9 @@ below the one for the whole app, since one looks for all of it in one place.
 - The settings open on their first page, whatever page they were closed on. With two accounts of the same name the short
   key stands below it.
 - "Timelines" are on the account's page, since each account has its own, and with them "Your lists". The row stands apart
-  from those that are "only on this device": the lists are public. The same page opens from Home's menu. What is typed
-  into the form of a timeline or as the name of a list is dropped when one goes back without its Save, there as here:
-  these are no settings.
+  from those that are "only on this device": the lists are public. "Custom emoji" stands beside it for the same reason.
+  The page "Timelines" opens from Home's menu too. What is typed into the form of a timeline or as the name of a list is
+  dropped when one goes back without its Save, there as here: these are no settings.
 - Another account opened while something is not saved loses it, as closing the app does.
 
 ### Display

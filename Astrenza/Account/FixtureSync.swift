@@ -249,6 +249,10 @@ import TimelineSources
       let isSilent =
         !askedForReplies && spec.kinds.contains(1) && spec.tags["e"]?.contains(FixtureTimeline.reposted.id.hex) == true
       if isSilent { askedForReplies = true }
+      // Two relays say what they have of a set of emoji, which are named when it is nothing.
+      if spec.kinds.contains(EmojiList.setKind) {
+        continuation.yield(.answered(RelayAnswers(answered: Set(FixtureData.relays.prefix(2)))))
+      }
       let silent = QueryPartialReason.stopped(RelayURL("wss://silent.example.com"), .stalled(.unreachable))
       continuation.yield(.ended(isSilent ? .partial([silent]) : .complete))
       return stream

@@ -8,10 +8,14 @@ public struct PostReactions: Hashable, Sendable {
     public let emoji: ReactionEmoji
     /// The last to react first.
     public let people: [PublicKey]
+    /// The set of emoji it is from, as the first of them says who names one.
+    public let set: EventCoordinate?
 
     public var id: String { emoji.id }
 
-    public init(emoji: ReactionEmoji, people: [PublicKey]) { (self.emoji, self.people) = (emoji, people) }
+    public init(emoji: ReactionEmoji, people: [PublicKey], set: EventCoordinate? = nil) {
+      (self.emoji, self.people, self.set) = (emoji, people, set)
+    }
   }
 
   /// The emoji of the most people first, then the heart, then the one that came first.
@@ -41,6 +45,7 @@ public struct PostReactions: Hashable, Sendable {
     }
     var people: [ReactionEmoji: [PublicKey]] = [:]
     var emoji: [ReactionEmoji] = []
+    var sets: [ReactionEmoji: EventCoordinate] = [:]
     var reposters: [PublicKey] = []
     var seen: Set<Act> = []
     for event in events.sorted(by: { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) })
@@ -57,6 +62,9 @@ public struct PostReactions: Hashable, Sendable {
       }
       if people[reaction] == nil { emoji.append(reaction) }
       people[reaction, default: []].append(event.pubkey)
+      if sets[reaction] == nil, let set = reaction.custom?.setAddress, set.kind == EmojiList.setKind {
+        sets[reaction] = set
+      }
     }
     self.reposters = reposters.reversed()
     let places = Dictionary(uniqueKeysWithValues: emoji.enumerated().map { ($1, $0) })
@@ -65,7 +73,8 @@ public struct PostReactions: Hashable, Sendable {
       if (lhs.emoji == .heart) != (rhs.emoji == .heart) { return lhs.emoji == .heart }
       return places[lhs.emoji, default: 0] < places[rhs.emoji, default: 0]
     }
-    groups = emoji.map { Group(emoji: $0, people: people[$0, default: []].reversed()) }.sorted(by: isBefore)
+    groups = emoji.map { Group(emoji: $0, people: people[$0, default: []].reversed(), set: sets[$0]) }
+      .sorted(by: isBefore)
   }
 
   private struct TakenBack: Hashable {

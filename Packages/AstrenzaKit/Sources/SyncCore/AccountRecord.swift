@@ -10,6 +10,8 @@ public enum AccountRecord: Int, Hashable, Sendable {
   /// The posts it bookmarked (NIP-51).
   case bookmarks = 10_003
   case relays = 10_002
+  /// Its custom emoji, and the sets of them it chose (NIP-51).
+  case emoji = 10_030
   /// Where it takes direct messages (NIP-17).
   case messageRelays = 10_050
 }

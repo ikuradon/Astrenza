@@ -54,6 +54,8 @@ final class AccountWriter {
   /// The sheet with who reacted to a post, and the one with the emoji to react with.
   var reacting: ReactionSheet? { didSet { if reacting != nil { isReactionSheetOpen = true } } }
   var choosingEmoji: EmojiRequest? { didSet { if choosingEmoji != nil { isReactionSheetOpen = true } } }
+  /// The set of custom emoji that is open over the tabs.
+  var showingEmojiSet: EmojiSetAddress?
   /// Until it has closed.
   @ObservationIgnored private var isReactionSheetOpen = false
   /// Opens a list of a post; nil where nothing shows one (`AccountTabsModel`).
@@ -83,6 +85,7 @@ final class AccountWriter {
   @ObservationIgnored let wallet: WalletModel
   /// The account's custom emoji.
   @ObservationIgnored private(set) lazy var emoji = AccountEmoji(writer: self)
+  @ObservationIgnored private(set) lazy var emojiList = EmojiListModel(writer: self)
   /// The account's lists of people.
   @ObservationIgnored private(set) lazy var lists = PeopleListsModel(writer: self)
   @ObservationIgnored let backend: any AccountBackend
@@ -245,6 +248,7 @@ final class AccountWriter {
     let isSheetOpen =
       composing != nil || sharing != nil || zapping != nil || zapSheet != nil || isReactionSheetOpen || isEditingProfile
       || showingRelays != nil || showingEvent != nil || lists.choosing != nil || naming != nil
+      || showingEmojiSet != nil
     if isSheetOpen { laterProblem = new } else { problem = new }
   }
 

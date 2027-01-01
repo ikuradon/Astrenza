@@ -20,7 +20,7 @@ extension AccountWriter {
     (composing, isEditingProfile, zapping, lists.choosing) = (nil, false, nil, nil)
     (showingRelays, showingEvent, choosingEmoji, reacting) = (nil, nil, nil, nil)
     (sharing, translating, reposting, deleting, discarding, mutes.notice) = (nil, nil, nil, nil, nil, nil)
-    (unfollowing, naming) = (nil, nil)
+    (unfollowing, naming, showingEmojiSet) = (nil, nil, nil)
   }
 }
 

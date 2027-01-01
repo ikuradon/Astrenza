@@ -105,6 +105,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | person, people | ユーザ, 人 | 「ユーザ」 in headings and labels, 「人」 in sentences |
 | a name of one's own for somebody, "Give a name" | ニックネーム, ニックネームを付ける | 「名前」 is the one they chose, which everybody sees |
 | custom emoji | カスタム絵文字 | |
+| set (of custom emoji), who made it | セット, 作者 | by itself 「絵文字セット」; emoji of no set: セット以外の絵文字 |
 | hashtag | ハッシュタグ | |
 | mention (a person in a post) | メンション | the tab "Mentions" is 通知 |
 | settings | 設定 | |

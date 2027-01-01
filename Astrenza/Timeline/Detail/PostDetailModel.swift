@@ -78,6 +78,7 @@ final class PostDetailModel {
     rows.refreshAction = { [weak self] pull in await self?.refresh(until: pull) ?? false }
     rows.askAgain = { [weak self] in self?.askAgain() }
     rows.openReactions = { [weak self] in self?.openReactions(at: $0) }
+    rows.openEmojiSet = { [weak session] in session?.writer.showingEmojiSet = EmojiSetAddress(set: $0) }
   }
 
   convenience init(session: AccountSession, post: EventID, people: PostPeopleStart? = nil) {

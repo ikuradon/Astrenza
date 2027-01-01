@@ -152,4 +152,6 @@ public enum PostThreadAction: Hashable, Sendable {
   case showPeople(PostReactionsPart)
   /// Another emoji to react with.
   case chooseReaction
+  /// The set of emoji a reaction is from.
+  case showEmojiSet(EventCoordinate)
 }

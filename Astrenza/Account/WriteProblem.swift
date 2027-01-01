@@ -161,6 +161,8 @@ enum WriteProblem: Error, Hashable {
       String(localized: "Your relays did not say what your newest list of pinned posts is, so it was not changed.")
     case .bookmarks:
       String(localized: "Your relays did not say what your newest bookmarks are, so they were not changed.")
+    case .emoji:
+      String(localized: "Your relays did not say what your newest list of custom emoji is, so it was not changed.")
     case .relays:
       String(localized: "Your relays did not say what your newest relay list is, so it was not changed.")
     case .messageRelays:

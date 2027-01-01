@@ -52,6 +52,26 @@ struct EmojiListsTests {
     #expect(lists.matching("e61_99", most: 5).map(\.content) == [":e61_99:"])
   }
 
+  /// A page shows every set of the list in the list's order, also one that is not here. Over the total a set offers what
+  /// there is room for, or nothing.
+  @Test func everySetOfTheListHasItsPlace() {
+    let sizes = Array(repeating: 1_000, count: 9) + [990, 20, 3]
+    let sets = sizes.enumerated().map { number, size in
+      Self.set("set-\(number)", 100, (0..<size).map { "e\(number)_\($0)" }, title: "Set \(number)")
+    }
+    let places = ["gone"] + sizes.indices.map { "set-\($0)" } + ["also-gone"]
+    let list = Self.me.sign(
+      createdAt: 100, kind: 10_030, tags: [Self.emoji("wave")] + places.map { ["a", Self.address($0)] },
+      content: "a private part")
+    let lists = EmojiLists(list: list, sets: sets.reversed())
+    #expect(lists.named.map(\.address.identifier) == places && lists.hasPrivatePart)
+    #expect(lists.named.first?.kept == nil && lists.named.last?.kept == nil)
+    let kept = lists.named.compactMap(\.kept)
+    #expect(kept.map(\.count) == sizes && kept.map(\.offered) == Array(sizes.prefix(10)) + [9, 0])
+    #expect(kept[10].title == "Set 10" && kept[10].first.first?.content == ":e10_0:" && kept[10].first.count == 8)
+    #expect(lists.emojiCount == 10_000 && lists.sections.count == 12)
+  }
+
   /// Among many whose names contain the word, the emoji that is called just that comes first.
   @Test func theOwnEmojiAreFoundByTheirNames() {
     let list = Self.me.sign(
