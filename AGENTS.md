@@ -125,11 +125,11 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   row, a timeline narrowed for a moment (`HomeTimelineModel+Narrowed.swift`); `Timeline/Profile/`: a profile's model
   and rows (its lists are the home source over one author, with its header, pinned post and end row; its banner and
   avatar, `ProfileTop`, are no rows), the list of the other pinned posts, the people somebody follows, the account's
-  bookmarks and reactions (`Collected/`), and a hashtag's list, the same model over a hashtag; `Timeline/Detail/`: a post's detail, the timeline list over `TimelineSources`' `PostThreadRows`, and what
-  asks the relays as `SyncCore`'s `ConversationWalk` says, and the list of its quotes (`PostQuotesModel`);
-  `Timeline/Search/`: the Search tab, a SwiftUI list over `SearchSource`, and the same view over a profile or Home for
-  that list alone (`SearchedList`); `Timeline/`: the synthetic `TimelineStore`
-  and its `TimelineMutation`.
+  bookmarks and reactions (`Collected/`), and a hashtag's list, the same model over a hashtag; `Timeline/Detail/`: a
+  post's detail, the timeline list over `TimelineSources`' `PostThreadRows`, and what asks the relays as `SyncCore`'s
+  `ConversationWalk` says, and the list of its quotes (`PostQuotesModel`); `Timeline/Search/`: the Search tab, a
+  SwiftUI list over `SearchSource`, and the same view over a profile or Home for that list alone (`SearchedList`);
+  `Timeline/`: the synthetic `TimelineStore` and its `TimelineMutation`.
 - `Timeline/Harness/`, `Timeline/Probe/`: the spike harness, the anchor probe and the home replay, started by launch
   arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`). They, `Timeline/Naive/`,
   `Timeline/SwiftUI/` (the other lists the spike compared; the naive one is the probe's negative control) and the

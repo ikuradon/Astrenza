@@ -65,9 +65,7 @@ struct CollectedPostsView: View {
   @ViewBuilder private var remarks: some View {
     VStack(alignment: .leading, spacing: 8) {
       if isBookmarks, !model.source.posts.isEmpty { Text("Everybody can see your bookmarks.") }
-      if model.source.hidesSome {
-        Label("Private bookmarks from other apps are not shown.", systemImage: "lock")
-      }
+      if model.source.hidesSome { Text("Private bookmarks from other apps are not shown.") }
       if model.source.notShown > 0 {
         Text("\(model.source.notShown) posts are not shown: no relay had them, or Astrenza cannot draw them.")
       }

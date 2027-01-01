@@ -331,9 +331,9 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
   even steps from the text's left edge to the right one, and under the opened post of a detail where they are under every
   other. The zap's place is empty for somebody who cannot be zapped and on the account's own posts.
 - **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Bookmark, Copy address,
-  Open in browser, View quotes, View reposts, View reactions, View zaps (for somebody who can be zapped), View details (not where
-  they are open already), and at its end Mute, or Pin to profile and Delete post on one's own. While a post is sent, a
-  ring around "…" shows how many relays took it (see "How a post went out").
+  Open in browser, View quotes, View reposts, View reactions, View zaps (for somebody who can be zapped), View details
+  (not where they are open already), and at its end Mute, or Pin to profile and Delete post on one's own. While a post is
+  sent, a ring around "…" shows how many relays took it (see "How a post went out").
 - **Bookmark** puts the post into the account's public list of bookmarks (NIP-51, kind 10003), the one other apps show
   too, and "Remove bookmark" takes it out. It stands in the menu of the heart as well. The menus say at once what was
   tapped. The list may be another app's: it is read from the relays before every change, without their answer nothing is
@@ -1044,8 +1044,8 @@ The first thing after the first release. An account opened with an npub stays re
   why.
 - A long press on a button offers: on reply, the conversation; on repost, View quotes and View reposts, then Quote and
   Repost; on the heart, View reactions, then the reaction, the sheet with all emoji, which marks those one reacted
-  with, and Bookmark; on the zap, View zaps, then the amounts, each of which opens the zap sheet with that amount; on share, Copy
-  address, Copy text and Open in browser.
+  with, and Bookmark; on the zap, View zaps, then the amounts, each of which opens the zap sheet with that amount; on
+  share, Copy address, Copy text and Open in browser.
 - With another account on the device that can sign, the long presses on reply, repost and the heart have "Reply from …",
   "Repost from …" and "React from …" for each such account, above what the account shown can do. The account shown stays
   the shown one, and its buttons say nothing of it. It only adds: what the other account did is taken back on that
