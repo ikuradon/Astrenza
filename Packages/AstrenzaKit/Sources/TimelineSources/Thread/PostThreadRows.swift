@@ -371,7 +371,8 @@ extension PostThreadRows {
   /// `row` as the list draws it over `shown`: with the quote card it has while another one waits.
   private func asDrawn(_ row: PostThreadRow, over shown: PostThreadRow, in id: TimelineRowID) -> PostThreadRow {
     let waited = keptQuotes.remove(id) != nil
-    guard let post = row.post, let before = shown.post, post.changesQuote(of: before), isOnScreen(id),
+    // A long conversation has few rows on the screen: the others are not laid out for this.
+    guard isOnScreen(id), let post = row.post, let before = shown.post, post.changesQuote(of: before),
       waited || HomePost.isReadBelowItsTop(rowPlacement?.rulerOffset(of: id))
     else { return row }
     keptQuotes.insert(id)
