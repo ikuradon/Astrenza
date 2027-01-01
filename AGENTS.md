@@ -22,6 +22,9 @@ had no way to read a long post to its end. So:
   or misplace posts, leak data or crash. No test for a state the app cannot reach, no mutants, replay paths or checker
   rules for new code. A bug fix comes with a test that failed before it. Existing tests stay, and are changed or
   deleted when the behaviour they describe is no longer wanted.
+- **A screen test is the last resort.** A unit test costs milliseconds, a screen test half a minute on every run from
+  then on. Write one only for what a finger and a real layout can show: a place that holds, a gesture, a keyboard, a
+  sheet, the order in which things open. Texts, switches and looks belong to unit tests.
 - **One review, one round of fixes.** Fix what loses data, crashes, moves the post being read or breaks a line of the
   spec. Put the rest in the pull request under "Known limits".
 - **The timeline's test tools are frozen**: the probe, the gate, the strict checkers and the replay get no new
@@ -155,14 +158,21 @@ make test-package               # swift test in Packages/AstrenzaKit (macOS); a 
 make test-app TEST_ONLY=AstrenzaTests/SomeSuite   # app unit tests, one suite; TEST_SKIP excludes one
 make check                      # lint, package tests, app unit tests without the slow timeline suites
 make test-timeline              # the slow timeline suites, with the checks of their own tools (not in CI)
-make test-ui                    # UI tests
+make test-smoke                 # a short round through the whole app: some six minutes
+make test-ui                    # all screen tests, about three hours
 make test-scripts               # tests of the scripts
 make check-release-symbols      # the Release app contains no test or debug module
 make gate-local DESTINATION='platform=iOS Simulator,id=<UDID>'   # the live timeline gate, 21 to 38 minutes
 ```
 
-While working, run the suites your change touches. Before a pull request: `make lint`, `make test-package` and the app
-suites it touches. Then open the app and look at what you changed.
+What runs when:
+
+- **While building**: the unit tests, of the package and the app, of what you touch. A screen test only when it is new,
+  once the change is done.
+- **Before a pull request**: `make check` (about ten minutes), the change's own screen tests and `make test-smoke`. Then
+  open the app and look at what you changed.
+- **Once a day** on the newest branch, and before a release: `make test-ui`. What fails there is mended in the next
+  branch.
 
 `make gate-local` runs **once per pull request, and only when `Timeline/Collection` changes how rows are placed**
 (anchoring, compensation, the momentum hold, restore). `GATE_SEEDS=1-5` is enough. Its summary goes into the pull
