@@ -30,7 +30,7 @@ struct AccountSwitcher: View {
           // Most switches are done before it shows.
           .animation(.default.delay(0.3), value: app.changing)
           .landingPlaceOfOwnPlanet()
-          .overlay { TouchSign { drawn.menuOpens() } }
+          .overlay { TouchSign { _ in drawn.menuOpens() } }
           .accessibilityElement()
           .accessibilityLabel("Accounts")
       }

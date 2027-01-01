@@ -210,6 +210,10 @@ Every change that moves rows goes through the container's batches. The rules (de
   UIKit scrolls a covered list to its top all the same at a tap on the status bar, which `CoveredLists` prevents.
   A web page over the app is `fullScreen`, and so never presented over the app's own screen, which that style takes out
   of its window: it has a window of its own (`PageWindow`, decision 0015). The lists under it take no such tap.
+- **A long press can arrive as a tap.** While the main thread is busy under a resting finger, iOS tells of its coming and
+  its going at once: no menu opens, and the button's action runs, however long the finger lay there. So a button of a
+  row that writes at a tap, without a question or a sheet, asks `RowPress.wasLong` first (the heart, a reaction's chip,
+  "Try again").
 - **A view that goes with a row but is none** (a profile's banner and avatar, `ProfileTop`) is placed when the collection
   view lays out, from the row's place, and never from `scrollViewDidScroll`, which says nothing of a compensation.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and

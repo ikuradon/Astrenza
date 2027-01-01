@@ -511,6 +511,8 @@ tap on a lifted heart does not react. What is open already, and a button that li
   that it loads, with how much is there and a button that ends it, then that it was copied or saved, or why not.
 - **Nothing is asked of a relay for a long press.** What a card says is what the device has at that moment; only the
   pictures on it are loaded, the usual way.
+- **A finger that rested on a button never reacts or sends**, also when the iPhone was too busy to open the menu. Then
+  nothing happens, and one presses again.
 
 **Chosen here:**
 

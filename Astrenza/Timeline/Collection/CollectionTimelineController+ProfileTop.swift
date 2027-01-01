@@ -10,6 +10,7 @@ final class TimelineCollectionView: UICollectionView {
 
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
     touched()
+    RowPress.begins(event)
     return super.hitTest(point, with: event)
   }
 

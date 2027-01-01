@@ -23,6 +23,7 @@ struct PostReactionsRow: View {
       ForEach(reactions.chips) { chip in
         let part = PostReactionsPart.reaction(chip.emoji)
         ReactionChip(part: part, isOwn: chip.isOwn, tint: .accentColor) {
+          guard !RowPress.wasLong else { return }
           if writer?.canWrite == true { taps += 1 }
           for post in chip.posts { Task { [writer] in await writer?.toggleReaction(to: post, with: chip.emoji) } }
         } label: {

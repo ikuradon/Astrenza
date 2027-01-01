@@ -74,20 +74,3 @@ private struct DrawnMenu: ViewModifier {
     }
   }
 }
-
-/// Says that a finger came down on the label it lies over, and takes no touch.
-struct TouchSign: UIViewRepresentable {
-  let touched: () -> Void
-
-  final class SignView: UIView {
-    var touched: () -> Void = {}
-
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-      if bounds.contains(point) { touched() }
-      return nil
-    }
-  }
-
-  func makeUIView(context: Context) -> SignView { SignView() }
-  func updateUIView(_ view: SignView, context: Context) { view.touched = touched }
-}

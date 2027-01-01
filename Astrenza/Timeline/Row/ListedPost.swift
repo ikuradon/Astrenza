@@ -54,5 +54,6 @@ private struct ListedPostActions: ViewModifier {
     content
       .environment(\.timelineRowActions, actions)
       .background { ListedPostMenus(writer: writer, actions: actions).accessibilityHidden(true) }
+      .overlay { TouchSign { RowPress.begins($0) }.accessibilityHidden(true) }
   }
 }

@@ -79,7 +79,7 @@ private struct ComposerAccountMenu<Label: View>: View {
       }
     } label: {
       label.opacity(model.author.isChanging ? 0.4 : 1).animation(.default.delay(0.3), value: model.author.isChanging)
-        .overlay { TouchSign { drawn.menuOpens() } }
+        .overlay { TouchSign { _ in drawn.menuOpens() } }
     }
     .drawsPictures(drawn, of: model.author.choices, from: pictures)
     .menuStyle(.button)
