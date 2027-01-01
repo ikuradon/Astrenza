@@ -15,8 +15,12 @@ extension XCUIElement {
   func looks(for timeout: TimeInterval, _ isSo: () -> Bool) -> Bool {
     if isSo() { return true }
     let end = Date(timeIntervalSinceNow: timeout)
+    // Each look is work for the process that owns the element. The home screen of a phone that was just started did
+    // nothing else when it was asked ten times a second, and no notification came for as long as the test waited.
+    var pause = 0.1
     while Date.now < end {
-      RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+      RunLoop.current.run(until: Date(timeIntervalSinceNow: pause))
+      pause = min(pause * 1.5, 1)
       guard isSo() else { continue }
       // What came meanwhile may still move. A tap waits for the end of that, but reading a frame does not.
       RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
