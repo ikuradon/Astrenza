@@ -18,4 +18,43 @@ struct MessagePeopleTests {
     #expect(people.title(of: group, named: "Lunch \u{202E}yadot") == "Lunch \u{FFFD}yadot")
     for name in ["\u{200B}", "\u{2060} \u{3164}", "\u{202E}"] { #expect(people.title(of: group, named: name) == names) }
   }
+
+  /// Each row of a long list asks for its own picture as it comes up, and no row asks for those of the others again.
+  @Test func aPictureThatDidNotComeIsNotAskedForByEveryRow() async throws {
+    let world = try MessagesHarness()
+    let sites = PictureSites()
+    let people = MessagePeople(session: world.session, images: sites.cache())
+    let shown = (0..<12).map { TestSigner(label: "message-people-\($0)") }
+    let addresses = shown.indices.map {
+      $0.isMultiple(of: 2) ? "https://media.example.com/\($0).png" : "https://gone.example.com/\($0).png"
+    }
+    try world.keep(zip(shown, addresses).map(profile))
+    for (person, address) in zip(shown, addresses) {
+      people.show([person.publicKey])
+      await eventually { sites.asked[address] != nil && people.pictures.loading.isEmpty }
+    }
+    #expect(sites.asked == Dictionary(uniqueKeysWithValues: addresses.map { ($0, 1) }))
+  }
+
+  /// The model lives as long as the account's tabs, and somebody can follow thousands.
+  @Test func aLongListKeepsThePicturesShownLast() async throws {
+    let world = try MessagesHarness()
+    let people = MessagePeople(session: world.session, images: PictureSites().cache())
+    let shown = (0..<130).map { TestSigner(label: "message-people-\($0)") }
+    let addresses = shown.indices.map { "https://media.example.com/\($0).png" }
+    try world.keep(zip(shown, addresses).map(profile))
+    people.show([shown[0].publicKey])
+    await eventually { people.pictures.ready == 1 }
+    people.show(shown.dropFirst().map(\.publicKey))
+    await eventually { people.pictures.ready == shown.count }
+    #expect(people.pictures.loaded.count == 100 && people.pictures.loaded[addresses[0]] == nil)
+    // Its row comes up again.
+    people.show([shown[0].publicKey])
+    await eventually { people.pictures.loading.isEmpty }
+    #expect(people.pictures.loaded[addresses[0]] != nil)
+  }
+
+  private func profile(of person: TestSigner, with picture: String) -> Event {
+    person.sign(createdAt: 1_700_000_000, kind: 0, tags: [], content: #"{"picture":"\#(picture)"}"#)
+  }
 }

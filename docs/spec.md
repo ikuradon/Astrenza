@@ -731,8 +731,10 @@ stands in the field of "Give a name", with a line that says where it is from, an
 names cannot be read, none is saved over them. A notification has the name on a locked screen too.
 
 The list of followed people begins with whoever was followed last. It shows who they were when it was opened: somebody
-unfollowed there stays until the list is opened again. "Share" gives the address other apps open (`nostr:nprofile1…`),
-with a relay where the person is found; "Copy npub" the key alone.
+unfollowed there stays until the list is opened again. A picture that did not come is asked for again after five minutes
+at the earliest, when its row comes up, and not with every row that does; so it is in the lists of people and in
+messages. "Share" gives the address other apps open (`nostr:nprofile1…`), with a relay where the person is found;
+"Copy npub" the key alone.
 
 Bookmarks tapped quickly one after the other are written together, as one change, and go out like any other list; "Not
 sent" in Settings has one no relay took. The two lists grow by twenty posts at a time at their end. Each twenty waits up
