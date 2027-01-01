@@ -29,11 +29,11 @@ struct HomeNoteCardTests {
     case .quote:
       return HomePost(
         id: HomeFixtures.event(poster, 100).id, author: poster, createdAt: 100, text: "look",
-        quote: noteID, card: card)
+        quote: .id(noteID), card: card)
     case .repost:
       return HomePost(
         id: HomeFixtures.event(poster, 100, kind: 6).id, author: poster, createdAt: 100, text: "",
-        body: .repost(target: noteID, targetAuthor: named, post: body), card: card)
+        body: .repost(target: .id(noteID), targetAuthor: named, post: body), card: card)
     }
   }
 
@@ -52,7 +52,7 @@ struct HomeNoteCardTests {
     let post = Self.post(kind, .notFound)
     #expect(try #require(HomeNoteCardContent.card(of: post, display: display)).load == nil)
     display.mobileData = true
-    #expect(try #require(HomeNoteCardContent.card(of: post, display: display)).load == Self.noteID)
+    #expect(try #require(HomeNoteCardContent.card(of: post, display: display)).load == .id(Self.noteID))
     display.ownRelaysOnly = true
     #expect(HomeNoteCardContent.card(of: post, display: display)?.status.text == "Not found on your relays")
   }
@@ -76,7 +76,7 @@ struct HomeNoteCardTests {
     HomeNoteCardContent.tapLoad(Self.content(.quote, .notFound), actions: actions)
     #expect(sent.actions.isEmpty)
     HomeNoteCardContent.tapLoad(Self.content(.repost, .failed, mobileData: true), actions: actions)
-    #expect(sent.actions == [.load(.note(Self.noteID))])
+    #expect(sent.actions == [.load(.note(.id(Self.noteID)))])
   }
 
   /// A quote's small card keeps the button's slot in every state: blank when no button shows, the button drawn there

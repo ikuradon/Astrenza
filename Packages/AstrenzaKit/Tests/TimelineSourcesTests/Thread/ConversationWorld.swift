@@ -48,7 +48,7 @@ final class ConversationWorld {
   }
 
   func read() async throws -> [ConversationWalk.Command] {
-    source.take(try await feed.read(opened, limit: walk.limit))
+    source.take(try await feed.read(.id(opened), limit: walk.limit))
     return source.stored.map { walk.handle(.stored($0), now: now) } ?? []
   }
 
@@ -59,7 +59,7 @@ final class ConversationWorld {
     while true {
       guard !commands.isEmpty else {
         guard let wake = walk.wake else {
-          return source.lookupEnded(NoteLookupResult(failed: Set(walk.leftOut)))
+          return source.lookupEnded(NoteLookupResult(failed: Set(walk.leftOut.map(PostName.id))))
         }
         now = max(now, wake)
         commands = walk.handle(.tick, now: now)
@@ -76,7 +76,7 @@ final class ConversationWorld {
         lookups.append(ids)
         let found = (own.events + inboxes.values.flatMap(\.events) + elsewhere).filter { ids.contains($0.id) }
         store.add(found)
-        source.lookupEnded(NoteLookupResult(notFound: Set(ids).subtracting(found.map(\.id))))
+        source.lookupEnded(NoteLookupResult(notFound: Set(ids.map(PostName.id)).subtracting(found.map(\.postName))))
         commands += try await read()
         commands += walk.handle(.lookedUp(lookup), now: now)
       case .learn(let people):

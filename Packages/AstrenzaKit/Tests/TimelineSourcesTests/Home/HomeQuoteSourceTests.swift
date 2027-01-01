@@ -73,6 +73,30 @@ struct HomeQuoteSourceTests {
     }
   }
 
+  /// A newer version of the article a card shows has other words: the row declares that like the card's arrival, and it
+  /// waits while the list moves under a finger's momentum.
+  @Test func anArticleThatChangesDeclaresItsQuotesHeightChange() {
+    func article(_ second: Int64, _ title: String) -> Event {
+      Fix.event(carol, second, kind: PostKinds.article, tags: [["d", "a"], ["title", title]], content: "text")
+    }
+    let address = EventCoordinate(kind: PostKinds.article, pubkey: carol, identifier: "a").description
+    let quoting = Fix.event(alice, 100, tags: [["q", address]], content: "quoting")
+    let (source, recorder) = makeSource([quoting, Fix.event(bob, 90)])
+    for version in [article(50, "One line"), article(200, "A title that goes on for more than one line of the card")] {
+      let hold = FakeHold()
+      (hold.decelerating, hold.band) = (true, Set(ids([quoting])))
+      source.growthHold = hold
+      recorder.tick(source)
+      let before = recorder.batches.count
+      source.receive([version])
+      recorder.tick(source)
+      #expect(since(before, recorder).allSatisfy { $0.heightChanges.isEmpty })
+      hold.decelerating = false
+      recorder.tick(source)
+      #expect(since(before, recorder).flatMap(\.heightChanges.keys) == ids([quoting]))
+    }
+  }
+
   /// A reply says nothing of the muted person it answers: not while their post is looked for, nor when it is not found.
   /// Their name comes and goes with the mute.
   @Test func aReplyToAMutedPersonDoesNotNameThem() {
@@ -92,7 +116,7 @@ struct HomeQuoteSourceTests {
     source.start([reply], context: [profile], cut: false)
     recorder.tick(source)
     #expect(answered?.card.state == .loading && answered?.author == nil && answered?.name == nil)
-    source.receive(resolved: [.notes(notFound: [parent.id], failed: [])])
+    source.receive(resolved: [.notes(notFound: [parent.postName], failed: [])])
     recorder.tick(source)
     #expect(answered?.card.state == .notFound && answered?.name == nil)
     source.setMutes(rules([], 2))
@@ -126,7 +150,7 @@ struct HomeQuoteSourceTests {
     let second = quote(of: failing, at: 95)
     let (source, recorder) = makeSource([first, second])
     let before = recorder.batches.count
-    source.receive(resolved: [.notes(notFound: [missing.id], failed: [failing.id])])
+    source.receive(resolved: [.notes(notFound: [missing.postName], failed: [failing.postName])])
     recorder.tick(source)
     let after = since(before, recorder)
     #expect(after.contains { $0.updatedIDs.contains(ids([first])[0]) })
@@ -362,6 +386,6 @@ extension HomeQuoteSourceTests {
     let post = try #require(home.post(quoting.id))
     #expect(HomeTimelineSource.noteHints(of: [post]).isEmpty)
     let jobs = post.resolveJobs(ready: { _, _ in false }, loadable: HomeTimelineSource.isLoadable)
-    #expect(!jobs.contains(.note(nested.id)))
+    #expect(!jobs.contains(.note(nested.postName)))
   }
 }

@@ -48,6 +48,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | reply, reply to | 返信, 返信先 | |
 | repost | リポスト | |
 | quote | 引用 | |
+| article (NIP-23) | 記事 | never 長文 |
 | reaction, react | リアクション, リアクションする | with an emoji, and what is said of all of them |
 | like (noun and verb) | いいね, いいねする | only a plain like, the heart: 「%@さんがいいね」 |
 | conversation | 会話 | |

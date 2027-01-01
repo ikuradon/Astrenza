@@ -26,9 +26,9 @@ struct HomeRepostSourceTests {
     _ = home.start([shared], context: [target], cut: false)
     let post = try #require(home.post(shared.id))
     let hints = HomeTimelineSource.noteHints(of: [post])
-    #expect(Array(hints.keys) == [quoted.id])
-    #expect(hints[quoted.id]?.author == dave)
-    #expect(hints[quoted.id]?.referencing == [target.id])
+    #expect(Array(hints.keys) == [quoted.postName])
+    #expect(hints[quoted.postName]?.author == dave)
+    #expect(hints[quoted.postName]?.referencing == [target.id])
   }
 
   private func makeSource(_ page: [Event], mutant: HomeTimelineMutant? = nil) -> (
@@ -96,7 +96,7 @@ struct HomeRepostSourceTests {
     let second = repost(of: failing, at: 95)
     let (source, recorder) = makeSource([first, second])
     let before = recorder.batches.count
-    source.receive(resolved: [.notes(notFound: [missing.id], failed: [failing.id])])
+    source.receive(resolved: [.notes(notFound: [missing.postName], failed: [failing.postName])])
     recorder.tick(source)
     let after = recorder.batches.dropFirst(before)
     #expect(after.contains { $0.updatedIDs.contains(ids([first])[0]) })

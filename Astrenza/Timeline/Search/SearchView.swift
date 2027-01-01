@@ -55,8 +55,12 @@ struct SearchView: View {
       SearchOpenRow("Open this profile", detail: HomeKeyLabel.short(key), symbol: "person.crop.circle") {
         model.submit()
       }
-    case .post(let id, _):
+    case .post(.id(let id), _):
       SearchOpenRow("Open this post", detail: HomeKeyLabel.short(id), symbol: "text.bubble") { model.submit() }
+    case .post(.address(let article), _):
+      SearchOpenRow("Open this article", detail: HomeKeyLabel.short(article.pubkey), symbol: "doc.text") {
+        model.submit()
+      }
     case .hashtag(let hashtag):
       SearchOpenRow("Posts with #\(NotSentSection.line(hashtag))", symbol: "number") { model.submit() }
     case .address(let address, _):

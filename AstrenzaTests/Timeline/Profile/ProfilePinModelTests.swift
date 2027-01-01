@@ -41,7 +41,7 @@ struct ProfilePinModelTests {
     defer { task.cancel() }
     await eventually { pinned(model)?.repostedPost?.id == old.id }
     #expect(pinned(model)?.morePins == 1)
-    #expect(await sync.noteLookups.map { Set($0.ids) } == [[old.id, nowhere.id]])
+    #expect(await sync.noteLookups.map { Set($0.ids) } == [[.id(old.id), .id(nowhere.id)]])
     #expect(await sync.noteLookups.allSatisfy { !$0.tapped })
 
     model.posts?.perform(.showPins)

@@ -21,7 +21,8 @@ extension ProfileTimelineModel {
   /// Asks for `missing` by id, as for a quoted post, once.
   func lookUpPins(_ missing: [EventID: NoteHints]) async {
     guard let feed, let sync, !missing.isEmpty else { return }
-    let ended = await sync.lookUpNotes(Array(missing.keys), hints: missing, tapped: false)
+    let hints = Dictionary(uniqueKeysWithValues: missing.map { (PostName.id($0), $1) })
+    let ended = await sync.lookUpNotes(Array(hints.keys), hints: hints, tapped: false)
     if !ended.found.isEmpty, self.feed === feed { await readPins() }
   }
 }

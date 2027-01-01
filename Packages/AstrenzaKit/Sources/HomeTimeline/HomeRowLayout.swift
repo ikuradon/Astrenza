@@ -19,6 +19,8 @@ public struct HomeRowLayout: Hashable, Sendable {
   /// The names the row's text and its quote card's draw for the people they mention: one that arrives, or changes, can
   /// break the lines elsewhere. Text rather than a picture of a fixed width, which could not be a link.
   public var mentions: [PublicKey: String]
+  /// The version of the article the row, or its quote card, draws: a newer one has other words.
+  public var article: EventID?
   /// The post's content warning covers its text, media and cards: a tap reveals them.
   public var isCovered: Bool
   /// A muted post's one line of a fixed height stands for all of it: a tap shows the post.
@@ -31,14 +33,15 @@ public struct HomeRowLayout: Hashable, Sendable {
 
   public init(
     link: HomeLinkCardLayout? = nil, media: HomeMediaLayout? = nil, repost: HomeRepostLayout? = nil,
-    quote: HomeQuoteLayout? = nil, mentions: [PublicKey: String] = [:], isCovered: Bool = false,
-    isCollapsed: Bool = false, pin: HomePinLayout? = nil, isSeveral: Bool = false
+    quote: HomeQuoteLayout? = nil, mentions: [PublicKey: String] = [:], article: EventID? = nil,
+    isCovered: Bool = false, isCollapsed: Bool = false, pin: HomePinLayout? = nil, isSeveral: Bool = false
   ) {
     self.link = link
     self.media = media
     self.repost = repost
     self.quote = quote
     self.mentions = mentions
+    self.article = article
     self.isCovered = isCovered
     self.isCollapsed = isCollapsed
     self.pin = pin
@@ -47,7 +50,8 @@ public struct HomeRowLayout: Hashable, Sendable {
 }
 
 /// What a quote card draws (decision 0002, "Quote cards"). The quoted note's text, its author line and the line of its
-/// own quote are fixed for its id, so only these forms and its media's layout can change once it shows.
+/// own quote are fixed for its id, so only these forms and its media's layout can change once it shows. An article's
+/// change with its version (`HomeRowLayout.article`).
 public enum HomeQuoteLayout: Hashable, Sendable {
   /// One line of a fixed height: the note is not stored (loading, not found, failed), was deleted by its author, is a
   /// kind the card does not draw, or is muted.
@@ -100,7 +104,7 @@ extension HomePost {
     guard !mute.isOneLine else { return HomeRowLayout(isCollapsed: true) }
     return HomeRowLayout(
       link: linkCardLayout(loadable: loadable), media: mediaLayout, repost: repostLayout(loadable: loadable),
-      quote: quoteLayout, mentions: drawnMentionNames, isCovered: isCovered, pin: pinLayout,
+      quote: quoteLayout, mentions: drawnMentionNames, article: drawnArticle, isCovered: isCovered, pin: pinLayout,
       isSeveral: crowd?.isSeveral ?? false)
   }
 
@@ -109,6 +113,13 @@ extension HomePost {
     let own = isCovered ? [:] : mentionNames
     guard case .note = quoteLayout, let quoted = card?.post else { return own }
     return own.merging(quoted.mentionNames) { first, _ in first }
+  }
+
+  /// The version of the article drawn, here or in the quote card.
+  private var drawnArticle: EventID? {
+    if article != nil { return id }
+    guard case .note = quoteLayout, let quoted = card?.post, quoted.article != nil else { return nil }
+    return quoted.id
   }
 
   /// A quote card's: none without a quote, under a content warning's cover (it draws only the cover) or in a repost (the

@@ -8,6 +8,8 @@ public enum AlertText: Hashable, Sendable {
   case text(String)
   /// The post is behind a content warning: its reason, if it has one, and nothing of the post.
   case warning(String?)
+  /// The post is nothing but the address of an article, which nobody looks up for a notification.
+  case article
 
   static let limit = 200
   /// One character can carry any number of marks.
@@ -28,7 +30,16 @@ public enum AlertText: Hashable, Sendable {
       self = .warning(warning.reason.flatMap { ShownText.line($0, limit: 100) })
       return
     }
-    let words = (HomePost(event: post)?.runs ?? []).map { run in
+    let shown = HomePost(event: post)
+    if let shown, shown.runs.isEmpty, shown.quote?.address != nil {
+      self = .article
+      return
+    }
+    if let title = shown?.article?.title {
+      self.init(title)
+      return
+    }
+    let words = (shown?.runs ?? []).map { run in
       switch run {
       case .text(let text), .hashtag(let text): text
       case .emoji(let shortcode, _): ":\(shortcode):"

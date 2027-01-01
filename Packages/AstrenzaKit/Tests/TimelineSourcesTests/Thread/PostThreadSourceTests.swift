@@ -52,7 +52,7 @@ struct PostThreadSourceTests {
     let profile = Self.bob.sign(createdAt: 10, kind: 0, content: #"{"name":"Bob"}"#)
     let feed = PostThreadFeed(store: SharedStore([root, opened, answer, nested, elsewhere, profile]))
     let source = PostThreadSource()
-    source.take(try await feed.read(opened.id))
+    source.take(try await feed.read(opened.postName))
     let thread = try #require(source.thread)
     #expect(thread.parents.map(\.id) == [root.id])
     #expect(thread.replies.map(\.id) == [answer.id, nested.id])
@@ -68,10 +68,10 @@ struct PostThreadSourceTests {
     let answer = note(200, [["e", picture.id.hex]])
     let feed = PostThreadFeed(store: SharedStore([picture, answer]))
     let source = PostThreadSource()
-    source.take(try await feed.read(picture.id))
+    source.take(try await feed.read(picture.postName))
     #expect(source.post(picture.id)?.text == "The harbour" && source.thread?.replies.map(\.id) == [answer.id])
     let above = PostThreadSource()
-    above.take(try await feed.read(answer.id))
+    above.take(try await feed.read(answer.postName))
     #expect(above.thread?.parents.map(\.id) == [picture.id] && above.post(picture.id)?.text == "The harbour")
   }
 
@@ -82,7 +82,7 @@ struct PostThreadSourceTests {
     let quote = note(200, [["e", opened.id.hex], ["q", opened.id.hex]], by: Self.bob)
     let answer = reply(300, to: quote, root: opened)
     let source = PostThreadSource()
-    source.take(try await PostThreadFeed(store: SharedStore([opened, quote, answer])).read(opened.id))
+    source.take(try await PostThreadFeed(store: SharedStore([opened, quote, answer])).read(opened.postName))
     #expect(source.thread?.replies.map(\.id) == [answer.id])
     #expect(source.thread?.replies.first?.saysWhom == true)
     #expect(source.thread?.wanted.isEmpty == true)
@@ -102,13 +102,13 @@ struct PostThreadSourceTests {
     let store = SharedStore([root, opened, silent, onlyParent, beside, underBeside])
     let feed = PostThreadFeed(store: store)
     let source = PostThreadSource()
-    source.take(try await feed.read(opened.id))
+    source.take(try await feed.read(opened.postName))
     #expect(source.thread?.replies.isEmpty == true)
     #expect(source.thread?.wantedInOrder == [gone.id])
     #expect(source.touches([reply(800, to: silent, root: root)]))
     #expect(source.touches([gone]))
     store.add([gone])
-    source.take(try await feed.read(opened.id))
+    source.take(try await feed.read(opened.postName))
     #expect(source.thread?.replies.map(\.id) == [gone.id, silent.id, onlyParent.id])
     #expect(source.thread?.wanted.isEmpty == true)
   }
@@ -119,9 +119,9 @@ struct PostThreadSourceTests {
     let replies = (0..<50).map { reply(200 + Int64($0), to: opened, root: opened) }
     let feed = PostThreadFeed(store: SharedStore([opened] + replies))
     let source = PostThreadSource()
-    source.take(try await feed.read(opened.id, limit: 20))
+    source.take(try await feed.read(opened.postName, limit: 20))
     #expect(source.thread?.replies.map(\.id) == replies.prefix(20).map(\.id) && source.thread?.isCut == true)
-    source.take(try await feed.read(opened.id, limit: 60))
+    source.take(try await feed.read(opened.postName, limit: 60))
     #expect(source.thread?.replies.count == 50 && source.thread?.isCut == false)
   }
 
@@ -131,7 +131,7 @@ struct PostThreadSourceTests {
     let repost = Self.bob.sign(createdAt: 200, kind: 6, tags: [["e", original.id.hex]], content: "")
     let feed = PostThreadFeed(store: SharedStore([original, answer, repost]))
     let source = PostThreadSource()
-    source.take(try await feed.read(repost.id))
+    source.take(try await feed.read(repost.postName))
     #expect(source.thread?.opened.id == original.id && source.thread?.opened.missing == nil)
     #expect(source.thread?.replies.map(\.id) == [answer.id])
   }
@@ -144,9 +144,9 @@ struct PostThreadSourceTests {
     let store = SharedStore([opened])
     let feed = PostThreadFeed(store: store)
     let source = PostThreadSource()
-    source.take(try await feed.read(opened.id))
+    source.take(try await feed.read(opened.postName))
     #expect(source.thread?.parents.map(\.missing) == [.loading])
-    source.lookupEnded(NoteLookupResult(notFound: [root.id]))
+    source.lookupEnded(NoteLookupResult(notFound: [root.postName]))
     #expect(source.thread?.parents.map(\.missing) == [.notFound])
 
     #expect(!source.touches([note(900), reply(901, to: note(900), root: note(900))]))
@@ -154,7 +154,7 @@ struct PostThreadSourceTests {
     for batch in [[root], [answer]] {
       #expect(source.touches(batch))
       store.add(batch)
-      source.take(try await feed.read(opened.id))
+      source.take(try await feed.read(opened.postName))
     }
     #expect(source.thread?.parents.map(\.id) == [root.id] && source.thread?.parents.first?.missing == nil)
     #expect(source.thread?.replies.map(\.id) == [answer.id])
@@ -162,7 +162,7 @@ struct PostThreadSourceTests {
     let deletion = Self.bob.sign(createdAt: 400, kind: 5, tags: [["e", answer.id.hex]], content: "")
     #expect(source.touches([deletion]))
     store.add([deletion])
-    source.take(try await feed.read(opened.id))
+    source.take(try await feed.read(opened.postName))
     #expect(source.thread?.replies.isEmpty == true)
   }
 
@@ -171,16 +171,16 @@ struct PostThreadSourceTests {
   @Test func aPostTakenBackBeforeItWasSentSaysItWasDeleted() async throws {
     let opened = note(100)
     let source = PostThreadSource()
-    source.take(try await PostThreadFeed(store: SharedStore([opened])).read(opened.id))
+    source.take(try await PostThreadFeed(store: SharedStore([opened])).read(opened.postName))
     let deletion = Self.alice.sign(createdAt: 200, kind: 5, tags: [["e", opened.id.hex]], content: "")
     #expect(source.touches([deletion]))
     source.noteDeletions(in: [deletion])
     let after = PostThreadFeed(store: SharedStore([]))
-    _ = try await after.read(opened.id)
-    source.take(try await after.read(opened.id))
+    _ = try await after.read(opened.postName)
+    source.take(try await after.read(opened.postName))
     #expect(source.thread?.opened.missing == .deleted)
     source.lookupBegan([opened.id])
-    source.lookupEnded(NoteLookupResult(notFound: [opened.id]))
+    source.lookupEnded(NoteLookupResult(notFound: [opened.postName]))
     #expect(source.thread?.opened.missing == .deleted)
   }
 
@@ -191,12 +191,12 @@ struct PostThreadSourceTests {
     let store = SharedStore([opened])
     let feed = PostThreadFeed(store: store)
     let source = PostThreadSource()
-    source.take(try await feed.read(opened.id))
+    source.take(try await feed.read(opened.postName))
     #expect(source.post(opened.id)?.mentionNames.isEmpty == true)
     let profile = Self.bob.sign(createdAt: 200, kind: 0, content: #"{"name":"Bob"}"#)
     #expect(source.touches([profile]))
     store.add([profile])
-    source.take(try await feed.read(opened.id))
+    source.take(try await feed.read(opened.postName))
     #expect(source.post(opened.id)?.mentionNames == [Self.bob.publicKey: "Bob"])
   }
 
@@ -207,14 +207,14 @@ struct PostThreadSourceTests {
       createdAt: 100, kind: 1, tags: [["content-warning", "spoiler"]], content: "hidden \(picture)")
     let feed = PostThreadFeed(store: SharedStore([covered]))
     let source = PostThreadSource()
-    source.take(try await feed.read(covered.id))
+    source.take(try await feed.read(covered.postName))
     let wants = { source.post(covered.id)?.resolveJobs(ready: { _, _ in false }, loadable: { _ in true }) ?? [] }
     #expect(source.post(covered.id)?.isCovered == true)
     #expect(!wants().contains(.image(picture, .media)))
     source.perform(.revealPost(covered.id))
     #expect(source.post(covered.id)?.isCovered == false)
     #expect(wants().contains(.image(picture, .media)))
-    source.take(try await feed.read(covered.id))
+    source.take(try await feed.read(covered.postName))
     #expect(source.post(covered.id)?.isCovered == false, "reading the store again covered it")
   }
 
@@ -231,13 +231,13 @@ struct PostThreadSourceTests {
     let answer = reply(200, to: opened, root: opened)
     let feed = PostThreadFeed(store: SharedStore([opened, answer]))
     let source = PostThreadSource(mutes: mutes(Self.alice, Self.bob))
-    source.take(try await feed.read(opened.id, mutes: source.mutes))
+    source.take(try await feed.read(opened.postName, mutes: source.mutes))
     #expect(source.post(opened.id)?.mute == HomeMute.none)
     #expect(source.post(answer.id)?.mute == .collapsed)
     source.perform(.revealPost(answer.id))
     #expect(source.post(answer.id)?.mute == .revealed)
     // The next read of the conversation does not close it again.
-    source.take(try await feed.read(opened.id, mutes: source.mutes))
+    source.take(try await feed.read(opened.postName, mutes: source.mutes))
     #expect(source.post(answer.id)?.mute == .revealed)
   }
 
@@ -246,14 +246,14 @@ struct PostThreadSourceTests {
     let answer = reply(200, to: opened, root: opened)
     let feed = PostThreadFeed(store: SharedStore([opened, answer]))
     let source = PostThreadSource()
-    source.take(try await feed.read(opened.id))
+    source.take(try await feed.read(opened.postName))
     source.setMutes(mutes(Self.bob))
-    source.take(try await feed.read(opened.id, mutes: source.mutes))
+    source.take(try await feed.read(opened.postName, mutes: source.mutes))
     #expect(source.post(answer.id)?.mute == .dimmed)
     source.settleMutes()
     #expect(source.post(answer.id)?.mute == .collapsed)
     source.setMutes(mutes(version: 2))
-    source.take(try await feed.read(opened.id, mutes: source.mutes))
+    source.take(try await feed.read(opened.postName, mutes: source.mutes))
     source.settleMutes()
     #expect(source.post(answer.id)?.mute == HomeMute.none)
   }

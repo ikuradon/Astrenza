@@ -22,7 +22,7 @@ public struct HomeNoteCardContent: Equatable {
   public internal(set) var status: Status
   /// The note mobile data mode's load button asks for: a card left not found or failed (R7); `nil` when no button
   /// shows.
-  public internal(set) var load: EventID?
+  public internal(set) var load: PostName?
 
   /// A repost's placeholder: its target's state, never the repost's body (which carries the note as a post only when
   /// it is drawn instead of the placeholder). `ownRelaysOnly`: nobody but the account's own relays
@@ -59,9 +59,12 @@ public struct HomeNoteCardContent: Equatable {
     } else {
       text = nil
     }
-    status = Self.status(of: card?.state, placeholder: placeholder, ownRelaysOnly: ownRelaysOnly)
+    let isArticle = card?.name.address != nil
+    status = Self.status(
+      of: card?.state, placeholder: isArticle ? String(localized: "Article") : placeholder, ownRelaysOnly: ownRelaysOnly
+    )
     if mobileData, let card, card.state == .notFound || card.state == .failed {
-      load = card.id
+      load = card.name
     } else {
       load = nil
     }

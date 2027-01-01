@@ -41,7 +41,7 @@ struct PostQuotesTests {
     #expect(found.page.events == quotes && found.next == nil)
 
     let source = PostThreadSource()
-    source.take(try await PostThreadFeed(store: store).readReactions(to: Self.post.id, mutes: rules))
+    source.take(try await PostThreadFeed(store: store).readReactions(to: Self.post.postName, mutes: rules))
     #expect(source.reactions.shown(on: Self.post.id).quotes == 3)
     #expect(source.reactions.touches([Self.note(700)]) && !source.reactions.touches(answers))
     #expect(

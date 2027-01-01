@@ -39,10 +39,10 @@ struct HomeAnsweredTests {
 
     #expect(try answered().author == Self.bob.publicKey, "as its tags say")
     #expect(try answered().name == nil && answered().card.state == .loading)
-    #expect(jobs(home.post(row.id)).contains(.note(parent.id)))
+    #expect(jobs(home.post(row.id)).contains(.note(parent.postName)))
     #expect(jobs(home.post(row.id)).contains(.profile(Self.bob.publicKey)))
 
-    #expect(home.notesEnded(notFound: [parent.id], failed: []) == [row.id])
+    #expect(home.notesEnded(notFound: [parent.postName], failed: []) == [row.id])
     #expect(try answered().card.state == .notFound)
     layouts.append(home.post(row.id)?.rowLayout { _ in true })
 
@@ -50,7 +50,7 @@ struct HomeAnsweredTests {
     #expect(try answered().name == "Bob")
     #expect(home.ingest([parent]).resolved == [row.id])
     #expect(words(home, row.id) == [.text("shall we meet?")])
-    #expect(!jobs(home.post(row.id)).contains(.note(parent.id)))
+    #expect(!jobs(home.post(row.id)).contains(.note(parent.postName)))
     layouts.append(home.post(row.id)?.rowLayout { _ in true })
 
     #expect(home.judged([parent.id], among: [parent.id]) { _ in nil }.changed == [row.id])

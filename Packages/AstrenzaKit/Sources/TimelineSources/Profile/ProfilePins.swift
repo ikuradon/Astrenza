@@ -96,7 +96,7 @@ extension HomeTimelineSource {
     guard indexByID[Self.pinRowID] != nil, let shown = materializer.post(HomeMaterializer.pinRow) else {
       return newest == nil || !isOnScreen(pinInsert)
     }
-    if shown.repostTarget == newest { return true }
+    if shown.repostTarget == newest.map(PostName.id) { return true }
     if shown.card?.note?.isDeleted == true, newest != nil || wroteRow(Self.pinRowID) { return true }
     return !isOnScreen(.remove(Self.pinRowID))
   }

@@ -40,7 +40,7 @@ extension HomePost {
   /// What the row says of its place among others: not for a zap, a reply, a mention or a quote.
   fileprivate var activityEntry: HomeActivityRows.Entry {
     var entry = HomeActivityRows.Entry(order: order, person: author)
-    guard let post = card?.id else { return entry }
+    guard let post = card?.name.id else { return entry }
     switch activity {
     case .repost: entry.subject = .init(post: post, isRepost: true)
     case .reaction(let content, let picture):

@@ -96,7 +96,7 @@ final class WorkloadResolvers: HomeResolverFeed {
   /// page parked first must not keep every picture loading before a media box's growth can be held.
   var parksGrowth = false
   var growsRow: (ResolveJob) -> Bool = { if case .preview = $0 { true } else { false } }
-  var lookupGrowsRow: ([EventID]) -> Bool = { _ in false }
+  var lookupGrowsRow: ([PostName]) -> Bool = { _ in false }
   private var parked: [Running] = []
   /// Every page read names nothing (no link card grows: the growth left is the media's).
   var pagesNameNothing = false
@@ -108,7 +108,7 @@ final class WorkloadResolvers: HomeResolverFeed {
   private let lookedUp: [EventID: Event]
   private var lookedUpAsked = 0
   /// The hints of the last window's cards.
-  private(set) var noteHints: [EventID: NoteHints] = [:]
+  private(set) var noteHints: [PostName: NoteHints] = [:]
 
   private struct Running {
     let at: Int64
@@ -134,7 +134,7 @@ final class WorkloadResolvers: HomeResolverFeed {
     run(scheduler.handle(input, now: Instant(milliseconds: now)))
   }
 
-  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
+  func send(_ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints]) {
     self.noteHints = noteHints
     send(input)
   }
@@ -220,16 +220,16 @@ final class WorkloadResolvers: HomeResolverFeed {
   /// found and its third failed (which notes show, and so which lookups run, follows the OS's text layout), the rest
   /// seeded: one in five not found, one in five failed. Every other note is on no relay of the world: not found.
   private func lookUpNotes(
-    _ ids: [EventID], store: (Event) -> Void, stored: (EventID) -> Bool
+    _ names: [PostName], store: (Event) -> Void, stored: (EventID) -> Bool
   ) -> NoteLookupResult {
     var ended = NoteLookupResult()
-    for id in ids {
-      if stored(id) {
-        ended.found.insert(id)
+    for name in names {
+      if name.id.map(stored) == true {
+        ended.found.insert(name)
         continue
       }
-      guard let note = lookedUp[id] else {
-        ended.notFound.insert(id)
+      guard let note = name.id.flatMap({ lookedUp[$0] }) else {
+        ended.notFound.insert(name)
         continue
       }
       lookedUpAsked += 1
@@ -237,14 +237,14 @@ final class WorkloadResolvers: HomeResolverFeed {
       switch roll {
       case 0:
         tally.notesFailed += 1
-        ended.failed.insert(id)
+        ended.failed.insert(name)
       case 1:
         tally.notesNotFound += 1
-        ended.notFound.insert(id)
+        ended.notFound.insert(name)
       default:
         tally.notesStored += 1
         store(note)
-        ended.found.insert(id)
+        ended.found.insert(name)
       }
     }
     return ended

@@ -1,3 +1,5 @@
+import NostrKit
+
 /// One piece of the text a row draws: a part's kind and the text left of it. Neighbouring text is one piece.
 public struct DisplayPart: Hashable, Sendable {
   public let kind: ContentPart.Kind
@@ -5,28 +7,82 @@ public struct DisplayPart: Hashable, Sendable {
   public var text: String
 }
 
+/// A stretch of the text a row draws, or the card that stands between two.
+public enum DisplayBlock: Hashable, Sendable {
+  case text([DisplayPart])
+  case quote(PostName)
+}
+
 extension NoteContent {
   /// The text a row measures (decision 0002, "Content parser"), in pieces: the content without its media URLs, which
-  /// become boxes, and without the reference that became the quote card. One of those that stands alone between spaces
+  /// become boxes, and without the references that became quote cards. One of those that stands alone between spaces
   /// or line ends takes one space with it, the one before it when no earlier one took that, else the one after, so words
   /// around it keep one space between them. The ends are trimmed, and a run of text with no break opportunity longer
   /// than `unbrokenBytes` is cut with an ellipsis.
-  public var displayParts: [DisplayPart] {
+  public var displayParts: [DisplayPart] { finished(stretches().reduce(into: []) { append($1.parts, to: &$0) }) }
+
+  /// `displayParts` cut where a quote card's reference stood, when words follow it: what a row draws that shows the card
+  /// in its place. One block for any other text, and none for an empty one. A quote with nothing after it, or only a tag
+  /// to name it, is in no block: its card stands last. Nor is one with punctuation alone after it, which says nothing
+  /// under a card and stays with the words before; between two cards it is left out.
+  public var displayBlocks: [DisplayBlock] {
+    var stretches = stretches()
+    var closing: [DisplayPart]?
+    while stretches.count > 1, let last = stretches.last, !Self.hasWords(last.parts) {
+      stretches.removeLast()
+      closing = closing ?? last.parts
+    }
+    if let closing { append(closing, to: &stretches[stretches.count - 1].parts) }
+    return stretches.flatMap { stretch -> [DisplayBlock] in
+      guard let quote = stretch.quote else { return blocks(stretch.parts) }
+      return [.quote(quote)] + (Self.hasWords(stretch.parts) ? blocks(stretch.parts) : [])
+    }
+  }
+
+  private func blocks(_ parts: [DisplayPart]) -> [DisplayBlock] {
+    let shown = finished(parts)
+    return shown.isEmpty ? [] : [.text(shown)]
+  }
+
+  /// What is shown of the text, untrimmed, up to the first quote card's reference and from each of them on, with the post
+  /// of the reference it follows.
+  private func stretches() -> [(quote: PostName?, parts: [DisplayPart])] {
     let removed = rangesShownElsewhere()
     var next = removed.startIndex
-    var shown: [DisplayPart] = []
+    var stretches: [(quote: PostName?, parts: [DisplayPart])] = [(nil, [])]
     for part in parts {
+      if case .reference(let reference) = part.kind, reference.isQuoteCard {
+        stretches.append((reference.entity.post, []))
+      }
+      let last = stretches.count - 1
       var lower = part.range.lowerBound
       let upper = part.range.upperBound
       // What the removed ranges leave of the part: all of it, nothing, or a text without a space at an end.
       while next < removed.endIndex, removed[next].lowerBound < upper {
-        append(text[lower..<max(lower, removed[next].lowerBound)], as: part.kind, to: &shown)
+        append(text[lower..<max(lower, removed[next].lowerBound)], as: part.kind, to: &stretches[last].parts)
         lower = min(upper, removed[next].upperBound)
         guard removed[next].upperBound <= upper else { break }
         next += 1
       }
-      append(text[lower..<upper], as: part.kind, to: &shown)
+      append(text[lower..<upper], as: part.kind, to: &stretches[last].parts)
     }
+    return stretches
+  }
+
+  /// Whether `parts` hold more than spaces and punctuation: a link, an emoji and a hashtag say something too.
+  private static func hasWords(_ parts: [DisplayPart]) -> Bool {
+    parts.contains { part in
+      part.kind != .text
+        || part.text.contains { character in
+          !character.isWhitespace && !character.isPunctuation
+            && !character.unicodeScalars.allSatisfy(\.properties.isDefaultIgnorableCodePoint)
+        }
+    }
+  }
+
+  /// `parts` without whitespace at the ends, and with every unbroken run cut.
+  private func finished(_ parts: [DisplayPart]) -> [DisplayPart] {
+    var shown = parts
     Self.trimEnds(&shown)
     for index in shown.indices where shown[index].kind == .text {
       shown[index].text = Self.cuttingUnbrokenRuns(shown[index].text, bytes: limits.unbrokenBytes)
@@ -37,7 +93,7 @@ extension NoteContent {
   /// `displayParts` as one string, every part as written.
   public var displayText: String { displayParts.map(\.text).joined() }
 
-  /// The ranges of the media URLs and the quote card's reference, each with the space it takes, in order.
+  /// The ranges of the media URLs and the quote cards' references, each with the space it takes, in order.
   private func rangesShownElsewhere() -> [Range<String.Index>] {
     var removed: [Range<String.Index>] = []
     var taken: String.Index?
@@ -67,6 +123,10 @@ extension NoteContent {
     case .reference(let reference): reference.isQuoteCard
     case .text, .hashtag, .emoji: false
     }
+  }
+
+  private func append(_ parts: [DisplayPart], to shown: inout [DisplayPart]) {
+    for part in parts { append(part.text[...], as: part.kind, to: &shown) }
   }
 
   private func append(_ piece: Substring, as kind: ContentPart.Kind, to shown: inout [DisplayPart]) {

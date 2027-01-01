@@ -347,7 +347,11 @@ extension AccountWriter {
   func share(_ post: HomePost) async { sharing = SharedAddress(text: await address(of: post)) }
 
   func address(of post: HomePost) async -> String {
-    await address(of: post.id, by: post.author, kind: post.kind)
+    if let article = post.article {
+      let hint = await relayHint(for: post.author)
+      if let address = NostrURI.address(of: article.address, seenOn: hint.map { [$0] } ?? []) { return address }
+    }
+    return await address(of: post.id, by: post.author, kind: post.kind)
   }
 
   /// The `nostr:` address to share a post with; no key is needed for it.

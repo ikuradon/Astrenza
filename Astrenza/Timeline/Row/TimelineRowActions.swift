@@ -14,7 +14,7 @@ struct TimelineRowActions: Sendable {
   /// A tap on a media box: the full-screen viewer over the app (`MediaViewerOverlay`).
   let openMedia: @MainActor @Sendable (MediaViewerItem) -> Void
   /// A tap that opens a post's detail: a post's text, a link to a note, a quote card's note.
-  let openNote: @MainActor @Sendable (EventID) -> Void
+  let openNote: @MainActor @Sendable (PostName) -> Void
   /// A tap on a hashtag, in lower case: the list of the posts that have it.
   let openHashtag: @MainActor @Sendable (String) -> Void
 
@@ -22,7 +22,7 @@ struct TimelineRowActions: Sendable {
     perform: @escaping @MainActor @Sendable (TimelineRowAction) -> Void,
     openAuthor: @escaping @MainActor @Sendable (PublicKey) -> Void,
     openMedia: @escaping @MainActor @Sendable (MediaViewerItem) -> Void = { _ in },
-    openNote: @escaping @MainActor @Sendable (EventID) -> Void = { _ in },
+    openNote: @escaping @MainActor @Sendable (PostName) -> Void = { _ in },
     openHashtag: @escaping @MainActor @Sendable (String) -> Void = { _ in }
   ) {
     self.perform = perform
@@ -45,7 +45,7 @@ struct TimelineOpenAuthor: Sendable {
 
 /// How the screen around a list opens a post's detail (it owns the navigation stack); a list without one opens nothing.
 struct TimelineOpenNote: Sendable {
-  let handler: @MainActor @Sendable (EventID) -> Void
+  let handler: @MainActor @Sendable (PostName) -> Void
 
   static let none = TimelineOpenNote { _ in }
 }

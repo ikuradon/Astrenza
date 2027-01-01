@@ -13,6 +13,10 @@ public struct PostThreadRead: Sendable {
   public let thread: PostThread
   /// The stored events it lists, by id: the opened post, its parents and its replies.
   public let notes: [EventID: Event]
+  /// The post asked for, by the name its relays are asked for it: an article's address, also when it was named by an id.
+  public let opened: PostName
+  /// The newest version of each article among them, which shows in the place of the one the conversation names.
+  let articles: [EventID: Event]
   /// The deletions naming them, their authors' profiles and the notes their cards show.
   public let context: [Event]
   /// The muted ones among both.
@@ -20,6 +24,9 @@ public struct PostThreadRead: Sendable {
   /// Every note read, also those with no place yet, and the start: a new note that names one may belong here.
   let known: Set<EventID>
   let authors: Set<PublicKey>
+
+  /// The version an opened article shows.
+  var article: Event? { articles[thread.opened.id] }
 }
 
 /// A post detail's store reads, off the main actor like Home's (`HomeFeed`). Every read reads the whole conversation:
@@ -31,6 +38,19 @@ public actor PostThreadFeed {
   /// What was read last and has an end (NIP-40). Once that has passed the store lists it no more, but a page that is
   /// open shows it until the conversation is read `anew`: nothing under the reader goes by itself.
   private var kept: [Event] = []
+  /// The opened article: the first version this page showed, whose id the answers to it and its place on the page go by,
+  /// and the newest, which shows. So an article that is changed while somebody looks at it changes its words only.
+  private var article: OpenedArticle?
+  /// The versions of articles that were read or that a relay sent (`learn`). The store keeps the newest alone, and only
+  /// these say which article the id of another one names.
+  private var versions: [EventID: Event] = [:]
+
+  /// Stands in the conversation for an opened article of which no version is stored.
+  public static let unread: EventID = {
+    let hex = String(repeating: "0", count: 63) + "2"
+    guard let id = EventID(hex: hex) else { preconditionFailure("the place of an article") }
+    return id
+  }()
 
   /// Posts read upwards, at most. Above them the conversation starts at the oldest one read.
   static let parentLimit = 200
@@ -45,14 +65,14 @@ public actor PostThreadFeed {
     self.store = store
   }
 
-  /// The conversation around `id`; around the post it reposts when it is a repost. It lists `limit` replies. `anew`: the
+  /// The conversation around `name`; around the post it reposts when it is a repost. It lists `limit` replies. `anew`: the
   /// user asked for it, so what ended since the last read goes, but for the post itself.
   public func read(
-    _ id: EventID, mutes: MuteRules = .none, limit: Int = replyLimit, anew: Bool = false
+    _ name: PostName, mutes: MuteRules = .none, limit: Int = replyLimit, anew: Bool = false
   ) throws -> PostThreadRead {
     dispatchPrecondition(condition: .notOnQueue(.main))
     kept = anew ? [] : try HomeStoreReads.held(kept.map(\.id), in: store)
-    let opened = try opened(by: id)
+    let (openedName, opened) = try opened(by: name)
     var notes = ConversationNotes()
     try readParents(of: opened, into: &notes)
     let start = PostThread(opened: opened, notes: notes).start
@@ -64,27 +84,68 @@ public actor PostThreadFeed {
       let gaps = PostThread(opened: opened, notes: notes, limit: limit).replies.filter { $0.missing == .loading }
       try readReplies(to: gaps.map(\.id), opened: opened, most: most, into: &notes)
     }
-    let thread = PostThread(opened: opened, notes: notes, deleted: try deleted(among: notes), limit: limit)
+    let articles = try newest(among: notes)
+    let thread = PostThread(opened: opened, notes: notes, deleted: try deleted(among: notes, articles), limit: limit)
 
     let listed = (thread.parents + [thread.opened] + thread.replies).compactMap { notes[$0.id] }
     let rows = Set(listed.map(\.id))
-    // The notes its cards show: those that ended meanwhile are found by no read.
-    let cards = kept.filter { !rows.contains($0.id) }
-    let found = try HomeStoreReads.context(for: (listed + cards).sorted(by: Event.listedBefore), in: store) { _ in
-      false
-    }
+    // The notes its cards show, as those that ended meanwhile are found by no read, and the versions that show.
+    let cards = (kept + articles.values).filter { !rows.contains($0.id) }
+    let found = try HomeStoreReads.context(
+      for: (listed + cards).sorted(by: Event.listedBefore), opened: opened, in: store
+    ) { _ in false }
     let context = found + cards.filter { card in !found.contains { $0.id == card.id } }
     kept = (listed + context).filter { $0.endsAt != nil }
     return PostThreadRead(
       number: nextRead(), thread: thread, notes: Dictionary(uniqueKeysWithValues: listed.map { ($0.id, $0) }),
-      context: context, muted: mutes.verdict(on: listed + context),
+      opened: openedName, articles: articles, context: context, muted: mutes.verdict(on: listed + context),
       known: Set(notes.events.keys).union([opened, start].compactMap(\.self)),
       authors: Set(notes.events.values.map(\.pubkey)))
   }
 
-  /// The post a detail of `id` is of: the one it reposts, when it is a repost.
-  func opened(by id: EventID) throws -> EventID {
-    try store.event(id: id).flatMap(HomePost.init(event:))?.repostTarget ?? id
+  /// The post a detail of `name` is of: the one it reposts, when it is a repost, and the article an id is a version of.
+  /// With the id its place in the conversation goes by.
+  func opened(by name: PostName) throws -> (name: PostName, id: EventID) {
+    var name = name
+    // A repost, then what it reposts.
+    for _ in 0..<2 {
+      guard case .id(let id) = name else { break }
+      let event = try store.event(id: id) ?? versions[id]
+      if let event { learn([event]) }
+      let next = event.flatMap(HomePost.init(event:))?.repostTarget ?? event?.articleAddress.map(PostName.address)
+      guard let next else { return (name, id) }
+      name = next
+    }
+    guard case .address(let address) = name else { return (name, name.id ?? Self.unread) }
+    if let newest = try store.post(named: name) {
+      let first = article?.address == address ? article?.first : nil
+      article = OpenedArticle(address: address, first: first ?? newest, newest: newest)
+    }
+    return (name, article?.address == address ? article?.first.id ?? Self.unread : Self.unread)
+  }
+
+  /// Remembers the versions of articles among `events`: a relay may send one that the store holds a newer one of.
+  public func learn(_ events: [Event]) {
+    for event in events where event.articleAddress != nil { versions[event.id] = event }
+  }
+
+  /// The version of an article that `id` names, when the store holds another one of it. It keeps its place for what
+  /// answers it, and the other one shows there.
+  private func replaced(_ id: EventID) throws -> Event? {
+    guard let version = versions[id], try store.post(named: version.lastingName) != nil else { return nil }
+    return version
+  }
+
+  /// The newest version of each article among `notes`, by the id of the one that has its place.
+  private func newest(among notes: ConversationNotes) throws -> [EventID: Event] {
+    var newest: [EventID: Event] = [:]
+    for event in notes.events.values {
+      guard let address = event.articleAddress else { continue }
+      learn([event])
+      newest[event.id] =
+        try address == article?.address ? article?.newest : store.post(named: .address(address)) ?? event
+    }
+    return newest
   }
 
   /// The stored events, and what is kept of those that ended.
@@ -111,13 +172,15 @@ public actor PostThreadFeed {
     return try Set(ids.flatMap { try store.relays(seen: $0) }).sorted()
   }
 
-  /// NIP-09: only its author takes a note back.
-  private func deleted(among notes: ConversationNotes) throws -> Set<EventID> {
-    let deletions = try store.events(matching: Filter(kinds: [5], tagValues: ["e": notes.events.keys.map(\.hex)]))
-    var deleted: Set<EventID> = []
+  /// NIP-09: only its author takes a note back, and an article by its address or by the id of the version shown.
+  private func deleted(among notes: ConversationNotes, _ articles: [EventID: Event]) throws -> Set<EventID> {
+    let deletions = try store.deletions(
+      of: Set(notes.events.keys).union(articles.values.map(\.id)),
+      and: Set(articles.values.compactMap(\.articleAddress)))
+    var deleted = Set(articles.filter { article in deletions.contains { $0.deletes(article.value) } }.keys)
     for deletion in deletions {
       for case let id? in deletion.tags.lazy.filter({ $0.name == "e" }).map({ $0.value.flatMap(EventID.init(hex:)) })
-      where notes[id]?.pubkey == deletion.pubkey { deleted.insert(id) }
+      where notes[id]?.pubkey == deletion.pubkey && articles[id] == nil { deleted.insert(id) }
     }
     return deleted
   }
@@ -127,7 +190,10 @@ public actor PostThreadFeed {
   private func readParents(of opened: EventID, into notes: inout ConversationNotes) throws {
     var waiting = [opened]
     while let id = waiting.popLast(), notes.events.count <= Self.parentLimit {
-      let event = try id == opened ? store.event(id: id) : events(matching: Filter(ids: [id], limit: 1)).first
+      let version = id == article?.first.id ? article?.first : nil
+      let event =
+        try version ?? (id == opened ? store.event(id: id) : events(matching: Filter(ids: [id], limit: 1)).first)
+        ?? replaced(id)
       guard notes[id] == nil, let event else { continue }
       notes.insert(event)
       guard let place = notes.places[id] else { continue }
@@ -201,4 +267,11 @@ public actor PostThreadFeed {
     for id in loose { if let event = all[id] { notes.insert(event) } }
     try readReplies(to: loose.sorted(), opened: opened, most: most, into: &notes)
   }
+}
+
+/// The versions of an article its page goes by.
+private struct OpenedArticle {
+  let address: EventCoordinate
+  let first: Event
+  let newest: Event
 }

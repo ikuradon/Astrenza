@@ -18,26 +18,11 @@ extension EventStore {
   /// counts by the address for every version up to its own time, and by an id for that version.
   public func deleted(among events: [Event]) throws -> Set<EventID> {
     guard !events.isEmpty else { return [] }
-    let addresses = Dictionary(
-      events.map { event in
-        let identifier = event.tags.first { $0.name == "d" }?.value ?? ""
-        return (event.id, EventCoordinate(kind: event.kind, pubkey: event.pubkey, identifier: identifier).description)
-      }
-    ) { first, _ in first }
-    let asked = [("a", Set(addresses.values).sorted()), ("e", events.map(\.id.hex))]
+    let asked = [("a", Set(events.compactMap(\.address?.description)).sorted()), ("e", events.map(\.id.hex))]
     let authors = Set(events.map(\.pubkey)).sorted()
     let deletions = try asked.flatMap { name, values in
       try self.events(matching: Filter(authors: authors, kinds: [5], tagValues: [name: values]))
     }
-    return Set(
-      events.filter { event in
-        deletions.contains { deletion in
-          deletion.pubkey == event.pubkey
-            && deletion.tags.contains { tag in
-              tag.name == "a" && tag.value == addresses[event.id] && deletion.createdAt >= event.createdAt
-                || tag.name == "e" && tag.value == event.id.hex
-            }
-        }
-      }.map(\.id))
+    return Set(events.filter { event in deletions.contains { $0.deletes(event) } }.map(\.id))
   }
 }

@@ -16,7 +16,7 @@ public enum ResolveResult: Hashable, Sendable {
   case facts([String: PictureFacts])
   /// A by-id lookup ended without these notes: every relay asked answered without them (`notFound`), or it ended
   /// otherwise (`failed`). A found note is stored and reaches the timeline with the stored events.
-  case notes(notFound: Set<EventID>, failed: Set<EventID>)
+  case notes(notFound: Set<PostName>, failed: Set<PostName>)
   /// A relay answered about these people's profiles. A newer one is stored and reaches the timeline from there.
   case profilesAsked(Set<PublicKey>)
 }

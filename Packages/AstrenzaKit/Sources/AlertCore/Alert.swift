@@ -60,7 +60,7 @@ public struct AlertReader: Sendable {
     Set(
       events.flatMap { event -> [EventID] in
         guard event.kind == 1 else { return [HomeActivity.target(of: event)?.id].compactMap(\.self) }
-        return [event.replyReferences?.parent.id].compactMap(\.self) + quoted(by: event).map(\.id)
+        return [event.replyReferences?.parent.id].compactMap(\.self) + event.quotes.compactMap(\.post?.id)
       })
   }
 
@@ -92,7 +92,13 @@ public struct AlertReader: Sendable {
     switch event.kind {
     case 1:
       if let parent = event.replyReferences?.parent, isOwn(parent.id, by: parent.author) { return .reply }
-      return Self.quoted(by: event).contains { isOwn($0.id, by: $0.author) } ? .quote : .mention
+      let quotesOwn = event.quotes.contains { quote in
+        switch quote {
+        case .event(let id, _, let author): isOwn(id, by: author)
+        case .address(let address, _): PostName(address) != nil && address.pubkey == account
+        }
+      }
+      return quotesOwn ? .quote : .mention
     case 6: return .repost
     case 7: return .reaction
     case ZapReceipt.kind: return .zap
@@ -105,12 +111,6 @@ public struct AlertReader: Sendable {
   }
 
   private func name(of person: PublicKey) -> String { names[person] ?? AlertText.short(.npub(person)) }
-
-  private static func quoted(by event: Event) -> [(id: EventID, author: PublicKey?)] {
-    event.quotes.compactMap { quote in
-      if case .event(let id, _, let author) = quote { (id, author) } else { nil }
-    }
-  }
 
   /// A receipt is signed by a server; who zapped is in the request it holds.
   private static func author(of event: Event) -> PublicKey { ZapReceipt(event)?.sender ?? event.pubkey }

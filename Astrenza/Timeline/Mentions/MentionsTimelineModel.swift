@@ -183,7 +183,7 @@ final class MentionsTimelineModel {
   private func show(_ batch: [Event]) async {
     guard let feed, let source else { return }
     if batch.contains(where: { $0.kind == 0 && $0.pubkey == session.account }) { askForZapKey() }
-    let counts = batch.contains { $0.kind == 5 || source.materializer.waitsForCard($0.id) }
+    let counts = batch.contains { $0.kind == 5 || source.materializer.waitsForCard($0) }
     guard let page = try? await feed.judged(batch) else {
       problem = Self.readProblem
       return

@@ -25,6 +25,11 @@ public final class PostThreadRows: TimelineSource {
   public private(set) var showsEarlier = false
   /// The posts above the opened one that were on the screen. They do not collapse any more: the reader may be at them.
   @ObservationIgnored private var seenParents: Set<TimelineRowID> = []
+  /// The rows whose quote card stays as it is until they left the screen, because the words under it are being read
+  /// (`HomeTimelineSource.queueQuote(of:now:)` is Home's).
+  @ObservationIgnored private var keptQuotes: Set<TimelineRowID> = []
+  /// The opened post's cards and pictures that take another height in the batch about to apply, without a tap.
+  @ObservationIgnored private var grownParts: Set<TimelineRowID> = []
   /// Pull to refresh: asks the relays, tells the round what it hears, and returns once that is over and what they sent by
   /// then was read. `false`: the store cannot be read, which the screen says; what came of the pull nobody knows.
   @ObservationIgnored public var refreshAction: (@MainActor (PullRound) async -> Bool)?
@@ -91,6 +96,7 @@ public final class PostThreadRows: TimelineSource {
     currentTime = now
     _ = growthHold?.pollMomentum()
     noteSeenParent()
+    if keptQuotes.contains(where: { !isOnScreen($0) }) { isStale = true }
     let wasStale = isStale
     if isStale, growthHold?.holdsStructure() != true { apply() }
     feedResolvers()
@@ -107,8 +113,11 @@ public final class PostThreadRows: TimelineSource {
     }
     guard let now = growthHold?.resolveWindow(), now != window else { return }
     window = now
-    func posts(_ ids: [TimelineRowID]) -> [EventID] { ids.compactMap { rows[$0]?.threadRow?.place?.entry.id } }
-    source.shows(posts(now.visible), near: posts(now.ahead))
+    let visible = Set(now.visible.compactMap { rows[$0]?.threadRow?.wanted })
+    // An opened post may be several rows, of which some show.
+    var known = visible
+    let near = now.ahead.compactMap { rows[$0]?.threadRow?.wanted }.filter { known.insert($0).inserted }
+    source.shows(Array(visible), near: near)
   }
 
   // MARK: Rows
@@ -133,7 +142,7 @@ public final class PostThreadRows: TimelineSource {
       list.append((HomeTimelineSource.rowID(parent.id), .parent(place(parent), continues: collapses || index > 0)))
     }
     let opened = place(thread.opened)
-    list.append((HomeTimelineSource.rowID(thread.opened.id), .opened(opened, isReply: !thread.parents.isEmpty)))
+    list += PostThreadRow.opened(opened, isReply: !thread.parents.isEmpty) { source.post($0) }
     if opened.post != nil {
       list.append((Self.reactionsID, .reactions(source.reactions.shown(on: thread.opened.id))))
     }
@@ -199,7 +208,11 @@ public final class PostThreadRows: TimelineSource {
       case .remove(_, let id, _): removed.append(id)
       }
     }
-    for id in removed { rows[id] = nil }
+    for id in removed {
+      rows[id] = nil
+      keptQuotes.remove(id)
+    }
+    grownParts = []
     var updated: Set<TimelineRowID> = []
     var heights: [TimelineRowID: Double?] = [:]
     for (id, row) in next {
@@ -207,9 +220,11 @@ public final class PostThreadRows: TimelineSource {
         rows[id] = TimelineRowModel(id: id, content: .thread(row))
         continue
       }
+      let row = asDrawn(row, over: shown, in: id)
       guard shown != row else { continue }
       updated.insert(id)
       if !shown.keepsHeight(as: row) { heights.updateValue(nil, forKey: id) }
+      if row.growsByItself(after: shown) { grownParts.insert(id) }
       model.resolve(.thread(row))
     }
     return TimelineApplyBatch(
@@ -245,22 +260,6 @@ public final class PostThreadRows: TimelineSource {
     (pendingRestore, pendingRestoreHolds) = (TimelineAnchor(rowID: kept, offset: offset), false)
   }
 
-  /// The list keeps the row at its top edge by itself, which moves what is read in three cases. A parent that shows
-  /// there and grows would push the opened post down. With the reactions there the first reply is what is read, and they
-  /// would push it down. A reply gets another place when the post it answers arrives and has its place elsewhere: the
-  /// list takes its row for removed, and would keep the next one.
-  private func rowToKeep(_ batch: TimelineApplyBatch, _ shown: [TimelineRowID]) -> TimelineRowID? {
-    let stays = Set(batch.rowIDs)
-    let top = readingAnchor?.rowID
-    if top == Self.reactionsID || top == Self.repliesID {
-      return shown.drop { $0 != Self.repliesID }.dropFirst().first { stays.contains($0) && $0 != Self.endID }
-    }
-    if let openedID, let screens = growthHold?.screens(to: openedID), (0...0.5).contains(screens + 1) {
-      return openedID
-    }
-    return top.flatMap { batch.removedIDs.contains($0) && stays.contains($0) ? $0 : nil }
-  }
-
   public func didRestore() { pendingRestore = nil }
 
   public func restoredReferenceEnded(_ reason: RestoredReferenceEnd) {
@@ -281,13 +280,6 @@ public final class PostThreadRows: TimelineSource {
     }
   }
 
-  /// The first who did `part` with the opened post, for the menu of its chip, and how many did.
-  public func people(of part: PostReactionsPart) -> (first: [(person: PublicKey, profile: HomeProfile?)], count: Int) {
-    guard let id = source.thread?.opened.id else { return ([], 0) }
-    let people = source.reactions.people(of: part, on: id)
-    return (people.prefix(PostReactions.namedOfEach).map { ($0, source.profile(of: $0)) }, people.count)
-  }
-
   private func showParent() {
     guard let parent = source.thread?.parents.last else { return }
     isHeld = false
@@ -299,6 +291,8 @@ public final class PostThreadRows: TimelineSource {
   public func refresh() {
     guard let refreshAction, !isRefreshing, let pulls else { return }
     isRefreshing = true
+    // Whoever pulls asks for all that waits.
+    if !keptQuotes.isEmpty { (keptQuotes, isStale) = ([], true) }
     let round = pulls.begin()
     let (posts, reactions) = found
     Task {
@@ -342,4 +336,48 @@ extension TimelineRowModel {
   var threadRow: PostThreadRow? {
     if case .thread(let row) = content { row } else { nil }
   }
+}
+
+extension PostThreadRows {
+  /// The first who did `part` with the opened post, for the menu of its chip, and how many did.
+  public func people(of part: PostReactionsPart) -> (first: [(person: PublicKey, profile: HomeProfile?)], count: Int) {
+    guard let id = source.thread?.opened.id else { return ([], 0) }
+    let people = source.reactions.people(of: part, on: id)
+    return (people.prefix(PostReactions.namedOfEach).map { ($0, source.profile(of: $0)) }, people.count)
+  }
+
+  /// The list keeps the row at its top edge by itself, which moves what is read in four cases. A parent that shows
+  /// there and grows would push the opened post down, and so would a card of the opened post the words under it. With
+  /// the reactions there the first reply is what is read, and they would push it down. A reply gets another place when
+  /// the post it answers arrives and has its place elsewhere: the list takes its row for removed, and would keep the
+  /// next one.
+  private func rowToKeep(_ batch: TimelineApplyBatch, _ shown: [TimelineRowID]) -> TimelineRowID? {
+    let stays = Set(batch.rowIDs)
+    let top = readingAnchor?.rowID
+    if top == Self.reactionsID || top == Self.repliesID {
+      return shown.drop { $0 != Self.repliesID }.dropFirst().first { stays.contains($0) && $0 != Self.endID }
+    }
+    if let openedID, let screens = growthHold?.screens(to: openedID), (0...0.5).contains(screens + 1) {
+      return openedID
+    }
+    if let top, grownParts.contains(top), HomePost.isReadBelowItsTop(rowPlacement?.rulerOffset(of: top)),
+      let under = shown.drop(while: { $0 != top }).dropFirst().first, stays.contains(under), isOnScreen(under)
+    {
+      return under
+    }
+    return top.flatMap { batch.removedIDs.contains($0) && stays.contains($0) ? $0 : nil }
+  }
+
+  /// `row` as the list draws it over `shown`: with the quote card it has while another one waits.
+  private func asDrawn(_ row: PostThreadRow, over shown: PostThreadRow, in id: TimelineRowID) -> PostThreadRow {
+    let waited = keptQuotes.remove(id) != nil
+    // A long conversation has few rows on the screen: the others are not laid out for this.
+    guard isOnScreen(id), let post = row.post, let before = shown.post, post.changesQuote(of: before),
+      waited || HomePost.isReadBelowItsTop(rowPlacement?.rulerOffset(of: id))
+    else { return row }
+    keptQuotes.insert(id)
+    return row.with(post.keepingQuote(of: before))
+  }
+
+  private func isOnScreen(_ id: TimelineRowID) -> Bool { growthHold?.isOnScreen(.row(id)) == true }
 }

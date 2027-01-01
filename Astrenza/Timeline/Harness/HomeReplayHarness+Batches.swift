@@ -191,8 +191,8 @@ import TimelineSources
         guard let source else { return nil }
         for row in source.rowIDs {
           guard let post = source.post(row) else { continue }
-          if case .repost(let target?, _, nil) = post.body, target == id { return .repost }
-          if post.quote == id, post.quotedPost == nil, post.card?.note == nil { return .quote }
+          if case .repost(let target, _, nil) = post.body, target == .id(id) { return .repost }
+          if post.quote == .id(id), post.quotedPost == nil, post.card?.note == nil { return .quote }
         }
         return nil
       }

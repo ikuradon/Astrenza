@@ -3,7 +3,7 @@ import NostrKit
 /// What the row of a profile's pinned post draws beside the post: another post in it, or the line for the other pins
 /// coming or going, changes its height.
 public struct HomePinLayout: Hashable, Sendable {
-  public let note: EventID?
+  public let note: PostName?
   public let hasMore: Bool
 }
 
@@ -27,11 +27,11 @@ extension HomeMaterializer {
     var resolved = Set<EventID>()
     let batch = applyContext(context + [event], &update, &resolved)
     let before = posts[Self.pinRow]
-    if before?.repostTarget != event.id {
+    if before?.repostTarget != .id(event.id) {
       unpin()
       var row = HomePost(
         id: Self.pinRow, author: event.pubkey, createdAt: .max, text: "",
-        body: .repost(target: event.id, targetAuthor: event.pubkey, post: nil), card: HomeCardNote(id: event.id))
+        body: .repost(target: .id(event.id), targetAuthor: event.pubkey, post: nil), card: HomeCardNote(id: event.id))
       let muted = isMuted(row)
       if muted { row.mute = .collapsed }
       if !muted || collapsesMuted { posts[row.id] = withCard(withKnownProfiles(row), row: row.id, batch: batch) }
@@ -53,7 +53,8 @@ extension HomeMaterializer {
   /// The notes that the cards and the reply lines of `post` waited for do not come to it any more.
   mutating func stopWaiting(_ post: HomePost) {
     let shown = post.repostedPost
-    for note in [post.card?.id, post.answered?.id, shown?.card?.id, shown?.answered?.id].compactMap(\.self) {
+    let answered = [post.answered, shown?.answered].compactMap { $0.map { PostName.id($0.id) } }
+    for note in [post.card?.name, shown?.card?.name].compactMap(\.self) + answered {
       waitingCards[note]?.remove(post.id)
       if waitingCards[note]?.isEmpty == true { waitingCards[note] = nil }
     }

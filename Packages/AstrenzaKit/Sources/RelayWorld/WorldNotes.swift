@@ -22,7 +22,8 @@ import SyncCore
   extension World {
     /// Starts a by-id lookup; its end goes to `notes.results` under the returned number.
     @discardableResult
-    public mutating func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], context: IdPlanner.Context) -> Int {
+    public mutating func lookUpNotes(_ ids: [PostName], hints: [PostName: NoteHints], context: IdPlanner.Context) -> Int
+    {
       let lookup = notes.lookups.start(ids, hints: hints, mobileData: context.mobileData)
       notes.contexts[lookup] = context
       deferred.append(.noteWave(lookup))
@@ -33,8 +34,8 @@ import SyncCore
     mutating func advanceNotes(_ lookup: Int) {
       while notes.lookups.isRunning(lookup), !notes.lookups.waveRunning(lookup) {
         clock.cancel(.noteLookup(lookup))
-        let ids = notes.lookups.ids(of: lookup)
-        let found = Set(((try? store.events(matching: Filter(ids: ids))) ?? []).map(\.id))
+        let stored = (try? store.posts(named: notes.lookups.ids(of: lookup))) ?? []
+        let found = Set(stored.map { .id($0.id) } + stored.compactMap(\.articleAddress).map(PostName.address))
         let context = notes.contexts[lookup] ?? IdPlanner.Context()
         switch notes.lookups.nextWave(lookup, found: found, context: context) {
         case .ended(let result):

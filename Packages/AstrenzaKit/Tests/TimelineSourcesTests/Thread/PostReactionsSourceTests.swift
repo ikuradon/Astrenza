@@ -33,12 +33,12 @@ struct PostReactionsSourceTests {
       feed = PostThreadFeed(store: store)
       source = PostThreadSource(own: own)
       try await read()
-      source.take(try await feed.read(post.id))
+      source.take(try await feed.read(post.postName))
     }
 
     func read(_ events: [Event] = [], mutes: MuteRules = .none) async throws {
       store.add(events)
-      source.take(try await feed.readReactions(to: post.id, mutes: mutes))
+      source.take(try await feed.readReactions(to: post.postName, mutes: mutes))
     }
 
     var shown: PostThreadReactions { source.reactions.shown(on: post.id) }

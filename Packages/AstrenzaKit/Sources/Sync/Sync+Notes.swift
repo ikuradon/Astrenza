@@ -34,8 +34,11 @@ extension Sync {
   /// note the store does not hold failed. `tapped`: the user tapped the card's load button, which runs the full plan in
   /// mobile data mode too (R7: a tap allows what the mode holds back). A waiting caller's hints are not added to the
   /// running lookup: it asks where its own caller's hints point.
+  ///
+  /// An article is asked for by its address the same way. One asked for by the id of a version the store does not keep,
+  /// because it holds a newer one, is found, and that one goes to the timelines (`tellNewer`).
   public func lookUpNotes(
-    _ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool = false
+    _ ids: [PostName], hints: [PostName: NoteHints], tapped: Bool = false
   ) async -> NoteLookupResult {
     let first = await lookUpNotesOnce(ids, hints: hints, tapped: tapped)
     guard tapped, !stopped, !first.restricted.isEmpty else { return first.result }
@@ -56,9 +59,9 @@ extension Sync {
   /// One pass of `lookUpNotes`, and the notes it left unfound that it waited for from a lookup restricted by mobile
   /// data mode.
   private func lookUpNotesOnce(
-    _ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool
-  ) async -> (result: NoteLookupResult, restricted: [EventID]) {
-    var unique: Set<EventID> = []
+    _ ids: [PostName], hints: [PostName: NoteHints], tapped: Bool
+  ) async -> (result: NoteLookupResult, restricted: [PostName]) {
+    var unique: Set<PostName> = []
     let ids = ids.filter { unique.insert($0).inserted }
     let stored = storedNotes(ids, .start) ?? []
     guard !stopped, !ids.isEmpty else { return (Self.noteResult(ids, stored: stored, ended: NoteLookupResult()), []) }
@@ -83,6 +86,7 @@ extension Sync {
       let result = await noteResult(of: lookup)
       ended.notFound.formUnion(result.notFound)
       ended.failed.formUnion(result.failed)
+      ended.found.formUnion(result.found)
     }
     // A read that fails knows of no note: each one fails.
     guard let held = storedNotes(ids, .end) else {
@@ -101,10 +105,12 @@ extension Sync {
   }
 
   /// The result for the caller's notes: found when the store holds it now, else as its lookup ended, else failed.
-  private static func noteResult(_ ids: [EventID], stored: Set<EventID>, ended: NoteLookupResult) -> NoteLookupResult {
+  private static func noteResult(
+    _ ids: [PostName], stored: Set<PostName>, ended: NoteLookupResult
+  ) -> NoteLookupResult {
     var result = NoteLookupResult()
     for id in ids {
-      if stored.contains(id) {
+      if stored.contains(id) || ended.found.contains(id) {
         result.found.insert(id)
       } else if ended.notFound.contains(id) {
         result.notFound.insert(id)
@@ -141,7 +147,8 @@ extension Sync {
       let mobileData = noteLookups.mobileData(of: lookup)
       let context = noteContext(noteLookups.hints(of: lookup), mobileData: mobileData)
       let asked = noteLookups.asked(by: lookup)
-      switch noteLookups.nextWave(lookup, found: found ?? [], context: context) {
+      let held = (found ?? []).union(noteLookups.replaced(in: lookup))
+      switch noteLookups.nextWave(lookup, found: held, context: context) {
       case .ended(let result):
         noteLookupEnded(lookup, result)
         // Asking only connections that are open, a list would lead nowhere.
@@ -215,22 +222,35 @@ extension Sync {
 
   /// A lookup request's events reached the shell: the asked notes among those the store did not write count as not
   /// answered.
-  func noteEventsReceived(_ events: [Event], id: RequestID) {
-    noteLookups.unstored(events.map(\.id).filter { unstored.contains($0) }, by: id)
+  func noteEventsReceived(_ events: [Event], id: RequestID) async {
+    await tellNewer(than: events, id: id)
+    noteLookups.unstored(events.filter { unstored.contains($0.id) }, by: id)
   }
 
   /// The notes the store holds; nil when the read failed.
-  private func storedNotes(_ ids: [EventID], _ read: NoteRead) -> Set<EventID>? {
-    guard !ids.isEmpty else { return [] }
+  private func storedNotes(_ names: [PostName], _ read: NoteRead) -> Set<PostName>? {
+    guard !names.isEmpty else { return [] }
     beforeNoteRead?(read)
-    guard let stored = try? store.events(matching: Filter(ids: ids)) else { return nil }
-    return Set(stored.map(\.id))
+    guard let stored = try? store.posts(named: names) else { return nil }
+    return Set(stored.map { .id($0.id) } + stored.compactMap(\.articleAddress).map(PostName.address))
+      .intersection(names)
+  }
+
+  /// Of an article asked for by its id a relay may send an old version, which the store does not keep beside a newer
+  /// one. The timelines get both, the newer one first: only the old one says which article its id stands for.
+  private func tellNewer(than events: [Event], id: RequestID) async {
+    for event in events {
+      guard let address = event.articleAddress, let newest = try? store.post(named: .address(address)),
+        newest.id != event.id, noteLookups.replaced(event.id, by: id)
+      else { continue }
+      await writer.tell([newest, event])
+    }
   }
 
   // MARK: - Again
 
   /// Looks for the relay lists of the authors of notes nobody had, when they are not stored.
-  private func wantLists(for notes: [EventID: NotesAgain.Note]) {
+  private func wantLists(for notes: [PostName: NotesAgain.Note]) {
     let authors = Set(notes.values.compactMap(\.hints.author))
     guard !authors.isEmpty else { return }
     let listed = Set(storedLists(of: Array(authors), legacy: false).map(\.pubkey))

@@ -319,7 +319,8 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 
 - Two lines beside the avatar. The first: the display name, then in a fainter colour the `@name` when it says something
   else, and the time at the right edge, with a small shield before it on a protected post ("Protected posts"). The
-  second: the NIP-05 address, else the short npub. Then the text, media, link card and quote, then the buttons.
+  second: the NIP-05 address, else the short npub. Then the text, media, link card and quote, then the buttons. A quote
+  with words after it stands between the words.
 - **A reply says whom and what it answers**: above its text stand "Replying to" with the name and one line of that post,
   in every list. A tap opens the post answered.
 - The time is an age ("20s", "9m", "3h", "2d") that counts on by itself, and the date after a week. Settings, "Date
@@ -335,8 +336,8 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
   ring around "…" shows how many relays took it (see "How a post went out").
 - **Translate** shows the text in the user's language, for a post in another one. The phone translates it by itself: the
   text goes to no server.
-- Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
-  nothing expands in the list.
+- Text longer than 10 lines folds at 10 with "Read more". The words before and after a quote count together. A tap on
+  the text or on "Read more" opens the post's detail; nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen, sharp: as the list shows it at once, then with
   all the detail it was downloaded with. One the list does not have yet shows as in its box, blurred or grey, with the
   turning planet until it is there. A pinch or a double tap enlarges it, and a finger moves it about.
@@ -363,30 +364,48 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - After a relaunch, pictures and link cards that were seen before have their shape from the start.
 - A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
+- **A quote stands where the text names it**, in every list and on an opened post: between the words before it and the
+  words after it. One without words after it stands last, below the pictures and the link card. A post has one quote
+  card and one link card; a further post or page it names stays a short link among the words. Its page has a card for
+  each ("Post detail").
 - **Picture posts (kind 20) and comments (kind 1111)** are read where a post names one: quoted, reposted or answered. A
   picture post shows its title, its text and its pictures, a comment its text, in the card, in the line that says whom a
   post answers, and as a post of its conversation. Each has a page like any post. Content warnings, mutes and an end hold
   as for every post. No list has them as rows of its own.
-- What the app cannot draw yet (videos, polls, highlights, articles, a quoted repost) is looked for all the same and
-  shows as one line with its kind.
+- **An article (NIP-23, kind 30023)** shows where a post names it, by its address (`naddr`) or by the id of one of its
+  versions: in the card of a quote or of a repost, and in the line that says what a post answers. The card has its
+  author and date, its title, its summary and its picture. A tap opens its page ("Articles").
+- What the app cannot draw yet (videos, polls, highlights, a quoted repost) is looked for all the same and shows as one
+  line with its kind.
 - A content warning covers text and media until it is tapped. Then its words stay above them as a small line. With
   "Always open content warnings" (Settings, "Display"; off) nothing is covered in what a list takes from then on, quoted
   and reposted posts included. A post already in a list stays as it is.
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
 - Web links in the text are shortened. A tap opens the page where "Links" in the settings says, and so does one on the
-  link card, whose link stays in the text. Media URLs and the note that became the quote card leave the text; a further
-  note shows as a short link that opens it. A hashtag opens the list of its posts.
+  link card, whose link stays in the text. Media URLs and the post or article that became the quote card leave the text;
+  a further post shows as a short link that opens it. An address that names anything else (`naddr`: a list, a live
+  stream, a further article) shows as the same short link, and a tap opens its page on the web. A hashtag opens the list
+  of its posts.
 
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
 which may wrap that text again but moves no post being read. That happens once: when the person takes another name
 later, the text keeps the one it shows until the list is built again, so a newer profile changes the height of no post
 in any list. While the picture of a newer profile loads, the one before it stays. A name in a text is cut after 30
-characters. Links to
-articles (`naddr`) are short text without a tap. A revealed content warning stays open until the list is built again.
+characters. A revealed content warning stays open until the list is built again.
 The line that says what a post answers, and a notification, say the words of a warning only, also with the switch on. A
 tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
 empty place of a quote card the quoted post's.
+
+Punctuation alone after a quote is no words: it ends the words before the card, which then stands last. An emoji, a
+hashtag and a link are words. A quote that only a tag names has no place in the text and stands last too. "Read more"
+stands under the words that end there. When the ten lines are used up before the quote, that is above the card, and the
+words after it show on the post's page only. VoiceOver reads the words of a post in a list as one text, in their order.
+A quoted post that arrives late makes its card grow at once while the top of the quoting post is on the screen: the
+words under the card then go down once, as the posts below do. While that top is above the screen the words under the
+card may be what is being read. So the card stays as it is and goes on saying that it loads, until the quoting post has
+left the screen, the list is pulled or the user goes to the newest post. It does not count among those waiting. "Show"
+on a card, and a mute, wait for nothing. The posts above and below an opened one do the same.
 
 The title of a picture post is the first line of its text, and shows once when the text repeats it. Its words count for
 muted words, and a timeline of posts with pictures shows a repost of one. An answer to a picture post or a comment cannot
@@ -487,6 +506,9 @@ reaction under an opened post.
 ### Post detail
 
 - The opened post stands out: full text, nothing folded, its media, the exact date and time, and the action buttons.
+- **It has a card for everything its text names**, each once: every quote in its place, and under the pictures every web
+  link that is no picture or video, in the order of the text. Ten quotes and ten links at most: the others stay links,
+  and a line under the cards says so. The posts above and below it have one of each, as in a list.
 - Above it, the posts it replies to, from the start of the conversation. With four or more, the ones furthest away
   collapse into "N earlier posts", which a tap opens.
 - Under it what people did with it, as chips: **each emoji with the number of people who reacted with it**, custom ones
@@ -516,6 +538,13 @@ up. "Replying to" on the opened post goes up to its parent. The post stays at th
 list, then where they left it, as long as it begins in the upper half of the screen. Further down, or out of sight, the
 row at the top edge stays, as in Home, also when the post it answers arrives and gives it another place. While the list
 runs on after a flick, nothing is added.
+
+On the opened post, too, a quote that no words follow stands last, after the links. A comma or a full stop alone between
+two quotes is left out. Of more than ten quotes the first that a tag names has a card, then those the text names, in its
+order. Only the cards near the screen are asked for, and on mobile data each waits for a tap of its own. A card that
+grows late moves what is under it down once while its top is on the screen; one above the screen, or cut by its top edge,
+grows upwards, and the words under it stay. "Show" opens one card, downwards. A long press does on each part what it does
+on a post in a list.
 
 What a reply answers is what its tags say: the marked ones, else the last one. A quote of a post is not a reply to it,
 also when an older client tagged it like one. Replies are indented up to four levels, deeper ones no further: there a
@@ -589,6 +618,39 @@ post's author reads and those where the post was seen, for up to 500 notes of ea
 data; the row under the quotes goes on from there. Once the reader moved the list it only grows at its end, so the post
 being read stays where it is, and a new quote above comes with the next pull. Strangers' posts that look like spam fold as
 in a hashtag's list. Muted and hidden posts are left out.
+
+### Articles
+
+The page of an article says what it is about, and leads to its text.
+
+- It is the page any post has: the article's picture, title and summary with its author, the date and the buttons, what
+  people did with it, and the answers to it.
+- **"Read the article"** opens its text as a web page, where "Links" in the settings says. Reading an article inside the
+  app comes later, as work of its own.
+- **The page goes by the article's address**, which stays the same when its author changes the article: they send the
+  whole article again as a new version. What the device has shows at once. The relays its author writes to are asked for
+  a newer version, and it takes the place of the older one, also while the page is open. The answers below stay where
+  they are.
+- "Copy address", "Share" and "Quote" give the article's address, so whoever gets it finds the newest version.
+
+**Chosen here:** only the title, the summary, the picture and the date are shown, and of the text itself nothing: it is
+Markdown, of which the app draws none. An article without a title shows its summary, and one without both the word
+"Article" alone. A title has up to three lines in a list and all of them on the page. The date is that of the version
+shown. Muted words count in the title and the summary.
+
+In a list a post has one card for the posts and articles it names, the first one's. What comes back for an address is
+checked against it: its kind, its author and its name (the `d` tag), and its signature as for any other event. A version
+older than the one stored is not shown, also when somebody quotes or reposts just that one. The relays are asked once
+when the page opens and at every pull, whether the author took the article back too. A card asks only while no version
+is stored.
+
+Reactions, reposts, quotes and answers are those of the version the page was opened with: other apps name a version by
+its id, and one page does not add up several. What the account does on a page that took a newer version meanwhile goes
+to that one and shows among the others, and a second tap on an emoji takes it back from whichever version it was given
+to. An article cannot be answered yet, as a comment cannot.
+
+An answer that names a version shows the newest one above it, and keeps it there when that is changed. Of a version the
+device never had a relay has to say which article it was of.
 
 ### Profile
 
@@ -1605,10 +1667,12 @@ The first thing after the first release. An account opened with an npub stays re
   every post is refused. One that takes too long on a post does not mute that post; after three such posts it mutes
   nothing more in that load.
 - A private key pasted as a word or a pattern is taken out of the field and is not kept.
-- A muted conversation, which only other apps' lists have so far, covers the post and the replies to it.
+- A muted conversation, which only other apps' lists have so far, covers the post and the replies to it. Those lists
+  name an article by the id of one version: the next one shows again.
 - A hidden post is muted for good and alone: its reposts go with it, a quote card of it says "Muted", and in a list where
   it stands a second time it dims there until the next pull. Its menu says "Show again" wherever it still shows, as in a
-  conversation. Among the posts of somebody muted, on their own profile, it is one line like the others.
+  conversation. Among the posts of somebody muted, on their own profile, it is one line like the others. An article is
+  hidden by its address, so it stays hidden when its author changes it.
 - A repost of something muted is left out, the account's own too. The account's own posts are never muted, and nobody can
   mute themselves.
 - A quote card of a muted post says "Muted". In a conversation and on a muted person's own profile a muted post is one
@@ -1854,8 +1918,9 @@ The first thing after the first release. An account opened with an npub stays re
 - **A direct message is only "New message"**: not who wrote it, or what, or to which account. Several are one. It comes
   when the account's key is on this iPhone and can be read at that moment, so not while the phone is locked: then the
   next look tells of it. With a remote signer it never comes, and the account's page says so.
-- A notification says who did what, and the text of the post. A post with a content warning shows the warning alone. With
-  two accounts or more that are told of, it names the account.
+- A notification says who did what, and the text of the post. A post with a content warning shows the warning alone, and
+  one that is nothing but the address of an article "Quotes an article". With two accounts or more that are told of, it
+  names the account.
 - **Nothing is told that the badges of Mentions and Messages do not count as new**, but for the posts of chosen people, and
   nothing twice. What came before notifications were turned on is not told.
 - A tap opens the post on the Mentions tab of its account, whichever account was shown, a zap for the person opens
@@ -1908,7 +1973,7 @@ The first thing after the first release. An account opened with an npub stays re
 
 - A tab with a field at the top. What is typed decides what happens:
   - an `npub`, `nprofile`, `note` or `nevent` (also after `nostr:`) opens that profile or post, a NIP-05 address the
-    profile of the person it names;
+    profile of the person it names, and the address of an article (`naddr`) its page;
   - `#word` opens the hashtag's list;
   - anything else shows people first, then posts.
 - **People** are found at once and without a network, by name, display name and NIP-05 address among the profiles on this
@@ -1937,8 +2002,10 @@ The first thing after the first release. An account opened with an npub stays re
 
 **Chosen here:**
 
-- An address that names a person or a post opens it as soon as it is whole. `#word` and a NIP-05 address wait for the
-  search key or a tap on the row that says what it opens, since they can go on, and an address is asked from its domain.
+- An address that names a person, a post or an article opens it as soon as it is whole. One that names something else
+  (another `naddr`) is looked for on this device and never sent to a relay as words. `#word` and a NIP-05 address wait
+  for the search key or a tap on the row that says what it opens, since they can go on, and an address is asked from its
+  domain.
 - Each word may be part of a longer one, since many scripts write none apart. For posts only the text is searched, not
   the author or the tags. Five people show, up to 50 on a tap, and 20 posts at a time.
 - All stored posts are read for a search, without an index: among 100,000 the first posts found show at once, and it takes

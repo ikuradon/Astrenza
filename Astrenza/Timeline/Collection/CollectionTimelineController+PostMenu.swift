@@ -20,7 +20,7 @@ extension CollectionTimelineController {
     let content = source.row(id)?.content
     guard let writer, let row = post(in: content), let post = row.drawn else { return nil }
     // The opened post of a detail is not opened again.
-    let isOpened = if case .thread(.opened) = content { true } else { false }
+    let isOpened = if case .thread(let row) = content { row.isOpened } else { false }
     return PostMenu(post: post, row: row.id, writer: writer, open: isOpened ? nil : openNote.handler) {
       [weak self] in self?.source.perform($0)
     }

@@ -13,8 +13,8 @@ import ZapCore
 /// a screen pushed over it does not end it.
 @MainActor @Observable
 final class PostDetailModel {
-  /// The post asked for; a repost's detail is its original's.
-  let named: EventID
+  /// The post asked for; a repost's detail is its original's, and an article's goes by its address.
+  let named: PostName
   let source: PostThreadSource
   let rows: PostThreadRows
   /// What the post got in zaps, once a receipt was found that counts.
@@ -64,7 +64,7 @@ final class PostDetailModel {
   @ObservationIgnored private var unread: [Event] = []
   @ObservationIgnored private var isReading = false
 
-  init(session: AccountSession, post: EventID, hints: NoteHints? = nil, people: PostPeopleStart? = nil) {
+  init(session: AccountSession, post: PostName, hints: NoteHints? = nil, people: PostPeopleStart? = nil) {
     self.session = session
     self.hints = hints
     self.people = people
@@ -77,6 +77,10 @@ final class PostDetailModel {
     rows.refreshAction = { [weak self] pull in await self?.refresh(until: pull) ?? false }
     rows.askAgain = { [weak self] in self?.askAgain() }
     rows.openReactions = { [weak self] in self?.openReactions(at: $0) }
+  }
+
+  convenience init(session: AccountSession, post: EventID, people: PostPeopleStart? = nil) {
+    self.init(session: session, post: .id(post), people: people)
   }
 
   /// Relays are asked now.
@@ -190,6 +194,7 @@ final class PostDetailModel {
       while !unread.isEmpty, !Task.isCancelled {
         let batch = unread
         unread = []
+        await feed?.learn(batch)
         source.takeProfiles(in: batch)
         if source.reactions.touches(batch) { await readReactions() }
         guard source.touches(batch) else { continue }
@@ -268,6 +273,8 @@ final class PostDetailModel {
     actsAreDue = false
     start(asks: true) { await self.askForReactions(on: sync) }
     start(asks: true) { await self.askForZaps(sync) }
-    if people == nil { start(asks: true) { await self.askForQuotes(on: sync) } }
+    guard people == nil else { return }
+    start(asks: true) { await self.askForQuotes(on: sync) }
+    if let article = source.openedName?.address { start(asks: true) { await self.askForNewest(article, on: sync) } }
   }
 }

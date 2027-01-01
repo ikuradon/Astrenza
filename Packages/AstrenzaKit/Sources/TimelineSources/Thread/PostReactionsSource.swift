@@ -12,6 +12,9 @@ public final class PostReactionsSource {
   private var emoji: [ReactionEmoji] = []
   private var people: [ReactionEmoji: [PublicKey]] = [:]
   private var reposters: [PublicKey] = []
+  /// The versions an opened article was shown in, the newest last. The store keeps only that one, so a tap reacts to
+  /// it, while the others' reactions are to the version the page was opened with.
+  private var versions: [EventID] = []
   private var quotes = 0
   private var quotesAreCut = false
   /// Who zapped it, and how much of it in satoshis, the most first.
@@ -53,21 +56,36 @@ public final class PostReactionsSource {
 
   // MARK: What shows
 
+  func shows(version: EventID) {
+    if versions.last != version { versions = versions.filter { $0 != version } + [version] }
+  }
+
+  /// The posts among whose marks the account's own are, the one a tap reacts to last.
+  private func posts(of post: EventID) -> [EventID] { [post] + versions.filter { $0 != post } }
+
+  /// The emoji the account reacted with.
+  private func mine(on post: EventID) -> [ReactionEmoji] {
+    var seen: Set<ReactionEmoji> = []
+    return posts(of: post).flatMap { own?.emoji(on: $0) ?? [] }.filter { seen.insert($0).inserted }
+  }
+
+  private func isReposted(_ post: EventID) -> Bool { posts(of: post).contains { own?.isReposted($0) == true } }
+
   func shown(on post: EventID) -> PostThreadReactions {
     var shown = PostThreadReactions(post: post)
-    let mine = own?.emoji(on: post) ?? []
-    var chips = emoji.compactMap { emoji -> PostThreadReactions.Chip? in
-      let isOwn = mine.contains(emoji)
-      let count = (people[emoji]?.count ?? 0) + (isOwn ? 1 : 0)
-      return count == 0 ? nil : .init(emoji: emoji, count: count, isOwn: isOwn)
+    let (posts, mine) = (posts(of: post), mine(on: post))
+    func chip(_ emoji: ReactionEmoji) -> PostThreadReactions.Chip? {
+      let given = mine.contains(emoji) ? posts.filter { own?.emoji(on: $0).contains(emoji) == true } : []
+      let count = (people[emoji]?.count ?? 0) + (given.isEmpty ? 0 : 1)
+      return count == 0
+        ? nil : .init(emoji: emoji, count: count, isOwn: !given.isEmpty, posts: given.isEmpty ? posts.suffix(1) : given)
     }
-    for emoji in mine where !chips.contains(where: { $0.emoji == emoji }) {
-      chips.append(.init(emoji: emoji, count: 1, isOwn: true))
-    }
+    let listed = Set(emoji)
+    let chips = (emoji + mine.filter { !listed.contains($0) }).compactMap(chip)
     let most = PostThreadReactions.maximumChips
     shown.chips = chips.prefix(most) + chips.dropFirst(most).filter(\.isOwn)
     shown.others = chips.count - shown.chips.count
-    shown.isReposted = own?.isReposted(post) ?? false
+    shown.isReposted = isReposted(post)
     shown.reposts = reposters.count + (shown.isReposted ? 1 : 0)
     (shown.quotes, shown.quotesAreCut) = (quotes, quotesAreCut)
     (shown.satoshis, shown.isCut, shown.picturesReady) = (satoshis, isCut, picturesReady)
@@ -79,15 +97,15 @@ public final class PostReactionsSource {
     let me = own.map { [$0.account] } ?? []
     switch part {
     case .reaction(let emoji):
-      return (own?.emoji(on: post).contains(emoji) == true ? me : []) + (people[emoji] ?? [])
-    case .reposts: return (own?.isReposted(post) == true ? me : []) + reposters
+      return (mine(on: post).contains(emoji) ? me : []) + (people[emoji] ?? [])
+    case .reposts: return (isReposted(post) ? me : []) + reposters
     case .zaps: return zaps.map(\.person)
     }
   }
 
   /// Everything anybody did, for the list of who did it: of a flood of emoji the first.
   public func parts(on post: EventID) -> [PostReactionsPart] {
-    let mine = (own?.emoji(on: post) ?? []).filter { !emoji.contains($0) }
+    let mine = mine(on: post).filter { !emoji.contains($0) }
     let all = (mine + emoji).prefix(Self.maximumParts).map(PostReactionsPart.reaction) + [.reposts, .zaps]
     return all.filter { !people(of: $0, on: post).isEmpty }
   }

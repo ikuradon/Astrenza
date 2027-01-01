@@ -35,4 +35,12 @@ struct AlertTextTests {
     #expect(text("the end of the film", tags: [["content-warning", "Spoiler"]]) == .warning("Spoiler"))
     #expect(text("the end of the film", tags: [["content-warning"]]) == .warning(nil))
   }
+
+  /// Nobody asks a relay for the title.
+  @Test func aPostThatIsNothingButAnArticlesAddressSaysSo() throws {
+    let address = EventCoordinate(kind: 30_023, pubkey: alice.publicKey, identifier: "a")
+    let link = try NostrURI.uri(for: .naddr(AddressPointer(coordinate: address)))
+    #expect(text(link) == .article && text("", tags: [["q", address.description]]) == .article)
+    #expect(text("read \(link)") == .text("read"))
+  }
 }

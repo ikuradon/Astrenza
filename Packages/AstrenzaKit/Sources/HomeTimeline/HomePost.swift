@@ -156,70 +156,13 @@ public struct HomeRepostedNote: Hashable, Sendable {
   }
 }
 
-/// The card of a quoted note (a kind 1's quote) or a reposted note (a kind 6's target): the note it shows, or why it
-/// shows none (decision 0002, "Resolvers", by-id reads, and "Quote cards"). A quote card sizes to its note (`post`):
-/// one small card of a fixed height in every state without one, the note's content warning with its reveal, or the
-/// note; a change between them changes the row's layout (`HomeRowLayout.quote`). A repost draws its stored kind 1 as a
-/// full post (`HomePost.Body.repost`), and every other state in one placeholder of a fixed height: the note's arrival,
-/// and its deletion after it showed, change the row's layout (`HomeRowLayout.repost`).
-public struct HomeCardNote: Hashable, Sendable {
-  public enum State: Hashable, Sendable {
-    /// The note is not stored: a placeholder, asked for or not yet.
-    case loading
-    /// The stored note: its text, its deletion, its content warning's cover, or an unsupported kind
-    /// (`HomeRepostedNote`).
-    case note(HomeRepostedNote)
-    /// Every relay asked answered without it.
-    case notFound
-    /// The lookup ended otherwise: a refusal, a timeout, no relay to ask.
-    case failed
-    /// The stored note is muted: the card says only that.
-    case muted
-  }
-
-  /// The note the card shows.
-  public let id: EventID
-  /// Where it may be found: what this post says about it.
-  public let hints: NoteHints
-  public var state: State
-  /// The user revealed the content warning of the quoted note in this row of this list (a tap, one way).
-  public var revealed = false
-  /// The note was muted while the card drew it: the card keeps its box, with "Muted" in place of the note, until the
-  /// next pull to refresh.
-  public var isDimmed = false
-  private var quoted: QuotedPost?
-
-  public init(id: EventID, hints: NoteHints = NoteHints(), state: State = .loading) {
-    self.id = id
-    self.hints = hints
-    self.state = state
-  }
-
-  /// A quote card's stored note as a post, with its author's profile and its resolver results, when it is of a kind that is
-  /// drawn and its author did not delete it; `nil` in every other state and for a repost's card (its body draws the note). The post has no
-  /// card of its own (`HomePost.quote` still names its quote): a quote card draws its note's quote as one line, never
-  /// looked up.
-  public var post: HomePost? {
-    get { quoted?.post }
-    set { quoted = newValue.map(QuotedPost.post) }
-  }
-
-  /// `HomeCardNote` sits inside `HomePost`, so the post it holds is boxed.
-  private indirect enum QuotedPost: Hashable, Sendable {
-    case post(HomePost)
-
-    var post: HomePost {
-      switch self {
-      case .post(let post): post
-      }
-    }
-  }
-
-  /// The stored note, when the card shows one.
-  public var note: HomeRepostedNote? {
-    if case .note(let note) = state { return note }
-    return nil
-  }
+/// What is known of an article (NIP-23) beside what every post has: its text is the summary, its picture the one it
+/// names. The article itself is Markdown, which the app does not draw.
+public struct HomeArticle: Hashable, Sendable {
+  /// The same for every version of it.
+  public let address: EventCoordinate
+  /// Nil when its author gave none.
+  public let title: String?
 }
 
 /// A row of the home timeline: a note (text, or text with media placeholders) or a repost.
@@ -233,7 +176,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
     /// not deleted by its author, drawn as a full post with its own profile, resolver results and quote card (decision
     /// 0002, "Reposts"); `nil` until it is stored, and for every other state of `card` (the placeholder). Never the
     /// event embedded in the repost's content. What is drawn is never a repost, so the nesting is one level.
-    indirect case repost(target: EventID?, targetAuthor: PublicKey?, post: HomePost?)
+    indirect case repost(target: PostName?, targetAuthor: PublicKey?, post: HomePost?)
     /// What somebody did with the account's post, which `card` shows: only in a list of such rows (Mentions).
     case activity(HomeActivity)
   }
@@ -248,6 +191,9 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public let text: String
   /// `text` as the row draws it: links shortened, people and notes named, hashtags and emoji set apart.
   public let runs: [HomeTextRun]
+  /// `runs` cut where the quote card stands among them: one block of text for any other post. A quote that is in none
+  /// has no words after it, and its card stands last.
+  public let blocks: [HomeTextBlock]
   /// The people the text names, each once, `maximumMentions` at most, and the names of those whose profile is stored
   /// (empty: a profile without a name). A name that arrives changes the text, so it is part of the row's layout.
   public let mentions: [PublicKey]
@@ -263,8 +209,8 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public var body: Body
   /// The first link that is not media: a fixed-height preview card (not fetched yet).
   public let link: String?
-  /// A quoted note (`q` tag, or the first `nostr:note`/`nevent` in the text): a card sized to the note.
-  public let quote: EventID?
+  /// A quoted note or article (`q` tag, or the first `nostr:` address of one in the text): a card sized to it.
+  public let quote: PostName?
   /// The author's stored profile; `nil` until one is stored (the name line shows the short key, same height).
   public var profile: HomeProfile?
   /// The post's custom emoji (NIP-30) that the text draws, by shortcode (`HomeEmojiText.drawn`): `:shortcode:` in the
@@ -278,18 +224,22 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public var card: HomeCardNote?
   /// What a reply answers; `nil` for any other post, and in a quote card.
   public var answered: HomeAnswered?
+  /// What an article has beside a post's parts; `nil` for any other post.
+  public internal(set) var article: HomeArticle?
   /// The row of a profile's pinned post (`HomeMaterializer.pinRow`): how many more are pinned; `nil` for a post.
   public var morePins: Int?
   /// A row of Mentions with everybody who reacted to a post, or reposted it, in a row: the post is the newest of them,
   /// under the row's id. `nil` for any other post.
   public internal(set) var crowd: HomeActivityCrowd?
+  /// The rows of an opened post with cards (`opened(_:)`); empty for any other post, which is one row.
+  var parts: [HomePostPart] = []
 
   public var order: HomeOrder { crowd?.place ?? HomeOrder(createdAt: createdAt, id: id) }
 
   public init(
     id: EventID, author: PublicKey, createdAt: Int64, text: String, contentWarning: String? = nil, body: Body = .text,
-    link: String? = nil, quote: EventID? = nil, profile: HomeProfile? = nil, emoji: [String: String] = [:],
-    card: HomeCardNote? = nil, runs: [HomeTextRun]? = nil
+    link: String? = nil, quote: PostName? = nil, profile: HomeProfile? = nil, emoji: [String: String] = [:],
+    card: HomeCardNote? = nil, runs: [HomeTextRun]? = nil, blocks: [HomeTextBlock]? = nil
   ) {
     let runs = runs ?? HomeTextRun.runs(of: NoteContent(text, context: ContentContext(emoji: emoji)))
     self.id = id
@@ -297,6 +247,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
     self.createdAt = createdAt
     self.text = text
     self.runs = runs
+    self.blocks = blocks ?? [.text(runs)]
     mentions = Self.mentions(in: runs)
     self.contentWarning = contentWarning
     self.body = body
@@ -311,36 +262,48 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public init?(event: Event) {
     switch event.kind {
     case _ where event.isDrawnAsPost:
-      let parsed = HomeText(event: event)
-      self.init(
-        id: event.id, author: event.pubkey, createdAt: event.createdAt, text: parsed.text,
-        contentWarning: event.contentWarning.map { $0.reason ?? "" },
-        body: parsed.media.isEmpty ? .text : .media(parsed.media), link: parsed.link, quote: parsed.quote,
-        emoji: event.customEmojiByShortcode.mapValues(\.imageURL),
-        card: parsed.quote.map { HomeCardNote(id: $0, hints: parsed.quoteHints) }, runs: parsed.runs)
-      kind = event.kind
-      isProtected = event.isProtected
-      answered = HomeAnswered(by: event)
+      self.init(event, saying: HomeText(event: event), hasCards: true)
     case 6, 16:
       let repost = Repost(event: event)
-      let card = repost?.target.map { target in
+      let card = repost?.post.map { name in
         HomeCardNote(
-          id: target.id,
+          name: name,
           hints: NoteHints(
-            explicit: target.relay.map { [$0] } ?? [], author: repost?.targetAuthor ?? target.author,
-            referencing: [event.id]))
+            explicit: repost?.target?.relay.map { [$0] } ?? [],
+            author: name.address?.pubkey ?? repost?.targetAuthor ?? repost?.target?.author, referencing: [event.id]))
       }
       self.init(
         id: event.id, author: event.pubkey, createdAt: event.createdAt, text: "",
-        body: .repost(target: repost?.target?.id, targetAuthor: repost?.targetAuthor, post: nil), card: card)
+        body: .repost(target: repost?.post, targetAuthor: repost?.targetAuthor, post: nil), card: card)
       kind = event.kind
     default:
       return nil
     }
   }
 
+  /// A post of `PostKinds.drawn`. Without cards its text is one, whatever it quotes.
+  init(_ event: Event, saying parsed: HomeText, hasCards: Bool) {
+    let quote = hasCards ? parsed.quotes.first : nil
+    self.init(
+      id: event.id, author: event.pubkey, createdAt: event.createdAt, text: parsed.text,
+      contentWarning: event.contentWarning.map { $0.reason ?? "" },
+      body: parsed.media.isEmpty ? .text : .media(parsed.media), link: hasCards ? parsed.links.first : nil,
+      quote: quote?.name, emoji: event.customEmojiByShortcode.mapValues(\.imageURL), card: quote, runs: parsed.runs,
+      blocks: hasCards ? parsed.blocks : nil)
+    kind = event.kind
+    isProtected = event.isProtected
+    article = event.articleAddress.map { HomeArticle(address: $0, title: ArticleFacts(event: event)?.title) }
+    answered = HomeAnswered(by: event)
+  }
+
+  /// What opens its page: an article's address, which its next version has too.
+  public var name: PostName { article.map { .address($0.address) } ?? .id(id) }
+
+  /// It says something in words: an article, whatever its author wrote about it, has the line that says what it is.
+  public var hasWords: Bool { !runs.isEmpty || article != nil }
+
   /// The repost's target, when the post is a repost.
-  public var repostTarget: EventID? {
+  public var repostTarget: PostName? {
     if case .repost(let target, _, _) = body { return target }
     return nil
   }

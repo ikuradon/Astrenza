@@ -66,6 +66,22 @@ struct MuteRulesTests {
     #expect(rules.muted(among: [post, answer, repost, note("another")]) == [post.id, repost.id])
   }
 
+  /// By its address, which every version of it has.
+  @Test func aHiddenArticleIsMutedInEveryVersionAndSoAreItsReposts() throws {
+    func article(_ second: Int64, _ name: String = "a") -> Event {
+      alice.sign(createdAt: second, kind: PostKinds.article, tags: [["d", name]], content: "text")
+    }
+    let address = try #require(article(100).articleAddress?.description)
+    let repost = bob.sign(
+      createdAt: 110, kind: 16, tags: [["e", article(50).id.hex], ["a", address], ["k", "30023"]], content: "")
+    let item = MuteItem(kind: .post, value: address)
+    #expect(MuteItem.items(stored: try MuteItem.storedForm(of: [item])) == [item], "it is not kept")
+    let rules = rules(item)
+    #expect(
+      rules.muted(among: [article(100), article(200), article(200, "b"), repost])
+        == [article(100).id, article(200).id, repost.id])
+  }
+
   @Test func aMutedConversationCoversItsReplies() {
     let start = note("the start")
     let answer = note("an answer", by: bob, tags: [["e", start.id.hex, "", "root"]])

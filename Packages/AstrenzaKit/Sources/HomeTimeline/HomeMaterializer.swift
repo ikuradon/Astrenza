@@ -123,8 +123,10 @@ public struct HomeMaterializer: Sendable {
   var spam = ListedSpam()
   /// Muted posts are rows of one line (a conversation, a muted person's own profile), not left out.
   public var collapsesMuted = false
-  /// The post that shows whatever is muted: the one a detail was opened for.
+  /// The post a detail was opened for: it shows whatever is muted, and has a card for everything it quotes and links.
   public var alwaysShown: EventID?
+  /// The posts that have its cards (`HomePost.opened(_:)`), in their order.
+  public internal(set) var openedCards: [EventID] = []
   /// The notes judged muted, as last judged.
   var mutedNotes: Set<EventID> = []
   /// The muted people (`mute(_:)`): a reply names whom it answers before that post is stored to be judged.
@@ -134,13 +136,15 @@ public struct HomeMaterializer: Sendable {
   var profiles: [PublicKey: (order: HomeOrder, profile: HomeProfile)] = [:]
   /// Accepted posts by the note their card waits for (a quote, a repost's target, the quote of a repost's target), or
   /// the line that says what they answer.
-  var waitingCards: [EventID: Set<EventID>] = [:]
-  /// Stored notes that cards and reply lines show, by id.
+  var waitingCards: [PostName: Set<EventID>] = [:]
+  /// Which version of an article those that name one show.
+  var articles = HomeArticleVersions()
+  /// Stored notes that cards and reply lines show, by id; of an article only its newest version.
   var targets: [EventID: HomeRepostedNote] = [:]
   /// Those among `targets` that are drawn, as posts: what a repost, a quote card and a reply line draw.
   var targetPosts: [EventID: HomePost] = [:]
   /// How the last lookup of a note no card shows ended, for posts accepted later (memory only, like the verdicts).
-  var cardEnds: [EventID: HomeCardNote.State] = [:]
+  var cardEnds: [PostName: HomeCardNote.State] = [:]
   /// Which posts share a row, in a list about the posts of an account (`HomeMaterializer+Activity.swift`): every id that
   /// goes in or out is a row's then. `nil`: each post is a row.
   var activityRows: HomeActivityRows?
@@ -162,8 +166,13 @@ public struct HomeMaterializer: Sendable {
     return removed.contains(id) ? nil : posts[id]
   }
 
-  /// Whether an accepted post's card (a quote's or a repost's) waits for this note.
-  public func waitsForCard(_ id: EventID) -> Bool { waitingCards[id] != nil }
+  /// Whether an accepted post's card (a quote's or a repost's) waits for this note, or shows an older version of this
+  /// article.
+  public func waitsForCard(_ event: Event) -> Bool {
+    if waitingCards[.id(event.id)] != nil { return true }
+    guard let address = event.articleAddress else { return false }
+    return waitingCards[.address(address)] != nil || articles.shown(.address(address)) != nil && articles.isNews(event)
+  }
 
   public func isRemoved(_ id: EventID) -> Bool { removed.contains(id) }
 
@@ -230,7 +239,9 @@ public struct HomeMaterializer: Sendable {
     }
     for event in all where event.kind == 0 { applyProfile(event, &resolved) }
     let batch = Dictionary(all.lazy.filter { $0.kind != 0 && $0.kind != 5 }.map { ($0.id, $0) }) { first, _ in first }
-    for event in all where waitingCards[event.id] != nil { applyNote(event, batch: batch, &update, &resolved) }
+    for event in all where waitingCards[.id(event.id)] != nil || event.articleAddress != nil {
+      applyNote(event, batch: batch, &update, &resolved)
+    }
     return batch
   }
 
@@ -267,6 +278,12 @@ public struct HomeMaterializer: Sendable {
       if activityRows == nil { lingering[id] = post.order }
       if let index = order.firstIndex(of: post.order) { order.remove(at: index) }
       update.removed.append(id)
+    }
+    for tag in event.tags where tag.name == "a" {
+      guard let address = tag.value, let id = articles.delete(address, by: event.pubkey, at: event.createdAt) else {
+        continue
+      }
+      deleteTarget(id, by: event.pubkey, &resolved)
     }
   }
 
@@ -317,20 +334,27 @@ public struct HomeMaterializer: Sendable {
     for (id, note) in targets where note.author == event.pubkey { targets[id]?.profile = profile }
   }
 
-  /// A stored note that accepted posts' cards wait for: they show it.
+  /// A stored note that accepted posts' cards wait for: they show it. A newer version of an article takes the place of
+  /// the one before in every card.
   private mutating func applyNote(
     _ event: Event, batch: [EventID: Event], _ update: inout HomeUpdate, _ resolved: inout Set<EventID>
   ) {
+    let address = event.articleAddress
+    let former = address.flatMap { articles.shown(.address($0)) }
     storeNote(event)
-    guard let note = targets[event.id], let waiting = waitingCards.removeValue(forKey: event.id) else { return }
+    let shown = articles.shown(event.id)
+    var waiting = waitingCards.removeValue(forKey: .id(event.id)) ?? []
+    if let address { waiting.formUnion(waitingCards.removeValue(forKey: .address(address)) ?? []) }
+    if let former, former != shown { waiting.formUnion(posts.keys) }
+    guard let note = targets[shown] else { return }
     for id in waiting.sorted() {
-      guard let post = posts[id], let updated = refilled(post, showing: event.id, with: note, batch: batch) else {
+      guard let post = posts[id], let updated = refilled(post, showing: shown, with: note, batch: batch) else {
         continue
       }
       posts[id] = updated
       resolved.insert(id)
       // A row dimmed already waits for the pull.
-      let isAbout = updated.repostTarget == event.id || updated.activity != nil
+      let isAbout = updated.repostTarget.flatMap(articles.shown) == shown || updated.activity != nil
       if isAbout, updated.mute == .none, isLeftOut(id) { update.muted.append(id) }
     }
   }

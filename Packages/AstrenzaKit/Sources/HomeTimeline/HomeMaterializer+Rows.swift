@@ -87,16 +87,16 @@ extension HomeMaterializer {
   /// found" (every relay asked answered without it) or "failed" (any other end), in the card's placeholder (a quote's
   /// small card, a repost's placeholder). A note stored later still fills them. The end is kept for posts accepted
   /// later, until the note is stored. Returns the posts whose card changed, in timeline order.
-  public mutating func notesEnded(notFound: Set<EventID>, failed: Set<EventID>) -> [EventID] {
+  public mutating func notesEnded(notFound: Set<PostName>, failed: Set<PostName>) -> [EventID] {
     var changed = Set<EventID>()
-    let ends: [(Set<EventID>, HomeCardNote.State)] = [(notFound, .notFound), (failed.subtracting(notFound), .failed)]
-    for (ids, state) in ends {
-      for id in ids where targets[id] == nil {
-        cardEnds[id] = state
-        for postID in waitingCards[id] ?? [] {
+    let ends: [(Set<PostName>, HomeCardNote.State)] = [(notFound, .notFound), (failed.subtracting(notFound), .failed)]
+    for (names, state) in ends {
+      for name in names where target(name) == nil {
+        cardEnds[name] = state
+        for postID in waitingCards[name] ?? [] {
           let updated = posts[postID]?.updatingShown { post in
-            if post.card?.id == id { post.card?.state = state }
-            if post.answered?.id == id { post.answered?.card.state = state }
+            if post.card?.name == name { post.card?.state = state }
+            if name == post.answered.map({ .id($0.id) }) { post.answered?.card.state = state }
           }
           if updated == true { changed.insert(postID) }
         }

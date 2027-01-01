@@ -57,7 +57,7 @@ public final class PostQuotesSource: PostRowsSource {
   /// card waits for.
   public func concerns(_ batch: [Event]) -> [Event] {
     guard !quotes.isEmpty else { return [] }
-    return batch.filter { [0, 5].contains($0.kind) || materializer.waitsForCard($0.id) }
+    return batch.filter { [0, 5].contains($0.kind) || materializer.waitsForCard($0) }
   }
 
   /// Those, with their context (`PostQuotesFeed.judged`).

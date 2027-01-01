@@ -260,11 +260,28 @@ struct NostrReferenceTests {
     let text = "nostr:\(note) then nostr:\(otherNote)"
     #expect(parts(text) == ["quote:nostr:\(note)", "text: then ", "ref:nostr:\(otherNote)"])
     let tagged = NoteContent(text, context: ContentContext(quotes: [.event(id: other.id, relay: nil, author: nil)]))
-    #expect(tagged.quote == other.id)
+    #expect(tagged.quote == other.postName)
     #expect(describe(tagged) == ["ref:nostr:\(note)", "text: then ", "quote:nostr:\(otherNote)"])
     let elsewhere = NoteContent(
       text, context: ContentContext(quotes: [.event(id: unrelated.id, relay: nil, author: nil)]))
     #expect(describe(elsewhere).allSatisfy { !$0.hasPrefix("quote:") })
+  }
+
+  /// An article is quoted by its address, in the text or in a `q` tag. No other address can be shown: it stays a link.
+  @Test func anArticlesAddressIsTheQuoteCardToo() throws {
+    let article = PostName.address(EventCoordinate(kind: 30_023, pubkey: author.publicKey, identifier: "article"))
+    let inText = NoteContent("read nostr:\(naddr) and nostr:\(note)")
+    #expect(inText.quote == article)
+    #expect(describe(inText) == ["text:read ", "quote:nostr:\(naddr)", "text: and ", "ref:nostr:\(note)"])
+    let coordinate = try #require(EventCoordinate(address))
+    let tagged = ContentContext(quotes: [
+      .address(coordinate, relay: nil), .event(id: other.id, relay: nil, author: nil),
+    ])
+    #expect(NoteContent("plain text", context: tagged).quote == article)
+    let list = EventCoordinate(kind: 30_000, pubkey: author.publicKey, identifier: "people")
+    let entity = try NIP19Entity.naddr(AddressPointer(coordinate: list)).bech32()
+    #expect(parts("nostr:\(entity)") == ["ref:nostr:\(entity)"])
+    #expect(NoteContent("a", context: ContentContext(quotes: [.address(list, relay: nil)])).quote == nil)
   }
 
   @Test(arguments: referenceEdgeCases)
@@ -299,7 +316,7 @@ struct NostrReferenceTests {
       if case .reference(let reference) = part.kind { reference } else { nil }
     }
     #expect(references.count == 5)
-    #expect(content.quote == quoted.id)
+    #expect(content.quote == quoted.postName)
     #expect(references.map(\.relays) == [[], [relay], [], [], []])
   }
 
@@ -311,7 +328,7 @@ struct NostrReferenceTests {
       content: "plain text")
     let content = NoteContent(event: tagged)
     #expect(describe(content) == ["text:plain text"])
-    #expect(content.quote == other.id)
+    #expect(content.quote == other.postName)
   }
 
   /// With both the URI and its tag, the reference keeps the entity's hints and adds the tag's, each once.

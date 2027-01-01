@@ -75,7 +75,7 @@ struct HomeRepostTargetTests {
     let reposts = [missing, deleted, inner].enumerated().map { repost(alice, 200 + Int64($0.offset), of: $0.element) }
     var home = HomeMaterializer(authors: [alice.publicKey])
     _ = home.start(reposts, context: [deletion(carol, 95, of: deleted.id), deleted, inner], cut: false)
-    _ = home.notesEnded(notFound: [], failed: [missing.id])
+    _ = home.notesEnded(notFound: [], failed: [missing.postName])
     for shared in reposts {
       #expect(home.post(shared.id)?.rowLayout(loadable: loadable).repost == .placeholder, "\(shared.id)")
       #expect(home.post(shared.id)?.repostedPost == nil)
@@ -101,7 +101,7 @@ struct HomeRepostTargetTests {
     _ = home.start([shared], cut: false)
     #expect(home.post(shared.id)?.rowLayout(loadable: loadable).repost == .placeholder)
     // Not found, then failed: the placeholder in both.
-    #expect(home.notesEnded(notFound: [target.id], failed: []) == [shared.id])
+    #expect(home.notesEnded(notFound: [target.postName], failed: []) == [shared.id])
     #expect(home.post(shared.id)?.rowLayout(loadable: loadable).repost == .placeholder)
     let update = home.ingest([target])
     #expect(update.resolved == [shared.id])
@@ -184,8 +184,8 @@ struct HomeRepostTargetTests {
     var home = HomeMaterializer(authors: [alice.publicKey])
     _ = home.start([shared, target], cut: false)
     #expect(home.post(shared.id)?.repostedPost?.card?.state == .loading)
-    #expect(home.waitsForCard(quoted.id))
-    #expect(home.notesEnded(notFound: [quoted.id], failed: []) == [shared.id])
+    #expect(home.waitsForCard(quoted))
+    #expect(home.notesEnded(notFound: [quoted.postName], failed: []) == [shared.id])
     #expect(home.post(shared.id)?.repostedPost?.card?.state == .notFound)
     #expect(home.ingest([quoted]).resolved == [shared.id])
     #expect(home.post(shared.id)?.repostedPost?.card?.note?.text == "dave's note")
@@ -203,7 +203,7 @@ struct HomeRepostTargetTests {
     _ = home.start([shared], cut: false)
     let ready: (String, ImageUse) -> Bool = { _, _ in false }
     let placeholder = try #require(home.post(shared.id)).resolveJobs(ready: ready, loadable: loadable)
-    #expect(placeholder == [.profile(alice.publicKey), .note(target.id)])
+    #expect(placeholder == [.profile(alice.publicKey), .note(target.postName)])
     let alicesProfile = alice.sign(
       createdAt: 5, kind: 0, content: #"{"name":"Alice","picture":"https://example.com/a.png","nip05":"a@example.com"}"#
     )

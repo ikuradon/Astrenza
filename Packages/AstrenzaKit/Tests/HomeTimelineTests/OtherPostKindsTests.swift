@@ -89,7 +89,7 @@ struct OtherPostKindsTests {
   @Test(arguments: [6, 16]) func aRepostDrawsThem(kind: Int) throws {
     let picture = pictures()
     let repost = alice.sign(createdAt: 200, kind: kind, tags: [["e", picture.id.hex], ["k", "20"]], content: "")
-    #expect(HomePost(event: repost)?.repostTarget == picture.id)
+    #expect(HomePost(event: repost)?.repostTarget == picture.postName)
     #expect(HomeCondition(.media).allows(picture, languages: PostLanguages()), "a timeline of pictures has it")
     guard kind == 6 else { return }
     #expect(home([repost], context: [picture]).post(repost.id)?.repostedPost?.text.hasPrefix("The harbour") == true)
@@ -121,7 +121,7 @@ struct OtherPostKindsTests {
   }
 
   /// The others stay a line with their kind.
-  @Test func aVideoAnArticleAndAPollAreNotDrawn() {
+  @Test func aVideoAndAPollAreNotDrawn() {
     for kind in PostKinds.named where !PostKinds.drawn.contains(kind) {
       let other = bob.sign(createdAt: 100, kind: kind, tags: [["d", "a"]], content: "words")
       let quoting = note(200, tags: [["q", other.id.hex]])

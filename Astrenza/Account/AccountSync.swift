@@ -58,7 +58,7 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   /// The resolvers' by-id lookup of quoted and reposted notes (decision 0002, "Resolvers", by-id reads): asks the
   /// relays the hints and the plan name, and returns how each note ended. `tapped`: the card's load button was tapped,
   /// which allows the full plan in mobile data mode.
-  func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) async -> NoteLookupResult
+  func lookUpNotes(_ ids: [PostName], hints: [PostName: NoteHints], tapped: Bool) async -> NoteLookupResult
   /// A query of the query layer (decision 0002, "Query layer"): what the store writes for it and its end; with
   /// `readsLocal` false no local result.
   func query(_ spec: QuerySpec, readsLocal: Bool) async -> AsyncStream<QueryUpdate>
@@ -225,7 +225,7 @@ extension AccountSync {
   func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport? { nil }
 
   /// A sync without relays to ask (the fixtures make no resolvers): every note fails.
-  func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) async -> NoteLookupResult {
+  func lookUpNotes(_ ids: [PostName], hints: [PostName: NoteHints], tapped: Bool) async -> NoteLookupResult {
     NoteLookupResult(failed: Set(ids))
   }
 }

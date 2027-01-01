@@ -159,7 +159,7 @@ struct HomeRepostLayoutTests {
     do {
       let display = ResolverDisplay.shared
       let note = HomeFixtures.event(Self.author, 10, content: "the note")
-      let article = HomeFixtures.event(Self.author, 11, kind: 30_023, tags: [["d", "a"]], content: "an article")
+      let poll = HomeFixtures.event(Self.author, 11, kind: 1068, content: "a poll")
       var heights: [String: CGFloat] = [:]
       for (index, profile) in Self.reposterProfiles.enumerated() {
         let context = profile.map { [$0] } ?? []
@@ -180,15 +180,15 @@ struct HomeRepostLayoutTests {
         }
         try measure("loading", Self.repost(of: note)) { _ in }
         try measure("loading, no author named", Self.repost(of: note, named: false)) { _ in }
-        try measure("not found", Self.repost(of: note)) { _ = $0.notesEnded(notFound: [note.id], failed: []) }
-        try measure("failed", Self.repost(of: note)) { _ = $0.notesEnded(notFound: [], failed: [note.id]) }
+        try measure("not found", Self.repost(of: note)) { _ = $0.notesEnded(notFound: [.id(note.id)], failed: []) }
+        try measure("failed", Self.repost(of: note)) { _ = $0.notesEnded(notFound: [], failed: [.id(note.id)]) }
         try measure("failed in mobile data", Self.repost(of: note), mobileData: true) {
-          _ = $0.notesEnded(notFound: [], failed: [note.id])
+          _ = $0.notesEnded(notFound: [], failed: [.id(note.id)])
         }
         try measure("deleted", Self.repost(of: note)) {
           _ = $0.ingest([HomeFixtures.deletion(Self.author, 20, of: [note.id]), note])
         }
-        try measure("unsupported", Self.repost(of: article)) { _ = $0.ingest([article]) }
+        try measure("unsupported", Self.repost(of: poll)) { _ = $0.ingest([poll]) }
       }
       #expect(Set(heights.values).count == 1, "width \(width), \(size): \(heights.sorted { $0.key < $1.key })")
     }

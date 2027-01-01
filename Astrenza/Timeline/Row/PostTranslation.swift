@@ -10,12 +10,13 @@ enum PostTranslation {
 
   /// `own`: the languages the user reads, those of the device's settings.
   static func isOffered(for post: HomePost, to own: [String] = Locale.preferredLanguages) -> Bool {
-    guard !post.isCovered, !post.text.isEmpty else { return false }
+    let said = [post.article?.title, post.text].compactMap(\.self).joined(separator: "\n")
+    guard !post.isCovered, !said.isEmpty else { return false }
     let own = Set(own.map { $0.prefix { $0 != "-" }.lowercased() })
-    return !languages.languages(of: post.text).isSubset(of: own)
+    return !languages.languages(of: said).isSubset(of: own)
   }
 
-  /// The text as the row shows it: a name for a person, and no code of a post.
+  /// The text as the row shows it, an article's title first: a name for a person, and no code of a post.
   static func text(of post: HomePost) -> String {
     let words = post.runs.map { run -> String in
       switch run {
@@ -26,6 +27,7 @@ enum PostTranslation {
       case .note: ""
       }
     }
-    return words.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+    let text = words.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+    return [post.article?.title, text].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: "\n")
   }
 }

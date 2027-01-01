@@ -25,7 +25,7 @@ struct SyncShellNoteStoreTests {
     let bed = try await Notes.world()
     await bed.sync.writer.failWrites(of: [Notes.target.id])
     let result = await Notes.lookUp(in: bed)
-    #expect(result == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(result == NoteLookupResult(failed: [Notes.target.postName]))
     #expect(Notes.idRequests(bed, on: Notes.hint) == 1)
     #expect(try bed.store.event(id: Notes.target.id) == nil)
     #expect(await bed.state.notes.contains { if case .storeFailed(Notes.hint, _, _) = $0 { true } else { false } })
@@ -39,7 +39,7 @@ struct SyncShellNoteStoreTests {
     let result = await Notes.lookUp(in: bed)
     try #require(table.breaks > 0, "no wave read failed")
     #expect(!table.broken, "the last read failed")
-    #expect(result == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(result == NoteLookupResult(failed: [Notes.target.postName]))
     #expect(Notes.idRequests(bed, on: Notes.hint) == 1)
   }
 
@@ -49,7 +49,7 @@ struct SyncShellNoteStoreTests {
     let table = await Self.failReads(.end, in: bed)
     let result = await Notes.lookUp(in: bed)
     try #require(table.broken && table.breaks == 1, "the last read did not fail, or another did")
-    #expect(result == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(result == NoteLookupResult(failed: [Notes.target.postName]))
     #expect(Notes.idRequests(bed, on: Notes.hint) == 1)
   }
 
@@ -77,7 +77,7 @@ struct SyncShellNoteStoreTests {
     try await bed.store.database.write { db in try db.execute(sql: "ALTER TABLE event RENAME TO event_unread") }
     #expect(throws: (any Error).self) { try bed.store.events(matching: Filter(ids: [Notes.target.id])) }
     let result = await Notes.lookUp(in: bed)
-    #expect(result == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(result == NoteLookupResult(failed: [Notes.target.postName]))
     #expect(Notes.idRequests(bed, on: Notes.hint) == 1)
   }
 }

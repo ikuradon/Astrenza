@@ -299,13 +299,13 @@ extension HomeTimelineSourceTests {
     #expect(
       feed.inputs == [
         .mobileData(false),
-        .window(visible: [.note(missing.id), .note(missing.id)], ahead: [.profile(bob)]),
+        .window(visible: [.note(missing.postName), .note(missing.postName)], ahead: [.profile(bob)]),
       ])
     let hints = try #require(feed.hints.last)
-    #expect(Array(hints.keys) == [missing.id])
-    #expect(hints[missing.id]?.explicit == ["wss://first.example.com", "wss://second.example.com"])
-    #expect(hints[missing.id]?.author == bob)
-    #expect(hints[missing.id]?.referencing == [first.id, second.id])
+    #expect(Array(hints.keys) == [missing.postName])
+    #expect(hints[missing.postName]?.explicit == ["wss://first.example.com", "wss://second.example.com"])
+    #expect(hints[missing.postName]?.author == bob)
+    #expect(hints[missing.postName]?.referencing == [first.id, second.id])
   }
 
   /// A job that ended refused (a picture the cache does not hold in mobile data mode) leaves the resolvers' window; a
@@ -356,11 +356,11 @@ extension HomeTimelineSourceTests {
 private final class RecordingResolverFeed: HomeResolverFeed {
   var inputs: [ResolveScheduler.Input] = []
   /// The hints sent with each window.
-  var hints: [[EventID: NoteHints]] = []
+  var hints: [[PostName: NoteHints]] = []
 
   func send(_ input: ResolveScheduler.Input) { inputs.append(input) }
 
-  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
+  func send(_ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints]) {
     inputs.append(input)
     hints.append(noteHints)
   }

@@ -11,7 +11,7 @@ struct MutesView: View {
   /// The names of the people in the lists whose profile is stored.
   @State private var names: [PublicKey: String] = [:]
   /// What is still stored of the hidden posts.
-  @State private var hidden: [EventID: HiddenPost] = [:]
+  @State private var hidden: [PostName: HiddenPost] = [:]
 
   private var mutes: MuteModel { writer.mutes }
   private var people: Set<PublicKey> {

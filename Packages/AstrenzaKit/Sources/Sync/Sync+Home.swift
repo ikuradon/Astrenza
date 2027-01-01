@@ -294,7 +294,7 @@ extension Sync {
       !outboxWork.lists.asks(id), !PostChecks.asks(id)
     else {
       outboxWork.checks.received(events, for: id)
-      if NoteLookups.isLookup(id) { noteEventsReceived(events, id: id) }
+      if NoteLookups.isLookup(id) { await noteEventsReceived(events, id: id) }
       return updateRelay(relay) { $0.events += events.count }
     }
     // Every request that delivers a failed id learns it: two relays, or two ranges on one relay, may bring the same

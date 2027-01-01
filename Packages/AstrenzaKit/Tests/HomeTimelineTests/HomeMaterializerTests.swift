@@ -213,7 +213,7 @@ struct HomeMaterializerTests {
       Issue.record("not a repost")
       return
     }
-    #expect(id == target.id)
+    #expect(id == target.postName)
     #expect(shown == nil)
     let update = home.ingest([target, profile(stranger, 10, name: "Stranger")])
     #expect(update.resolved == [shared.id])
@@ -372,10 +372,10 @@ struct HomePostTests {
   @Test func quotesComeFromTheQTagElseTheFirstNoteReference() throws {
     let quoted = note(bob, 1)
     let tagged = alice.sign(createdAt: 2, kind: 1, tags: [["q", quoted.id.hex]], content: "quoting")
-    #expect(HomePost(event: tagged)?.quote == quoted.id)
+    #expect(HomePost(event: tagged)?.quote == quoted.postName)
     let uri = try NostrURI.uri(for: .note(quoted.id))
     let inline = alice.sign(createdAt: 2, kind: 1, content: "see \(uri)")
-    #expect(HomePost(event: inline)?.quote == quoted.id)
+    #expect(HomePost(event: inline)?.quote == quoted.postName)
     #expect(HomePost(event: note(alice, 3))?.quote == nil)
   }
 

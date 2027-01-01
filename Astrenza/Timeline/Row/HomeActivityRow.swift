@@ -35,7 +35,7 @@ struct HomeActivityRow: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .background {
       // Until the card draws the post, nothing else in the row opens it.
-      if let card = post.card { HomeOpensNote(id: card.id, hasText: post.quotedPost != nil) }
+      if let card = post.card { HomeOpensNote(name: card.name, hasText: post.quotedPost != nil) }
     }
   }
 }
@@ -198,8 +198,10 @@ private struct HomeActivitySign: View {
 extension TimelineRowActions {
   /// The profile of the one person a row of Mentions tells of, or the list of them all.
   @MainActor func openPeople(of post: HomePost) {
-    guard let crowd = post.crowd, crowd.count > 1, let card = post.card else { return openAuthor(post.author) }
-    perform(.showPeople(card.id, post.signs.first?.activity?.emoji.map(PostReactionsPart.reaction) ?? .reposts))
+    guard let crowd = post.crowd, crowd.count > 1, let about = post.quotedPost?.id ?? post.card?.name.id else {
+      return openAuthor(post.author)
+    }
+    perform(.showPeople(about, post.signs.first?.activity?.emoji.map(PostReactionsPart.reaction) ?? .reposts))
   }
 
   /// Every picture of the row that waits for a tap.

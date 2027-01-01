@@ -89,21 +89,21 @@ struct HomePostBlock: View {
         HomeActionBar(post: post, row: row)
       }
     }
-    .background { HomeOpensNote(id: post.id, hasText: !post.runs.isEmpty && !post.isCovered) }
+    .background { HomeOpensNote(name: post.name, hasText: post.hasWords && !post.isCovered) }
   }
 }
 
 /// A button behind a post, or behind a quote card's note, that opens it: what is drawn over it keeps its own taps, the
 /// disabled action buttons included.
 struct HomeOpensNote: View {
-  let id: EventID
+  let name: PostName
   /// Its text opens it already: VoiceOver then needs no second button.
   let hasText: Bool
   @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
     Button {
-      actions.openNote(id)
+      actions.openNote(name)
     } label: {
       Color.clear.contentShape(Rectangle())
     }
@@ -150,12 +150,12 @@ struct HomeAvatar: View {
   }
 }
 
-/// What a post says under its author's name: the text, the media, the link card and the quote, or the cover of its
-/// content warning.
+/// What a post says under its author's name: the text, with the quote card where words follow it, the media, the link
+/// card and any other quote, or the cover of its content warning.
 struct HomePostBody: View {
   let post: HomePost
   let row: EventID
-  /// The opened post of a detail (`PostDetailOpenedPost`): its text shows in full.
+  /// The opened post of a detail (`PostDetailOpenedPost`): its text shows in full. It has no cards here.
   var isOpened = false
   @ScaledMetric(relativeTo: .body) private var coverHeight = TimelineLayoutPolicy.contentWarningHeight
   @Environment(\.timelineRowActions) private var actions
@@ -202,7 +202,9 @@ struct HomePostBody: View {
 
   @ViewBuilder private var content: some View {
     if let warning = post.contentWarning { OpenWarningLine(warning: warning, isWhole: isOpened) }
-    if !post.runs.isEmpty {
+    if post.quoteStandsInText {
+      HomeTextAroundQuote(post: post, row: row)
+    } else if post.hasWords {
       // The opened post's: whole, and larger.
       HomePostText(
         post: post, length: isOpened ? .full : .folded(lines: TimelineLayoutPolicy.postLineLimit),
@@ -216,7 +218,7 @@ struct HomePostBody: View {
     if let link = post.link {
       HomeLinkCard(url: link, post: post)
     }
-    if post.quote != nil {
+    if post.quote != nil, !post.quoteStandsInText {
       HomeQuoteCard(post: post, row: row)
     }
   }
@@ -230,7 +232,7 @@ struct HomePostBody: View {
 /// height change of the row. A tap opens the page (`WebLinks`). In mobile data mode a page not read yet waits for a tap
 /// on the card's load button, and a picture not in the cache for a tap on the picture's (R7), through the user's preview
 /// server only those that failed: siblings of the buttons that open the page, none nested.
-private struct HomeLinkCard: View {
+struct HomeLinkCard: View {
   let url: String
   let post: HomePost
   @ScaledMetric(relativeTo: .footnote) private var slotWidth = TimelineLayoutPolicy.noteCardButtonSlotWidth

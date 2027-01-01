@@ -26,7 +26,8 @@ struct ReplyingToLayoutTests {
     ("picture", parent("https://media.example.com/0.jpg")),
     ("quote", parent("", tags: [["q", Fix.event(answered, 40).id.hex]])),
     ("covered", parent("hidden", tags: [["content-warning", "a reason"]])),
-    ("another kind", parent("an article", kind: 30_023)),
+    ("an article", parent("text", kind: 30_023, tags: [["d", "a"], ["title", "A title"]])),
+    ("another kind", parent("a poll", kind: 1068)),
   ]
 
   @Test(arguments: HomeResolverLayoutTests.sizes, HomeResolverLayoutTests.widths)
@@ -46,9 +47,9 @@ struct ReplyingToLayoutTests {
       }
       _ = home.start([reply], cut: false)
       try measure("loading")
-      _ = home.notesEnded(notFound: [parent.id], failed: [])
+      _ = home.notesEnded(notFound: [.id(parent.id)], failed: [])
       try measure("not found")
-      _ = home.notesEnded(notFound: [], failed: [parent.id])
+      _ = home.notesEnded(notFound: [], failed: [.id(parent.id)])
       try measure("failed")
       _ = home.ingest([parent, name])
       try measure("stored")

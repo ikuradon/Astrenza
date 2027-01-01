@@ -36,7 +36,7 @@ struct NoteLookupScenarioTests {
       let reference = try #require(parsed.target)
       let hints = NoteHints(
         explicit: reference.relay.map { [$0] } ?? [], author: parsed.targetAuthor, referencing: [repost.id])
-      world.lookUpNotes([reference.id], hints: [reference.id: hints], context: IdPlanner.Context())
+      world.lookUpNotes([.id(reference.id)], hints: [.id(reference.id): hints], context: IdPlanner.Context())
     }
     world.run(for: .seconds(60))
     return world
@@ -66,9 +66,9 @@ struct NoteLookupScenarioTests {
         quoter.sign(createdAt: 1, kind: 10_002, tags: [["r", reader.string, "read"]], content: ""),
       ])
     let hints = NoteHints(explicit: [Self.hint.string], author: Self.stranger.publicKey, referencing: [quote.id])
-    world.lookUpNotes([Self.target.id], hints: [Self.target.id: hints], context: context)
+    world.lookUpNotes([Self.target.postName], hints: [Self.target.postName: hints], context: context)
     world.run(for: .seconds(60))
-    #expect(Array(world.notes.results.values) == [NoteLookupResult(found: [Self.target.id])], "seed \(seed)")
+    #expect(Array(world.notes.results.values) == [NoteLookupResult(found: [Self.target.postName])], "seed \(seed)")
     #expect(Set(world.notes.requests.values) == Set([Self.hint, reader] + relays[..<2] + relays[4...]), "seed \(seed)")
   }
 
@@ -76,7 +76,7 @@ struct NoteLookupScenarioTests {
   func aRepostTargetOnlyOnItsHintRelayIsStoredBesideAnUnchangedHomeSync(seed: UInt64) throws {
     let world = try repeatable(seed: seed) { try Self.run(seed: seed, lookup: true) }
     let alone = try Self.run(seed: seed, lookup: false)
-    #expect(Array(world.notes.results.values) == [NoteLookupResult(found: [Self.target.id])], "seed \(seed)")
+    #expect(Array(world.notes.results.values) == [NoteLookupResult(found: [Self.target.postName])], "seed \(seed)")
     #expect(try world.store.event(id: Self.target.id) != nil)
     #expect(Set(world.notes.requests.values) == [Self.hint], "seed \(seed)")
     // Nothing is recorded for a request by id, and the sync machine never saw one.

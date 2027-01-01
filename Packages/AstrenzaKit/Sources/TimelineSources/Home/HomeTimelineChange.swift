@@ -223,7 +223,7 @@ public struct HomeHeldWork: TimelineHeldWork {
 
 /// A late change of the home timeline (rule R11): a post landing below a shown row, or the removal of a shown post a
 /// stored deletion removed; a gap row (UX-3) that appears or goes away without a load of it; a row whose people take
-/// another form.
+/// another form; a quote card that takes another height between the words of its post.
 public enum HomeLateChange: TimelineLateChange, Hashable {
   case insert(EventID, after: TimelineRowID?)
   case remove(TimelineRowID)
@@ -233,25 +233,33 @@ public enum HomeLateChange: TimelineLateChange, Hashable {
   /// A row of Mentions gets the line more that several people take, or loses it (`HomeActivityCrowd.isSeveral`): its
   /// card, and what stands below it, moves.
   case reshape(TimelineRowID)
+  /// The note of a quote in the middle of a text came, or changed, while the words under it were read
+  /// (`HomeTimelineSource.queueQuote(of:now:)`).
+  case quote(TimelineRowID)
 
   public var latePosition: TimelineLatePosition? {
     switch self {
     case .insert(_, let after), .insertGap(_, let after): after.map { .below($0) } ?? .top
-    case .remove(let id), .removeGap(let id), .reshape(let id): .row(id)
+    case .remove(let id), .removeGap(let id), .reshape(let id), .quote(let id): .row(id)
     }
   }
 
-  /// Posts it brings, for "N waiting": a gap row is no post. A row's other form counts as a removal does, so that a pull
-  /// stays open until it shows.
+  /// Posts it brings, for "N waiting": neither a gap row nor a quote's note is one. A row's other form counts as a
+  /// removal does, so that a pull stays open until it shows.
   public var insertedCount: Int? {
     switch self {
     case .insert: 1
-    case .insertGap, .removeGap: 0
+    case .insertGap, .removeGap, .quote: 0
     case .remove, .reshape: nil
     }
   }
 
-  public var movesItsRow: Bool { if case .reshape = self { true } else { false } }
+  public var movesItsRow: Bool {
+    switch self {
+    case .reshape, .quote: true
+    case .insert, .remove, .insertGap, .removeGap: false
+    }
+  }
 
   public func retargeted(below removed: TimelineRowID, to replacement: TimelineRowID?) -> HomeLateChange? {
     switch self {

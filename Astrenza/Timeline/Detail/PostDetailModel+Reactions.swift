@@ -66,7 +66,8 @@ extension PostDetailModel {
   /// Opens the list of who did something with the post, at one part of it, or without one the emoji to react with.
   func openReactions(at part: PostReactionsPart?) {
     if let part { return openPeople(from: .at(part)) }
-    if let post = source.thread?.opened.id { session.writer.chooseEmoji(for: post) }
+    // Of an article the version shown: the store has no other.
+    if let post = (source.thread?.opened.id).flatMap(source.post) { session.writer.chooseEmoji(for: post.id) }
   }
 
   func openPeople(from first: PostPeopleStart) {

@@ -33,8 +33,24 @@ public final class PostThreadSource: PostRowsSource {
   }
 
   override var drawn: [EventID] {
-    thread.map { ($0.parents + [$0.opened] + $0.replies).map(\.id) } ?? []
+    thread.map { ($0.parents + [$0.opened]).map(\.id) + materializer.openedCards + $0.replies.map(\.id) } ?? []
   }
+
+  /// The opened post, as relays are asked for it.
+  public var openedName: PostName? { read?.opened }
+
+  /// Whether `name` is the opened post's; of an opened article also the id of the version that shows.
+  public func isOpened(_ name: PostName) -> Bool {
+    name == read?.opened || name.id.map { $0 == thread?.opened.id || $0 == read?.article?.id } ?? false
+  }
+
+  /// What relays are asked for a post of the conversation by.
+  public func name(of id: EventID) -> PostName {
+    if id == PostThreadFeed.unread, let opened = read?.opened { opened } else { .id(id) }
+  }
+
+  /// Of an article the newest version.
+  override public func post(_ id: EventID) -> HomePost? { super.post(read?.articles[id]?.id ?? id) }
 
   /// The author of a listed note that is stored.
   public func author(of id: EventID) -> PublicKey? { read?.notes[id]?.pubkey }
@@ -54,9 +70,11 @@ public final class PostThreadSource: PostRowsSource {
     func post(_ id: EventID) -> ConversationWalk.Post {
       ConversationWalk.Post(id: id, author: read.notes[id]?.pubkey, createdAt: read.notes[id]?.createdAt ?? 0)
     }
-    return ConversationWalk.Stored(
+    var stored = ConversationWalk.Stored(
       opened: post(thread.opened.id), start: thread.start.map(post),
       replies: thread.replies.map { post($0.id) }, isCut: thread.isCut, missing: thread.wantedInOrder)
+    stored.isUnread = thread.opened.id == PostThreadFeed.unread
+    return stored
   }
 
   // MARK: The people who reacted
@@ -112,12 +130,13 @@ public final class PostThreadSource: PostRowsSource {
   public func take(_ read: PostThreadRead) {
     guard read.number > self.read?.number ?? 0 else { return }
     self.read = read
-    materializer.alwaysShown = read.thread.opened.id
-    let events = Array(read.notes.values)
+    materializer.alwaysShown = read.article?.id ?? read.thread.opened.id
+    if let article = read.article { reactions.shows(version: article.id) }
+    let events = Array(read.notes.values) + read.articles.values.filter { read.notes[$0.id] == nil }
     let drawn = materializer
     _ = materializer.judged(read.muted.ids, among: Set((events + read.context).map(\.id))) { drawn.post($0) }
     _ = materializer.ingest(events, context: read.context, muted: read.muted.ids)
-    let posts = read.notes.keys.compactMap(materializer.post)
+    let posts = (events.map(\.id) + materializer.openedCards).compactMap(materializer.post)
     let named = posts.flatMap { post in
       [post, post.quotedPost, post.answered?.card.post].compactMap(\.self).flatMap(\.mentions)
         + [post.answered?.author].compactMap(\.self)
@@ -128,11 +147,12 @@ public final class PostThreadSource: PostRowsSource {
   }
 
   /// A batch the store inserted changes this conversation: a reply or a deletion naming a note of it, a note it waits
-  /// for, or a profile of an author in it. Anything does before the first read, which the batch may be newer than.
+  /// for, a version of the opened article, or a profile of an author in it. Anything does before the first read, which the batch may be newer than.
   public func touches(_ batch: [Event]) -> Bool {
     guard let read else { return !batch.isEmpty }
     return batch.contains { event in
-      if read.thread.wanted[event.id] != nil || materializer.waitsForCard(event.id) { return true }
+      if read.thread.wanted[event.id] != nil || materializer.waitsForCard(event) { return true }
+      if let address = event.articleAddress, .address(address) == read.opened { return true }
       switch event.kind {
       case 0: return people.contains(event.pubkey)
       case 5: return people.contains(event.pubkey) || read.authors.contains(event.pubkey)
@@ -173,8 +193,10 @@ public final class PostThreadSource: PostRowsSource {
 
   /// How a lookup ended; a note it found shows from the store.
   public func lookupEnded(_ result: NoteLookupResult) {
-    for id in result.failed where lookups[id] != .deleted { lookups[id] = .failed }
-    for id in result.notFound where lookups[id] != .deleted { lookups[id] = .notFound }
+    // Only the opened post is looked up by an address.
+    for (names, end) in [(result.failed, PostThread.Missing.failed), (result.notFound, .notFound)] {
+      for id in names.map({ $0.id ?? PostThreadFeed.unread }) where lookups[id] != .deleted { lookups[id] = end }
+    }
     arrange()
   }
 }

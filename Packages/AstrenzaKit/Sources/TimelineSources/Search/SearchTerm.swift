@@ -9,7 +9,8 @@ public enum SearchTerm: Hashable, Sendable {
   /// It holds a private key or a piece of one: refused, not looked for anywhere and not kept.
   case privateKey
   case person(PublicKey)
-  case post(EventID, NoteHints)
+  /// Also an article, by its address.
+  case post(PostName, NoteHints)
   /// Whom it names, only its domain can say.
   case address(NIP05Address, SearchWords)
   /// In lower case, as its tag is written (NIP-24).
@@ -26,13 +27,14 @@ public enum SearchTerm: Hashable, Sendable {
       self = .empty
       return
     }
-    switch Self.entity(text) {
+    let entity = NostrURI.entity(typed: text)
+    switch entity {
     case .npub(let key): self = .person(key)
     case .nprofile(let pointer): self = .person(pointer.pubkey)
-    case .note(let id): self = .post(id, NoteHints())
-    case .nevent(let pointer): self = .post(pointer.id, NoteHints(explicit: pointer.relays, author: pointer.author))
-    case .naddr, nil:
-      if Self.couldBeKey(text) {
+    case .note, .nevent, .naddr, nil:
+      if let entity, let post = entity.post {
+        self = .post(post, entity.postHints)
+      } else if Self.couldBeKey(text) {
         // Neither a hashtag, which relays are asked for, nor an address, whose domain is.
         self = .words(words)
       } else if text.contains("@"), let address = NIP05Address(text) {
@@ -46,9 +48,10 @@ public enum SearchTerm: Hashable, Sendable {
     }
   }
 
-  private static func entity(_ text: String) -> NIP19Entity? {
-    let isURI = text.lowercased().hasPrefix(NostrURI.scheme)
-    return try? NIP19Entity(bech32: isURI ? String(text.dropFirst(NostrURI.scheme.count)) : text)
+  /// The address of a list, of a live stream or of anything else no screen shows. It is no word anybody wrote.
+  private static func isAddress(_ text: String) -> Bool {
+    let code = text.lowercased()
+    return ["naddr1", "nostr:naddr1"].contains(where: code.hasPrefix) && !code.contains(where: \.isWhitespace)
   }
 
   /// The whole text is one hashtag, as the app shows one in a post.
@@ -70,9 +73,9 @@ public enum SearchTerm: Hashable, Sendable {
   }
 
   /// What a relay may be asked for when `text` is in the field; `nil` when it stays on this device: it is no words, or
-  /// could be a key.
+  /// could be a key, or is an address.
   public static func askable(_ text: String) -> String? {
-    guard case .words(let words) = SearchTerm(text), !couldBeKey(text) else { return nil }
+    guard case .words(let words) = SearchTerm(text), !couldBeKey(text), !isAddress(words.text) else { return nil }
     return words.text
   }
 

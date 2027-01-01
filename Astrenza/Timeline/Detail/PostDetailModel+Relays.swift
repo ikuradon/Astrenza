@@ -22,7 +22,7 @@ extension PostDetailModel {
     if rows.status != walk.status { rows.status = walk.status }
     if walk.status != .looking { rows.pulls?.first.end() }
     let leftOut = Set(walk.leftOut)
-    if !leftOut.isEmpty { source.lookupEnded(NoteLookupResult(failed: leftOut)) }
+    if !leftOut.isEmpty { source.lookupEnded(NoteLookupResult(failed: Set(leftOut.map(PostName.id)))) }
     for command in commands { start(asks: true) { await self.carryOut(command, on: sync) } }
     wake?.cancel()
     wake = walk.wake.map { wake in
@@ -131,9 +131,11 @@ extension PostDetailModel {
     let ids = lookup.ids
     source.lookupBegan(ids)
     // As a tap, which mobile data mode allows the full plan: the user opened this conversation.
-    var known = (source.thread?.wanted ?? [:]).filter { ids.contains($0.key) }
-    if ids.contains(named), let hints { known[named] = hints }
-    let result = await sync.lookUpNotes(ids, hints: known, tapped: true)
+    var known: [PostName: NoteHints] = [:]
+    for id in ids { known[source.name(of: id)] = source.thread?.wanted[id] }
+    let names = ids.map(source.name)
+    if let hints, let linked = names.first(where: { $0 == named || $0.address != nil }) { known[linked] = hints }
+    let result = await sync.lookUpNotes(names, hints: known, tapped: true)
     guard isCurrent(sync) else { return }
     if !result.found.isEmpty || !result.notFound.isEmpty { pull?.hear(.answered) }
     await reload()
@@ -141,6 +143,18 @@ extension PostDetailModel {
     guard isCurrent(sync) else { return }
     source.lookupEnded(result)
     handle(.lookedUp(lookup))
+  }
+
+  /// The page of an article shows the newest version, and that its author took it back: what this device has may be
+  /// older than what the relays do.
+  func askForNewest(_ article: EventCoordinate, on sync: any AccountSync) async {
+    let places = await places(of: [source.thread?.opened.id].compactMap(\.self))
+    for (kind, tags) in [(article.kind, ["d": [article.identifier]]), (5, ["a": [article.description]])] {
+      var spec = QuerySpec(authors: [article.pubkey], kinds: [kind], tags: tags, pages: 1, recordsCoverage: false)
+      spec.hints = places
+      _ = await ended(spec, on: sync)
+      guard isCurrent(sync) else { return }
+    }
   }
 
   /// Runs `spec` and returns how it ended; `nil` when the task was cancelled or the sync stopped first. What it brings

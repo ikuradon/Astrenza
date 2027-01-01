@@ -13,5 +13,16 @@ public enum HomeKeyLabel {
     return shortened(note)
   }
 
+  public static func short(_ post: PostName) -> String {
+    switch post {
+    case .id(let id): return short(id)
+    case .address(let address):
+      guard let code = try? NIP19Entity.naddr(AddressPointer(coordinate: address)).bech32() else {
+        return short(address.pubkey)
+      }
+      return shortened(code)
+    }
+  }
+
   private static func shortened(_ code: String) -> String { String(code.prefix(12)) + "…" + String(code.suffix(4)) }
 }

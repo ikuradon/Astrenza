@@ -12,7 +12,7 @@ struct HomeNarrowState {
   /// The reposts whose post is not stored, by their own id.
   var waiting: [EventID: HomeWaitingRepost] = [:]
   /// The posts whose lookup ended without them.
-  var notFound: Set<EventID> = []
+  var notFound: Set<PostName> = []
 
   /// So many slices in a row from the relays without a post the list shows, and the next one waits for a tap: as many
   /// as a profile's pages.
@@ -32,7 +32,8 @@ extension HomeTimelineSource {
   public func receive(_ page: HomeStorePage) {
     receive(page.events, context: page.context, muted: page.muted)
     if let waiting = narrow?.waiting, !waiting.isEmpty {
-      let came = Set((page.events + page.context).map(\.id))
+      let events = page.events + page.context
+      let came = Set(events.map { .id($0.id) } + events.compactMap(\.articleAddress).map(PostName.address))
       narrow?.waiting = waiting.filter { !came.contains($1.target) }
     }
     wait(for: page.waiting)
@@ -67,7 +68,7 @@ extension HomeTimelineSource {
   /// Lookups ended without what they asked for: the next ones have their turn.
   func lookupsEnded(_ results: [ResolveResult]) {
     guard let state = narrow, !state.waiting.isEmpty else { return }
-    let ended = results.reduce(into: Set<EventID>()) { ended, result in
+    let ended = results.reduce(into: Set<PostName>()) { ended, result in
       if case .notes(let notFound, let failed) = result { ended.formUnion(notFound.union(failed)) }
     }
     let vain = state.notFound.union(ended.intersection(state.waiting.values.map(\.target)))

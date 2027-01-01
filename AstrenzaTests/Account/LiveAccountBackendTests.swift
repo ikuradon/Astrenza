@@ -134,7 +134,7 @@ struct LiveAccountBackendTests {
   @Test func aCardsTapReachesTheSyncsNoteLookup() async throws {
     let sync = FakeSync()
     let environment = LiveAccountBackend.resolverEnvironment(for: sync, nip05: FakeNIP05(), pictures: nil)
-    let id = try #require(EventID(hex: String(repeating: "ab", count: 32)))
+    let id = PostName.id(try #require(EventID(hex: String(repeating: "ab", count: 32))))
     _ = await environment.lookUpNotes([id], [:], true)
     _ = await environment.lookUpNotes([id], [:], false)
     #expect(await sync.noteLookups.map(\.tapped) == [true, false])

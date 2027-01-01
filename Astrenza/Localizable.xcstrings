@@ -17729,6 +17729,58 @@
           }
         }
       }
+    },
+    "Article" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記事"
+          }
+        }
+      },
+      "comment" : "Above the title of a long text (NIP-23), in its place when it has none, and the title of its page",
+      "extractionState" : "manual"
+    },
+    "Quotes an article" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記事を引用"
+          }
+        }
+      }
+    },
+    "Read the article" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記事を読む"
+          }
+        }
+      }
+    },
+    "Open this article" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この記事を開く"
+          }
+        }
+      }
+    },
+    "The other quotes and links can be opened from the text." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの引用とリンクは、本文から開けます。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

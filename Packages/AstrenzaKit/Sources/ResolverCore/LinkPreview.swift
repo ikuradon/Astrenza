@@ -40,6 +40,9 @@ public struct LinkPreview: Hashable, Sendable {
     String(Substring(text.unicodeScalars.prefix(limit * 8)).prefix(limit))
   }
 
+  /// A picture's address somebody wrote beside a title: only an absolute HTTPS URL that is not too long.
+  public static func pictureURL(_ url: String) -> String? { OpenGraph.absoluteHTTPS(url, pageURL: "") }
+
   /// A page as somebody else read it, such as the user's preview server: untrusted like the page, so its words are cut
   /// and cleaned and its picture's address is checked as `OpenGraph` does. Nil when nothing is left to show.
   public static func readElsewhere(
@@ -47,7 +50,7 @@ public struct LinkPreview: Hashable, Sendable {
   ) -> LinkPreview? {
     let preview = LinkPreview(
       title: title.flatMap(OpenGraph.clean), description: description.flatMap(OpenGraph.clean),
-      image: image.flatMap { OpenGraph.absoluteHTTPS($0, pageURL: "") }, imageSize: imageSize,
+      image: image.flatMap(pictureURL), imageSize: imageSize,
       imageBlurhash: imageBlurhash)
     return preview.isEmpty ? nil : preview
   }

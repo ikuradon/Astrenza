@@ -68,7 +68,7 @@ extension HomeNarrowTests {
     list.source.resolverFeed = lookups
     list.hold.window = TimelineResolveWindow(visible: list.source.rowIDs, ahead: [])
     list.tick()
-    #expect(lookups.wanted == [target.id])
+    #expect(lookups.wanted == [target.postName])
     try await list.deliver([target])
     #expect(list.source.materializer.shape.span?.total == span.total + 1)
   }

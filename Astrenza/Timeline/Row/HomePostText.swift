@@ -18,9 +18,13 @@ struct HomePostText: View {
     case folded(lines: Int)
     /// Past `lines`, the text ends there with an ellipsis (a quote card).
     case cut(lines: Int)
+    /// As `cut`, and earlier where the height it is offered ends (`HomeTextAroundQuote`).
+    case fitting(lines: Int)
   }
 
   let post: HomePost
+  /// The part of the text it draws, where a quote card stands between two; `nil`: all of it.
+  var stretch: [HomeTextRun]?
   var length = Length.folded(lines: TimelineLayoutPolicy.postLineLimit)
   var style = UIFont.TextStyle.body
   var font = Font.body
@@ -42,7 +46,7 @@ struct HomePostText: View {
   /// A link inside a button's text takes its own taps; the button gets every other one, also beside short lines.
   private var opening: some View {
     Button {
-      actions.openNote(post.id)
+      actions.openNote(post.name)
     } label: {
       shown
         .multilineTextAlignment(.leading)
@@ -67,11 +71,24 @@ struct HomePostText: View {
   }
 
   @ViewBuilder private var shown: some View {
+    if let article = post.article {
+      VStack(alignment: .leading, spacing: 4) {
+        HomeArticleHead(article: article, isOpened: length == .full, font: font)
+        if !post.runs.isEmpty { words }
+      }
+    } else {
+      words
+    }
+  }
+
+  @ViewBuilder private var words: some View {
     switch length {
     case .full:
       text.fixedSize(horizontal: false, vertical: true)
     case .cut(let lines):
       text.lineLimit(lines).fixedSize(horizontal: false, vertical: true)
+    case .fitting(let lines):
+      text.lineLimit(lines)
     case .folded(let lines):
       HomeFoldLayout {
         text.lineLimit(lines)
@@ -92,7 +109,7 @@ struct HomePostText: View {
     // In mobile data mode the avatar's load button loads the text's emoji too: the emoji are glyphs inside one `Text`,
     // which has no per-glyph button, and a visible one beside it would need room the row does not reserve.
     let display = ResolverDisplay.shared
-    return HomeRichText.text(post.runs, names: post.mentionNames, style: style, size: dynamicTypeSize) {
+    return HomeRichText.text(stretch ?? post.runs, names: post.mentionNames, style: style, size: dynamicTypeSize) {
       display.image($0, .emoji)
     }
     .font(font)
@@ -108,7 +125,7 @@ struct HomePostText: View {
     switch link {
     case .web(let page): WebLinks.open(page)
     case .author(let key): actions.openAuthor(key)
-    case .note(let id): actions.openNote(id)
+    case .note(let id): actions.openNote(.id(id))
     case .hashtag(let hashtag): actions.openHashtag(hashtag)
     }
   }

@@ -62,7 +62,7 @@ public struct ResolveScheduler: Sendable {
     case profilesFinished([PublicKey], found: Set<PublicKey>)
     /// A by-id lookup ended; `found` are the notes the store holds. The others (not found or failed) wait
     /// `retryAfterFailure`.
-    case notesFinished([EventID], found: Set<EventID>)
+    case notesFinished([PostName], found: Set<PostName>)
     /// The preview server was asked about these; `found` are those it said all of. The others wait `retryAfterFailure`:
     /// their pictures are on their way and bring the same.
     case factsFinished([String], found: Set<String>)
@@ -79,7 +79,7 @@ public struct ResolveScheduler: Sendable {
     case lookUpProfiles([PublicKey])
     /// Look up these notes by id (one batch). `tapped`: the user tapped their cards' load buttons, which allows the
     /// full plan in mobile data mode (R7).
-    case lookUpNotes([EventID], tapped: Bool)
+    case lookUpNotes([PostName], tapped: Bool)
     /// Ask the preview server about these pictures (one batch).
     case lookUpFacts([String])
   }
@@ -99,7 +99,7 @@ public struct ResolveScheduler: Sendable {
   /// Profile batches running, each with its authors.
   public private(set) var profileBatches: [[PublicKey]] = []
   /// Note batches running, each with its notes.
-  public private(set) var noteBatches: [[EventID]] = []
+  public private(set) var noteBatches: [[PostName]] = []
   private var factsBatches = 0
   /// Failed jobs, by the time they may start again.
   public private(set) var failedUntil: [ResolveJob: Instant] = [:]
@@ -221,7 +221,7 @@ public struct ResolveScheduler: Sendable {
     failedUntil = failedUntil.filter { $0.value > now }
     var commands = makeRoom()
     var authors: [PublicKey] = []
-    var notes: [EventID] = []
+    var notes: [PostName] = []
     var pictures: [String] = []
     var started: Set<ResolveJob> = []
     for job in tapped + visible + ahead where canStart(job) {
@@ -275,7 +275,7 @@ public struct ResolveScheduler: Sendable {
   }
 
   /// The notes a tap allowed go first, in batches of their own: in mobile data mode only they run the full plan.
-  private mutating func noteLookups(_ notes: [EventID]) -> [Command] {
+  private mutating func noteLookups(_ notes: [PostName]) -> [Command] {
     let allowedNotes = notes.filter { mobileData && allowed.contains(.note($0)) }
     var commands: [Command] = []
     for (ids, full) in [(allowedNotes, true), (notes.filter { !allowedNotes.contains($0) }, false)] {

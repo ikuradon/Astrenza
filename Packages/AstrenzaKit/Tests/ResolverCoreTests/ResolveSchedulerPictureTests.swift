@@ -20,7 +20,7 @@ struct ResolveSchedulerPictureTests {
   @Test func picturesAndPagesMayLoadOnMobileDataUntilLowDataMode() {
     var scheduler = ResolveScheduler()
     let page = ResolveJob.preview("https://example.com/page")
-    let id = TestSigner(label: "resolver-note").sign(createdAt: 10, kind: 1, content: "note").id
+    let id = TestSigner(label: "resolver-note").sign(createdAt: 10, kind: 1, content: "note").postName
     _ = scheduler.handle(.network(ResolveNetwork(mobileData: true, picturesWait: false)), now: now)
     let window = ResolveScheduler.Input.window(visible: [image(1), page, .note(id)], ahead: [])
     #expect(scheduler.handle(window, now: now) == [.start(image(1)), .start(page), .lookUpNotes([id], tapped: false)])

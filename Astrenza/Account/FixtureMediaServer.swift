@@ -198,7 +198,7 @@
     /// links; `account-media-server-facts`: pictures nothing was said of, still on their way from a server that knows
     /// what they look like; `account-media-server-fails`: on mobile data with one that does not answer;
     /// `account-late-pictures`: none, and a list of pictures that take a moment; `account-late-links`: none, and links to
-    /// pages of which one takes for ever;
+    /// pages of which one takes for ever; `account-cards`: none, and a post with many quotes and links;
     /// `account-writer-rows`: none, but the address servers answer.
     init?(_ mode: String) {
       switch mode {
@@ -218,9 +218,11 @@
       case "account-late-pictures":
         self.init(server: FixtureMediaServer(.open, pictureTakes: .seconds(3)))
         posts = FixtureTimeline.latePictures
-      case "account-late-links":
+      case "account-late-links", "account-cards":
         self.init(server: FixtureMediaServer(.open))
-        posts = FixtureTimeline.lateLinks + FixtureTimeline.picturedAuthors
+        posts =
+          mode == "account-cards"
+          ? FixtureTimeline.manyCards : FixtureTimeline.lateLinks + FixtureTimeline.picturedAuthors
       case "account-writer-rows":
         self.init(server: FixtureMediaServer(.silent))
         posts = FixtureTimeline.rows(now: Int64(Date.now.timeIntervalSince1970))

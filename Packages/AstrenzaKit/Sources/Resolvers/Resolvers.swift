@@ -50,7 +50,7 @@ public actor Resolvers {
     public var lookUpProfiles: @Sendable ([PublicKey]) async -> ProfileLookupResult
     /// The by-id lookup of the account's sync (`Sync.lookUpNotes`): the notes, their hints, and whether a tap allowed
     /// the full plan.
-    public var lookUpNotes: @Sendable ([EventID], [EventID: NoteHints], Bool) async -> NoteLookupResult
+    public var lookUpNotes: @Sendable ([PostName], [PostName: NoteHints], Bool) async -> NoteLookupResult
     public var nip05: any NIP05Resolving
     public var images: ImageCache
     public var previews: LinkPreviewLoader
@@ -63,7 +63,7 @@ public actor Resolvers {
 
     public init(
       lookUpProfiles: @escaping @Sendable ([PublicKey]) async -> ProfileLookupResult,
-      lookUpNotes: @escaping @Sendable ([EventID], [EventID: NoteHints], Bool) async -> NoteLookupResult,
+      lookUpNotes: @escaping @Sendable ([PostName], [PostName: NoteHints], Bool) async -> NoteLookupResult,
       nip05: any NIP05Resolving, images: ImageCache, previews: LinkPreviewLoader, memory: ResolverMemory,
       now: @escaping @Sendable () -> Instant, pictures: PictureRoute? = nil
     ) {
@@ -87,7 +87,7 @@ public actor Resolvers {
   /// The task of each picture on its way.
   private var pictures: [ResolveJob: Int] = [:]
   /// Where the notes of the last window's cards may be found (`send(_:noteHints:)`), for the lookups it starts.
-  private(set) var noteHints: [EventID: NoteHints] = [:]
+  private(set) var noteHints: [PostName: NoteHints] = [:]
 
   public init(environment: Environment, config: ResolveScheduler.Config = ResolveScheduler.Config()) {
     self.environment = environment
@@ -114,7 +114,7 @@ public actor Resolvers {
   /// `unknownPictures`: those of the window's rows whose size or blurhash nobody said yet. The account's preview server
   /// is asked about them; nobody else ever is.
   public func send(
-    _ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints], unknownPictures: [String] = []
+    _ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints], unknownPictures: [String] = []
   ) {
     guard !stopped else { return }
     self.noteHints = noteHints
@@ -180,7 +180,7 @@ public actor Resolvers {
   }
 
   /// The hints of the notes `command` looks up.
-  private func hints(for command: ResolveScheduler.Command) -> [EventID: NoteHints] {
+  private func hints(for command: ResolveScheduler.Command) -> [PostName: NoteHints] {
     guard case .lookUpNotes(let ids, _) = command else { return [:] }
     let wanted = Set(ids)
     return noteHints.filter { wanted.contains($0.key) }

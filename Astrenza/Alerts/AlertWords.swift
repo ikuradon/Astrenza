@@ -78,6 +78,7 @@ struct AlertWords: Hashable {
     case .text(let text)?: text
     case .warning(let reason?)?: String(localized: "Content warning: \(reason)")
     case .warning(nil)?: String(localized: "Content warning")
+    case .article?: String(localized: "Quotes an article")
     case nil: ""
     }
   }

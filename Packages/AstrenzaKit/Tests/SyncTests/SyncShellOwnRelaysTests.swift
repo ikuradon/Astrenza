@@ -114,9 +114,9 @@ struct SyncShellOwnRelaysTests {
     var replies = QuerySpec(authors: [], kinds: [1, 5], tags: ["e": [post.id.hex]], pages: 1, recordsCoverage: false)
     replies.recipients = [person]
     await Self.end(replies, in: bed)
-    let hints = [post.id: NoteHints(explicit: [Fix.relayA.string, Fix.bootA.string], author: person)]
-    let quoted = await Self.answer(in: bed) { await $0.lookUpNotes([post.id], hints: hints, tapped: true) }
-    #expect(quoted == NoteLookupResult(notFound: [post.id]))
+    let hints = [post.postName: NoteHints(explicit: [Fix.relayA.string, Fix.bootA.string], author: person)]
+    let quoted = await Self.answer(in: bed) { await $0.lookUpNotes([post.postName], hints: hints, tapped: true) }
+    #expect(quoted == NoteLookupResult(notFound: [post.postName]))
 
     await Self.end(QuerySpec(authors: [], kinds: [1], tags: ["t": ["nostr"]]), in: bed)
     var mentions = QuerySpec(authors: [], kinds: [1], tags: ["p": [Fix.account.publicKey.hex]])

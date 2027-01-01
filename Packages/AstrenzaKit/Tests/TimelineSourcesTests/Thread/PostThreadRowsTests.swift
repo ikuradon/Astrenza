@@ -54,7 +54,7 @@ struct PostThreadRowsTests {
     /// They are stored and read, and no frame came since.
     func arrive(_ events: [Event]) async throws {
       store.add(events)
-      source.take(try await feed.read(opened))
+      source.take(try await feed.read(.id(opened)))
     }
 
     /// The user moved the list, which shows the post `offset` points below its top now.
@@ -183,6 +183,39 @@ struct PostThreadRowsTests {
     try await detail.take([chain[2]])
     #expect(detail.rows.rowIDs.prefix(5) == [PostThreadRows.earlierID] + chain[3...].map(row))
     #expect(detail.rows.row(PostThreadRows.earlierID)?.threadRow == .earlier(count: 2))
+  }
+
+  /// The words under a quote in an answer are read, with the top of the answer above the screen, when the quoted post
+  /// arrives: its card grows once the answer left the screen, or at the next pull. With that top on the screen it grows at
+  /// once.
+  @Test(arguments: [true, false]) func aQuoteWaitsWhileTheWordsUnderItAreRead(byPull: Bool) async throws {
+    let quoted = note(50, "quoted", by: Self.bob)
+    let opened = note(90)
+    let answer = note(100, "before \(try NostrURI.uri(for: .note(quoted.id))) after", to: opened)
+    let detail = try await Detail(opened, [answer])
+    func isSmall() -> Bool {
+      detail.rows.row(row(answer))?.threadRow?.post.map(HomeTimelineSource.layout)?.quote == .small
+    }
+    detail.hold.rowsOnScreen = [row(answer)]
+    detail.moved(offset: -300, screens: -0.5)
+    try await detail.take([quoted])
+    #expect(isSmall())
+    detail.placement.offset = 20
+    detail.rows.tick(now: 2)
+    #expect(isSmall())
+    if byPull {
+      detail.rows.refreshAction = { _ in true }
+      detail.rows.refresh()
+    } else {
+      detail.hold.rowsOnScreen = []
+    }
+    detail.rows.tick(now: 3)
+    #expect(!isSmall() && detail.batches.last?.heightChanges.keys.contains(row(answer)) == true)
+
+    let again = try await Detail(opened, [answer])
+    again.hold.rowsOnScreen = [row(answer)]
+    try await again.take([quoted])
+    #expect(again.rows.row(row(answer))?.threadRow?.post?.quotedPost != nil)
   }
 
   /// The frames rest under an opened post while nothing comes, and a reply that arrives wakes them before the next one.

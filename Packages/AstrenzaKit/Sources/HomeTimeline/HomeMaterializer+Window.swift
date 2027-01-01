@@ -135,7 +135,8 @@ extension HomeMaterializer {
   /// Takes `post` as accepted, with its author's known profile, the resolver results known for it and its cards.
   mutating func admit(_ post: HomePost, batch: [EventID: Event]) -> EventID {
     let key = post.order
-    let post = withCard(withKnownResults(withKnownProfiles(opened(post))), row: post.id, batch: batch)
+    let whole = withOpenedCards(post, batch: batch)
+    let post = withCard(withKnownResults(withKnownProfiles(opened(whole))), row: post.id, batch: batch)
     posts[post.id] = post
     order.insert(key, at: insertionIndex(key))
     if newestAccepted.map({ key < $0 }) ?? true { newestAccepted = key }
@@ -149,7 +150,7 @@ extension HomeMaterializer {
     var notes: [EventID: Event] = [:]
     func take(_ post: HomePost?) -> Event? {
       if let parent = post?.answered?.id { notes[parent] = batch[parent] }
-      guard let card = post?.card?.id, let note = batch[card] else { return nil }
+      guard let card = post?.card?.name.id, let note = batch[card] else { return nil }
       notes[card] = note
       return note
     }

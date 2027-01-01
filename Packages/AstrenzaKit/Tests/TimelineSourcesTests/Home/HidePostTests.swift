@@ -61,11 +61,11 @@ struct HidePostTests {
     let below = answer(300, to: hidden)
     let feed = PostThreadFeed(store: PostThreadSourceTests.SharedStore([opened, hidden, below]))
     let source = PostThreadSource()
-    source.take(try await feed.read(opened.id))
+    source.take(try await feed.read(opened.postName))
     source.perform(.hide(hidden.id, row: hidden.id))
     #expect(source.post(hidden.id)?.mute == .collapsed)
     source.setMutes(hiding(hidden))
-    source.take(try await feed.read(opened.id, mutes: source.mutes))
+    source.take(try await feed.read(opened.postName, mutes: source.mutes))
     #expect(source.thread?.replies.map(\.id) == [hidden.id, below.id])
     #expect(source.post(hidden.id)?.mute == .collapsed && source.post(below.id)?.mute == HomeMute.none)
   }
@@ -84,5 +84,22 @@ struct HidePostTests {
     #expect(source.stored == [posts[1].id])
     source.append(found: page(source.mutes))
     #expect(source.stored == [posts[1].id] && source.found.isEmpty)
+  }
+
+  /// An article is hidden whatever its author changes of it: the card of a post that quotes it goes on saying "Muted".
+  @Test func anArticleStaysHiddenInItsNextVersion() async throws {
+    func article(_ second: Int64) -> Event {
+      Home.bob.sign(
+        createdAt: second, kind: PostKinds.article, tags: [["d", "a"], ["title", "A title"]], content: "")
+    }
+    let (first, next) = (article(100), article(300))
+    let address = try #require(first.articleAddress?.description)
+    let quote = Home.note(200, by: Home.alice, [["q", address]])
+    let rules = MuteRules(
+      [MuteItem(kind: .post, value: address)], account: Home.me.publicKey, at: 0, version: 1)
+    let list = try await Home.List([first, quote], mutes: rules)
+    #expect(list.post(quote)?.card?.state == .muted)
+    try await list.deliver([next])
+    #expect(list.post(quote)?.card?.state == .muted && list.post(quote)?.quotedPost == nil)
   }
 }

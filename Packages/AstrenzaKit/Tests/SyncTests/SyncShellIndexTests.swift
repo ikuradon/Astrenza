@@ -172,9 +172,9 @@ struct SyncShellIndexTests {
     let post = Fix.notes(author, count: 1)[0]
     let bed = try await Self.world(full: [Fix.relayList(author, write: [Fix.relayC])])
     bed.network.add(Fix.relay(Fix.relayC, [post]))
-    let hints = [post.id: NoteHints(author: author.publicKey)]
-    let first = await SyncAnswer.wait(in: bed) { await $0.lookUpNotes([post.id], hints: hints) }
-    #expect(first == NoteLookupResult(notFound: [post.id]))
+    let hints = [post.postName: NoteHints(author: author.publicKey)]
+    let first = await SyncAnswer.wait(in: bed) { await $0.lookUpNotes([post.postName], hints: hints) }
+    #expect(first == NoteLookupResult(notFound: [post.postName]))
     await bed.settle()
     #expect(try bed.store.event(id: post.id) != nil)
     #expect(Self.connections(to: Fix.relayC, in: bed) == 1)
@@ -187,8 +187,8 @@ struct SyncShellIndexTests {
     let posts = Fix.notes(author, count: 2)
     let bed = try await Self.world()
     for post in posts {
-      let hints = [post.id: NoteHints(author: author.publicKey)]
-      _ = await SyncAnswer.wait(in: bed) { await $0.lookUpNotes([post.id], hints: hints) }
+      let hints = [post.postName: NoteHints(author: author.publicKey)]
+      _ = await SyncAnswer.wait(in: bed) { await $0.lookUpNotes([post.postName], hints: hints) }
       await bed.advance(by: .minutes(3))
     }
     for relay in BootstrapRelays.indexes { #expect(Self.questions(to: relay, kind: 10_002, in: bed).count == 1) }
@@ -203,9 +203,9 @@ struct SyncShellIndexTests {
     #expect(await bed.sync.sessions.count == 4)
     let post = Fix.notes(Self.strangers[0], count: 1)[0]
     bed.network.add(Fix.relay(Fix.relayC, [post]))
-    let hints = [post.id: NoteHints(explicit: [Fix.relayC.string])]
-    let found = await SyncAnswer.wait(in: bed) { await $0.lookUpNotes([post.id], hints: hints) }
-    #expect(found == NoteLookupResult(found: [post.id]))
+    let hints = [post.postName: NoteHints(explicit: [Fix.relayC.string])]
+    let found = await SyncAnswer.wait(in: bed) { await $0.lookUpNotes([post.postName], hints: hints) }
+    #expect(found == NoteLookupResult(found: [post.postName]))
     #expect(await bed.sync.sessions[Self.full] == nil)
   }
 }

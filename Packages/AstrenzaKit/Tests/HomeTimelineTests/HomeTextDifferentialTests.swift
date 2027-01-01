@@ -174,7 +174,7 @@ private let changed: [Case] = [
   Case("https://", changes: [#"link: Optional("https://") -> nil"#]),
   // Nothing starts inside a URL: no shortcode, no quote.
   Case("https://example.com/:blob:/x", tags: [emojiTag], changes: [#"emoji: ["blob"] -> []"#, "runs: 3 -> 1"]),
-  Case("https://example.com/\(noteURI)", changes: ["quote: Optional(\(quoted.id)) -> nil"]),
+  Case("https://example.com/\(noteURI)", changes: ["quote: \(quoted.id) -> nil"]),
   // Without an `imeta` entry, an address cut by a character a URL cannot hold stays text.
   Case(
     "look https://media.example.com/写真.jpg",
@@ -318,12 +318,12 @@ private let changed: [Case] = [
   // cap is text.
   Case(
     pastTheParsedLength + "https://example.com/page \(noteURI)",
-    changes: [#"link: Optional("https://example.com/page") -> nil"#, "quote: Optional(\(quoted.id)) -> nil"]),
+    changes: [#"link: Optional("https://example.com/page") -> nil"#, "quote: \(quoted.id) -> nil"]),
   Case(pastTheParsedLength + ":blob:", tags: [emojiTag], changes: [#"emoji: ["blob"] -> []"#, "runs: 2 -> 1"]),
   Case(
     (0..<500).map { "#t\($0)" }.joined(separator: " ") + " :blob:", tags: [emojiTag],
     changes: [#"emoji: ["blob"] -> []"#, "runs: 2 -> 1"]),
-  Case("quote " + longReference, changes: ["quote: Optional(\(quoted.id)) -> nil"]),
+  Case("quote " + longReference, changes: ["quote: \(quoted.id) -> nil"]),
   Case(
     "look " + longMediaURL,
     changes: [

@@ -130,15 +130,15 @@ extension HomeWorkloadSimulation {
 
   /// The note lookups the resolvers park for a fling's coast, until a repost's growth and a quote card's were held: one
   /// that may store the target of a repost shown with its placeholder, or the note of a quote shown with its small card.
-  func parksLookup(_ ids: [EventID]) -> Bool {
-    let wanted = Set(ids)
+  func parksLookup(_ names: [PostName]) -> Bool {
+    let wanted = Set(names)
     return source.rowIDs.contains { row in
       guard let post = source.post(row) else { return false }
       if tally.repostGrowthsHeld == 0, case .repost(let target?, _, nil) = post.body, wanted.contains(target) {
         return true
       }
-      guard tally.quoteGrowthsHeld == 0, let card = post.card, post.quote == card.id else { return false }
-      return post.quotedPost == nil && card.note == nil && wanted.contains(card.id)
+      guard tally.quoteGrowthsHeld == 0, let card = post.card, post.quote == card.name else { return false }
+      return post.quotedPost == nil && card.note == nil && wanted.contains(card.name)
     }
   }
 
