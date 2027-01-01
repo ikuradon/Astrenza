@@ -1,24 +1,27 @@
 import NostrKit
 import ResolverCore
+import ZapCore
 
 /// What a profile's header shows (decision 0002, "Profiles"): the author's newest stored kind 0 (name, avatar, banner,
-/// NIP-05 address, bio) and kind 3 (the follow count), and what the resolvers brought for them. Content only: every part
+/// NIP-05 address, bio, website, lightning address) and kind 3 (the follow count, and whether it names the reader), the
+/// names of the people the bio names, and what the resolvers brought for them. Content only: every part
 /// draws in a box the header reserved from its first frame, so nothing here changes its height but `expanded`, which
 /// only the user's "more" and "less" set.
 public struct ProfileHeader: Hashable, Sendable {
   public let author: PublicKey
   /// The newest stored kind 0 that is a profile; `nil` until one is stored (the header shows the short key).
   public private(set) var profile: HomeProfile?
-  /// The bio as written, at most its first `bioCap` Unicode scalars (empty without one).
-  public private(set) var about = ""
-  /// A kind 0's bio is untrusted and has no bound but a relay's message size, and the header lays it out at every
-  /// draw (to know whether "more" shows) and in full when open. Counted in Unicode scalars, not characters: one
-  /// character can hold any number of combining marks.
-  public static let bioCap = 4_000
-  /// The kind 0's custom emoji that the bio draws, by shortcode (`HomeEmojiText.drawn`).
-  public private(set) var aboutEmoji: [String: String] = [:]
+  public private(set) var bio = ProfileBio()
+  /// The bio's text (empty without one).
+  public var about: String { bio.text }
+  /// A `HomeTextRun.link`.
+  public private(set) var website: HomeTextRun?
+  /// `name@example.com`, where they take zaps. Not a page alone (`lud06`), which names nobody.
+  public private(set) var lightning: String?
   /// The follows of the newest stored kind 3; `nil` until one is stored.
   public private(set) var followCount: Int?
+  /// The newest stored kind 3 names the reader; not said on the reader's own profile.
+  public private(set) var followsReader = false
   /// Whether the server of the profile's current address names the author's key; `nil` while that is not known.
   public private(set) var nip05: NIP05Verdict?
   /// Counts the header's pictures that became ready in the image cache, so the header draws again.
@@ -29,8 +32,12 @@ public struct ProfileHeader: Hashable, Sendable {
   /// The user opened the whole bio ("more"): the one change of the header's height, declared by the list.
   public var expanded = false
 
+  /// Whoever looks at it.
+  private let reader: PublicKey?
   private var profileOrder: HomeOrder?
   private var contactsOrder: HomeOrder?
+  /// The newest stored name of each of the people the bio names.
+  private var named: [PublicKey: Named] = [:]
   /// The last verdict with its address, kept for a newer kind 0 that names the same address.
   private var verdict: Verdict?
 
@@ -39,12 +46,19 @@ public struct ProfileHeader: Hashable, Sendable {
     let value: NIP05Verdict
   }
 
-  public init(author: PublicKey) {
-    self.author = author
+  private struct Named: Hashable, Sendable {
+    let order: HomeOrder
+    let name: String
   }
 
-  /// Takes the author's kind 0 and kind 3 among `events` (any kinds and authors, in any order): a newer one replaces
-  /// the one known (NIP-01: the later `created_at`, then the lower id). Returns whether anything shown changed.
+  public init(author: PublicKey, reader: PublicKey? = nil) {
+    self.author = author
+    self.reader = reader == author ? nil : reader
+  }
+
+  /// Takes the author's kind 0 and kind 3 among `events` (any kinds and authors, in any order), and the kind 0 of the
+  /// people the bio then names: a newer one replaces the one known (NIP-01: the later `created_at`, then the lower id).
+  /// Returns whether anything shown changed.
   public mutating func ingest(_ events: [Event]) -> Bool {
     let before = self
     for event in events where event.pubkey == author {
@@ -53,21 +67,36 @@ public struct ProfileHeader: Hashable, Sendable {
       case 0:
         guard profileOrder.map({ order < $0 }) ?? true, let metadata = ProfileMetadata(event: event) else { continue }
         profileOrder = order
-        let emoji = event.customEmojiByShortcode.mapValues(\.imageURL)
         let profile = HomeProfile(metadata, of: event).following(self.profile)
         self.profile = profile
-        about = String(String.UnicodeScalarView((metadata.about ?? "").unicodeScalars.prefix(Self.bioCap)))
-        aboutEmoji = HomeEmojiText.drawn(in: about, emoji: emoji)
+        bio = ProfileBio(metadata.about ?? "", emoji: event.customEmojiByShortcode.mapValues(\.imageURL))
+        website = HomeTextRun.website(metadata.website)
+        lightning = profile.takesZaps ? LightningAddress(profile: event.content)?.named : nil
         nip05 = verdict.flatMap { $0.address == profile.nip05 ? $0.value : nil }
       case 3:
         guard contactsOrder.map({ order < $0 }) ?? true else { continue }
         contactsOrder = order
-        followCount = RelayLists.follows(contactList: event).count
+        let follows = RelayLists.follows(contactList: event)
+        followCount = follows.count
+        followsReader = reader.map(follows.contains) ?? false
       default:
         continue
       }
     }
+    nameMentions(events)
     return self != before
+  }
+
+  private mutating func nameMentions(_ events: [Event]) {
+    guard !bio.mentions.isEmpty else { return }
+    for event in events where event.kind == 0 && bio.mentions.contains(event.pubkey) {
+      let order = HomeOrder(createdAt: event.createdAt, id: event.id)
+      guard named[event.pubkey].map({ order < $0.order }) ?? true, let metadata = ProfileMetadata(event: event) else {
+        continue
+      }
+      named[event.pubkey] = Named(order: order, name: HomeProfile(metadata).mentionName)
+    }
+    for person in bio.mentions { bio.names[person] = named[person]?.name }
   }
 
   /// What resolvers brought: the verdict on the author's current address, and the header's pictures that became
@@ -90,12 +119,13 @@ public struct ProfileHeader: Hashable, Sendable {
   }
 
   /// The resolver jobs the header still needs, in the order it shows them: the profile, else the check of its address,
-  /// the banner, the avatar, and the emoji of the name and the bio. `ready` says whether a picture is in the image
-  /// cache's memory; `loadable` whether a URL may be asked for at all.
+  /// the profiles of the people the bio names, the banner, the avatar, and the emoji of the name and the bio. `ready`
+  /// says whether a picture is in the image cache's memory; `loadable` whether a URL may be asked for at all.
   public func resolveJobs(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     guard let profile else { return [.profile(author)] }
     var jobs: [ResolveJob] = []
     if let address = profile.nip05, nip05 == nil { jobs.append(.nip05(author, address: address)) }
+    jobs += bio.mentions.filter { bio.names[$0] == nil }.map(ResolveJob.profile)
     return jobs + pictureJobs(ready: ready, loadable: loadable)
   }
 
@@ -116,7 +146,7 @@ public struct ProfileHeader: Hashable, Sendable {
     var seen = Set<String>()
     let emoji =
       HomeEmojiText.used(in: profile.name ?? "", emoji: profile.emoji).map(\.url)
-      + HomeEmojiText.used(in: about, emoji: aboutEmoji).map(\.url)
+      + HomeEmojiText.used(in: bio.text, emoji: bio.emoji).map(\.url)
     for url in emoji where seen.insert(url).inserted {
       if let job = wanted(url, .emoji) { jobs.append(job) }
     }
@@ -129,7 +159,7 @@ public struct ProfileHeader: Hashable, Sendable {
   /// Every picture URL the header may draw, for matching a picture that became ready.
   func pictureURLs() -> Set<String> {
     guard let profile else { return [] }
-    var urls = Set(profile.emoji.values).union(aboutEmoji.values)
+    var urls = Set(profile.emoji.values).union(bio.emoji.values)
     if let picture = profile.picture { urls.insert(picture) }
     if let banner = profile.banner { urls.insert(banner) }
     return urls

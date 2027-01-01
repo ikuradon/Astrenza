@@ -156,9 +156,10 @@ private struct PeopleListView: View {
 }
 
 /// Somebody on a list, as people are listed elsewhere. The address is what their profile says, so it has no mark.
-private struct ListedPersonRow: View {
+struct ListedPersonRow: View {
   let person: PublicKey
   let people: MessagePeople
+  var identifier = "list.person"
   @ScaledMetric(relativeTo: .body) private var size = 40.0
 
   var body: some View {
@@ -171,6 +172,6 @@ private struct ListedPersonRow: View {
     .lineLimit(1)
     .task(id: person) { people.show([person]) }
     .accessibilityElement(children: .combine)
-    .accessibilityIdentifier("list.person")
+    .accessibilityIdentifier(identifier)
   }
 }

@@ -38,10 +38,10 @@ struct ProfileHeaderTests {
     #expect(header.profile?.name == "alice")
   }
 
-  /// A bio is untrusted and unbounded: the header keeps its first `bioCap` Unicode scalars, so a single character of
-  /// thousands of combining marks is cut too.
+  /// A bio is untrusted and unbounded: the header keeps its first `characterCap` Unicode scalars, so a single
+  /// character of thousands of combining marks is cut too.
   @Test func theBioIsCutAtItsCap() {
-    let cap = ProfileHeader.bioCap
+    let cap = ProfileBio.characterCap
     for (length, kept) in [(cap - 1, cap - 1), (cap, cap), (cap + 1, cap), (cap * 25, cap)] {
       var header = ProfileHeader(author: alice.publicKey)
       _ = header.ingest([profile(100, #"{"about":"\#(String(repeating: "a", count: length))"}"#)])
@@ -51,6 +51,70 @@ struct ProfileHeaderTests {
     _ = marks.ingest([profile(100, #"{"about":"e\#(String(repeating: "\u{301}", count: cap * 2))"}"#)])
     #expect(marks.about.unicodeScalars.count == cap)
     #expect(marks.about.count == 1)
+    // Never inside an address: the rest of one would lead somewhere else.
+    var words = ProfileHeader(author: alice.publicKey)
+    let text = String(repeating: "a", count: cap - 20) + " https://example.com/a/long/path"
+    _ = words.ingest([profile(100, #"{"about":"\#(text)"}"#)])
+    #expect(words.bio.runs == [.text(String(repeating: "a", count: cap - 20) + " ")])
+  }
+
+  /// Its links, hashtags and `nostr:` addresses are those of a post; the people it names are looked up by name only.
+  @Test func theBioNamesPeopleAndPostsAsAPostDoes() throws {
+    let note = bob.sign(createdAt: 10, kind: 1, content: "hello")
+    let article = try #require(PostName(EventCoordinate(kind: 30_023, pubkey: bob.publicKey, identifier: "boats")))
+    let (relay, person) = ("wss://relay.example.com", try NostrURI.uri(for: .npub(bob.publicKey)))
+    let post = try NostrURI.uri(for: .nevent(EventPointer(id: note.id, relays: [relay], author: bob.publicKey)))
+    let page = try NostrURI.uri(
+      for: .naddr(AddressPointer(coordinate: try #require(article.address), relays: [relay])))
+    var header = ProfileHeader(author: alice.publicKey)
+    _ = header.ingest([profile(100, #"{"about":"\#(person) \#(post) \#(page) #boats https://www.example.com/x"}"#)])
+    let hints = NoteHints(explicit: [relay], author: bob.publicKey)
+    #expect(
+      header.bio.runs == [
+        .mention(bob.publicKey), .text(" "), .note(.id(note.id), hints: hints), .text(" "),
+        .note(article, hints: hints), .text(" "), .hashtag("#boats"), .text(" "),
+        .link(label: "example.com/x", url: "https://www.example.com/x"),
+      ])
+    let jobs = header.resolveJobs(ready: { _, _ in false }, loadable: { _ in true })
+    #expect(jobs == [.profile(bob.publicKey)])
+    let picture = bob.sign(createdAt: 20, kind: 0, content: #"{"name":"bob","picture":"https://example.com/b.png"}"#)
+    let changed = header.ingest([picture])
+    #expect(changed && header.bio.names == [bob.publicKey: "bob"])
+    #expect(header.resolveJobs(ready: { _, _ in false }, loadable: { _ in true }).isEmpty)
+  }
+
+  @Test(arguments: [
+    (#""https://example.com/me""#, "https://example.com/me"), (#""http://example.com""#, "http://example.com"),
+    (#"" www.example.com ""#, "https://www.example.com"), (#""javascript:alert(1)""#, nil),
+    (#""tel://example.com""#, nil), (#""mailto:me@example.com""#, nil), (#""my page""#, nil), (#""""#, nil), ("7", nil),
+  ])
+  func onlyAWebAddressIsAWebsite(written: String, opens: String?) {
+    var header = ProfileHeader(author: alice.publicKey)
+    _ = header.ingest([profile(100, #"{"name":"a","website":\#(written)}"#)])
+    guard case .link(_, let url)? = header.website else {
+      #expect(opens == nil)
+      return
+    }
+    #expect(url == opens)
+  }
+
+  @Test func theLightningAddressIsShownWhereThereIsOne() {
+    var header = ProfileHeader(author: alice.publicKey)
+    _ = header.ingest([profile(100, #"{"lud16":"Alice@Pay.example.com"}"#)])
+    #expect(header.lightning == "alice@pay.example.com")
+    _ = header.ingest([profile(200, #"{"lud16":"nowhere"}"#)])
+    #expect(header.lightning == nil)
+  }
+
+  @Test func whetherTheyFollowTheReaderIsSaidByTheirStoredListAlone() {
+    var header = ProfileHeader(author: alice.publicKey, reader: bob.publicKey)
+    _ = header.ingest([contacts(100, follows: [alice])])
+    #expect(!header.followsReader)
+    _ = header.ingest([contacts(200, follows: [alice, bob])])
+    #expect(header.followsReader)
+    var own = ProfileHeader(author: alice.publicKey, reader: alice.publicKey)
+    _ = own.ingest([contacts(100, follows: [alice])])
+    #expect(!own.followsReader)
   }
 
   @Test func theBadgeFollowsTheCurrentAddress() throws {
@@ -115,7 +179,7 @@ struct ProfileHeaderTests {
         ])
     ])
     #expect(header.profile?.name == String(repeating: "n", count: 256))
-    #expect(header.aboutEmoji == ["sun": "https://img.example.com/sun.png"])
+    #expect(header.bio.emoji == ["sun": "https://img.example.com/sun.png"])
     let longFirstCharacter = "a" + String(repeating: "\u{301}", count: 200)
     _ = header.ingest([profile(200, #"{"name":"\#(longFirstCharacter)"}"#)])
     #expect(header.profile != nil)

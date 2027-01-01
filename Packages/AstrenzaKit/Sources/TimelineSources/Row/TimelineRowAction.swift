@@ -1,6 +1,14 @@
 import NostrKit
 import ResolverCore
 
+/// A list a profile opens on a screen of its own.
+public enum ProfilePage: Hashable, Sendable {
+  /// The pinned posts behind the one shown.
+  case pins
+  /// The people they follow.
+  case followed
+}
+
 /// A tap inside a row that its list's source handles.
 public enum TimelineRowAction: Hashable, Sendable {
   /// A load button in mobile data mode (R7): the job starts on the resolvers of the list the row is in.
@@ -18,8 +26,8 @@ public enum TimelineRowAction: Hashable, Sendable {
   case expandBio(Bool)
   /// A profile header's list tab.
   case showTab(ProfileListTab)
-  /// The line under a profile's pinned post: the other pinned ones.
-  case showPins
+  /// A list of its own that a profile opens.
+  case showPage(ProfilePage)
   /// A row of Mentions: everybody who reacted to its post, or reposted it, the ones the row tells of first.
   case showPeople(EventID, PostReactionsPart)
   /// A tap in a post's detail.

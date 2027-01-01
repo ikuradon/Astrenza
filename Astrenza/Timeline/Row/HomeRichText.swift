@@ -47,7 +47,7 @@ enum HomeRichText {
     case .emoji(let shortcode, _): ":\(shortcode):"
     case .link(let label, _): label
     case .mention(let key): "@" + (names[key].flatMap { $0.isEmpty ? nil : $0 } ?? HomeKeyLabel.short(key))
-    case .note(let id): HomeKeyLabel.short(id)
+    case .note(let post, _): HomeKeyLabel.short(post)
     }
   }
 
@@ -66,7 +66,8 @@ enum HomeRichText {
 enum HomeTextLink: Equatable {
   case web(URL)
   case author(PublicKey)
-  case note(EventID)
+  /// With where its address says it is.
+  case note(PostName, NoteHints)
   /// In lower case, as its tag is written (NIP-24).
   case hashtag(String)
 
@@ -76,12 +77,20 @@ enum HomeTextLink: Equatable {
     switch run {
     case .link(_, let url): URL(string: url)
     case .mention(let key): (try? NostrURI.uri(for: .npub(key))).flatMap(URL.init(string:))
-    case .note(let id): (try? NostrURI.uri(for: .note(id))).flatMap(URL.init(string:))
+    case .note(let post, let hints): (try? NostrURI.uri(for: entity(of: post, hints))).flatMap(URL.init(string:))
     case .hashtag(let text):
       // Written with either number sign.
       text.dropFirst().lowercased().addingPercentEncoding(withAllowedCharacters: .alphanumerics)
         .flatMap { URL(string: "\(hashtagScheme):\($0)") }
     case .text, .emoji: nil
+    }
+  }
+
+  private static func entity(of post: PostName, _ hints: NoteHints) -> NIP19Entity {
+    switch post {
+    case .id(let id) where hints == NoteHints(): .note(id)
+    case .id(let id): .nevent(EventPointer(id: id, relays: hints.explicit, author: hints.author))
+    case .address(let address): .naddr(AddressPointer(coordinate: address, relays: hints.explicit))
     }
   }
 
@@ -91,10 +100,13 @@ enum HomeTextLink: Equatable {
     case "http", "https":
       self = .web(url)
     case "nostr":
-      switch try? NostrURI.entity(from: url.absoluteString) {
-      case .npub(let key): self = .author(key)
-      case .note(let id): self = .note(id)
-      default: return nil
+      guard let entity = try? NostrURI.entity(from: url.absoluteString) else { return nil }
+      if let post = entity.post {
+        self = .note(post, entity.postHints)
+      } else if case .npub(let key) = entity {
+        self = .author(key)
+      } else {
+        return nil
       }
     case Self.hashtagScheme:
       let written = url.absoluteString.dropFirst(Self.hashtagScheme.count + 1)

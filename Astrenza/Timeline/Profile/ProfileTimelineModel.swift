@@ -73,8 +73,8 @@ final class ProfileTimelineModel {
   @ObservationIgnored var endsReceived = 0
   @ObservationIgnored var endsHandled = 0
   @ObservationIgnored var refreshing: Task<Void, Never>?
-  /// Pushes the other pinned posts on the stack this profile is on (`AccountTabsModel`).
-  @ObservationIgnored var openPins: () -> Void = {}
+  /// Pushes one of the person's other lists on the stack this profile is on (`AccountTabsModel`).
+  @ObservationIgnored var openPage: (ProfilePage) -> Void = { _ in }
 
   enum Times {
     /// How long a stored header is held back for the newest profile, from the tap on. The screen slides in meanwhile.
@@ -226,13 +226,14 @@ final class ProfileTimelineModel {
         judged = HomeStorePage(events: shown, context: [], cut: false)
       }
     }
+    let named = (try? await feed.named(in: batch)) ?? []
     guard self.feed === feed else { return }
-    for list in lists { list.receive(events, context: targets + (judged?.context ?? []), muted: judged?.muted) }
+    for list in lists { list.receive(events, context: targets + named + (judged?.context ?? []), muted: judged?.muted) }
   }
 
   /// What the lists start with: the header from the stored lists, and the stored posts down to the shown floor.
   private func readStored(_ feed: ProfileFeed, sync: any AccountSync) async -> (ProfileHeader?, HomeStorePage) {
-    var header = author.map { ProfileHeader(author: $0) }
+    var header = author.map { ProfileHeader(author: $0, reader: session.account) }
     if let author {
       let stored = (try? await feed.lists()) ?? []
       _ = header?.ingest(stored)
@@ -269,7 +270,8 @@ final class ProfileTimelineModel {
     switch subject {
     case .author(let author):
       list = HomeTimelineSource(
-        profile: header ?? ProfileHeader(author: author), tab: listTab, account: session.account, mutes: rules,
+        profile: header ?? ProfileHeader(author: author, reader: session.account), tab: listTab,
+        account: session.account, mutes: rules,
         mutant: mutant, host: .display(pulls: session.pullHost))
     case .hashtag(let hashtag):
       list = HomeTimelineSource(
@@ -302,7 +304,7 @@ final class ProfileTimelineModel {
     switch action {
     case .expandBio(let open): for list in lists { list.setBioOpen(open) }
     case .showTab(let tab): show(tab)
-    case .showPins: openPins()
+    case .showPage(let page): openPage(page)
     case .loadHole(let range): loadHole(range)
     // Only Mentions has these: a list without a header, and its rows of what people did.
     case .showsNewest, .showPeople: break

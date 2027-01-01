@@ -20,8 +20,10 @@ struct GlanceTests {
 
   @Test func aCardSaysWhatIsStoredOfThePerson() async throws {
     let deleted = alice.sign(createdAt: 30, kind: 1, content: "gone")
+    let about = "Boats, with \(try NostrURI.uri(for: .npub(bob.publicKey)))"
     let stored = store([
-      alice.sign(createdAt: 10, kind: 0, content: #"{"name":"Alice","about":"Boats and bread."}"#),
+      alice.sign(createdAt: 10, kind: 0, content: #"{"name":"Alice","about":"\#(about)"}"#),
+      bob.sign(createdAt: 9, kind: 0, content: #"{"name":"Bob"}"#),
       alice.sign(createdAt: 11, kind: 3, tags: [["p", me.publicKey.hex], ["p", bob.publicKey.hex]], content: ""),
       alice.sign(createdAt: 20, kind: 1, content: "one"), alice.sign(createdAt: 21, kind: 1, content: "two"), deleted,
       alice.sign(createdAt: 31, kind: 5, tags: [["e", deleted.id.hex]], content: ""),
@@ -29,10 +31,11 @@ struct GlanceTests {
     ])
     let (person, stranger, account) = (alice.publicKey, carol.publicKey, me.publicKey)
     let known = try await read { try PersonGlance(of: person, for: account, in: stored) }
-    #expect(known.header.profile?.name == "Alice" && known.header.about == "Boats and bread.")
-    #expect(known.header.followCount == 2 && known.followsAccount && known.posts == 2)
+    #expect(known.header.profile?.name == "Alice" && known.header.about == about)
+    #expect(known.header.bio.names == [bob.publicKey: "Bob"], "people it names, as far as they are stored")
+    #expect(known.header.followCount == 2 && known.header.followsReader && known.posts == 2)
     let unknown = try await read { try PersonGlance(of: stranger, for: account, in: stored) }
-    #expect(unknown.header == ProfileHeader(author: stranger) && !unknown.followsAccount && unknown.posts == 0)
+    #expect(unknown.header == ProfileHeader(author: stranger, reader: account) && unknown.posts == 0)
   }
 
   /// Without what was taken back and without the muted, as the lists behind the buttons have it.

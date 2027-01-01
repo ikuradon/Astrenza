@@ -3,6 +3,7 @@ import NostrKit
 import RelayCore
 import SwiftUI
 import TimelineSources
+import UIKit
 
 /// What a menu offers about a person, the same words wherever it stands: a post's menus, their profile's and the card of
 /// a long press on their picture.
@@ -35,6 +36,19 @@ enum PersonMenu {
       writer.lists.choosing = ListedPerson(id: key, name: name)
     }
     return [[mention] + mutes + [list, profile, share], [follow(ListedPerson(id: key, name: name), writer)]]
+  }
+
+  /// Their address, for another app or for somebody else. Copied, it is the key alone, which every field for a person
+  /// takes; shared, it says where they can be found.
+  static func addresses(of person: PublicKey, writer: AccountWriter) -> [PostMenuItem] {
+    [
+      PostMenuItem(title: String(localized: "Copy npub"), symbol: "doc.on.doc") {
+        UIPasteboard.general.string = try? NIP19Entity.npub(person).bech32()
+      },
+      PostMenuItem(title: String(localized: "Share"), symbol: "square.and.arrow.up") {
+        Task { await writer.share(person) }
+      },
+    ]
   }
 
   private static func follow(_ person: ListedPerson, _ writer: AccountWriter) -> PostMenuItem {

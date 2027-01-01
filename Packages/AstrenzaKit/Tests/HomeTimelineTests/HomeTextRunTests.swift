@@ -36,14 +36,14 @@ struct HomeTextRunTests {
     #expect(
       post.runs == [
         .text("hi "), .mention(bob.publicKey), .text(" and "), .mention(carol.publicKey), .text(" "),
-        .hashtag("#Tag"), .text(" see "), .note(other.id), .text(" "),
+        .hashtag("#Tag"), .text(" see "), .note(.id(other.id)), .text(" "),
         .link(label: "example.com/page", url: "https://example.com/page"),
       ])
     #expect(post.mentions == [bob.publicKey, carol.publicKey])
   }
 
-  /// An address no screen shows is short and opens its page on the web. So does an article after the one
-  /// the card shows.
+  /// An address no screen shows is short and opens its page on the web. An article after the one the card shows opens
+  /// its page here.
   @Test func anAddressIsAShortLinkToItsPageOnTheWeb() throws {
     func address(_ kind: Int, _ name: String) -> AddressPointer {
       AddressPointer(coordinate: EventCoordinate(kind: kind, pubkey: bob.publicKey, identifier: name))
@@ -58,11 +58,12 @@ struct HomeTextRunTests {
     #expect(post.quote == nil && post.card == nil)
 
     let first = address(30_023, "first")
-    let second = NIP19Entity.naddr(address(30_023, "second"))
-    let text = "\(try uri(.naddr(first))) and \(try uri(second))"
+    let second = address(30_023, "second")
+    let text = "\(try uri(.naddr(first))) and \(try uri(.naddr(second)))"
     let two = try #require(HomePost(event: note(alice, 12, text)))
     #expect(two.quote == .address(first.coordinate))
-    #expect(two.runs == [.text("and "), try link(second)])
+    #expect(
+      two.runs == [.text("and "), .note(.address(second.coordinate), hints: NoteHints(author: bob.publicKey))])
   }
 
   /// Nothing is drawn beside a message: the picture's link and the note stay in its text.
@@ -71,7 +72,7 @@ struct HomeTextRunTests {
     let picture = "https://example.com/a.png"
     #expect(
       HomeTextRun.runs(of: "look \(picture)\n\(try uri(.note(quoted.id)))") == [
-        .text("look "), .link(label: "example.com/a.png", url: picture), .text("\n"), .note(quoted.id),
+        .text("look "), .link(label: "example.com/a.png", url: picture), .text("\n"), .note(.id(quoted.id)),
       ])
   }
 

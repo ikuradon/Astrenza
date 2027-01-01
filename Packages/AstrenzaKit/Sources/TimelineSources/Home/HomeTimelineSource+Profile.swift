@@ -131,7 +131,7 @@ extension HomeTimelineSource {
     switch action {
     case .expandBio(let open): profile?.actions?(.expandBio(open))
     case .showTab(let tab): profile?.actions?(.showTab(tab))
-    case .showPins: profile?.actions?(.showPins)
+    case .showPage(let page): profile?.actions?(.showPage(page))
     case .showPeople(let post, let part): profile?.actions?(.showPeople(post, part))
     case .load, .revealPost, .revealQuote, .hide, .conversation: break
     }
@@ -252,7 +252,7 @@ extension HomeTimelineSource {
     if let change = work.bioChange, var row = state.row {
       let open = change == .open
       row.header.expanded = open
-      row.openedBio = open ? ProfileBio(text: row.header.about, emoji: row.header.aboutEmoji) : nil
+      row.openedBio = open ? row.header.bio : nil
       state.row = row
       state.bioRequest = nil
       state.headerChanged = true

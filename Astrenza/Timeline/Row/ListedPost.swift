@@ -53,7 +53,7 @@ private struct ListedPostActions: ViewModifier {
       \.timelineRowActions,
       TimelineRowActions(
         perform: { [source] in source.perform($0) }, openAuthor: { [openAuthor] in openAuthor.handler($0) },
-        openMedia: { [openMedia] in openMedia.handler($0) }, openNote: { [openNote] in openNote.handler($0) },
+        openMedia: { [openMedia] in openMedia.handler($0) }, openNote: { [openNote] in openNote.handler($0, $1) },
         openHashtag: { [openHashtag] in openHashtag.handler($0) }))
   }
 }

@@ -32,7 +32,7 @@ extension PushedScreen {
     // Also the post itself, which its quotes show and are asked for by.
     case .quotes(let model): [model.post] + model.source.heldPosts
     case .narrowed(let narrowed): narrowed.model.source?.heldPosts ?? []
-    case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: []
+    case .conversation, .messageRequests, .messageRelays, .followed, .diagnostics, .unrouted: []
     }
   }
 }

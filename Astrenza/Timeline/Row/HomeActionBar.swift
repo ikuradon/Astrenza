@@ -77,9 +77,10 @@ private struct HomeActionButtons: View {
   }
 
   private var menu: PostMenu? {
-    writer.map {
-      PostMenu(
-        post: post, row: row, writer: $0, open: isOpened ? nil : actions.openNote, perform: actions.perform)
+    writer.map { writer in
+      let open: @MainActor (PostName) -> Void = { [actions] in actions.openNote($0) }
+      return PostMenu(
+        post: post, row: row, writer: writer, open: isOpened ? nil : open, perform: actions.perform)
     }
   }
 

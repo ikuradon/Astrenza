@@ -9,6 +9,9 @@ public struct LightningAddress: Hashable, Sendable {
   /// What a person is shown: `name@example.com`, or the host when the profile gives only the page.
   public let text: String
 
+  /// `name@example.com`; nil for a page, which has no name.
+  public var named: String? { text.contains("@") ? text : nil }
+
   /// The profile's `lud16`, else its `lud06`. Each is read in either form: people mix them up.
   public init?(profile content: String) {
     guard let profile = ProfileContent(content) else { return nil }

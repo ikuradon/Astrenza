@@ -57,19 +57,24 @@ struct ProfileView: View {
             .accessibilityIdentifier("profile.hasBell")
           }
         }
-        ToolbarItem(placement: .topBarTrailing) {
-          if writer.account != author {
-            menu(of: author, writer)
-          } else if let showSettings {
+        if writer.account == author, let showSettings {
+          ToolbarItem(placement: .topBarTrailing) {
             Button("Settings", systemImage: "gearshape") { showSettings.handler(nil) }
               .accessibilityIdentifier("profile.settings")
           }
         }
-        if writer.account == author, let event = showEvent(of: author, writer) {
-          ToolbarItem(placement: .topBarTrailing) {
-            Menu("More", systemImage: "ellipsis") { MenuItems { [[event]] } }
-              .accessibilityIdentifier("profile.menu")
+        ToolbarItem(placement: .topBarTrailing) {
+          Menu("More", systemImage: "ellipsis") {
+            if writer.account != author { toPerson(author, writer) }
+            MenuItems { [PersonMenu.addresses(of: author, writer: writer)] }
+            if writer.account != author {
+              MenuItems {
+                [PersonMenu.mutes(of: author, as: .this { model.shownName(of: author) }, writer: writer)]
+              }
+            }
+            if let event = showEvent(of: author, writer) { MenuItems { [[event]] } }
           }
+          .accessibilityIdentifier("profile.menu")
         }
       }
     }
@@ -84,43 +89,36 @@ struct ProfileView: View {
     return String(localized: "No relay took your pinned posts. Try again in Settings, under Not sent.")
   }
 
-  private func menu(of author: PublicKey, _ writer: AccountWriter) -> some View {
+  /// What the menu offers about somebody else. Names are read at the tap: the profile may arrive after the menu was made.
+  @ViewBuilder private func toPerson(_ author: PublicKey, _ writer: AccountWriter) -> some View {
     let isTimeline = timelines.shows(.home(of: author))
-    // Names are read at the tap: the profile may arrive after the menu was made.
-    return Menu("More", systemImage: "ellipsis") {
-      if writer.canWrite {
-        Button("Mention", systemImage: "at") {
-          writer.compose(at: .newPost, mentioning: ComposedPerson(key: author, name: model.shownProfile?.name))
-        }
-        .accessibilityIdentifier("profile.mention")
+    if writer.canWrite {
+      Button("Mention", systemImage: "at") {
+        writer.compose(at: .newPost, mentioning: ComposedPerson(key: author, name: model.shownProfile?.name))
       }
-      if writer.canWrite, let openConversation {
-        Button("Message", systemImage: "envelope") {
-          openConversation.handler(Conversation([author], without: writer.account))
-        }
-        .accessibilityIdentifier("profile.message")
-      }
-      Button(
-        isTimeline ? "Their Home is in timelines" : "Add their Home to timelines",
-        systemImage: "rectangle.stack.badge.plus"
-      ) { timelines.addAndAnnounce(.home(of: author)) }
-      .disabled(isTimeline)
-      .accessibilityIdentifier("profile.addTimeline")
-      if writer.canWrite {
-        Button("Add to a list", systemImage: "text.badge.plus") {
-          writer.lists.choosing = ListedPerson(id: author, name: model.shownName(of: author))
-        }
-        .accessibilityIdentifier("profile.addToList")
-      }
-      if let alerts {
-        PostBellButton(alerts: alerts, person: author, account: writer.account, problem: $bellProblem)
-      }
-      MenuItems {
-        [PersonMenu.mutes(of: author, as: .this { model.shownName(of: author) }, writer: writer)]
-      }
-      if let event = showEvent(of: author, writer) { MenuItems { [[event]] } }
+      .accessibilityIdentifier("profile.mention")
     }
-    .accessibilityIdentifier("profile.menu")
+    if writer.canWrite, let openConversation {
+      Button("Message", systemImage: "envelope") {
+        openConversation.handler(Conversation([author], without: writer.account))
+      }
+      .accessibilityIdentifier("profile.message")
+    }
+    Button(
+      isTimeline ? "Their Home is in timelines" : "Add their Home to timelines",
+      systemImage: "rectangle.stack.badge.plus"
+    ) { timelines.addAndAnnounce(.home(of: author)) }
+    .disabled(isTimeline)
+    .accessibilityIdentifier("profile.addTimeline")
+    if writer.canWrite {
+      Button("Add to a list", systemImage: "text.badge.plus") {
+        writer.lists.choosing = ListedPerson(id: author, name: model.shownName(of: author))
+      }
+      .accessibilityIdentifier("profile.addToList")
+    }
+    if let alerts {
+      PostBellButton(alerts: alerts, person: author, account: writer.account, problem: $bellProblem)
+    }
   }
 
   private func showEvent(of person: PublicKey, _ writer: AccountWriter) -> PostMenuItem? {

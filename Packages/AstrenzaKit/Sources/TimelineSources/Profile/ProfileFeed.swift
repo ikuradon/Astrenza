@@ -26,13 +26,23 @@ public actor ProfileFeed {
     self.spam = spam
   }
 
-  /// The author's stored kind 0 and kind 3 (the header) and kind 10002 (the relays the profile's queries read). Not
-  /// learned as known: only the header takes them, so the first read's context still brings the kind 0 to the lists'
-  /// rows. None for a hashtag.
+  /// The author's stored kind 0 and kind 3 (the header) and kind 10002 (the relays the profile's queries read), and the
+  /// stored kind 0 of the people the biography names. Not learned as known: only the header takes them, so the first
+  /// read's context still brings the kind 0 to the lists' rows. None for a hashtag.
   public func lists() throws -> [Event] {
     dispatchPrecondition(condition: .notOnQueue(.main))
     guard case .author(let author) = subject else { return [] }
-    return try store.events(matching: Filter(authors: [author], kinds: [0, 3, RelayLists.relayListKind]))
+    let own = try store.events(matching: Filter(authors: [author], kinds: [0, 3, RelayLists.relayListKind]))
+    return own + (try ProfileBio.named(in: own, by: author, store))
+  }
+
+  /// The stored profiles of the people the author's biography names, when `batch` brings a newer biography.
+  public func named(in batch: [Event]) throws -> [Event] {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    guard case .author(let author) = subject, batch.contains(where: { $0.kind == 0 && $0.pubkey == author }) else {
+      return []
+    }
+    return try ProfileBio.named(in: batch, by: author, store)
   }
 
   /// The next stored page of the author's notes and reposts, or of the hashtag's notes, with their context: from
@@ -78,5 +88,15 @@ public actor ProfileFeed {
 
   private func learnProfiles(_ events: [Event]) {
     for event in events where event.kind == 0 { knownProfiles.insert(event.pubkey) }
+  }
+}
+
+extension ProfileBio {
+  /// The stored profiles of the people that the newest biography of `author` among `events` names, for their names.
+  static func named(in events: [Event], by author: PublicKey, _ store: any EventStore) throws -> [Event] {
+    var header = ProfileHeader(author: author)
+    _ = header.ingest(events)
+    let people = header.bio.mentions.filter { $0 != author }
+    return people.isEmpty ? [] : try store.events(matching: Filter(authors: people, kinds: [0]))
   }
 }

@@ -115,12 +115,20 @@ struct ProfileSourceTests {
     #expect(row.header.expanded)
   }
 
-  /// An open bio keeps the text it opened with, so a newer profile cannot change the open header's height.
-  @Test func anOpenBioKeepsItsTextWhenANewerProfileArrives() {
+  /// An open bio keeps the text and the names it opened with, so neither a newer profile nor the name of somebody it
+  /// names can change the open header's height.
+  @Test func anOpenBioKeepsItsTextWhenANewerProfileArrives() throws {
     let (source, recorder) = makeSource([])
-    source.receive([Fix.event(alice, 50, kind: 0, content: #"{"about":"first"}"#)])
+    let first = "first, with \(try NostrURI.uri(for: .npub(Fix.key(2))))"
+    source.receive([Fix.event(alice, 50, kind: 0, content: #"{"about":"\#(first)"}"#)])
     source.setBioOpen(true)
     recorder.tick(source)
+    source.receive([Fix.event(Fix.key(2), 55, kind: 0, content: #"{"name":"bob"}"#)])
+    recorder.tick(source)
+    #expect(recorder.batches.last?.heightChanges.isEmpty == true)
+    if case .profileHeader(let row) = source.row(header)?.content {
+      #expect(row.header.bio.names == [Fix.key(2): "bob"] && row.openedBio?.names.isEmpty == true)
+    }
     source.receive([Fix.event(alice, 60, kind: 0, content: #"{"about":"second, much longer"}"#)])
     recorder.tick(source)
     let batch = recorder.batches.last
@@ -130,7 +138,7 @@ struct ProfileSourceTests {
       Issue.record("no header")
       return
     }
-    #expect(row.openedBio?.text == "first")
+    #expect(row.openedBio?.text == first)
     #expect(row.header.about == "second, much longer")
   }
 

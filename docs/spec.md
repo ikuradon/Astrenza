@@ -383,9 +383,9 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
 - Web links in the text are shortened. A tap opens the page where "Links" in the settings says, and so does one on the
   link card, whose link stays in the text. Media URLs and the post or article that became the quote card leave the text;
-  a further post shows as a short link that opens it. An address that names anything else (`naddr`: a list, a live
-  stream, a further article) shows as the same short link, and a tap opens its page on the web. A hashtag opens the list
-  of its posts.
+  a further post or article shows as a short link that opens it, and is looked for where its address says. An address
+  that names anything else (`naddr`: a list, a live stream) shows as the same short link, and a tap opens its page on the
+  web. A hashtag opens the list of its posts.
 
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
@@ -654,8 +654,8 @@ device never had a relay has to say which article it was of.
 
 ### Profile
 
-Header image, avatar, the two name lines of a post without the time, a bio of up to four lines with "more", and the
-follow count. Below it four lists: "Posts", "With replies", "Media", the person's own posts with a picture or a video,
+Header image, avatar, the two name lines of a post without the time, a bio of up to four lines with "more", the website
+and the lightning address when the profile names them, and the follow count. Below it four lists: "Posts", "With replies", "Media", the person's own posts with a picture or a video,
 replies too, and "Reposts". Opened from any avatar or name, and as a tab for the account itself.
 
 - **The header image has no frame.** It goes from edge to edge and up under the bar to the top of the screen. A pull
@@ -675,6 +675,13 @@ replies too, and "Reposts". Opened from any avatar or name, and as a tab for the
   profile is held back until they answered, 0.3 seconds after the tap at most, while the screen slides in. What comes
   later fades in where it stands, and only the parts that changed: the name, the address, the bio, the follow count and
   the pictures, each for itself. A picture stays until the newer one is there. Nothing changes its height.
+- **The bio is read as a post is.** Links, hashtags, people, posts and articles in it have the accent colour, and a tap
+  opens them as in a post. People show by name. On the card of a long press they have the colour too, and open nothing.
+- **The website** opens where "Links" in the settings says. A tap on somebody's lightning address opens the zap sheet.
+- **"Follows you"** stands beside the follow button of whoever follows the account, as far as their stored follow list
+  says: no relay is asked for it, and without a stored list nothing is said.
+- **The follow count opens the people they follow** in a list of their own, each with a button to follow or unfollow.
+- The menu has "Copy npub" and "Share", on the own profile too.
 - When nothing is stored of somebody, the screen shows at once, with grey boxes in the places of the name, the address,
   the bio and the follow count, in their sizes, until something comes or the relays have answered.
 - The list of the pins is asked for with the person's profile, and a post the device lacks by its id, like a quoted one,
@@ -689,6 +696,16 @@ top of the screen, so that the time and the battery can be read on any image, an
 rows go under the bar, which covers them as in every other list. With Reduce Motion the avatar does not fly: it goes
 under the bar with the list, and a small one fades in in the bar. The avatar grows with the text size up to 104 points.
 Opened full screen, both fade in and out.
+
+The website and the lightning address have one line that is there for everybody, so nothing below moves when one comes;
+with the largest text sizes it is two lines. Only a web address counts as a website, and one written without `https://`
+gets it. Of a bio at most 20 people are looked up, by name only: no picture of theirs is loaded. An opened bio keeps the
+names it opened with until "less". A bio of more than 4,000 characters is cut there, before the word it would end in. A
+bare `npub1…` without `nostr:` stays text, as in a post.
+
+The list of followed people begins with whoever was followed last. It shows who they were when it was opened: somebody
+unfollowed there stays until the list is opened again. "Share" gives the address other apps open (`nostr:nprofile1…`),
+with a relay where the person is found; "Copy npub" the key alone.
 
 A landscape has the colours of the planet, and its moons, its ring and its clouds in the sky. What covers the planet
 makes the ground: hills, peaks, mesas, columns, dunes, balls of cloud, the sea on one like the earth, and holes on a

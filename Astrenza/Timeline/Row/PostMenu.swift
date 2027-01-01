@@ -307,7 +307,9 @@ struct PostMenuButtons: View {
   var body: some View {
     MenuItems {
       guard let writer, let drawn = post.drawn else { return [] }
-      return PostMenu(post: drawn, row: post.id, writer: writer, open: actions.openNote, perform: actions.perform).alone
+      return PostMenu(
+        post: drawn, row: post.id, writer: writer, open: { actions.openNote($0) }, perform: actions.perform
+      ).alone
     }
   }
 }

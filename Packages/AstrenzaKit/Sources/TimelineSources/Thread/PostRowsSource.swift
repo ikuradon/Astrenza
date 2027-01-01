@@ -93,7 +93,7 @@ public class PostRowsSource {
     case .revealPost(let id): revealed(materializer.revealPost(of: id))
     case .revealQuote(let id): revealed(materializer.revealQuote(of: id))
     case .hide(let note, let row): hide(note, in: row)
-    case .expandBio, .showTab, .showPins, .showPeople, .conversation: break
+    case .expandBio, .showTab, .showPage, .showPeople, .conversation: break
     }
   }
 

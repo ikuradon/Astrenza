@@ -17781,6 +17781,16 @@
           }
         }
       }
+    },
+    "Copy npub" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "npubをコピー"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

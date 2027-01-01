@@ -27,20 +27,25 @@ struct ProfileLayoutTests {
   nonisolated static let accessibilitySizes: [DynamicTypeSize] = [.accessibility1, .accessibility5]
 
   static let author = HomeFixtures.key(1)
+  /// Followed by them, and named in their bio.
+  static let reader = HomeFixtures.key(2)
   static let avatar = "https://img.example.com/profile-avatar.png"
   static let banner = "https://img.example.com/profile-banner.png"
   static let blob = "https://img.example.com/blob.png"
   static let wave = "https://img.example.com/wave.png"
   static let address = NIP05Address.valid("someone@example.com")
 
-  static let longBio = (0..<12).map { "Line \($0) of a bio :blob: that goes on and on and wraps on a phone :wave:" }
-    .joined(separator: "\n")
+  static let longBio =
+    (0..<12).map { "Line \($0) of a bio :blob: that goes on and on and wraps on a phone :wave:" }
+    .joined(separator: "\n") + ((try? NostrURI.uri(for: .npub(reader))) ?? "")
 
   /// A profile with every part the header draws, extreme texts included.
   static func profile(at time: Int64 = 50, about: String = longBio) -> Event {
     let content: [String: String] = [
       "display_name": "A rather long display name :blob::wave: with :blob: emoji in it :wave:",
       "about": about, "picture": avatar, "banner": banner, "nip05": "\(address)",
+      "website": "https://example.com/" + String(repeating: "page", count: 20),
+      "lud16": String(repeating: "pay", count: 20) + "@example.com",
     ]
     let data = (try? JSONSerialization.data(withJSONObject: content, options: .sortedKeys)) ?? Data()
     return HomeFixtures.event(
@@ -62,7 +67,7 @@ struct ProfileLayoutTests {
     switch name {
     case "awaited", "answered": row.header.isAwaited = name == "awaited"
     case "profile": _ = row.header.ingest([profile()])
-    case "contacts": _ = row.header.ingest([contacts])
+    case "contacts": _ = row.header.ingest([contacts, HomeFixtures.profile(reader, 1, name: "Bo")])
     case "nip05": _ = row.header.apply([.nip05(author, address, .verified)])
     case "unverified": _ = row.header.apply([.nip05(author, address, .notVerified)])
     case "pictures":
@@ -107,7 +112,7 @@ struct ProfileLayoutTests {
       for applied in Self.resolves.map({ [$0] }) + [Self.resolves] {
         display.images = nil
         display.mobileData = false
-        var row = ProfileHeaderRow(header: ProfileHeader(author: Self.author), tab: .posts)
+        var row = ProfileHeaderRow(header: ProfileHeader(author: Self.author, reader: Self.reader), tab: .posts)
         if stored { _ = row.header.ingest([Self.profile()]) }
         let before = Self.height(row, width: width, size: size)
         for name in applied { Self.resolve(name, &row, display: display) }
@@ -128,11 +133,11 @@ struct ProfileLayoutTests {
     defer { (display.images, display.mobileData) = saved }
     display.images = nil
     display.mobileData = false
-    var row = ProfileHeaderRow(header: ProfileHeader(author: Self.author), tab: .posts)
+    var row = ProfileHeaderRow(header: ProfileHeader(author: Self.author, reader: Self.reader), tab: .posts)
     _ = row.header.ingest([Self.profile()])
     let closed = Self.height(row, width: width, size: size)
     row.header.expanded = true
-    row.openedBio = ProfileBio(text: row.header.about, emoji: row.header.aboutEmoji)
+    row.openedBio = row.header.bio
     let open = Self.height(row, width: width, size: size)
     #expect(open > closed, "width \(width), \(size): the whole bio is no taller than four lines")
     _ = row.header.ingest([Self.profile(at: 70, about: "short")])

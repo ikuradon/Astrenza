@@ -36,20 +36,9 @@ public enum ProfileListTab: String, CaseIterable, Hashable, Sendable {
 public struct ProfileHeaderRow: Hashable, Sendable {
   public internal(set) var header: ProfileHeader
   public internal(set) var tab: ProfileListTab
-  /// The bio as it showed when the user opened it ("more"), `nil` while it is closed: an open bio keeps its text, and so
-  /// its height, until "less", whatever newer profile arrives meanwhile.
+  /// The bio as it showed when the user opened it ("more"), `nil` while it is closed: an open bio keeps its text and the
+  /// names in it, and so its height, until "less", whatever newer profile arrives meanwhile.
   public internal(set) var openedBio: ProfileBio?
-}
-
-/// A bio's text and the custom emoji it draws.
-public struct ProfileBio: Hashable, Sendable {
-  public internal(set) var text: String
-  public internal(set) var emoji: [String: String]
-
-  public init(text: String, emoji: [String: String]) {
-    self.text = text
-    self.emoji = emoji
-  }
 }
 
 /// A bounded list's part of a `HomeTimelineSource`: the end row, a profile's header row, and what changed in them since
@@ -122,8 +111,7 @@ enum ProfileBioChange: Hashable, Sendable {
 public enum ProfileListAction: Hashable, Sendable {
   case expandBio(Bool)
   case showTab(ProfileListTab)
-  /// The pinned posts behind the one shown.
-  case showPins
+  case showPage(ProfilePage)
   /// Everybody who did something with a post, beginning with this part of it.
   case showPeople(EventID, PostReactionsPart)
   case loadOlder
