@@ -52,6 +52,15 @@ extension ComposerModel {
     PostReach(people.tags(of: draft), in: context, by: writer.account, notTold: draft.notTold)
   }
 
+  /// Whose post a reply answers, when the post does not tell them: one's own, or that of somebody who was left out. Else
+  /// they are the first the line names.
+  var answeredUntold: PublicKey? {
+    guard showsAnswered, thread.after == nil, let author = people.subject?.pubkey, let reach,
+      !reach.told.contains(author)
+    else { return nil }
+    return author
+  }
+
   /// Without it the person gets no `p` tag. The text stays as it is.
   func tell(_ person: PublicKey, _ isTold: Bool) {
     guard !isPosting else { return }
@@ -91,7 +100,7 @@ extension ComposerModel {
 }
 
 /// Over the tools, when there is something to say (docs/spec.md, "The composer"): the people the post tells, whom a tap
-/// opens, and its hashtags. In a reply it says whom that answers, too. On a phone held sideways it stands between the
+/// opens, and its hashtags. In a reply it always says whom that answers. On a phone held sideways it stands between the
 /// tools, where there is room beside them and none over them.
 struct ComposerPeopleLine: View {
   let model: ComposerModel
@@ -102,12 +111,13 @@ struct ComposerPeopleLine: View {
   static let height: CGFloat = 32
 
   var body: some View {
-    let reach = model.reach
+    let (reach, answered) = (model.reach, model.answeredUntold)
+    let named = (reach?.people ?? []) + (answered.map { [$0] } ?? [])
     // The stack stays when there is nothing in it, to hear what is to be read.
     VStack(spacing: 0) {
-      if let reach, !reach.isEmpty || answers != nil {
+      if let reach, !reach.isEmpty || answered != nil {
         PeopleBesideHashtags {
-          people(reach)
+          people(reach, answers: answered.map(replying))
           if !reach.hashtags.isEmpty { ComposerHashtags(hashtags: reach.hashtags) }
         }
         .frame(height: Self.height)
@@ -120,22 +130,29 @@ struct ComposerPeopleLine: View {
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .disabled(!model.isOpen || model.isPosting)
     .task(id: model.subjectID) { await model.readSubject() }
-    .task(id: reach?.people) { await model.readProfiles(of: reach?.people ?? []) }
+    .task(id: named) { await model.readProfiles(of: named) }
     .sheet(isPresented: $isChoosing) { ComposerPeopleView(model: model) }
     .makesWay { isChoosing = false }
   }
 
-  @ViewBuilder private func people(_ reach: PostReach) -> some View {
+  @ViewBuilder private func people(_ reach: PostReach, answers: String?) -> some View {
     if !reach.people.isEmpty {
+      let lines = lines(reach.told)
+      let all = [answers, lines[0]].compactMap(\.self).formatted(.list(type: .and, width: .narrow))
       Button {
         isChoosing = true
       } label: {
         HStack(spacing: 6) {
+          // Before the others, who would be taken for the one it answers. It has its room first.
+          if let answers { Text(verbatim: answers).lineLimit(1).truncationMode(.middle).layoutPriority(1) }
           ComposerPeopleFaces(model: model, people: Array(reach.told.prefix(3)))
-          // How many there are is said however little room there is.
+          // How many there are is said however little room there is, unless the line says whom the post answers: beside
+          // that their pictures have to do.
           ViewThatFits(in: .horizontal) {
-            let lines = lines(reach.told)
-            ForEach(lines.indices, id: \.self) { lines[$0].lineLimit(1).truncationMode(.middle) }
+            ForEach(lines.indices, id: \.self) {
+              Text(verbatim: lines[$0]).lineLimit(1).truncationMode(.middle)
+            }
+            if answers != nil { Color.clear.frame(width: 0, height: 1) }
           }
           Image(systemName: "chevron.forward")
             .font(.caption2.weight(.semibold))
@@ -149,13 +166,13 @@ struct ComposerPeopleLine: View {
       }
       .buttonStyle(.plain)
       .accessibilityElement(children: .combine)
-      .accessibilityLabel(lines(reach.told)[0])
+      .accessibilityLabel(all)
       .accessibilityHint("Opens the people, to choose who is told")
-      .accessibilityShowsLargeContentViewer { lines(reach.told)[0] }
+      .accessibilityShowsLargeContentViewer { Text(verbatim: all) }
       .accessibilityIdentifier("composer.people")
     } else if let answers {
       // Nobody to tell: a post of one's own.
-      Text(verbatim: String(localized: "Replying to \(answers)"))
+      Text(verbatim: answers)
         .font(.subheadline)
         .foregroundStyle(.secondary)
         .lineLimit(1)
@@ -166,34 +183,34 @@ struct ComposerPeopleLine: View {
   }
 
   /// The first that has room is shown. Blank until the names are known: it would say one thing first and then another.
-  private func lines(_ told: [PublicKey]) -> [Text] {
+  private func lines(_ told: [PublicKey]) -> [String] {
     guard let first = told.first else {
-      return [Text("Tells nobody", comment: "In the composer: nobody is told of the post")]
+      return [String(localized: "Tells nobody", comment: "In the composer: nobody is told of the post")]
     }
-    guard let one = model.name(of: first) else { return [Text(verbatim: " ")] }
+    guard let one = model.name(of: first) else { return [" "] }
     guard told.count > 1 else {
-      return [Text("Tells \(one)", comment: "In the composer: the person the post tells")]
+      return [String(localized: "Tells \(one)", comment: "In the composer: the person the post tells")]
     }
-    guard let two = model.name(of: told[1]) else { return [Text(verbatim: " ")] }
+    guard let two = model.name(of: told[1]) else { return [" "] }
     let full =
       told.count == 2
-      ? Text("Tells \(one) and \(two)", comment: "In the composer: whom the post tells")
-      : Text(
-        "Tells \(one), \(two) and \(told.count - 2) more",
+      ? String(localized: "Tells \(one) and \(two)", comment: "In the composer: whom the post tells")
+      : String(
+        localized: "Tells \(one), \(two) and \(told.count - 2) more",
         comment: "In the composer: whom the post tells, two names and how many more people")
     return [
       full,
-      Text(
-        "Tells \(one) and \(told.count - 1) more",
+      String(
+        localized: "Tells \(one) and \(told.count - 1) more",
         comment: "In the composer: whom the post tells, one name and how many more people"),
-      Text("Tells \(told.count) people", comment: "In the composer: how many people the post tells, two at least"),
+      String(
+        localized: "Tells \(told.count) people",
+        comment: "In the composer: how many people the post tells, two at least"),
     ]
   }
 
-  /// Whose post the first one answers.
-  private var answers: String? {
-    guard model.showsAnswered, model.thread.after == nil, case .post(let post) = model.subject else { return nil }
-    return post.profile?.name ?? HomeKeyLabel.short(post.author)
+  private func replying(to person: PublicKey) -> String {
+    model.name(of: person).map { String(localized: "Replying to \($0)") } ?? " "
   }
 }
 
@@ -253,7 +270,9 @@ private struct PeopleBesideHashtags: Layout {
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-    let wanted = subviews.map { $0.sizeThatFits(.unspecified).width }
+    // With a point to spare: the sum of its parts is rounded, and the last of them would be a hair too wide for what the
+    // others leave.
+    let wanted = subviews.map { $0.sizeThatFits(.unspecified).width + 1 }
     var left = bounds.width
     if subviews.count == 2 {
       left -= Self.spacing + min(wanted[1], max(bounds.width * 0.4, bounds.width - Self.spacing - wanted[0]))

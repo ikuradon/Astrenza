@@ -49,7 +49,9 @@ struct ComposerPeopleTests {
     #expect(model.reach?.told == [ann, ben])
     #expect(model.name(of: ann) == "Ann" && model.name(of: ben) == HomeKeyLabel.short(ben))
     model.text = "no hurry"
+    #expect(model.answeredUntold == nil, "she is the first the line names")
     model.tell(ann, false)
+    #expect(model.answeredUntold == ann)
     model.addPost()
     #expect(model.reach?.people == [ben], "whom the post before it does not tell")
     model.text = "@"
@@ -106,6 +108,11 @@ struct ComposerPeopleTests {
       return text.convert(text.caretRect(for: place.end), to: nil).minY
     }
     let (before, room) = (try cursor(), text.bounds.height)
+    // A keyboard that has only just started answers what was typed late, and takes what is marked by then with it.
+    for _ in 0..<10 where text.markedTextRange == nil {
+      text.setMarkedText("し", selectedRange: NSRange(location: 1, length: 0))
+      try await ComposerWritingTests.rest()
+    }
     for marked in ["しゃ", "しゃし", "しゃしん"] {
       text.setMarkedText(marked, selectedRange: NSRange(location: marked.utf16.count, length: 0))
       try await ComposerWritingTests.rest()

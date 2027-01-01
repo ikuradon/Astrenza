@@ -145,6 +145,47 @@ final class ComposerPeopleUITests: XCTestCase {
     }
   }
 
+  /// Whoever is answered and not told is named beside those who are: somebody left out, and then, going on below that
+  /// answer, oneself.
+  @MainActor
+  func testAReplySaysWhomItAnswersAlsoWhenTheyAreNotTold() {
+    for (name, app, size) in [
+      ("english", XCUIApplication.inEnglish(), "L"), ("japanese", .inJapanese(), "L"),
+      ("largest", .inEnglish(), "AccessibilityXXXL"),
+    ] {
+      XCUIDevice.shared.appearance = name == "japanese" ? .dark : .light
+      let app = launch(app, size: size)
+      let text = compose(app, with: app.buttons.matching(identifier: "row.action.reply").firstMatch)
+      let line = app.buttons["composer.people"]
+      pick(app, "composer.mention", "ハナコ")
+      line.tap()
+      let answered = app.buttons.matching(identifier: "composer.people.person").firstMatch
+      XCTAssertTrue(answered.waitForExistence(timeout: 5))
+      answered.tap()
+      app.buttons["composer.people.done"].tap()
+      XCTAssertTrue(answered.waitForNonExistence(timeout: 5))
+      let words = name == "japanese" ? ("返信先: ", "、ハナコに通知") : ("Replying to ", ", Tells ハナコ")
+      XCTAssertEqual(line.label, words.0 + "Example Author 5" + words.1)
+      sleep(1)
+      attach(app, "people-left-out-\(name)")
+      if size == "L" { XCTAssertGreaterThan(line.frame.width, 260, "only a picture of who is told in \(name)") }
+      text.typeText("my own answer")
+      app.buttons["composer.post"].tap()
+      XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+      let row = app.cells.containing(NSPredicate(format: "label CONTAINS 'my own answer'")).firstMatch
+      // Above what is on the screen, where the largest text had to be scrolled to the button.
+      for _ in 0..<3 where !row.waitForExistence(timeout: 3) { app.swipeDown() }
+      _ = compose(app, with: row.buttons["row.action.reply"])
+      XCTAssertTrue(line.waitForExistence(timeout: 5))
+      sleep(1)
+      attach(app, "people-own-\(name)")
+      // The account has no name here.
+      XCTAssertTrue(line.label.hasPrefix(words.0 + "npub1") && line.label.hasSuffix(words.1), line.label)
+      XCTAssertLessThan(line.frame.height, 40, "more than one line at \(size)")
+      app.terminate()
+    }
+  }
+
   @MainActor
   private func attach(_ app: XCUIApplication, _ name: String) {
     // Of the application alone it is cut off when the phone lies on its side.

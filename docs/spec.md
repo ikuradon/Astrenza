@@ -1062,8 +1062,10 @@ The first thing after the first release. An account opened with an npub stays re
 - It names the first two people and shows three pictures. Where two names have no room it names one, or only says how many
   they are: "Tells 5 people". The hashtags have two fifths of it at least and can be drawn along. It is one line at the
   largest text sizes too, and no larger than the tools. On a phone held sideways it stands between the tools.
-- When nobody is left it says "Tells nobody", so that a tap still leads to the ticks. A reply to a post of one's own that
-  tells nobody else says "Replying to" and one's name there.
+- When nobody is left it says "Tells nobody", so that a tap still leads to the ticks.
+- **A reply always says whose post it answers.** Mostly that is the first person it tells. Under a post of one's own, or
+  when that person was left out, "Replying to" and the name stand before the people told, who are only their pictures where
+  there is no room for more.
 - The ticks are kept with the draft and stay when another account is chosen to post. The account that posts is never among
   the people. Whoever was left out stays so when their name is taken out of the text and picked again.
 - Each post of a thread has ticks of its own. The next one tells whom the one before it told, and not whom that one left
