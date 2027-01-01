@@ -45,10 +45,7 @@ final class LowPower {
   }
 
   nonisolated private static func system() -> Bool {
-    #if DEBUG
-      if let named = UserDefaults.standard.object(forKey: "AstrenzaLowPower") as? String { return named == "YES" }
-    #endif
-    return ProcessInfo.processInfo.isLowPowerModeEnabled
+    ProcessInfo.processInfo.isLowPowerModeEnabled
   }
 }
 

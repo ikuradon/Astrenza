@@ -155,6 +155,32 @@ struct HomeRefreshTests {
     #expect(pulled.source.unreadCount == 0)
   }
 
+  /// Two relays answer apart, the older post a batch after the newer one: it goes between that one and the old top, both
+  /// count as unread, and the refresh ends.
+  @Test func aRefreshInTwoPartsShowsBothAndEnds() async throws {
+    let pulled = try await Self.pull()
+    defer { pulled.sim.tearDown() }
+    let sim = pulled.sim
+    let fresh = Self.newPosts(long: true)
+    sim.begin("refresh lands in two parts", moving: false)
+    for post in fresh {
+      pulled.source.receive([post])
+      sim.step()
+      sim.idle(5)
+      #expect(sim.band > 0, "the refresh ended before the fetch returned")
+    }
+    try await Self.endFetch(pulled)
+    sim.step()
+    sim.idle(5)
+    #expect(sim.band == 0, "the refresh did not end")
+    let rows = fresh.map { HomeTimelineSource.rowID($0.id) } + [pulled.top]
+    #expect(Array(pulled.source.rowIDs.prefix(3)) == rows)
+    let offset = try #require(sim.offset(of: pulled.top))
+    #expect(abs(offset - pulled.spinning) <= ContainerSimulation.threshold, "the post moved: \(sim.state())")
+    #expect(pulled.source.unreadCount == 2, "the pill counts \(pulled.source.unreadCount)")
+    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+  }
+
   /// A refresh that brings nothing, or only a post that belongs below the newest one, ends at the list's top, and the
   /// band closes. A top post from the live stream that arrives while it closes (about 100 ms after the end) waits until the
   /// list rests at its top, then lands above the post being read, compensated: the post rests where it rested before

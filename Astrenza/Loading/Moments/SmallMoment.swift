@@ -53,12 +53,6 @@ enum SmallMoment: String, CaseIterable {
   /// The one that plays now, if any.
   @MainActor static func next(of moments: [SmallMoment], farSide: FarSide = .shared) -> SmallMoment? {
     if Stillness.isOn { return nil }
-    #if DEBUG
-      let named = UserDefaults.standard.string(forKey: "AstrenzaMoments") ?? ""
-      if let moment = moments.first(where: { named.split(separator: ",").contains(Substring($0.rawValue)) }) {
-        return moment
-      }
-    #endif
     if let place = moments.first?.place,
       case .only(let moment) = farSide.choice(at: place, among: moments, name: \.rawValue)
     {
@@ -69,7 +63,7 @@ enum SmallMoment: String, CaseIterable {
 }
 
 /// Whether chance picks the small surprises. Nothing in a test hangs on it: with the fixture account and in the unit
-/// tests only those come that an argument or the test names.
+/// tests only those come that were chosen on the far side of the moon or that the test names.
 enum Chance {
   static let isOn: Bool = {
     #if DEBUG

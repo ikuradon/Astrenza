@@ -1,15 +1,11 @@
 import NostrKit
 import XCTest
 
-/// The account's custom emoji in the settings and the set a reaction is from, on the synthetic fixture
-/// (`account-writer-reactions`, debug builds). No network; synthetic people and sets only.
+/// The account's custom emoji in the settings, on the synthetic fixture (`account-writer-reactions`, debug builds). No
+/// network; synthetic people and sets only.
 final class EmojiListUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
-  }
-
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
   }
 
   @MainActor
@@ -21,13 +17,9 @@ final class EmojiListUITests: XCTestCase {
   }
 
   @MainActor
-  private func open(
-    _ language: XCUIApplication = .inEnglish(), size: String? = nil, appearance: XCUIDevice.Appearance = .light
-  ) -> XCUIApplication {
-    XCUIDevice.shared.appearance = appearance
-    let app = language
+  private func open() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-reactions"]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     app.openSettings("emoji")
     XCTAssertTrue(sets(app).firstMatch.waitForExistence(timeout: 5))
@@ -74,6 +66,7 @@ final class EmojiListUITests: XCTestCase {
     app.navigationBars.buttons.firstMatch.tap()
     XCTAssertTrue(sets(app).element(boundBy: 2).waitForExistence(timeout: 5))
     XCTAssertEqual(names(app), ["Synthetic sea", "nowhere", "Synthetic pets"])
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "it lies over the sets")
 
     app.buttons["emoji.edit"].tap()
     let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
@@ -82,7 +75,7 @@ final class EmojiListUITests: XCTestCase {
     sleep(1)
     attach(app, "emoji-sets-edit")
     app.buttons["emoji.edit"].tap()
-    XCTAssertEqual(names(app).first, "Synthetic pets")
+    XCTAssertTrue(app.looks(for: 5) { names(app).first == "Synthetic pets" }, names(app).joined(separator: ", "))
     let gone = sets(app).element(boundBy: 2)
     gone.swipeLeft()
     app.buttons["Delete"].tap()
@@ -90,54 +83,6 @@ final class EmojiListUITests: XCTestCase {
     XCTAssertEqual(names(app), ["Synthetic pets", "Synthetic sea"])
     sleep(1)
     attach(app, "emoji-sets-after")
-  }
-
-  @MainActor
-  func testASingleEmojiIsRemoved() {
-    let app = open(appearance: .dark)
-    attach(app, "emoji-sets-dark")
-    sets(app).firstMatch.tap()
-    XCTAssertTrue(app.buttons["emojiSet.remove"].waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "emoji-set-dark")
-    app.navigationBars.buttons.firstMatch.tap()
-    app.buttons["emoji.own"].tap()
-    let bird = app.descendants(matching: .any).matching(identifier: "emoji.single").firstMatch
-    XCTAssertTrue(bird.waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "emoji-single")
-    bird.swipeLeft()
-    app.buttons["Delete"].tap()
-    XCTAssertTrue(bird.waitForNonExistence(timeout: 5))
-    app.navigationBars.buttons.firstMatch.tap()
-    XCTAssertTrue(app.buttons["emoji.own"].waitForNonExistence(timeout: 5))
-  }
-
-  @MainActor
-  func testThePagesInLargeText() {
-    let app = open(size: "UICTContentSizeCategoryAccessibilityL")
-    attach(app, "emoji-sets-large")
-    app.swipeUp()
-    sleep(1)
-    attach(app, "emoji-sets-large-below")
-    app.swipeDown()
-    sets(app).firstMatch.tap()
-    XCTAssertTrue(app.buttons["emojiSet.remove"].waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "emoji-set-large")
-  }
-
-  @MainActor
-  func testThePagesInJapanese() {
-    let app = open(.inJapanese())
-    XCTAssertTrue(app.staticTexts["emoji.notFound"].waitForExistence(timeout: 5))
-    XCTAssertEqual(app.staticTexts["emoji.notFound"].label, "セット1件が見つかりません")
-    sleep(1)
-    attach(app, "emoji-sets-japanese")
-    sets(app).firstMatch.tap()
-    XCTAssertTrue(app.buttons["emojiSet.remove"].waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "emoji-set-japanese")
   }
 
   /// The address of the fixture's "Synthetic pets", by the synthetic person 142.

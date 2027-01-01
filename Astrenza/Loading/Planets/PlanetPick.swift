@@ -87,13 +87,5 @@ final class PlanetPick {
 }
 
 extension SurpriseChoice<PlanetKind> {
-  /// `-AstrenzaPlanet comet` names one.
-  @MainActor static var forThisLaunch: SurpriseChoice {
-    #if DEBUG
-      if let name = UserDefaults.standard.string(forKey: "AstrenzaPlanet") {
-        return .only(PlanetKind.all.first { $0.name == name })
-      }
-    #endif
-    return .byChance
-  }
+  @MainActor static var forThisLaunch: SurpriseChoice { .byChance }
 }

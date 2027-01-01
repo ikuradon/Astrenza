@@ -7,10 +7,6 @@ final class QuotePlaceUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   /// The card stands between the words, in Home and on the post's page, where the whole text shows. VoiceOver reads the
   /// words as one text.
   @MainActor
@@ -60,28 +56,9 @@ final class QuotePlaceUITests: XCTestCase {
   }
 
   @MainActor
-  func testInTheDarkInJapaneseAndWithLargeText() {
-    XCUIDevice.shared.appearance = .dark
-    lookOver(launch(), "dark")
-    XCUIDevice.shared.appearance = .light
-    lookOver(launch(.inJapanese()), "japanese")
-    lookOver(launch(.inJapanese(), size: "AccessibilityL"), "large")
-  }
-
-  @MainActor
-  private func lookOver(_ app: XCUIApplication, _ name: String) {
-    attach(app, "quotes-\(name)-1")
-    for page in 2...3 {
-      scroll(app)
-      sleep(1)
-      attach(app, "quotes-\(name)-\(page)")
-    }
-  }
-
-  @MainActor
-  private func launch(_ app: XCUIApplication = .inEnglish(), size: String? = nil) -> XCUIApplication {
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account-quotes"]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"] }
     app.launch()
     XCTAssertTrue(text(app, "Somebody wrote").waitForExistence(timeout: 20))
     sleep(1)

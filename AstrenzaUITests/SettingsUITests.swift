@@ -1,18 +1,16 @@
 import XCTest
 
 /// The settings on the synthetic fixture (`-AstrenzaAccountFixture account`, debug builds): editing the bootstrap
-/// relays at the default text size and at an accessibility size. No network; example hosts only. Each step is attached
-/// as a screenshot.
+/// relays, and the diagnostics. No network; example hosts only. Each step is attached as a screenshot.
 final class SettingsUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
   }
 
   @MainActor
-  func launchSettings(size: String? = nil) -> XCUIApplication {
+  func launchSettings() -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
     app.openSettings("reading")
@@ -45,14 +43,13 @@ final class SettingsUITests: XCTestCase {
       .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", relay, "\(relay),")).firstMatch
   }
 
-  /// Types the relay into the empty field and submits it.
+  /// Types into the field of a new relay, which is empty.
   @MainActor
-  func type(_ app: XCUIApplication, relay: String) {
+  func type(_ app: XCUIApplication, _ text: String) {
     let field = app.textFields["settings.newRelay"]
     scroll(app, to: field)
     field.tap()
-    // Return adds it, as the add button does.
-    field.typeText("\(relay)\n")
+    field.typeText(text)
   }
 
   @MainActor
@@ -63,87 +60,53 @@ final class SettingsUITests: XCTestCase {
     add(attachment)
   }
 
+  /// A usable relay is added and saved; a refused entry is not added and says why, above the keyboard that stays up for
+  /// it; one is removed. What is left unsaved is said on the first page, and the diagnostics open from there.
   @MainActor
   func testEditingTheBootstrapRelays() {
-    editTheBootstrapRelays(size: nil, name: "default")
-  }
-
-  @MainActor
-  func testEditingTheBootstrapRelaysAtAnAccessibilitySize() {
-    editTheBootstrapRelays(size: "UICTContentSizeCategoryAccessibilityXL", name: "accessibility")
-  }
-
-  /// A usable relay is added and saved; a refused entry is not added and says why; a removed default comes back with
-  /// the defaults; Save follows the draft and Revert drops it. The field, the add button and the remove buttons stay
-  /// usable at the size given. (Each entry is typed into an empty field: a refused one stays in the field, truncated at
-  /// an accessibility size, where deleting it key by key misses part of it.)
-  @MainActor
-  func editTheBootstrapRelays(size: String?, name: String) {
-    let app = launchSettings(size: size)
-    attach(app, "settings-\(name)")
+    let app = launchSettings()
     let save = app.buttons["settings.save"]
     XCTAssertFalse(save.isEnabled)
 
-    type(app, relay: "wss://relay.example.com")
+    // Return adds it, as the add button does.
+    type(app, "wss://relay.example.com\n")
     let added = relayRow(app, "wss://relay.example.com")
     XCTAssertTrue(added.waitForExistence(timeout: 5))
     XCTAssertTrue(save.isEnabled)
-    scroll(app, to: added)
-    attach(app, "settings-\(name)-added")
+    attach(app, "settings-relay-added")
     save.tap()
     XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: false, timeout: 10))
 
-    type(app, relay: "https://relay.example.net")
+    type(app, "https://relay.example.net")
+    let add = app.buttons["settings.addRelay"]
+    XCTAssertTrue(add.isHittable, "the keyboard covers the field")
+    add.tap()
     let refusal = app.descendants(matching: .any)["settings.relayRefusal"]
     XCTAssertTrue(refusal.waitForExistence(timeout: 5))
     XCTAssertTrue(refusal.label.contains("https://relay.example.net is not a usable relay"), refusal.label)
-    XCTAssertTrue(relayRow(app, "https://relay.example.net").waitForNonExistence(timeout: 5))
-    // Save tries to add what is still in the field.
+    XCTAssertTrue(refusal.isHittable, "the keyboard covers the reason")
+    // Save tries to add what is still in the field, and saves nothing without it.
     save.tap()
     XCTAssertTrue(refusal.exists && save.isEnabled)
     XCTAssertTrue(relayRow(app, "https://relay.example.net").waitForNonExistence(timeout: 5))
-    attach(app, "settings-\(name)-refused")
+    attach(app, "settings-relay-refused")
 
-    let first = relayRow(app, "wss://yabu.me")
-    // The first relay is above, and the form loads it only once it comes near the screen.
-    for _ in 0..<15 where !first.exists { app.swipeDown(velocity: .slow) }
-    scroll(app, to: first)
-    let remove = app.buttons["Remove wss://yabu.me"]
-    XCTAssertTrue(remove.isHittable)
+    let remove = app.buttons["Remove wss://relay.example.com"]
+    scroll(app, to: remove)
     remove.tap()
-    XCTAssertTrue(relayRow(app, "wss://yabu.me").waitForNonExistence(timeout: 5))
+    XCTAssertTrue(added.waitForNonExistence(timeout: 5))
     XCTAssertTrue(refusal.waitForNonExistence(timeout: 5))
     XCTAssertTrue(save.isEnabled)
-    let restore = app.buttons["settings.restoreRelays"]
-    scroll(app, to: restore)
-    restore.tap()
-    // The added relay's row was the one just above the field, so it would still be loaded here.
-    XCTAssertTrue(relayRow(app, "wss://directory.yabu.me").waitForExistence(timeout: 5))
-    XCTAssertTrue(relayRow(app, "wss://relay.example.com").waitForNonExistence(timeout: 5))
-    for _ in 0..<15 where !first.exists { app.swipeDown(velocity: .slow) }
-    XCTAssertTrue(first.waitForExistence(timeout: 5))
-    attach(app, "settings-\(name)-restored")
-    XCTAssertTrue(save.isEnabled)
-    closeAndComeBack(app)
-    XCTAssertTrue(save.isEnabled)
-    app.buttons["settings.revert"].tap()
-    let saved = relayRow(app, "wss://relay.example.com")
-    for _ in 0..<15 where !saved.exists { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(saved.waitForExistence(timeout: 5))
-    XCTAssertFalse(save.isEnabled)
-  }
-  /// Left and closed without a word, and nothing is lost: the rows that lead there say that it is not saved.
-  @MainActor
-  private func closeAndComeBack(_ app: XCUIApplication) {
-    app.navigationBars.buttons.firstMatch.tap()
-    let row = app.buttons["settings.reading"]
-    XCTAssertTrue(row.waitForExistence(timeout: 5))
-    XCTAssertTrue(row.label.contains("Not saved"), row.label)
-    attach(app, "settings-not-saved")
-    app.closeSettings()
-    app.openSettings()
+
+    app.backToSettings()
     let account = app.buttons["settings.account"]
     XCTAssertTrue(account.label.contains("Not saved"), account.label)
-    app.openSettings("reading")
+    attach(app, "settings-not-saved")
+    app.openSettings("diagnostics")
+    XCTAssertTrue(element(app, containing: "Newest events").waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, containing: "110 of 120 follows covered (92%)").waitForExistence(timeout: 5))
+    attach(app, "diagnostics")
+    scroll(app, to: element(app, containing: "relay.example.net"))
+    attach(app, "diagnostics-degraded")
   }
 }

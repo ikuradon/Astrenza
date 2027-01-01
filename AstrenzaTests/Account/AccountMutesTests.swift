@@ -163,6 +163,24 @@ struct AccountMutesTests {
     #expect(later.mutes.items.isEmpty)
   }
 
+  /// An article is hidden by its address: the list of what is hidden names it as its author wrote it last.
+  @Test func aHiddenArticleIsNamedByItsNewestVersion() async throws {
+    func article(at time: Int64, _ title: String) -> Event {
+      Self.alice.sign(
+        createdAt: time, kind: PostKinds.article, tags: [["d", "lamps"], ["title", title]], content: "text")
+    }
+    let old = article(at: 100, "Old lamps")
+    let store = FixtureEventStore([old])
+    backend.timelineStore = store
+    let (session, _) = try await session()
+    await session.mutes.load()
+    let shown = try #require(HomePost(event: old))
+    try #require(PostMenu(post: shown, writer: session.writer, open: nil).more.first?.first).perform()
+    #expect(session.mutes.hiddenPosts == [shown.name])
+    store.add([article(at: 200, "New lamps")])
+    #expect(await session.writer.hiddenPosts(session.mutes.hiddenPosts)[shown.name]?.text == "New lamps")
+  }
+
   @Test func theMenuMutesOthersOnly() async throws {
     let (session, _) = try await session()
     await session.mutes.load()

@@ -10,49 +10,54 @@ final class StrangePostsUITests: XCTestCase {
 
   @MainActor
   func testEveryScreenWithPostsBearsThem() {
-    for absolute in [false, true] {
-      let app = XCUIApplication.inEnglish()
-      app.launchArguments += [
-        "-AstrenzaAccountFixture", "account-strange", "-absoluteTimes", absolute ? "<true/>" : "<false/>",
-      ]
-      app.launch()
-      let name = absolute ? "strange-dates" : "strange"
-      let last = post("dated at the last second", in: app)
-      XCTAssertTrue(last.waitForExistence(timeout: 30))
-      attach(app, "\(name)-home")
-      for _ in 0..<4 { app.swipeUp(velocity: .fast) }
-      attach(app, "\(name)-home-below")
-      for _ in 0..<6 where !last.isHittable { app.swipeDown(velocity: .fast) }
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-strange"]
+    app.launch()
+    let last = post("dated at the last second", in: app)
+    XCTAssertTrue(last.waitForExistence(timeout: 30))
+    scrollOver(app, "strange")
+    for _ in 0..<6 where !last.isHittable { app.swipeDown(velocity: .fast) }
 
-      last.tap()
-      XCTAssertTrue(app.staticTexts["post.date"].waitForExistence(timeout: 20))
-      attach(app, "\(name)-post")
-      app.navigationBars.buttons.firstMatch.tap()
+    last.tap()
+    XCTAssertTrue(app.staticTexts["post.date"].waitForExistence(timeout: 20))
+    attach(app, "strange-post")
+    app.navigationBars.buttons.firstMatch.tap()
 
-      app.tabBars.buttons["Mentions"].tap()
-      XCTAssertTrue(post("answering", in: app).waitForExistence(timeout: 20))
-      attach(app, "\(name)-mentions")
+    // The same with dates in place of ages.
+    app.openSettings("display")
+    app.pick("Absolute", of: "settings.dateFormat")
+    app.closeSettings()
+    scrollOver(app, "strange-dates")
 
-      app.tabBars.buttons["Search"].tap()
-      let field = app.textFields["search.field"]
-      XCTAssertTrue(field.waitForExistence(timeout: 20))
-      field.tap()
-      field.typeText("first second there")
-      let first = post("dated at the first second", in: app)
-      XCTAssertTrue(first.waitForExistence(timeout: 20))
-      attach(app, "\(name)-search")
-      first.tap()
-      XCTAssertTrue(app.staticTexts["post.date"].waitForExistence(timeout: 20))
-      attach(app, "\(name)-first-post")
+    app.tabBars.buttons["Mentions"].tap()
+    XCTAssertTrue(post("answering", in: app).waitForExistence(timeout: 20))
+    attach(app, "strange-mentions")
 
-      app.buttons["post.author"].firstMatch.tap()
-      XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 20))
-      attach(app, "\(name)-profile")
-      for _ in 0..<8 { app.swipeUp(velocity: .fast) }
-      attach(app, "\(name)-profile-end")
-      XCTAssertEqual(app.state, .runningForeground)
-      app.terminate()
-    }
+    app.tabBars.buttons["Search"].tap()
+    let field = app.textFields["search.field"]
+    XCTAssertTrue(field.waitForExistence(timeout: 20))
+    field.tap()
+    field.typeText("first second there")
+    let first = post("dated at the first second", in: app)
+    XCTAssertTrue(first.waitForExistence(timeout: 20))
+    attach(app, "strange-search")
+    first.tap()
+    XCTAssertTrue(app.staticTexts["post.date"].waitForExistence(timeout: 20))
+    attach(app, "strange-first-post")
+
+    app.buttons["post.author"].firstMatch.tap()
+    XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 20))
+    attach(app, "strange-profile")
+    for _ in 0..<8 { app.swipeUp(velocity: .fast) }
+    attach(app, "strange-profile-end")
+    XCTAssertEqual(app.state, .runningForeground)
+  }
+
+  @MainActor
+  private func scrollOver(_ app: XCUIApplication, _ name: String) {
+    attach(app, "\(name)-home")
+    for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+    attach(app, "\(name)-home-below")
   }
 
   @MainActor

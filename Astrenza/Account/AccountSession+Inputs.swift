@@ -1,5 +1,6 @@
 import Compose
 import DirectMessages
+import Foundation
 import NostrKit
 import RelayCore
 import RelayPool
@@ -19,6 +20,25 @@ struct RelayQuestion: Identifiable {
   var relayName: String { question.relay.shownHost }
 
   func answer(_ answer: AuthAnswer) async { await sync.answerAuth(question.id, answer) }
+
+  /// The buttons under it, each with the answer it gives.
+  var choices: [Choice] {
+    [
+      Choice(
+        question: self, answer: .deny, title: "Don't allow", hint: "Posts only this relay has are not shown"),
+      Choice(question: self, answer: .allow, title: "Allow", hint: "Tells the relay which account is reading"),
+    ]
+  }
+
+  struct Choice: Identifiable {
+    fileprivate let question: RelayQuestion
+    fileprivate let answer: AuthAnswer
+    let title: LocalizedStringResource
+    let hint: LocalizedStringResource
+    var id: String { answer.rawValue }
+
+    func take() async { await question.answer(answer) }
+  }
 }
 
 extension AccountSession {

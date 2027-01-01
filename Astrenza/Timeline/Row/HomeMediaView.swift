@@ -52,11 +52,9 @@ struct HomeMediaView: View {
             // that waits loads all that do, as the button over the frame does; a tap on a video asks for that video
             // alone.
             Button {
-              if waiting.contains(.image(item.url, use)) {
-                for job in waiting { actions.perform(.load(job)) }
-              } else {
-                actions.openMedia(viewer.knowing(post))
-              }
+              let loaded = item.loadedByTap(waiting, use)
+              for job in loaded { actions.perform(.load(job)) }
+              if loaded.isEmpty { actions.openMedia(viewer.knowing(post)) }
             } label: {
               // Clipping cuts only what is drawn: what a long picture has outside its box would still keep the taps from
               // the text above it, and VoiceOver would get its whole frame.

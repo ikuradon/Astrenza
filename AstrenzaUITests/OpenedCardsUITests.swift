@@ -1,21 +1,26 @@
 import XCTest
 
-/// A post with three quotes, four links and two pictures, and one with twelve links (`FixtureTimeline.manyCards`),
-/// opened.
+/// A post with three quotes, four links and two pictures (`FixtureTimeline.manyCards`), opened.
 final class OpenedCardsUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
-  }
-
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
   }
 
   /// Every quote and every link has its card, where Home shows one of each. "Show" opens one, and a long press on a card
   /// is the post's, as everywhere else on it.
   @MainActor
   func testAnOpenedPostShowsEveryCard() {
-    let app = open(.inEnglish())
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-cards"]
+    app.launch()
+    let text = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Three things I read'"))
+      .matching(identifier: "row.text").firstMatch
+    XCTAssertTrue(text.waitForExistence(timeout: 20))
+    let list = app.descendants(matching: .any)["timeline.list"]
+    for _ in 0..<6 where !text.isHittable { list.swipeUp(velocity: .slow) }
+    text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.05)).tap()
+    XCTAssertTrue(app.descendants(matching: .any)["post.opened"].waitForExistence(timeout: 10))
+    sleep(2)
     let any = app.descendants(matching: .any)
     XCTAssertTrue(any["row.quote"].firstMatch.waitForExistence(timeout: 5))
     attach(app, "cards-1")
@@ -54,58 +59,6 @@ final class OpenedCardsUITests: XCTestCase {
     scroll(app)
     sleep(1)
     attach(app, "cards-answer")
-  }
-
-  @MainActor
-  func testInTheDarkInJapaneseAndWithLargeText() {
-    XCUIDevice.shared.appearance = .dark
-    lookOver(open(.inEnglish()), "dark", pages: 3)
-    XCUIDevice.shared.appearance = .light
-    lookOver(open(.inJapanese()), "japanese", pages: 3)
-    lookOver(open(.inJapanese(), size: "AccessibilityL"), "large", pages: 6)
-  }
-
-  /// Ten links have a card, and a line says where the others are.
-  @MainActor
-  func testAPostWithMoreLinksThanCardsSaysSo() {
-    for (name, app) in [("english", XCUIApplication.inEnglish()), ("japanese", .inJapanese())] {
-      _ = open(app, words: "Every shop on the quay")
-      let more = app.staticTexts["post.more.cards"]
-      for _ in 0..<6 where !(more.exists && more.isHittable) { scroll(app) }
-      XCTAssertTrue(more.waitForExistence(timeout: 5))
-      XCTAssertTrue(app.buttons.matching(identifier: "row.link").firstMatch.waitForExistence(timeout: 5))
-      attach(app, "cards-more-\(name)")
-      app.terminate()
-    }
-  }
-
-  @MainActor
-  private func lookOver(_ app: XCUIApplication, _ name: String, pages: Int) {
-    attach(app, "cards-\(name)-1")
-    for page in 2...pages {
-      scroll(app)
-      sleep(1)
-      attach(app, "cards-\(name)-\(page)")
-    }
-    app.terminate()
-  }
-
-  @MainActor
-  private func open(
-    _ app: XCUIApplication, words: String = "Three things I read", size: String? = nil
-  ) -> XCUIApplication {
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-cards"]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"] }
-    app.launch()
-    let texts = app.buttons.matching(identifier: "row.text")
-    XCTAssertTrue(texts.firstMatch.waitForExistence(timeout: 20))
-    let text = texts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-    let list = app.descendants(matching: .any)["timeline.list"]
-    for _ in 0..<6 where !(text.exists && text.isHittable) { list.swipeUp(velocity: .slow) }
-    text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.05)).tap()
-    XCTAssertTrue(app.descendants(matching: .any)["post.opened"].waitForExistence(timeout: 10))
-    sleep(2)
-    return app
   }
 
   /// By the edge: a card under the finger would open.

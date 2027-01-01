@@ -12,25 +12,19 @@ import TimelineSources
   import Sync
   import SyncCore
 
-  /// A sync that answers at once with the synthetic states of `FixtureData`, or whose discovery stays on the account's
-  /// lists. A refresh takes five seconds, then stores the next synthetic posts (`FixtureTimeline.refreshed`) in one
-  /// batch, or in two a second apart, newer first (`splitRefresh`), and marks their end as the sync does (an empty
-  /// batch). With `lateRefresh` it takes that long, marks its end first with nothing stored, and stores its posts its
-  /// `delay` later, as the live stream brings a post after a refresh found nothing.
+  /// A sync that answers at once with the synthetic states of `FixtureData`. A refresh takes five seconds, then stores
+  /// the next synthetic posts (`FixtureTimeline.refreshed`) in one batch, and marks their end as the sync does (an
+  /// empty batch). With `lateRefresh` it takes that long, marks its end first with nothing stored, and stores its posts
+  /// its `delay` later, as the live stream brings a post after a refresh found nothing.
   actor FixtureSync: AccountSync {
     let account: PublicKey
     let store: FixtureEventStore
-    private let discovery: FixtureDiscovery
-    private var discoveries = 0
-    private let offline: Bool
-    private let splitRefresh: Bool
     private let lateRefresh: FixtureTimeline.LateRefresh?
     private let launchMode: FixtureLaunch
     private let refuses: Bool
     private let asksWhoReads: Bool
     let messages: FixtureMessages?
     private var newMessage: Task<Void, Never>?
-    private let searches: Bool
     private let readsOwnRelays: Bool
     let storage: FixtureStorage?
     private var follows = FixtureData.follows
@@ -44,33 +38,25 @@ import TimelineSources
     private var askedForReplies = false
 
     init(
-      account: PublicKey, store: FixtureEventStore, discovery: FixtureDiscovery = .finds, offline: Bool = false,
-      splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover,
-      refuses: Bool = false, asksWhoReads: Bool = false, searches: Bool = true, messages: FixtureMessages? = nil,
-      readsOwnRelays: Bool = false, storage: FixtureStorage? = nil
+      account: PublicKey, store: FixtureEventStore, lateRefresh: FixtureTimeline.LateRefresh? = nil,
+      launch: FixtureLaunch = .discover, refuses: Bool = false, asksWhoReads: Bool = false,
+      messages: FixtureMessages? = nil, readsOwnRelays: Bool = false, storage: FixtureStorage? = nil
     ) {
       self.account = account
       self.store = store
-      self.discovery = discovery
-      self.offline = offline
-      self.splitRefresh = splitRefresh
       self.lateRefresh = lateRefresh
       launchMode = launch
       self.refuses = refuses
       self.asksWhoReads = asksWhoReads
       self.messages = messages
-      self.searches = searches
       self.readsOwnRelays = readsOwnRelays
       self.storage = storage
     }
 
     func launch() {
       switch launchMode {
-      case .discover, .answering: return discover()
-      case .noSnapshot:
-        state.discovery.phase = .running(.account)
-        Task { await self.somebodyAnswers() }
-      case .snapshot, .swap, .slow:
+      case .discover: return discover()
+      case .swap, .slow:
         state.discovery.phase = .finished
         state.discovery.source = .snapshot
         state.discovery.account = FixtureData.summary(account)
@@ -80,20 +66,8 @@ import TimelineSources
     }
 
     func discover() {
-      discoveries += 1
-      (state.discovery, state.paused) = (DiscoveryState(), nil)
-      switch (discovery, discoveries) {
-      case (.stays, _): state.discovery.phase = .running(.account)
-      case (.silent, 1): (state.discovery.phase, state.discovery.isUnanswered) = (.finished, true)
-      case (.silent, 2):
-        (state.discovery.phase, state.paused) = (.running(.account), .networkPathDown)
-        Task {
-          try? await Task.sleep(for: .seconds(4))
-          self.discover()
-        }
-      case (.silent, _), (.finds, _):
-        (state.discovery.phase, state.discovery.account) = (.finished, FixtureData.summary(account))
-      }
+      state.discovery = DiscoveryState()
+      (state.discovery.phase, state.discovery.account) = (.finished, FixtureData.summary(account))
       publish()
     }
 
@@ -102,8 +76,7 @@ import TimelineSources
       FixtureData.home(&state, now: Date(), readsOwnRelays: readsOwnRelays)
       state.homeFloor = FixtureTimeline.start
       state.meteredPath = false
-      state.relays[FixtureData.relays[0]]?.searches = searches
-      if offline { state.paused = .networkPathDown }
+      state.relays[FixtureData.relays[0]]?.searches = true
       if refuses { for post in FixtureTimeline.written { list(post, .refused) } }
       state.deliveries = FixtureTimeline.delivered(by: account, in: store)
       if asksWhoReads {
@@ -134,26 +107,11 @@ import TimelineSources
       publish()
     }
 
-    /// Four of the six relays asked, half a second after each other.
-    private func somebodyAnswers() async {
-      for count in 1...4 {
-        try? await Task.sleep(for: .milliseconds(500))
-        state.discovery.answers = FixtureWaits.discovery(count)
-        publish()
-      }
-    }
-
     func pull() -> AsyncStream<RelayAnswers> {
       let (stream, answers) = AsyncStream.makeStream(of: RelayAnswers.self)
       Task {
-        if launchMode == .answering {
-          for count in 1...4 {
-            answers.yield(FixtureWaits.answers(count))
-            try? await Task.sleep(for: .milliseconds(500))
-          }
-        }
         await refresh()
-        answers.yield(FixtureWaits.answers(6))
+        answers.yield(RelayAnswers(asked: Set(FixtureData.relays), answered: Set(FixtureData.relays)))
         answers.finish()
       }
       return stream
@@ -170,11 +128,7 @@ import TimelineSources
         }
         return
       }
-      guard splitRefresh else { return stored(posts) }
-      for (index, post) in posts.sorted(by: { $0.createdAt > $1.createdAt }).enumerated() {
-        if index > 0 { try? await Task.sleep(for: .seconds(1)) }
-        stored([post])
-      }
+      stored(posts)
     }
 
     /// An empty batch to every subscriber; returns its number.
@@ -192,7 +146,6 @@ import TimelineSources
     /// Two days of posts lie below the stored ones, a second away; nothing older.
     func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult {
       let slice = (through - span)...through
-      guard !offline else { return EndSliceResult(slice: slice, outcome: .waiting(.offline)) }
       try? await Task.sleep(for: .seconds(1))
       let posts = FixtureTimeline.older(in: slice)
       stored(posts)
@@ -327,7 +280,7 @@ import TimelineSources
     }
 
     /// One relay answers after the other, two seconds apart. All take it but the third, which refuses the account's posts
-    /// until they are sent again. For a post that says "slow" the second takes no more for a while.
+    /// until they are sent again.
     private func send(_ entry: OutboxEntry, to relays: [RelayURL]) {
       var entry = entry
       entry.add(relays, at: entry.createdAt)
@@ -335,11 +288,6 @@ import TimelineSources
       Task { [entry] in
         var entry = entry
         for index in entry.relays.indices where entry.relays[index].progress == .waiting {
-          if index == 1, (try? self.store.event(id: entry.id))?.content.contains("slow") == true {
-            (entry.relays[index].attempts, entry.relays[index].reason) = (1, "rate-limited: slow down")
-            self.show(entry)
-            try? await Task.sleep(for: .seconds(20))
-          }
           try? await Task.sleep(for: .seconds(2))
           let isRefused = !entry.isBroadcast && index == 2
           entry.relays[index].progress = isRefused ? .refused : .taken

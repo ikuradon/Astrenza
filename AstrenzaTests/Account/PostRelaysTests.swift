@@ -1,11 +1,14 @@
+import HomeTimeline
 import NostrKit
 import NostrTestSupport
 import RelayCore
 import StoreCore
+import SwiftUI
 import Sync
 import SyncCore
 import Testing
 import TimelineSources
+import UIKit
 
 @testable import Astrenza
 
@@ -89,6 +92,28 @@ struct PostRelaysTests {
     let slow = [OutboxRelay(relay: Self.one, progress: .taken), OutboxRelay(relay: Self.two, attempts: 2)]
     deliveries.follow(item(slow), [:])
     #expect(deliveries.posts[Self.post.id]?.stage == .ended)
+  }
+
+  /// The row stays as high as it is while the ring counts, while the check stands and with a share that stays: a post
+  /// being read below it would move.
+  @Test(arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility3])
+  func theRingIsNoHigherThanTheDots(size: DynamicTypeSize) async throws {
+    let writer = await model().writer
+    let post = try #require(HomePost(event: Self.post))
+    func height() -> CGFloat {
+      let row = HomePostRowContent(post: post).environment(\.accountWriter, writer).environment(\.dynamicTypeSize, size)
+      return UIHostingController(rootView: row)
+        .sizeThatFits(in: CGSize(width: 370, height: CGFloat.greatestFiniteMagnitude)).height
+    }
+    var stage: PostDelivery.Stage? { writer.deliveries.posts[Self.post.id]?.stage }
+    let (first, second) = (OutboxRelay(relay: Self.one, progress: .taken), OutboxRelay(relay: Self.two))
+    let dots = height()
+    writer.follow(item([first, second], broadcast: true), [:])
+    #expect(stage == .underWay && height() == dots)
+    writer.follow([:], delivery([first, OutboxRelay(relay: Self.two, progress: .taken)]))
+    #expect(stage == .arrived && height() == dots)
+    writer.follow([:], delivery([first, OutboxRelay(relay: Self.two, progress: .refused, reason: "no")]))
+    #expect(stage == .ended && height() == dots)
   }
 
   // MARK: The page

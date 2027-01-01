@@ -207,3 +207,35 @@ struct HomeMediaViewTests {
     #expect(HomeMediaBlur.downsample(try #require(cache.image(Self.urls[3], .mediaCell)).cgImage)?.width == 12)
   }
 }
+
+/// The size of the pictures chosen under "Display" (docs/spec.md).
+extension HomeMediaViewTests {
+  /// Small ones take half of the text's width and stand at its left edge, whatever the spacing.
+  @Test(.hangCap, arguments: [RowLook.Density.roomy, .normal, .compact])
+  func smallPicturesStandAtTheTextsLeftEdge(density: RowLook.Density) async throws {
+    let display = ResolverDisplay.shared
+    let saved = (display.images, display.mobileData)
+    defer { (display.images, display.mobileData) = saved }
+    (display.images, display.mobileData) = (nil, false)
+    let url = Self.urls[0]
+    let post = try Self.post(url, tags: [["imeta", "url \(url)", "dim 1600x900"]])
+    let large = try await Self.box(of: post, look: RowLook(density: density, pictures: .large))
+    let small = try await Self.box(of: post, look: RowLook(density: density, pictures: .small))
+    #expect(abs(large.width - Self.column(width: 370, size: .large)) < 0.5, "\(large)")
+    #expect(abs(small.width - large.width / 2) < 0.5 && abs(small.minX - large.minX) < 0.5, "\(small), \(large)")
+  }
+
+  /// Where the post's picture is in the window, in a row of a list.
+  private static func box(of post: HomePost, look: RowLook) async throws -> CGRect {
+    let item = try #require(
+      MediaViewerItem(media: media(post), tapped: 0, place: MediaPlace(row: post.id, post: post.id)))
+    let row = CollectionRowContent(
+      row: TimelineRowModel(id: TimelineRowID(post.id.hex), content: .post(post)), dynamicTypeSize: .large, look: look,
+      activation: .none)
+    let window = try HomeLatePictureTests.window(showing: UIHostingController(rootView: row))
+    defer { window.isHidden = true }
+    window.layoutIfNeeded()
+    await eventually { MediaBoxes.shared.box(of: item).map { $0.width > 0 } == true }
+    return try #require(MediaBoxes.shared.box(of: item))
+  }
+}

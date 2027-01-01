@@ -8,39 +8,17 @@
   enum FixtureLaunch: Sendable {
     /// Discovery first, finishing at once, as without a stored result.
     case discover
-    /// A stored result at once; the background discovery never ends.
-    case snapshot
-    /// No stored result, and a discovery that never ends.
-    case noSnapshot
     /// A stored result at once; the background discovery ends later with one more follow.
     case swap
     /// A stored result at once, and `slowSeconds` before Home can begin.
     case slow
-    /// As `discover`, and the relays answer a pull one after the other.
-    case answering
 
     init(mode: String) {
       switch mode {
-      case "account-snapshot": self = .snapshot
-      case "account-no-snapshot": self = .noSnapshot
       case "account-swap": self = .swap
       case "account-slow": self = .slow
-      case "account-pictures": self = .answering
       default: self = .discover
       }
-    }
-  }
-
-  /// How the fixture's look-up of an account ends.
-  enum FixtureDiscovery: Sendable {
-    case finds
-    /// It stays on the account's lists.
-    case stays
-    /// No relay answers the first, and the second waits four seconds for a network.
-    case silent
-
-    init(mode: String) {
-      self = mode == "entry-pending" ? .stays : mode == "entry-silent" ? .silent : .finds
     }
   }
 
@@ -127,22 +105,12 @@
         content: "Another walk a relay found, newer than the one above it. #synthetic"),
     ]
 
-    /// Whose Home another timeline can show: an author the account follows, who follows one it does not. Those posts are
-    /// stored once that timeline is opened, among the ones Home shows.
-    static let reader = FixtureData.key(5)
-    static let readersFollows = [6, 7, 125].map(FixtureData.key)
-    static let readersPosts = (0..<20).map { number in
+    /// By the one person on the account's list (`FixtureTimeline.lists`) whom it does not follow: stored once that list's
+    /// timeline is opened, among the ones Home shows.
+    static let listed = (0..<20).map { number in
       event(
         author: 125, at: start + Int64(number) * 1200 + 60, kind: 1, tags: [],
         content: "Someone else's note \(number), by a person the fixture account does not follow.")
-    }
-
-    /// Posts with the hashtag of `links`, by people the account does not follow: stored once that hashtag's timeline is
-    /// opened.
-    static let tagged = (0..<20).map { number in
-      event(
-        author: 126 + number % 2, at: start + Int64(number) * 1200 + 90, kind: 1, tags: [["t", "synthetic"]],
-        content: "Tagged note \(number) by somebody, with a few more words so that it wraps. #synthetic")
     }
 
     /// The post of the account that writes, right below the newest note.
@@ -212,18 +180,15 @@
       var delay = lateRefreshDelay
     }
 
-    /// The fixtures whose refresh ends with nothing stored: five seconds, or about 0.3 s for `account-quick-refresh`, as
-    /// a fast relay's newest page does. The pull goes on for its shortest time then (`PullRule.Times.least`). The posts of `account-live` come once the list rests at its top again,
-    /// those of `account-nothing-new` not while a test runs.
+    /// The fixtures whose refresh ends with nothing stored: after five seconds, or about 0.3 s for `account-nothing-new`,
+    /// as a fast relay's newest page does, whose posts do not come while a test runs.
     static let lateRefreshes: [String: LateRefresh] = [
       "account-late-refresh": LateRefresh(length: refreshLength),
-      "account-quick-refresh": LateRefresh(length: .milliseconds(300)),
-      "account-live": LateRefresh(length: .milliseconds(300), delay: .seconds(3)),
       "account-nothing-new": LateRefresh(length: .milliseconds(300), delay: .seconds(3_600)),
     ]
 
     /// How long after its end a late refresh (`lateRefreshes`) stores its posts: inside the time the list takes to go
-    /// back over the band to its top (about 0.3 s), and before the pull ends for `account-quick-refresh`.
+    /// back over the band to its top (about 0.3 s).
     static let lateRefreshDelay = Duration.milliseconds(100)
 
     /// The posts the `round`th refresh stores: newer than every stored one, and each long enough that its row is more

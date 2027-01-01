@@ -42,9 +42,7 @@
           kind: 7, content: $1.1, tags: [["e", $1.0.id.hex], ["p", $1.0.pubkey.hex]],
           createdAt: start + 40 * 600 + Int64($0))
       }
-      // With a name another app wrote into it.
-      let follows = EventDraft(
-        kind: 3, content: "", tags: [["p", FixtureData.key(5).hex, "", "Old neighbour"]], createdAt: start)
+      let follows = EventDraft(kind: 3, content: "", tags: [["p", FixtureData.key(5).hex]], createdAt: start)
       return ([bookmarks, follows] + reactions).compactMap { try? FixtureData.writerKey.sign($0) }
     }()
 

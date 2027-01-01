@@ -8,9 +8,9 @@ import StoreCore
 import Sync
 import SyncCore
 import Testing
-import TimelineSources
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// What the user changes in the account's list of custom emoji (docs/spec.md, "Custom emoji"): it never loses what
 /// another app or another device put into it.
@@ -87,6 +87,40 @@ struct EmojiListModelTests {
     #expect(last.tags == [strange, foreign, added, Self.tag("sea")])
     #expect(await sync.published.allSatisfy { $0.content == "sealed by another app" })
     #expect(model.problem == nil && writer.problem == nil)
+  }
+
+  /// A reaction with somebody's emoji, under an opened post, opens the set it is from, which goes into the list from
+  /// there.
+  @Test func aReactionLeadsToItsSetWhichIsAdded() async throws {
+    let sea = Self.address("sea")
+    let post = AccountWriterTests.post
+    let reaction = TestSigner(label: "emoji-list-fan").sign(
+      createdAt: 1_700_000_010, kind: 7, tags: [["e", post.id.hex], ["emoji", "wave", Self.picture, "\(sea)"]],
+      content: ":wave:")
+    let store = RecordingStore([post, reaction])
+    base.backend.timelineStore = store
+    try base.backend.keys.save(AccountWriterTests.signer.accountKey, for: AccountWriterTests.account)
+    let session = try AccountSession(account: AccountWriterTests.account, backend: base.backend)
+    await session.start()
+    let sync = try #require(base.backend.lastSync)
+    await sync.setAnswerStore(store)
+    await sync.setNewest(.emoji, .none)
+    let detail = PostDetailModel(session: session, post: post.id)
+    let run = Task { await detail.run() }
+    defer { run.cancel() }
+    await eventually { detail.source.reactions.shown(on: post.id).chips.first?.set != nil }
+    let set = try #require(detail.source.reactions.shown(on: post.id).chips.first?.set)
+    detail.rows.perform(.conversation(.showEmojiSet(set)))
+    #expect(session.writer.showingEmojiSet?.set == sea)
+
+    let model = session.writer.emojiList
+    #expect(!model.has(set))
+    await model.change(.add(set, relay: nil))
+    let written = try #require(await sync.published.last)
+    #expect(written.kind == EmojiList.kind && written.tags.filter { $0.name == "a" }.map(\.value) == ["\(sea)"])
+    store.add([written])
+    await session.writer.emoji.readLists()
+    #expect(model.has(set))
   }
 
   /// What is changed while "Edit" is on shows at once, and is one new list when it is turned off.

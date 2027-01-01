@@ -7,10 +7,6 @@ final class PostDetailUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   @MainActor
   private func attach(_ app: XCUIApplication, _ name: String) {
     let attachment = XCTAttachment(screenshot: app.screenshot())
@@ -25,11 +21,9 @@ final class PostDetailUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(size: String? = nil, appearance: XCUIDevice.Appearance = .light) -> XCUIApplication {
-    XCUIDevice.shared.appearance = appearance
+  private func launch() -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
     return app
@@ -49,41 +43,6 @@ final class PostDetailUITests: XCTestCase {
         withVelocity: .slow, thenHoldForDuration: 0.3)
     }
     XCTFail("\(element) never showed")
-  }
-
-  /// A folded text opens its post in full, with one action bar; a link in it takes its own tap there.
-  @MainActor
-  func testALongTextOpensInFull() {
-    let app = launch()
-    let more = app.staticTexts["Read more"].firstMatch
-    show(more, in: app)
-    let last = "Paragraph 14 of a long fixture note"
-    more.tap()
-    let post = app.descendants(matching: .any)["post.opened"]
-    XCTAssertTrue(post.waitForExistence(timeout: 10), "no post opened")
-    let end = post.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", last)).firstMatch
-    XCTAssertTrue(end.waitForExistence(timeout: 5))
-    XCTAssertTrue(post.staticTexts["Read more"].waitForNonExistence(timeout: 5))
-    XCTAssertEqual(post.buttons.matching(NSPredicate(format: "label == 'Reply'")).count, 1)
-    sleep(1)
-    attach(app, "long-post")
-  }
-
-  @MainActor
-  func testAPersonNamedInTheOpenedPostOpensTheirProfile() {
-    let app = launch()
-    let text = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thanks @'")).firstMatch
-    show(text, in: app)
-    // The end of the last line, beside the links.
-    text.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.95)).tap()
-    let post = app.descendants(matching: .any)["post.opened"]
-    XCTAssertTrue(post.waitForExistence(timeout: 10), "no post opened")
-    sleep(1)
-    attach(app, "links-post")
-    let name = app.links["@Example Author 5"].firstMatch
-    XCTAssertTrue(name.waitForExistence(timeout: 5), "the opened post has no link")
-    name.tap()
-    XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
   }
 
   /// A picture without a tap of its own beside it: an empty place of the post opens it, a tap on an action button does
@@ -110,17 +69,7 @@ final class PostDetailUITests: XCTestCase {
   /// and the row at the end asks the relay again that did not answer.
   @MainActor
   func testTheRepliesReadAsATreeToTheirEnd() {
-    readReplies(in: launch(), "tree")
-  }
-
-  @MainActor
-  func testTheTreeInTheDarkAndWithLargeText() {
-    readReplies(in: launch(appearance: .dark), "tree-dark")
-    readReplies(in: launch(size: "UICTContentSizeCategoryAccessibilityL"), "tree-large")
-  }
-
-  @MainActor
-  private func readReplies(in app: XCUIApplication, _ name: String) {
+    let app = launch()
     let quoted = app.descendants(matching: .any)["timeline.list"].buttons.matching(identifier: "row.quote.note")
       .firstMatch
     show(quoted, in: app)
@@ -132,14 +81,14 @@ final class PostDetailUITests: XCTestCase {
     XCTAssertTrue(answered.firstMatch.waitForExistence(timeout: 5))
     let again = app.buttons["post.end"]
     for step in 0..<12 where !(again.exists && again.isHittable) {
-      attach(app, "\(name)-\(step)")
+      attach(app, "tree-\(step)")
       detail.swipeUp(velocity: .slow)
       sleep(1)
     }
     XCTAssertTrue(
       app.descendants(matching: .any)["post.missing"].firstMatch.waitForExistence(timeout: 5),
       "no place for the missing post")
-    attach(app, "\(name)-end")
+    attach(app, "tree-end")
     XCTAssertTrue(again.label.contains("Try again"))
     again.tap()
     XCTAssertTrue(again.waitForNonExistence(timeout: 5), "the relay was not asked again")

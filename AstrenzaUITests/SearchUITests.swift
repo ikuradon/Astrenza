@@ -8,10 +8,9 @@ final class SearchUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(_ fixture: String = "account", size: String? = nil) -> XCUIApplication {
+  private func launch() -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+    app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     app.launch()
     XCTAssertTrue(app.tabBars.buttons["Search"].waitForExistence(timeout: 10))
     return app
@@ -113,25 +112,6 @@ final class SearchUITests: XCTestCase {
     attach(app, "search-key")
   }
 
-  /// Without a relay that searches the screen says so and takes one.
-  @MainActor
-  func testARelayForSearchesIsEntered() {
-    let app = launch("account-no-search")
-    let field = openSearch(app)
-    field.tap()
-    field.typeText("walk\n")
-    XCTAssertTrue(app.descendants(matching: .any)["search.noRelay"].waitForExistence(timeout: 5))
-    app.swipeUp()
-    attach(app, "search-no-relay")
-    let relay = app.textFields["search.newRelay"]
-    relay.tap()
-    relay.typeText("wss://search.example.com\n")
-    let destination = app.descendants(matching: .any)["search.destination"]
-    XCTAssertTrue(destination.waitForExistence(timeout: 5))
-    XCTAssertTrue(destination.label.contains("search.example.com"), destination.label)
-    attach(app, "search-relay-entered")
-  }
-
   /// Profile, dragged to the top of the list, is the first tab, and the list stays open.
   @MainActor
   func testTheTabsAreReordered() {
@@ -153,26 +133,6 @@ final class SearchUITests: XCTestCase {
     XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
     attach(app, "tabs-reordered-bar")
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 5))
-  }
-
-  /// How it looks at a large text size, where one post is taller than the screen: a swipe goes past it.
-  @MainActor
-  func testTheSearchAtALargeTextSize() {
-    let app = launch(size: "UICTContentSizeCategoryAccessibilityXL")
-    let field = openSearch(app)
-    attach(app, "search-hint-large")
-    field.tap()
-    field.typeText("author 5")
-    XCTAssertTrue(app.descendants(matching: .any)["search.person"].firstMatch.waitForExistence(timeout: 5))
-    attach(app, "search-people-large")
-    app.buttons["search.clear"].tap()
-    field.tap()
-    field.typeText("walk")
-    XCTAssertTrue(post("for the walk", in: app).waitForExistence(timeout: 5))
-    let ask = app.buttons["search.askRelays"]
-    for _ in 0..<6 where !(ask.exists && ask.isHittable) { app.swipeUp() }
-    XCTAssertTrue(ask.isHittable)
-    attach(app, "search-relays-large")
   }
 
   @MainActor

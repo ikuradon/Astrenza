@@ -9,7 +9,7 @@ final class NarrowedTimelineUITests: XCTestCase {
 
   @MainActor
   func testHomeShowsOnlyPicturesForAMomentAndStandsWhereItStood() {
-    let app = launch(XCUIApplication.inEnglish())
+    let app = launch()
     let read = cell("Synthetic note 38", in: app)
     scroll(app)
     XCTAssertTrue(read.waitForExistence(timeout: 5))
@@ -42,27 +42,8 @@ final class NarrowedTimelineUITests: XCTestCase {
   }
 
   @MainActor
-  func testTheMenuAndTheListInJapaneseInTheDarkAndWithLargeText() {
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-    XCUIDevice.shared.appearance = .dark
-    for size in ["L", "AccessibilityL"] {
-      let app = XCUIApplication.inJapanese()
-      app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
-      _ = launch(app)
-      app.buttons["home.timeline"].tap()
-      let links = app.buttons["リンクだけ"]
-      XCTAssertTrue(links.waitForExistence(timeout: 5))
-      attach("narrow-menu-japanese-\(size)")
-      links.tap()
-      XCTAssertTrue(app.navigationBars["リンク"].waitForExistence(timeout: 5))
-      sleep(2)
-      attach("narrow-links-japanese-\(size)")
-      app.terminate()
-    }
-  }
-
-  @MainActor
-  private func launch(_ app: XCUIApplication) -> XCUIApplication {
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))

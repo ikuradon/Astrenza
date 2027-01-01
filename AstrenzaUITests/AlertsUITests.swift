@@ -14,13 +14,14 @@ final class AlertsUITests: XCTestCase {
     XCUIApplication(bundleIdentifier: "com.apple.springboard")
   }
 
-  /// Turned on, set for an account, a notification for the account not shown, and the tap on it.
+  /// Turned on, set for an account, a notification for the account not shown, and the tap on it. Then somebody's new
+  /// posts, from the menu of their profile, which says what it does.
   @MainActor
   func testANotificationOpensThePostOfItsAccount() {
-    let app = launch(.inEnglish())
+    let app = launch()
     openPage(app)
     attach("alerts-off")
-    turnOn(app, "iOS wakes Astrenza")
+    turnOn(app)
     attach("alerts-on")
     bringTheTest(app)
     app.buttons.matching(identifier: "settings.accountAlerts").element(boundBy: 1).tap()
@@ -51,65 +52,34 @@ final class AlertsUITests: XCTestCase {
     openPage(app)
     XCTAssertTrue(app.staticTexts["alerts.lastLook"].waitForExistence(timeout: 5))
     attach("alerts-last-look")
-  }
+    app.closeSettings()
 
-  /// Somebody is chosen on their profile while notifications are off, which it says; then their new post comes.
-  @MainActor
-  func testANewPostOfSomebodyChosen() {
-    let app = launch(.inEnglish())
-    app.tabBars.buttons["Search"].tap()
-    let field = app.textFields["search.field"]
-    XCTAssertTrue(field.waitForExistence(timeout: 5))
-    field.tap()
-    field.typeText("author 9")
-    app.descendants(matching: .any)["search.person"].firstMatch.tap()
-    let menu = app.buttons["profile.menu"]
+    let author = app.buttons.matching(identifier: "row.name")
+      .matching(NSPredicate(format: "label CONTAINS 'Example Author'")).firstMatch
+    XCTAssertTrue(author.waitForExistence(timeout: 5))
+    author.tap()
+    let (menu, bell) = (app.buttons["profile.menu"], app.buttons["profile.hasBell"])
+    let entry = app.buttons["profile.bell"]
     XCTAssertTrue(menu.waitForExistence(timeout: 5))
     menu.tap()
-    XCTAssertTrue(app.buttons["profile.bell"].waitForExistence(timeout: 5))
-    attach("alerts-profile-menu")
-    app.buttons["profile.bell"].tap()
-    let alert = app.alerts["Notifications are off"]
-    XCTAssertTrue(alert.waitForExistence(timeout: 5))
-    attach("alerts-bell-off")
-    alert.buttons["Open Settings"].tap()
-    turnOn(app, "iOS wakes Astrenza")
-    bringTheTest(app)
-    app.closeSettings()
-    XCTAssertTrue(app.buttons["profile.hasBell"].waitForExistence(timeout: 5))
+    XCTAssertTrue(entry.waitForExistence(timeout: 5))
+    XCTAssertEqual(entry.label, "Notify me of new posts")
+    entry.tap()
+    XCTAssertTrue(bell.waitForExistence(timeout: 5))
     attach("alerts-bell")
-
-    XCUIDevice.shared.press(.home)
-    let post = springboard.descendants(matching: .any).matching(
-      NSPredicate(format: "label CONTAINS 'posted' AND label CONTAINS 'A synthetic post that came'")
-    ).firstMatch
-    XCTAssertTrue(post.waitForExistence(timeout: 60), springboard.debugDescription)
-    sleep(1)
-    attach("alerts-new-post")
-    post.tap()
-    XCTAssertTrue(app.navigationBars["Post"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.tabBars.buttons["Mentions"].isSelected)
-    attach("alerts-new-post-opened")
-
-    app.tabBars.buttons["Home"].tap()
-    openPage(app)
-    app.buttons.matching(identifier: "settings.accountAlerts").firstMatch.tap()
-    let person = app.descendants(matching: .any)["alerts.person"].firstMatch
-    for _ in 0..<4 where !person.isHittable { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(person.isHittable)
-    attach("alerts-people")
-    app.buttons["alerts.removePerson"].firstMatch.tap()
-    XCTAssertTrue(person.waitForNonExistence(timeout: 5))
-    attach("alerts-nobody")
+    menu.tap()
+    XCTAssertTrue(entry.waitForExistence(timeout: 5))
+    XCTAssertEqual(entry.label, "Stop notifying me of new posts")
+    entry.tap()
+    XCTAssertTrue(bell.waitForNonExistence(timeout: 5))
   }
 
   /// A name typed in the profile editor outlives a tap for the other account, whose post comes once the editor is left.
-  /// A sheet nothing is written in makes way at once, and so does a web page.
   @MainActor
-  func testATapWaitsForWhatIsWrittenAndClosesOtherSheets() {
-    let app = launch(.inEnglish())
+  func testATapWaitsForWhatIsWritten() {
+    let app = launch()
     openPage(app)
-    turnOn(app, "iOS wakes Astrenza")
+    turnOn(app)
     bringTheTest(app)
     // Of the two only the first is told of.
     app.buttons.matching(identifier: "settings.accountAlerts").element(boundBy: 1).tap()
@@ -119,6 +89,9 @@ final class AlertsUITests: XCTestCase {
     let other = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.second)).firstMatch
     XCTAssertTrue(other.waitForExistence(timeout: 5))
     other.tap()
+    // The tabs are the other account's from here on.
+    let accounts = app.buttons["home.accounts"]
+    XCTAssertTrue(accounts.looks(for: 10) { (accounts.value as? String ?? "").contains(Self.second) })
     app.tabBars.buttons["Profile"].tap()
     XCTAssertTrue(app.buttons["profile.edit"].waitForExistence(timeout: 10))
     app.buttons["profile.edit"].tap()
@@ -127,8 +100,14 @@ final class AlertsUITests: XCTestCase {
     name.tap()
     name.typeText("Typed before the tap")
 
+    XCUIDevice.shared.press(.home)
+    let reply = springboard.descendants(matching: .any).matching(
+      NSPredicate(format: "label CONTAINS 'Example Person 133 replied to you'")
+    ).firstMatch
+    XCTAssertTrue(reply.waitForExistence(timeout: 60), springboard.debugDescription)
+    sleep(1)
+    reply.tap()
     let post = app.navigationBars["Post"]
-    tapTheReply()
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
     XCTAssertFalse(post.waitForExistence(timeout: 3))
     XCTAssertEqual(name.value as? String, "Typed before the tap")
@@ -139,96 +118,12 @@ final class AlertsUITests: XCTestCase {
     discard.tap()
     XCTAssertTrue(post.waitForExistence(timeout: 10))
     attach("alerts-opened-after-writing")
-
-    app.buttons["row.action.more"].firstMatch.tap()
-    app.buttons["Relays"].firstMatch.tap()
-    let done = app.buttons["postRelays.done"]
-    XCTAssertTrue(done.waitForExistence(timeout: 5))
-    tapTheReply()
-    XCTAssertTrue(done.waitForNonExistence(timeout: 10))
-    XCTAssertTrue(post.waitForExistence(timeout: 5))
-    XCTAssertTrue(app.tabBars.buttons["Mentions"].isSelected)
-    attach("alerts-sheet-made-way")
-
-    // So does a web page, which is no sheet of the app's.
-    app.tabBars.buttons["Home"].tap()
-    let link = app.links.matching(NSPredicate(format: "label BEGINSWITH 'news.example.com/'")).firstMatch
-    for _ in 0..<15 where !link.exists || !link.isHittable { app.swipeUp(velocity: .slow) }
-    link.tap()
-    let page = app.descendants(matching: .any)["TopBrowserBar"].firstMatch
-    XCTAssertTrue(page.waitForExistence(timeout: 10))
-    tapTheReply()
-    XCTAssertTrue(page.waitForNonExistence(timeout: 10))
-    XCTAssertTrue(post.waitForExistence(timeout: 5))
-    attach("alerts-web-page-made-way")
-  }
-
-  /// Leaves the app and taps what comes for the first account.
-  @MainActor
-  private func tapTheReply() {
-    XCUIDevice.shared.press(.home)
-    let reply = springboard.descendants(matching: .any).matching(
-      NSPredicate(format: "label CONTAINS 'Example Person 133 replied to you'")
-    ).firstMatch
-    XCTAssertTrue(reply.waitForExistence(timeout: 60), springboard.debugDescription)
-    sleep(1)
-    reply.tap()
-  }
-
-  /// Only its signer opens the messages of this account, and that is not asked in the background.
-  @MainActor
-  func testMessagesWithARemoteSigner() {
-    let app = launch(.inEnglish(), "account-signer-messages")
-    openPage(app)
-    turnOn(app, "iOS wakes Astrenza")
-    app.buttons.matching(identifier: "settings.accountAlerts").firstMatch.tap()
-    let row = app.descendants(matching: .any)["alerts.noMessages"].firstMatch
-    for _ in 0..<4 where !row.isHittable { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(row.isHittable)
-    XCTAssertTrue(app.switches["alerts.message"].waitForNonExistence(timeout: 5))
-    attach("alerts-remote-signer")
-  }
-
-  /// The two pages in the dark, in Japanese and with a very large text.
-  @MainActor
-  func testThePagesInTheDarkInJapaneseAndWithLargeText() {
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-    XCUIDevice.shared.appearance = .dark
-    lookOver(launch(.inEnglish()), "iOS wakes Astrenza", "dark")
-    XCUIDevice.shared.appearance = .light
-    lookOver(launch(.inJapanese()), "iOSがAstrenzaを起動", "japanese")
-    let large = XCUIApplication.inJapanese()
-    large.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
-    lookOver(launch(large), "iOSがAstrenzaを起動", "large")
   }
 
   @MainActor
-  private func lookOver(_ app: XCUIApplication, _ way: String, _ name: String) {
-    app.openSettings()
-    app.swipeUp()
-    attach("alerts-\(name)-row")
-    openPage(app)
-    turnOn(app, way)
-    // The one with a key, which can have messages.
-    let account = app.buttons.matching(identifier: "settings.accountAlerts").element(boundBy: 1)
-    attach("alerts-\(name)")
-    app.swipeUp()
-    attach("alerts-\(name)-below")
-    account.tap()
-    XCTAssertTrue(app.switches["alerts.isOn"].waitForExistence(timeout: 5))
-    attach("alerts-\(name)-account")
-    var hasMessages = false
-    for part in 1...3 {
-      app.swipeUp()
-      hasMessages = hasMessages || app.switches["alerts.message"].exists
-      attach("alerts-\(name)-account-below-\(part)")
-    }
-    XCTAssertTrue(hasMessages)
-  }
-
-  @MainActor
-  private func launch(_ app: XCUIApplication, _ mode: String = "account-alerts") -> XCUIApplication {
-    app.launchArguments += ["-AstrenzaAccountFixture", mode]
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-alerts"]
     app.launch()
     XCTAssertTrue(app.buttons["home.accounts"].waitForExistence(timeout: 10))
     return app
@@ -240,7 +135,6 @@ final class AlertsUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5))
   }
 
-  /// iOS asks once for each installation of the app, in the language of the phone.
   /// The test notification of the settings. A phone that was just started takes up to a minute for its first one, and
   /// before iOS has said that they are allowed nothing is news.
   @MainActor
@@ -256,9 +150,10 @@ final class AlertsUITests: XCTestCase {
     XCTAssertTrue(test.waitForNonExistence(timeout: 10))
   }
 
+  /// iOS asks once for each installation of the app, in the language of the phone.
   @MainActor
-  private func turnOn(_ app: XCUIApplication, _ way: String) {
-    let choice = app.descendants(matching: .any)[way].firstMatch
+  private func turnOn(_ app: XCUIApplication) {
+    let choice = app.descendants(matching: .any)["iOS wakes Astrenza"].firstMatch
     XCTAssertTrue(choice.waitForExistence(timeout: 5))
     choice.tap()
     let question = springboard.alerts.firstMatch

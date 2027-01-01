@@ -183,6 +183,31 @@ struct ViewerStageTests {
     #expect(!boxes.hasLent(0, of: place) && !boxes.hasLent(1, of: place))
   }
 
+  /// On mobile data a tap on a video asks for no picture of the post: the one beside it is loaded once it is turned to.
+  @Test func aTappedVideoLeavesThePictureBesideItWaiting() async throws {
+    let display = ResolverDisplay.shared
+    let saved = (display.images, display.mobileData)
+    defer { (display.images, display.mobileData) = saved }
+    let asked = Mutex<[String]>([])
+    display.images = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { (url, _) -> Data? in
+      asked.withLock { $0.append(url.absoluteString) }
+      return nil
+    }
+    display.mobileData = true
+    let media = MediaViewerTests.media("a.mp4", "b.jpg")
+    let picture = media[1].url
+    let item = try #require(MediaViewerItem(media: media, tapped: 0))
+    let stage = ViewerStageView(item, route: nil) { _ in }
+    stage.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+    stage.show(item, nil, room: .zero, showsButtons: false)
+    stage.layoutIfNeeded()
+    for _ in 0..<1_000 { await Task.yield() }
+    #expect(asked.withLock { $0 }.isEmpty && display.waitsForTap(picture, .mediaCell))
+    stage.show(try #require(item.paged(by: 1)), nil, room: .zero, showsButtons: false)
+    await eventually { !asked.withLock { $0 }.isEmpty }
+    #expect(Set(asked.withLock { $0 }) == [picture])
+  }
+
   /// The box is found in an indented reply of a post's page, and where the reply is once its row was made anew: while
   /// the viewer is open the conversation can grow.
   @Test func aPictureGoesBackToWhereItsPostIsNow() async throws {

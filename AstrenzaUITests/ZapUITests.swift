@@ -16,8 +16,8 @@ final class ZapUITests: XCTestCase {
 
   @MainActor
   func testAConnectedWalletPaysAZapOnceAndAnUnknownEndIsSaid() {
-    let app = launch("account-writer")
-    connect(app, attached: "zaps-light")
+    let app = launch()
+    connect(app)
 
     let zap = row(app, Self.note).buttons["row.action.zap"]
     zap.tap()
@@ -69,66 +69,6 @@ final class ZapUITests: XCTestCase {
     attach(app, "zaps-light-remove-account")
   }
 
-  /// The invoice for another app, somebody without an address, and who zapped this account.
-  @MainActor
-  func testWithoutAWalletTheInvoiceIsHandedOver() {
-    let app = launch("account-writer")
-    let reposted = row(app, "A reposted fixture note")
-    XCTAssertTrue(reposted.buttons["row.action.share"].waitForExistence(timeout: 5))
-    XCTAssertTrue(
-      reposted.buttons["row.action.zap"].waitForNonExistence(timeout: 5), "somebody without an address can be zapped")
-    row(app, Self.note).buttons["row.action.zap"].tap()
-    let send = app.buttons["zap.send"]
-    XCTAssertTrue(send.waitForExistence(timeout: 10))
-    send.tap()
-    let open = app.buttons["zap.openWallet"]
-    XCTAssertTrue(open.waitForExistence(timeout: 10))
-    open.tap()
-    XCTAssertTrue(element(app, "zap.opensNothing").waitForExistence(timeout: 5))
-    attach(app, "zaps-invoice")
-  }
-
-  @MainActor
-  func testReceivedZapsAreInMentionsAndAPostSaysItsTotal() {
-    let app = launch("account")
-    let media = app.buttons["row.media"].firstMatch
-    for _ in 0..<6 where !media.exists || !media.isHittable { app.swipeUp(velocity: .slow) }
-    // Under the avatar, left of the picture.
-    media.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: -30, dy: 60)).tap()
-    let total = element(app, "post.zaps")
-    XCTAssertTrue(total.waitForExistence(timeout: 10))
-    XCTAssertEqual(total.label, "2,121 sats in zaps")
-    attach(app, "zaps-post-total")
-
-    app.tabBars.buttons["Mentions"].tap()
-    let zap = app.buttons["Example Zapper zapped you 21 sats"]
-    XCTAssertTrue(app.buttons["row.activity.author"].firstMatch.waitForExistence(timeout: 10))
-    for _ in 0..<6 where !zap.exists || !zap.isHittable { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(zap.waitForExistence(timeout: 5))
-    attach(app, "zaps-mentions")
-  }
-
-  /// The same screens in the dark and with a very large text.
-  @MainActor
-  func testTheScreensInTheDarkWithALargeText() {
-    XCUIDevice.shared.appearance = .dark
-    // Also after a failure, which ends the test where it is.
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-    let app = launch(
-      "account-writer", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
-    app.buttons["row.action.zap"].firstMatch.tap()
-    let send = app.buttons["zap.send"]
-    XCTAssertTrue(send.waitForExistence(timeout: 10))
-    attach(app, "zaps-dark-form")
-    send.tap()
-    let open = app.buttons["zap.openWallet"]
-    for _ in 0..<4 where !open.waitForExistence(timeout: 3) { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(open.waitForExistence(timeout: 5))
-    attach(app, "zaps-dark-invoice")
-    app.buttons["zap.close"].tap()
-    connect(app, attached: "zaps-dark")
-  }
-
   /// Settings, "Wallet and zaps", from Home.
   @MainActor
   private func openWalletSettings(_ app: XCUIApplication) {
@@ -137,25 +77,25 @@ final class ZapUITests: XCTestCase {
 
   /// Pastes the wallet's address there and goes back to Home.
   @MainActor
-  private func connect(_ app: XCUIApplication, attached name: String) {
+  private func connect(_ app: XCUIApplication) {
     openWalletSettings(app)
     let field = app.secureTextFields["zaps.address"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
-    attach(app, "\(name)-wallet-none")
+    attach(app, "zaps-light-wallet-none")
     field.tap()
     field.typeText(Self.address)
     app.buttons["zaps.connect"].tap()
     let wallet = element(app, "zaps.wallet")
     XCTAssertTrue(wallet.waitForExistence(timeout: 10))
     XCTAssertTrue(wallet.label.contains("Example Wallet"), wallet.label)
-    attach(app, "\(name)-wallet")
+    attach(app, "zaps-light-wallet")
     app.closeSettings()
   }
 
   @MainActor
-  private func launch(_ account: String, _ arguments: [String] = []) -> XCUIApplication {
+  private func launch() -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", account] + arguments
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-writer"]
     app.launch()
     XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10))
     return app

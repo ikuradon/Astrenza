@@ -3,46 +3,11 @@
   import HTTPFetch
   import NostrKit
 
-  /// Posts with links, for a made-up preview server that reads them: newer than every other post.
+  /// The pages of the fixtures' links.
   extension FixtureTimeline {
-    static let linked: [Event] = [
-      link(author: 2, minutes: 73, "Lights on the water.", "https://news.example.com/harbour"),
-      link(author: 3, minutes: 72, "An old page in Japanese.", "https://blog.example.com/sanpo"),
-      link(author: 4, minutes: 71, "A site that lets no server in.", "https://closed.example.com/story"),
-      link(author: 5, minutes: 70, "A page that names nothing.", "https://files.example.com/list"),
-    ]
-
-    /// What the server says of them. It cannot read the one that is not here.
-    static let linkedPages = [
-      "https://news.example.com/harbour": """
-      {"status":"ok","keep":86400,"card":{"url":"https://news.example.com/harbour","title":"The harbour at night",
-      "text":"Forty lamps and one ferry: a walk after the last train.","site":"Example News",
-      "image":{"url":"https://media.example.com/harbour.jpg","width":1600,"height":1200}}}
-      """,
-      "https://blog.example.com/sanpo": """
-      {"status":"ok","keep":86400,"card":{"url":"https://blog.example.com/sanpo","title":"海辺の散歩道",
-      "text":"昔の文字コードで書かれたページも、サーバーが読んでくれます。"}}
-      """,
-      "https://files.example.com/list": #"{"status":"none","keep":86400}"#,
-    ]
-
-    /// Posts whose linked pages this phone reads itself: one never comes, one cannot be read, one names nothing, one says
-    /// what it is, and one does so in an old encoding.
-    static let lateLinks: [Event] = [
-      link(author: 2, minutes: 73, "A page that takes long.", "https://slow.example.com/story"),
-      link(author: 3, minutes: 72, "A page that is gone.", "https://gone.example.com/story"),
-      link(author: 4, minutes: 71, "A page that names nothing.", "https://empty.example.com/list"),
-      link(author: 5, minutes: 70, "Lights on the water.", "https://news.example.com/harbour"),
-      link(author: 6, minutes: 69, "A mug from an old shop.", "https://shop.example.com/mug"),
-    ]
-
-    /// A linked page as its own site hands it over.
-    static func page(at url: URL) async throws(HTTPSLoadError) -> HTTPSResource {
+    /// A linked page as its own site hands it over: one names nothing, one says what it is in an old encoding.
+    static func page(at url: URL) -> HTTPSResource {
       switch url.host() {
-      case "slow.example.com":
-        try? await Task.sleep(for: .seconds(3_600))
-        throw .timedOut
-      case "gone.example.com": throw .timedOut
       case "empty.example.com": return HTTPSResource(body: Data("<p>Nothing</p>".utf8), mediaType: "text/html")
       case "shop.example.com": return HTTPSResource(body: oldShop, mediaType: "text/html", charset: "EUC-JP")
       default: return HTTPSResource(body: site(of: url), mediaType: "text/html")

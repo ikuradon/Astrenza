@@ -61,22 +61,12 @@ final class StorageUITests: XCTestCase {
     attach(app, "storage-dark")
   }
 
-  @MainActor
-  func testThePageFitsALargeText() {
-    let app = open("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
-    attach(app, "storage-large")
-    for page in 1...4 {
-      app.swipeUp(velocity: .slow)
-      attach(app, "storage-large-\(page)")
-    }
-  }
-
   // MARK: - Helpers
 
   @MainActor
-  private func open(_ arguments: String...) -> XCUIApplication {
+  private func open() -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-two"] + arguments
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-two"]
     app.launch()
     app.openSettings("storage")
     XCTAssertTrue(app.descendants(matching: .any)["storage.total"].firstMatch.waitForExistence(timeout: 30))

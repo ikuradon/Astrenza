@@ -39,7 +39,7 @@ draws it. One more is one more entry.
   side of the moon may change before that one turns.
 - The eyes (`PlanetEyes`) are one layer, made of 20 small pictures. Its animation begins with the planet's and keeps it
   out of sight for five seconds, so no timer runs for it. It repeats after two of the moon's ways round.
-- The fixture account and the unit tests have today's planet. `-AstrenzaPlanet comet` names another in a debug build.
+- The fixture account and the unit tests have today's planet.
 
 ## What is there already
 
@@ -74,7 +74,7 @@ round the middle of a view and gives them their animations. One view for all of 
 - They lie over or under a symbol, in the line's own place, or in blank room that is part of the row anyway
   (`EndFlag`), so no row changes its height by them and the timeline has nothing to declare (TL-1).
 - Chance picks when the tap or the line comes (`SmallMoment.next`), from a short list with their shares. With the fixture
-  account and in the unit tests only those come that `-AstrenzaMoments heart-planet,line-planet` names.
+  account and in the unit tests only those come that were chosen on the far side of the moon.
 - The moon at the ring round "…" is SwiftUI's, as the ring is: it moves only when a relay answers, for 0.3 s, with the
   ring's own animation. The three that land are a `SurpriseView` over the dots, which stay out of sight for as long.
 - The stars of a pull (`PullStars`) are a function of how far the list is open, like its drawings, in a view of their own
@@ -157,8 +157,9 @@ resistance and its bounce stay UIKit's:
   the refresh ends meanwhile (`ListPull.isHeld`). UIKit places a list under a finger by how far it stands beyond its
   inset, so either change would make it jump at the finger's next movement, by 30 to 60 points.
 - `refreshesOnPull()` looks for the collection view behind a SwiftUI list in the views around it. Where it finds none, the
-  list cannot be pulled; `PullUITests` pulls each of them. It also gives the list a `UIRefreshControl` that it takes out
-  of the view at once: a finger that draws a list down in a sheet moves the sheet, unless the list has one.
+  list cannot be pulled; `RefreshesOnPullTests` looks for it in Messages and in Search. It also gives the list a
+  `UIRefreshControl` that it takes out of the view at once: a finger that draws a list down in a sheet moves the
+  sheet, unless the list has one.
 
 While the finger pulls, nothing is an animation. A `PullDrawing` is a function of the distance, called for every new
 offset and drawn with Core Graphics into a view of 110 by 96 points in the same frame. It decides nothing, and one more

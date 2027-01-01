@@ -13,8 +13,7 @@
 
   /// Pictures for the fixture accounts and the tests: files in a temporary directory, and a server in memory
   /// (`FixturePictureServer`). With `-AstrenzaFixturePicker synthetic` the composer's button adds a synthetic picture
-  /// instead of opening the system's picker, whose photos and buttons differ from one simulator to the next. With
-  /// `silent` it does too, and the server takes half of the first picture and then says nothing more.
+  /// instead of opening the system's picker, whose photos and buttons differ from one simulator to the next.
   final class FixturePictures: PictureServerSetting, Sendable {
     static let argument = "-AstrenzaFixturePicker"
     static let replacesPicker = ProcessInfo.processInfo.arguments.contains(argument)
@@ -30,7 +29,6 @@
     init(name: String = "FixturePictures") {
       directory = URL.temporaryDirectory.appending(path: name, directoryHint: .isDirectory)
       try? FileManager.default.removeItem(at: directory)
-      server.setSilent(UserDefaults.standard.string(forKey: "AstrenzaFixturePicker") == "silent")
     }
 
     deinit { try? FileManager.default.removeItem(at: directory) }
@@ -59,18 +57,12 @@
       await keep(picture, for: url)
     }
 
-    /// The lists show the pictures that are kept, and that the others are on their way.
-    @MainActor @discardableResult static func awaitsPictures() -> ImageCache {
+    /// The lists show it.
+    @MainActor static func keep(_ picture: DecodedImage, for url: String, as uses: [ImageUse] = [.media, .mediaCell]) {
       let images =
         ResolverDisplay.shared.images
         ?? ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { (_, _) -> Data? in nil }
       ResolverDisplay.shared.images = images
-      FixtureWaits.picturesCome()
-      return images
-    }
-
-    @MainActor static func keep(_ picture: DecodedImage, for url: String, as uses: [ImageUse] = [.media, .mediaCell]) {
-      let images = awaitsPictures()
       for use in uses { images.keep(picture, for: url, use) }
     }
 

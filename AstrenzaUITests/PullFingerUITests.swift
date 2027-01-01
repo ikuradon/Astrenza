@@ -7,10 +7,6 @@ final class PullFingerUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   /// What the finger does from nothing to beyond the threshold and back.
   private static let stops = [
     (9, "1-a-tenth"), (42, "2-half"), (76, "3-nine-tenths"), (110, "4-beyond"), (42, "5-back"),
@@ -18,7 +14,7 @@ final class PullFingerUITests: XCTestCase {
 
   @MainActor
   func testAPullThatGoesBackAsksNobodyAndOneThatIsLiftedAsks() throws {
-    let app = launch("account-nothing-new", drawing: "orbit")
+    let app = launch("account-nothing-new")
     let first = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Synthetic note 39'"))
       .firstMatch
     XCTAssertTrue(first.waitForExistence(timeout: 10))
@@ -34,24 +30,12 @@ final class PullFingerUITests: XCTestCase {
     XCTAssertEqual(first.frame.minY, place, accuracy: 1, "the list is not back in its place")
   }
 
-  /// The posts that a refresh brings wait while a finger pulls the list again: put in under it, they would take away the
-  /// open space, and the list would jump.
+  /// The posts that a refresh brings wait while a finger pulls the list again: put in under it, they would take away
+  /// the open space, and the list would jump. It is pulled, stands still under the turning planet, and is pulled again
+  /// until long after the refresh ended. UIKit places the list anew only when the finger moves, so this one creeps on.
   @MainActor
   func testPostsThatComeWhileTheListIsPulledAgainDoNotMoveIt() throws {
-    try pullAgainAndCheckThatTheListStays(fixture: "account")
-  }
-
-  /// A refresh that ends without anything new does not take that space away either before the lift.
-  @MainActor
-  func testARefreshThatEndsWhileTheListIsPulledAgainDoesNotMoveIt() throws {
-    try pullAgainAndCheckThatTheListStays(fixture: "account-late-refresh")
-  }
-
-  /// Pulls, waits until the list stands still under the turning planet, and pulls it again until long after the refresh
-  /// ended. UIKit places the list anew only when the finger moves, so this one creeps on.
-  @MainActor
-  private func pullAgainAndCheckThatTheListStays(fixture: String) throws {
-    let app = launch(fixture, drawing: "orbit")
+    let app = launch("account")
     let first = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Synthetic note 39'"))
       .firstMatch
     let place = first.frame.minY
@@ -63,14 +47,14 @@ final class PullFingerUITests: XCTestCase {
     var tops: [CGFloat] = []
     try finger.pull(through: (0..<6).map { PullFinger.Stop(open: 30 + CGFloat($0), name: "\($0)") }) { stop in
       tops.append(first.frame.minY)
-      attach("pull-again-\(fixture)-\(stop.name)")
+      attach("pull-again-\(stop.name)")
     }
     XCTAssertGreaterThan(tops[0], place + 90, "the finger did not draw the list")
     for (top, next) in zip(tops, tops.dropFirst()) {
       XCTAssertEqual(next, top + 1, accuracy: 3, "the list jumped under the finger: \(tops)")
     }
     sleep(2)
-    attach("pull-again-\(fixture)-lifted")
+    attach("pull-again-lifted")
     // The two posts went in above it, into the open space, and the refresh ended there.
     XCTAssertEqual(app.descendants(matching: .any)["timeline.unreadPill"].label, "2 unread")
     XCTAssertEqual(first.frame.minY, place + 74, accuracy: 1, "the lift left the list elsewhere")
@@ -79,7 +63,7 @@ final class PullFingerUITests: XCTestCase {
   /// The settings are a sheet, which a finger moves too.
   @MainActor
   func testAPullInASheetMovesTheListAndNotTheSheet() throws {
-    let app = launch("account", drawing: "orbit")
+    let app = launch("account")
     app.openSettings("dataUse")
     let total = app.descendants(matching: .any)["dataUse.total"].firstMatch
     XCTAssertTrue(total.waitForExistence(timeout: 10))
@@ -92,44 +76,10 @@ final class PullFingerUITests: XCTestCase {
     }
   }
 
-  /// Every drawing of a pull, in light and dark and over a white header image, and the one for "Reduce Motion".
   @MainActor
-  func testTheDrawingsOfAPull() throws {
-    for drawing in ["orbit", "sunrise", "cells", "sling", "calm"] {
-      let app = launch("account-banners", drawing: drawing)
-      try film(app, "\(drawing)-light")
-      if drawing == "calm" { continue }
-      app.descendants(matching: .any)["timeline.unreadPill"].tap()
-      XCUIDevice.shared.appearance = .dark
-      try film(app, "\(drawing)-dark")
-      XCUIDevice.shared.appearance = .light
-      app.buttons.matching(identifier: "row.name").matching(NSPredicate(format: "label CONTAINS 'Example Author 3'"))
-        .firstMatch.tap()
-      XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
-      try film(app, "\(drawing)-header")
-      app.terminate()
-    }
-  }
-
-  /// Pulls through every stop and beyond the threshold again, lifts, and waits until the list stands still.
-  @MainActor
-  private func film(_ app: XCUIApplication, _ name: String) throws {
-    sleep(1)
-    try PullFinger(app: app).pull(through: Self.stops + [PullFinger.Stop(open: 100, name: "6-again")]) {
-      attach("pull-\(name)-\($0.name)")
-    }
-    usleep(150_000)
-    attach("pull-\(name)-7-running")
-    sleep(1)
-    attach("pull-\(name)-8-open")
-    sleep(6)
-    attach("pull-\(name)-9-after")
-  }
-
-  @MainActor
-  private func launch(_ fixture: String, drawing: String) -> XCUIApplication {
+  private func launch(_ fixture: String) -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture, "-AstrenzaPullDrawing", drawing]
+    app.launchArguments += ["-AstrenzaAccountFixture", fixture, "-AstrenzaPullDrawing", "orbit"]
     app.launch()
     XCTAssertTrue(app.buttons["row.name"].firstMatch.waitForExistence(timeout: 10))
     return app

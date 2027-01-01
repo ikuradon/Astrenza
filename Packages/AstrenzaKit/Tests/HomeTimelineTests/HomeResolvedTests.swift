@@ -239,6 +239,16 @@ struct HomeResolvedTests {
     #expect(HomeMedia.waitingForTap(plain, ready: { _, _ in false }, loadable: loadable).isEmpty)
   }
 
+  /// A tap on a picture that waits loads all that do; a video beside them, and a picture that is there, open at once.
+  @Test func aTapLoadsThePicturesOnlyWhereOneWaits() {
+    let media = ["0.jpg", "1.mp4", "2.jpg", "3.jpg"].map {
+      HomeMedia(url: "https://example.com/\($0)", isVideo: $0.hasSuffix("mp4"))
+    }
+    let waiting = HomeMedia.waitingForTap(media, ready: { url, _ in url.hasSuffix("3.jpg") }, loadable: { _ in true })
+    #expect(waiting.count == 2)
+    #expect(media.map { $0.loadedByTap(waiting, .mediaCell) } == [waiting, [], waiting, []])
+  }
+
   /// In mobile data mode a tap on the avatar asks for the avatar and the name's emoji, a tap on the text for its emoji:
   /// each only what can load and is not ready.
   @Test func theAvatarAndTheTextAskForTheirPicturesThatCanLoad() {

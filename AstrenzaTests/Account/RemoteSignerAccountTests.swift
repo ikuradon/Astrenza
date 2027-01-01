@@ -161,6 +161,31 @@ struct RemoteSignerAccountTests {
     #expect(await sync.published.isEmpty)
   }
 
+  /// Each post and each picture is a question of its own, which the composer says before it asks, and then which post it
+  /// waits for.
+  @Test func aThreadSaysHowOftenTheSignerIsAsked() async throws {
+    let writer = try await writer()
+    backend.pictures.savePictureServer("pictures.example.com", of: Self.account)
+    let signer = signer
+    signer.answers { _ in signer.asked.count { $0 == "sign_event" } < 3 ? .signs(after: .zero) : .nothing }
+    let model = ComposerModel(writer: writer, place: .newPost)
+    await model.open()
+    model.text = "one"
+    #expect(model.questions == 1)
+    model.addPost()
+    #expect(model.questions == 1, "an empty post is not sent")
+    model.text = "two"
+    await model.addPictures(ComposerPicturesTests.picks(1))
+    #expect(model.questions == 3)
+    let posting = Task { await model.post() }
+    await eventually { signer.asked.count { $0 == "sign_event" } == 3 }
+    #expect(model.sending == .init(number: 2, count: 2))
+    posting.cancel()
+    await posting.value
+    #expect(!model.isPosted && model.sending == nil)
+    #expect(await sync.published.map(\.content) == ["one"])
+  }
+
   // MARK: - A signer that says nothing
 
   @Test func aSilentSignerHoldsUpNeitherReadingNorTheAccountsRemoval() async throws {

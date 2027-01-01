@@ -69,9 +69,11 @@ final class PeopleListsModel {
     await change(list) { .peopleList($0, titled: title, createdAt: $1) }
   }
 
-  /// False: it is still there, and `problem` says why.
-  func delete(_ list: PeopleList) async -> Bool {
-    await change(list) { .deletion(ofPeopleList: $0, createdAt: $1) }
+  /// Its timelines go with it. False: all of them are still there, and `problem` says why.
+  func delete(_ list: PeopleList, with timelines: TimelinesModel) async -> Bool {
+    guard await change(list, { .deletion(ofPeopleList: $0, createdAt: $1) }) else { return false }
+    timelines.deleteTimelines(of: list.address)
+    return true
   }
 
   /// False: there is no new list, and `problem` says why.

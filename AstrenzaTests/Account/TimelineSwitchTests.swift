@@ -2,6 +2,8 @@ import DebugTimelineWorld
 import Foundation
 import HomeTimeline
 import NostrKit
+import RelayCore
+import SyncCore
 import Testing
 import TimelineRows
 
@@ -152,6 +154,22 @@ struct TimelineSwitchTests {
     #expect(tabs.home.source === without, "a name makes no new list")
     tabs.timelines.rename("a", to: "nsec1" + String(repeating: "q", count: 58))
     #expect(tabs.timelines.title == "Yours", "a private key is no name")
+  }
+
+  /// Without a name of its own, by all that it asks for.
+  @Test func aTimelineIsCalledByWhatItShows() throws {
+    let timelines = TimelinesModel(account: alice.publicKey, store: backend.userTimelines)
+    timelines.add(
+      .home(
+        HomeCondition(
+          .links, words: SearchWords("synthetic"), without: SearchWords("word1"), languages: ["en"])))
+    let tagged = Filter(kinds: [1], tagValues: ["t": ["synthetic"]])
+    let filter = try #require(PostFilter(relays: [RelayURL("wss://relay.example.com")], posts: tagged))
+    timelines.add(.own(.filter(filter)))
+    #expect(
+      timelines.listed.map(timelines.title(of:)) == [
+        "Links · synthetic · without word1 · English", "relay.example.com · #synthetic",
+      ])
   }
 
   // MARK: A hashtag

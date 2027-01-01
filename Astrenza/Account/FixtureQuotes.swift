@@ -30,7 +30,7 @@
     }()
 
     /// In the fixture `account-cards`: a post with three quotes, one of them under a warning, four links and two pictures,
-    /// whose pages this phone reads itself, an answer to it, and a post with more links than cards.
+    /// whose pages this phone reads itself, and an answer to it.
     static let manyCards: [Event] = {
       let tower = quoted(141, "Tower Clock", "The ferry leaves at nine, whatever the tower clock says.")
       let baker = quoted(142, "Early Oven", "Forty loaves before six.\nThe first one is always for the ferryman.")
@@ -55,8 +55,7 @@
       let answer = quotingPost(
         5, minutes: 78, "The oven is right. \(code(for: baker[1])) I was there, and so was the ferryman.",
         tags: [["e", post.id.hex, "", "root"], ["p", post.pubkey.hex]])
-      let shops = (1...12).map { "https://shop.example.com/\($0)" }.joined(separator: " ")
-      return tower + baker + crane + [post, answer, quotingPost(4, minutes: 76, "Every shop on the quay: \(shops)")]
+      return tower + baker + crane + [post, answer]
     }()
 
     private static func quoted(_ author: Int, _ name: String, _ text: String, warning: String? = nil) -> [Event] {

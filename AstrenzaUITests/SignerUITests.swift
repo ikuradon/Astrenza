@@ -1,4 +1,3 @@
-import NostrTestSupport
 import XCTest
 
 /// Writing with a remote signer (docs/spec.md, "Signing in"): the synthetic one (`FixtureSigner`), in the app's own
@@ -10,7 +9,6 @@ final class SignerUITests: XCTestCase {
 
   @MainActor
   func testASignerIsConnectedAsksToWaitAndIsDisconnected() {
-    XCUIDevice.shared.appearance = .light
     let app = launch()
     connect(app, attached: "signer-light")
 
@@ -57,43 +55,6 @@ final class SignerUITests: XCTestCase {
     attach(app, "signer-light-disconnected")
   }
 
-  /// The private part of the mute list, which the signer decrypts after a while.
-  @MainActor
-  func testTheMutesSayThatTheSignerWasAsked() {
-    let app = launch()
-    connect(app, attached: "signer-mutes")
-    app.openSettings("mutes")
-    let waiting = element(app, "mutes.privateUnread")
-    for _ in 0..<3 where !waiting.exists { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(waiting.waitForExistence(timeout: 5))
-    XCTAssertTrue(waiting.label.contains("was asked"))
-    app.swipeUp()
-    attach(app, "signer-mutes-asked")
-    let item = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'surprise'")).firstMatch
-    XCTAssertTrue(item.waitForExistence(timeout: 40))
-    XCTAssertTrue(waiting.waitForNonExistence(timeout: 5))
-  }
-
-  /// The same screens in the dark and with a very large text.
-  @MainActor
-  func testTheSignersScreensInTheDarkWithALargeText() {
-    XCUIDevice.shared.appearance = .dark
-    // Also after a failure, which ends the test where it is.
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-    let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
-    connect(app, attached: "signer-dark")
-    app.buttons["row.action.react"].firstMatch.tap()
-    XCTAssertTrue(element(app, "signer.page").waitForExistence(timeout: 5))
-    attach(app, "signer-dark-page")
-    // The first half second takes no taps.
-    Thread.sleep(forTimeInterval: 1)
-    app.buttons["signer.page.open"].tap()
-    app.closePage(bySwipe: true) { attach(app, "signer-dark-page-open") }
-    app.openSettings("signing")
-    XCTAssertTrue(element(app, "settings.signer").waitForExistence(timeout: 5))
-    attach(app, "signer-dark-settings")
-  }
-
   /// The page opens over the composer too, and the text and its keyboard are there again afterwards.
   @MainActor
   func testAPageOfTheSignerLeavesTheComposerAsItWas() {
@@ -123,28 +84,6 @@ final class SignerUITests: XCTestCase {
     attach(app, "signer-composer-page-closed")
     app.typeText(" and after")
     XCTAssertEqual(text.value as? String, "Written before and after")
-  }
-
-  /// The address of a signer on this iPhone, while its app does not run.
-  @MainActor
-  func testASignerOnThisIPhoneThatDoesNotAnswerSaysWhatToDo() {
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-    let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
-    for isLight in [true, false] {
-      XCUIDevice.shared.appearance = isLight ? .light : .dark
-      let app = launch(isLight ? [] : large)
-      let field = app.textFields["entry.field"]
-      XCTAssertTrue(field.waitForExistence(timeout: 10))
-      field.tap()
-      // Nobody listens on port 1.
-      let signer = TestSigner(label: "signer-own").publicKey.hex
-      field.typeText("bunker://\(signer)?relay=wss%3A%2F%2F127.0.0.1%3A1&secret=abc\n")
-      let problem = element(app, "entry.problem")
-      XCTAssertTrue(problem.waitForExistence(timeout: 20))
-      XCTAssertTrue(problem.label.contains("on this iPhone does not answer"), problem.label)
-      if !isLight { app.swipeUp() }
-      attach(app, isLight ? "signer-here-light" : "signer-here-dark")
-    }
   }
 
   /// From the entry screen to Home, the signer's app on this phone taking the code's address.

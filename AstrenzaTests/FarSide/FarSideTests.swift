@@ -56,6 +56,13 @@ struct FarSideTests {
     #expect(SmallMoment.next(of: hearts, farSide: farSide) == nil)
   }
 
+  /// The page names what comes at each place: by chance, the usual look, or the one chosen.
+  @Test func aPlaceSaysWhatWasChosenForIt() {
+    let looks = [nil, SmallMoment.heartMoon.rawValue, SurprisePlace.plain, "from a later version"]
+    let names = looks.map { String(localized: SurprisePlace.heart.name(of: $0)) }
+    #expect(names == ["By chance", "Once around", "Without a surprise", "By chance"])
+  }
+
   /// "Never" is for a pull too, which has to be drawn somehow.
   @Test func withoutSurprisesEveryPullIsTheSame() {
     let farSide = FarSide(store: store)

@@ -35,7 +35,7 @@ enum LaunchClock {
   }
 
   #if DEBUG
-    /// What a test says instead (`LaunchFixture`).
+    /// What a test says instead.
     static var told: Double?
   #endif
 

@@ -34,29 +34,19 @@
 
   // The timelines with posts of their own, and the lists of people.
   extension FixtureSync {
-    /// What it shows is stored by the time it is open. Nobody but the reader has a follow list, and only the account
-    /// has lists of people.
+    /// What it shows is stored by the time it is open. Nobody has a follow list, and only the account has lists of people.
     func open(_ subject: TimelineSubject, shownDownTo: Int64?) -> any OwnTimelineSync {
       switch subject {
       case .home(let person):
-        guard person == FixtureTimeline.reader else { return BorrowedTimeline(self, people: [person]) }
-        store(new: FixtureTimeline.readersPosts)
-        return BorrowedTimeline(self, people: FixtureTimeline.readersFollows + [person])
+        return BorrowedTimeline(self, people: [person])
       case .list(let address, _):
-        store(new: FixtureTimeline.readersPosts)
+        store(new: FixtureTimeline.listed)
         let list = try? store.peopleLists(of: address.pubkey).first { $0.address == address }
         return BorrowedTimeline(
           self, people: list?.people ?? []
         ) { $0.discovery.list = list.map { .init(isEmpty: $0.people.isEmpty, hasPrivatePart: $0.hasPrivatePart) } }
-      case .filter(let filter) where filter.posts.search != nil:
-        store(new: FixtureTimeline.onlyOnRelays)
-        return BorrowedTimeline(self) { state in
-          let asked = Set(filter.relays)
-          if asked.contains(FixtureData.relays[1]) { state.leftOut[FixtureData.relays[1]] = .sortsByFit }
-          if asked.contains(FixtureData.relays[2]) { state.sendsNoNews = [FixtureData.relays[2]] }
-        }
       case .hashtags, .filter:
-        store(new: FixtureTimeline.tagged)
+        if case .filter(let filter) = subject, filter.posts.search != nil { store(new: FixtureTimeline.onlyOnRelays) }
         return BorrowedTimeline(self)
       }
     }

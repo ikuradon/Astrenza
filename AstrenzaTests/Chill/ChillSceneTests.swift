@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import HomeTimeline
 import Testing
 
 @testable import Astrenza
@@ -92,6 +93,23 @@ struct ChillSceneTests {
     // Nobody has one: it looks again, and nothing else happens.
     for _ in 0..<60 { talk.step(post) }
     #expect(talk.words == nil && asked > 0)
+  }
+
+  /// A post comes in, stands and leaves, and after a rest the next one comes.
+  @MainActor
+  @Test func thePostsComeOneAfterTheOther() throws {
+    let posts = try ["one", "two"].map { words in
+      let post = try #require(HomePost(event: HomeFixtures.event(HomeFixtures.key(1), 100, content: words)))
+      return try #require(ChillPost(post))
+    }
+    var left = posts
+    var talk = ChillTalk()
+    var seen: [ChillTalk.Words?] = []
+    for _ in 0..<500 {
+      if seen.last != .some(talk.words) { seen.append(talk.words) }
+      talk.step { left.isEmpty ? nil : left.removeFirst() }
+    }
+    #expect(seen == [.howToEnd, nil, .post(posts[0]), nil, .post(posts[1]), nil])
   }
 
   /// Whatever the screen and the size of the text, the words are on it. A phone's screen is filled.

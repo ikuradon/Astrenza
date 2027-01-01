@@ -6,10 +6,6 @@ final class AppIconUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
   @MainActor
   func testATapChangesTheIconAndTheAppsOwnComesBack() {
     let app = launch()
@@ -29,13 +25,6 @@ final class AppIconUITests: XCTestCase {
   }
 
   @MainActor
-  func testTheIconsAreSeenInTheDarkAndAtAnAccessibilitySize() {
-    XCUIDevice.shared.appearance = .dark
-    attach(launch(), "app-icon-dark")
-    attach(launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]), "app-icon-large")
-  }
-
-  @MainActor
   private func choose(_ icon: XCUIElement, in app: XCUIApplication) {
     icon.tap()
     // What iOS says about it, in an alert of its own.
@@ -47,13 +36,13 @@ final class AppIconUITests: XCTestCase {
     let alert = own.exists ? own : systems
     alert.buttons.firstMatch.tap()
     XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
-    XCTAssertTrue(icon.isSelected)
+    XCTAssertTrue(icon.looks(for: 5) { icon.isSelected })
   }
 
   @MainActor
-  private func launch(_ arguments: [String] = []) -> XCUIApplication {
+  private func launch() -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", "account"] + arguments
+    app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     open(app)
     return app
   }

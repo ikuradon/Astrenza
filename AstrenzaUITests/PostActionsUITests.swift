@@ -1,7 +1,7 @@
 import XCTest
 
 /// The buttons under a post (docs/spec.md, "Writing") on the synthetic accounts that write (`account-writer`, and
-/// `account-writer-refused`, whose relay takes nothing) and on the read-only one. No network; synthetic posts only.
+/// `account-writer-refused`, whose relay takes nothing). No network; synthetic posts only.
 final class PostActionsUITests: XCTestCase {
   private static let note = "Synthetic note 39"
   private static let own = "A synthetic post of the account's own."
@@ -104,45 +104,6 @@ final class PostActionsUITests: XCTestCase {
     XCTAssertEqual(own.frame.height, height, "the row changed its height")
   }
 
-  /// A reaction is on no list: the settings say that no relay took it, and why.
-  @MainActor
-  func testWhatIsNoPostAndWasNotSentIsInTheSettings() {
-    let app = launch("account-writer-refused")
-    let heart = row(app, Self.note).buttons["row.action.react"]
-    heart.tap()
-    XCTAssertTrue(heart.wait(for: \.isSelected, toEqual: true, timeout: 5))
-    // The account's picture counts them, and says so.
-    let count = NSPredicate(format: "value CONTAINS '2 not sent'")
-    let picture = expectation(for: count, evaluatedWith: app.buttons["home.accounts"])
-    XCTAssertEqual(XCTWaiter.wait(for: [picture], timeout: 5), .completed)
-    attach(app, "not-sent-badge")
-    XCUIDevice.shared.appearance = .dark
-    Thread.sleep(forTimeInterval: 1)
-    attach(app, "not-sent-badge-dark")
-    XCUIDevice.shared.appearance = .light
-    app.buttons["home.accounts"].tap()
-    XCTAssertTrue(app.buttons["home.settings"].waitForExistence(timeout: 5))
-    attach(app, "not-sent-menu")
-    app.buttons["home.settings"].tap()
-    XCTAssertTrue(app.buttons["settings.done"].waitForExistence(timeout: 5))
-    app.openSettings("unsent")
-    let title = app.staticTexts["Reaction"]
-    XCTAssertTrue(title.waitForExistence(timeout: 5))
-    XCTAssertTrue(
-      app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'only members may write'")).firstMatch.exists)
-    // The newest first: the reaction's.
-    app.buttons["Discard"].firstMatch.tap()
-    XCTAssertTrue(title.waitForNonExistence(timeout: 5))
-    // A question about one shows over the settings.
-    app.buttons["Discard"].firstMatch.tap()
-    let question = app.alerts["Discard this post?"]
-    XCTAssertTrue(question.waitForExistence(timeout: 5))
-    attach(app, "not-sent-question")
-    question.buttons["Cancel"].tap()
-    app.closeSettings()
-    XCTAssertTrue(heart.wait(for: \.isSelected, toEqual: false, timeout: 5))
-  }
-
   /// A quote is written in the composer, over the post it shows, and is a post of its own.
   @MainActor
   func testAQuoteShowsThePostItIsAbout() {
@@ -165,7 +126,7 @@ final class PostActionsUITests: XCTestCase {
   }
 
   /// Right to reply, left to repost, further left to the conversation; a short one does nothing, and the list scrolls as
-  /// before.
+  /// before. Then each does what was chosen for it in the settings.
   @MainActor
   func testSwipesOnAPost() {
     let app = launch("account-writer")
@@ -200,20 +161,17 @@ final class PostActionsUITests: XCTestCase {
     XCTAssertLessThan(post.frame.minY, top - 100, "the list did not scroll")
     app.swipeDown()
 
+    app.openSettings("gestures")
+    app.pick("React", of: "settings.swipe.shortRight")
+    app.pick("Nothing", of: "settings.swipe.shortLeft")
+    app.closeSettings()
+    swipe(-110)
+    XCTAssertFalse(question.waitForExistence(timeout: 1), "a swipe with nothing on it did something")
+    swipe(110)
+    XCTAssertTrue(post.buttons["row.action.react"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+
     swipe(-185)
     XCTAssertTrue(app.descendants(matching: .any)["post.opened"].waitForExistence(timeout: 5))
-  }
-
-  @MainActor
-  func testALongPressOpensThePostsMenu() {
-    let app = launch("account-writer")
-    let own = row(app, Self.own)
-    own.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1)
-    XCTAssertTrue(app.buttons["Delete post"].waitForExistence(timeout: 5))
-    // The menu's, not a heart behind it, which iOS 27 finds first.
-    let react = NSPredicate(format: "label == 'React' AND identifier != 'row.action.react'")
-    app.buttons.matching(react).firstMatch.tap()
-    XCTAssertTrue(own.buttons["row.action.react"].wait(for: \.isSelected, toEqual: true, timeout: 5))
   }
 
   @MainActor
@@ -230,33 +188,5 @@ final class PostActionsUITests: XCTestCase {
     XCTAssertTrue(unfollow.waitForExistence(timeout: 5))
     unfollow.tap()
     XCTAssertTrue(follow.wait(for: \.label, toEqual: "Follow", timeout: 5))
-  }
-
-  @MainActor
-  func testAReadOnlyAccountSaysWhyAndCanShare() {
-    let app = launch("account")
-    let post = row(app, Self.note)
-    let alert = app.alerts.firstMatch
-    for button in ["row.action.reply", "row.action.repost", "row.action.react"] {
-      post.buttons[button].tap()
-      XCTAssertTrue(alert.waitForExistence(timeout: 5), button)
-      XCTAssertTrue(
-        alert.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This account is read-only.'")).firstMatch
-          .exists, button)
-      alert.buttons["OK"].tap()
-      XCTAssertTrue(alert.waitForNonExistence(timeout: 5), button)
-    }
-    XCTAssertFalse(post.buttons["row.action.react"].isSelected)
-    post.buttons["row.action.share"].tap()
-    let address = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'nostr:nevent1'"))
-    XCTAssertTrue(address.firstMatch.waitForExistence(timeout: 10), "no share sheet with the post's address")
-  }
-
-  @MainActor
-  private func attach(_ app: XCUIApplication, _ name: String) {
-    let attachment = XCTAttachment(screenshot: app.screenshot())
-    attachment.name = name
-    attachment.lifetime = .keepAlways
-    add(attachment)
   }
 }

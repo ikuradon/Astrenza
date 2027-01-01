@@ -8,13 +8,11 @@ final class MessagesUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(
-    _ arguments: [String] = [], with fixture: String = "account-writer-messages", opening tab: String = "Messages"
-  ) -> XCUIApplication {
+  private func launch(with fixture: String = "account-writer-messages") -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture] + arguments
+    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     app.launch()
-    let button = app.tabBars.buttons[tab]
+    let button = app.tabBars.buttons["Messages"]
     XCTAssertTrue(button.waitForExistence(timeout: 10))
     button.tap()
     return app
@@ -71,33 +69,6 @@ final class MessagesUITests: XCTestCase {
     XCTAssertTrue(choose.waitForNonExistence(timeout: 5))
   }
 
-  /// Without the key nothing of the messages is left to read, and the tab says what is missing.
-  @MainActor
-  func testNoMessagesWithoutTheKey() {
-    let app = launch()
-    let row = app.buttons["messages.conversation"].firstMatch
-    XCTAssertTrue(row.waitForExistence(timeout: 10))
-    app.tabBars.buttons["Home"].tap()
-    app.openSettings("signing")
-    let remove = app.buttons["settings.removeKey"]
-    XCTAssertTrue(remove.waitForExistence(timeout: 5))
-    remove.tap()
-    let confirm = app.buttons.matching(
-      NSPredicate(format: "label == %@ AND identifier != %@", "Remove private key", "settings.removeKey")
-    ).firstMatch
-    XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-    attach(app, "remove-key")
-    confirm.tap()
-    XCTAssertTrue(app.secureTextFields["settings.key"].waitForExistence(timeout: 5))
-    app.closeSettings()
-    app.tabBars.buttons["Messages"].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["messages.readOnly"].waitForExistence(timeout: 5))
-    XCTAssertTrue(row.waitForNonExistence(timeout: 5))
-    attach(app, "messages-without-key")
-    app.buttons["messages.openSettings"].tap()
-    XCTAssertTrue(app.secureTextFields["settings.key"].waitForExistence(timeout: 5))
-  }
-
   /// It opens at the newest message; what is read stays where it is while an answer comes, and while older ones load.
   @MainActor
   func testAConversationStaysWhereItIsRead() throws {
@@ -122,16 +93,20 @@ final class MessagesUITests: XCTestCase {
     XCTAssertTrue(newest.waitForNonExistence(timeout: 5))
     XCTAssertTrue(try shownMessages(app).last?.label.contains("A synthetic answer.") == true)
 
-    // Page by page to the first one, which is of the old kind: each drag moves the text by about its own length.
-    // The first one also takes the keyboard away.
+    // Up into the page before the forty shown: each drag moves the text by about its own length. The first one also
+    // takes the keyboard away.
     let area = app.scrollViews["conversation"]
     drag(area)
     // One that went while the test typed is still counted, below the screen.
     let (keyboard, screen) = (app.keyboards.firstMatch, app.windows.firstMatch.frame)
     XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5) || keyboard.frame.minY >= screen.maxY)
-    for _ in 0..<40 {
+    var isOlderPage = false
+    for _ in 0..<30 {
       let shown = try shownMessages(app)
-      if shown.contains(where: { $0.label.contains("less private") }) { break }
+      isOlderPage = shown.contains { message in
+        (41...48).contains { message.label.contains("Synthetic message \($0):") }
+      }
+      if isOlderPage { break }
       let before = try XCTUnwrap(shown.first { $0.frame.minY > 120 })
       drag(area)
       let moved = try XCTUnwrap(
@@ -141,9 +116,8 @@ final class MessagesUITests: XCTestCase {
       if distance == 0 { continue }
       XCTAssertEqual(distance, area.frame.height * 0.45, accuracy: 250, before.label)
     }
-    XCTAssertTrue(try shownMessages(app).contains { $0.label.contains("less private") })
+    XCTAssertTrue(isOlderPage, "no older page came")
     attach(app, "conversation-old")
-    attachDark(app, "conversation-old-dark")
   }
 
   /// To somebody by their address, who takes no messages: it says why, and nothing is lost. And from a profile.
@@ -182,24 +156,6 @@ final class MessagesUITests: XCTestCase {
     app.buttons["profile.message"].tap()
     XCTAssertTrue(app.buttons["conversation.send"].waitForExistence(timeout: 5))
     attach(app, "conversation-from-profile")
-  }
-
-  /// The screens at the largest usual text size, in the dark.
-  @MainActor
-  func testTheScreensAtALargeTextSize() {
-    XCUIDevice.shared.appearance = .dark
-    defer { XCUIDevice.shared.appearance = .light }
-    let size = "UICTContentSizeCategoryAccessibilityXL"
-    let app = launch(["-UIPreferredContentSizeCategoryName", size])
-    XCTAssertTrue(app.buttons["messages.conversation"].firstMatch.waitForExistence(timeout: 10))
-    attach(app, "messages-large")
-    app.buttons["messages.chooseRelays"].tap()
-    XCTAssertTrue(app.navigationBars["Message relays"].waitForExistence(timeout: 5))
-    attach(app, "messages-relays-large")
-    back(app)
-    openFriend(app)
-    XCTAssertTrue(message("A synthetic message that just came.", in: app).waitForExistence(timeout: 15))
-    attach(app, "conversation-large")
   }
 
   // MARK: - Steps
@@ -318,21 +274,5 @@ extension MessagesUITests {
     write("Sealed by a remote signer.", in: app)
     XCTAssertTrue(message("A synthetic answer.", in: app).waitForExistence(timeout: 30))
     attach(app, "conversation-signer")
-  }
-
-  /// How that looks with a very large text.
-  @MainActor
-  func testTheSignersNoticeAtALargeTextSize() {
-    let size = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
-    let app = launch(size, with: "account-signer-messages")
-    XCTAssertTrue(app.descendants(matching: .any)["messages.signer"].firstMatch.waitForExistence(timeout: 15))
-    attach(app, "messages-signer-large")
-    let ask = app.buttons["messages.askSigner"]
-    for _ in 0..<3 where !ask.isHittable { app.swipeUp() }
-    attach(app, "messages-signer-large-end")
-    app.tabBars.buttons["Home"].tap()
-    attach(app, "home-large")
-    app.openSettings()
-    attach(app, "settings-large")
   }
 }

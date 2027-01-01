@@ -86,12 +86,12 @@ struct HidePostTests {
     #expect(source.stored == [posts[1].id] && source.found.isEmpty)
   }
 
+  private func article(_ second: Int64) -> Event {
+    Home.bob.sign(createdAt: second, kind: PostKinds.article, tags: [["d", "a"], ["title", "A title"]], content: "")
+  }
+
   /// An article is hidden whatever its author changes of it: the card of a post that quotes it goes on saying "Muted".
   @Test func anArticleStaysHiddenInItsNextVersion() async throws {
-    func article(_ second: Int64) -> Event {
-      Home.bob.sign(
-        createdAt: second, kind: PostKinds.article, tags: [["d", "a"], ["title", "A title"]], content: "")
-    }
     let (first, next) = (article(100), article(300))
     let address = try #require(first.articleAddress?.description)
     let quote = Home.note(200, by: Home.alice, [["q", address]])
@@ -100,6 +100,21 @@ struct HidePostTests {
     let list = try await Home.List([first, quote], mutes: rules)
     #expect(list.post(quote)?.card?.state == .muted)
     try await list.deliver([next])
+    #expect(list.post(quote)?.card?.state == .muted && list.post(quote)?.quotedPost == nil)
+  }
+
+  /// Hidden by its address while a card draws a later version than the post names: the card dims, and the pull empties it.
+  @Test func anArticleHiddenAfterItWasChangedLeavesTheCardThatShowsIt() async throws {
+    let (first, next) = (article(100), article(300))
+    let address = try #require(first.articleAddress?.description)
+    let quote = Home.note(200, by: Home.alice, [["q", address]])
+    let list = try await Home.List([first, quote])
+    try await list.deliver([next])
+    #expect(list.post(quote)?.quotedPost?.id == next.id && list.post(quote)?.card?.isDimmed == false)
+    await list.setMutes(
+      MuteRules([MuteItem(kind: .post, value: address)], account: Home.me.publicKey, at: 0, version: 1))
+    #expect(list.post(quote)?.card?.isDimmed == true)
+    await list.pull()
     #expect(list.post(quote)?.card?.state == .muted && list.post(quote)?.quotedPost == nil)
   }
 }

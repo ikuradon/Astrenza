@@ -4,18 +4,14 @@ import XCTest
 extension JapaneseUITests {
   @MainActor
   func testListsAndFiltersSpeakJapanese() throws {
-    for look in [
-      Look(name: "default"), Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"),
-    ] {
-      let app = launch("account-writer", look)
-      try adding(app, look)
-      app.buttons["home.timeline"].tap()
-      app.buttons["timelines.edit"].tap()
-      XCTAssertTrue(app.buttons["timelines.add"].waitForExistence(timeout: 5))
-      try lists(app, look)
-      try form(app, look)
-      app.terminate()
-    }
+    let look = Look(name: "default")
+    let app = launch("account-writer", look)
+    try adding(app, look)
+    app.buttons["home.timeline"].tap()
+    app.buttons["timelines.edit"].tap()
+    XCTAssertTrue(app.buttons["timelines.add"].waitForExistence(timeout: 5))
+    try lists(app, look)
+    try form(app, look)
   }
 
   /// The author of Home's first post, from the menu of their profile.

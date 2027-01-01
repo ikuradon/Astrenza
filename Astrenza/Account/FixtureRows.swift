@@ -80,7 +80,7 @@
       event(author: sora, at: start, kind: 0, tags: [], content: #"{"name":"sora"}"#),
     ]
 
-    /// The second account that signs in `account-writer-rows`.
+    /// The second account that signs in `account-writer-rows` and `account-writer-composer-two`.
     static let secondWriter = [
       try? FixtureSigner.own.sign(
         EventDraft(kind: 0, content: #"{"name":"Second Example"}"#, tags: [], createdAt: start))

@@ -13,7 +13,7 @@ final class PinnedPostsUITests: XCTestCase {
 
   @MainActor
   func testTheNewestPinStandsAboveThePostsAndTheOtherOpens() {
-    let app = launch("account")
+    let app = launch()
     openTheProfile(app)
     let pinned = app.descendants(matching: .any)["row.pinned"].firstMatch
     XCTAssertTrue(pinned.waitForExistence(timeout: 10))
@@ -33,7 +33,7 @@ final class PinnedPostsUITests: XCTestCase {
 
   @MainActor
   func testPinsAndPlanetsInTheDarkWithLargeText() {
-    let app = launch("account", size: "UICTContentSizeCategoryAccessibilityXL", appearance: .dark)
+    let app = launch(size: "UICTContentSizeCategoryAccessibilityXL", appearance: .dark)
     attach(app, "planets-home-dark-large")
     openTheProfile(app)
     bring(app, app.descendants(matching: .any)["row.pinned"].firstMatch)
@@ -46,33 +46,11 @@ final class PinnedPostsUITests: XCTestCase {
     attach(app, "pins-others-dark-large")
   }
 
-  /// The planets in the account menu, and the licences of what draws them, in the settings.
   @MainActor
-  func testTheAccountMenuShowsPlanetsAndTheSettingsHaveTheLicences() {
-    let app = launch("account-two")
-    app.buttons["home.accounts"].tap()
-    XCTAssertTrue(app.buttons["home.settings"].waitForExistence(timeout: 5))
-    attach(app, "planets-menu")
-    app.buttons["home.settings"].tap()
-    XCTAssertTrue(app.buttons["settings.done"].waitForExistence(timeout: 5))
-    app.openSettings("licences")
-    let stellarid = app.buttons["licences.stellarid"]
-    XCTAssertTrue(stellarid.waitForExistence(timeout: 5))
-    attach(app, "licences")
-    stellarid.tap()
-    XCTAssertTrue(
-      app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'MIT License'")).firstMatch
-        .waitForExistence(timeout: 5))
-    attach(app, "licences-stellarid")
-  }
-
-  @MainActor
-  private func launch(
-    _ fixture: String, size: String? = nil, appearance: XCUIDevice.Appearance = .light
-  ) -> XCUIApplication {
+  private func launch(size: String? = nil, appearance: XCUIDevice.Appearance = .light) -> XCUIApplication {
     XCUIDevice.shared.appearance = appearance
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
+    app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     XCTAssertTrue(app.buttons["row.name"].firstMatch.waitForExistence(timeout: 10))

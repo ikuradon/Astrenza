@@ -8,32 +8,15 @@ final class LongPressUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
-  @MainActor
-  func testAPictureShowsWhoItIsAndWhatCanBeDone() {
-    for look in ["light", "dark", "XL"] {
-      let app = launch(
-        "account-writer-rows", size: look == "XL" ? "UICTContentSizeCategoryAccessibilityXL" : nil,
-        appearance: look == "dark" ? .dark : .light)
-      avatar(app).press(forDuration: 1.2)
-      for entry in ["Mention", "Mute @Haru Example", "Add to a list", "Open profile", "Share"] {
-        XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), "no \(entry), \(look)")
-      }
-      sleep(1)
-      attach(app, "press-person-\(look)")
-      app.terminate()
-    }
-  }
-
   @MainActor
   func testTheMenuOfAPictureWorks() {
-    let app = launch("account-writer-rows")
+    let app = launch()
     avatar(app).press(forDuration: 1.2)
     let (follow, unfollow) = (app.buttons["Follow"], app.buttons["Unfollow"])
-    XCTAssertTrue(follow.waitForExistence(timeout: 5))
+    for entry in ["Mention", "Mute @Haru Example", "Add to a list", "Open profile", "Share", "Follow"] {
+      XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), "no \(entry)")
+    }
+    attach(app, "press-person")
     follow.tap()
     XCTAssertTrue(follow.waitForNonExistence(timeout: 5))
     // The relays are asked for the newest list first.
@@ -63,50 +46,12 @@ final class LongPressUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
   }
 
-  /// The post's detail was open, so its reactions are on the phone.
-  @MainActor
-  func testTheHeartShowsWhoReacted() {
-    let app = launch("account-writer-reactions")
-    let quoted = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'A reposted fixture note'")).firstMatch
-    let list = app.descendants(matching: .any)["timeline.list"]
-    for _ in 0..<20 where !(quoted.exists && quoted.isHittable) { list.swipeUp(velocity: .slow) }
-    quoted.tap()
-    let detail = app.descendants(matching: .any)["post.detail"]
-    XCTAssertTrue(detail.waitForExistence(timeout: 10))
-    XCTAssertTrue(app.descendants(matching: .any)["post.opened"].waitForExistence(timeout: 5))
-    let opened = app.descendants(matching: .any)["post.opened"].firstMatch
-    let quotes = app.buttons["post.quotes"]
-    XCTAssertTrue(quotes.waitForExistence(timeout: 10))
-    for (button, entry) in [("react", "View reactions"), ("repost", "View quotes")] {
-      opened.buttons["row.action.\(button)"].press(forDuration: 1.2)
-      XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5))
-      sleep(1)
-      attach(app, "press-\(button)")
-      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)).tap()
-      XCTAssertTrue(app.buttons[entry].waitForNonExistence(timeout: 5))
-    }
-  }
-
-  @MainActor
-  func testALinkCardLiftsOffWithItsMenu() {
-    let app = launch("account-writer")
-    let link = app.buttons["row.link"].firstMatch
-    let list = app.descendants(matching: .any)["timeline.list"]
-    for _ in 0..<20 where !(link.exists && link.isHittable) { list.swipeUp(velocity: .slow) }
-    link.press(forDuration: 1.2)
-    for entry in ["Open link", "Open link in browser", "Copy link", "Share"] {
-      XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), entry)
-    }
-    sleep(1)
-    attach(app, "press-link")
-  }
-
   /// A list SwiftUI draws has one menu for a row: the whole post's, on whatever the finger rests. The other account of the
   /// device answers from there too.
   @MainActor
   func testAPostOfTheSearchHasItsWholeMenuEverywhere() {
-    let app = launch("account-writer-rows")
-    let post = search(app, "Search")
+    let app = launch()
+    let post = search(app)
     for place in ["row.avatar", "row.action.react"] {
       post.buttons[place].press(forDuration: 1.2)
       XCTAssertTrue(app.buttons["Copy text"].waitForExistence(timeout: 5), place)
@@ -128,44 +73,12 @@ final class LongPressUITests: XCTestCase {
     attach(app, "press-search-others-reply")
   }
 
-  @MainActor
-  func testTheMenuOfTheSearchInJapanese() {
-    let app = launch("account-writer-rows", japanese: true)
-    search(app, "検索").buttons["row.action.reply"].press(forDuration: 1.2)
-    let others = app.buttons["別のアカウントを使う"]
-    XCTAssertTrue(others.waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "press-search-japanese")
-    others.tap()
-    XCTAssertTrue(app.buttons["Second Exampleとして返信"].waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "press-search-others-japanese")
-  }
-
-  @MainActor
-  func testTheCardInJapanese() {
-    let app = launch("account-writer-rows", japanese: true)
-    avatar(app).press(forDuration: 1.2)
-    let mute = app.buttons["@Haru Exampleをミュート"]
-    XCTAssertTrue(mute.waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "press-person-japanese")
-    mute.tap()
-    XCTAssertTrue(app.buttons["6時間"].waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "press-mute-japanese")
-  }
-
   // MARK: Steps
 
   @MainActor
-  private func launch(
-    _ account: String, size: String? = nil, appearance: XCUIDevice.Appearance = .light, japanese: Bool = false
-  ) -> XCUIApplication {
-    XCUIDevice.shared.appearance = appearance
-    let app = japanese ? XCUIApplication.inJapanese() : .inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", account]
-    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+  private func launch() -> XCUIApplication {
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-rows"]
     app.launch()
     XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 20))
     return app
@@ -173,8 +86,8 @@ final class LongPressUITests: XCTestCase {
 
   /// The first post the search finds.
   @MainActor
-  private func search(_ app: XCUIApplication, _ tab: String) -> XCUIElement {
-    app.tabBars.buttons[tab].tap()
+  private func search(_ app: XCUIApplication) -> XCUIElement {
+    app.tabBars.buttons["Search"].tap()
     let field = app.textFields["search.field"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.tap()

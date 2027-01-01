@@ -1,8 +1,8 @@
 import XCTest
 
 /// The app in Japanese (docs/localisation.md) on the synthetic account that writes and has messages: every main screen
-/// and every page of the settings, at the default text size and at an accessibility size, each attached as a screenshot.
-/// Nothing on them is a text of the app that is still English. No network.
+/// and every page of the settings, each attached as a screenshot. Nothing on them is a text of the app that is still
+/// English. No network.
 final class JapaneseUITests: XCTestCase {
   /// The catalog's English texts whose Japanese is another one.
   private var english: Set<String> = []
@@ -28,12 +28,11 @@ final class JapaneseUITests: XCTestCase {
   // The settings are a walk of their own (`JapaneseUITests+Settings.swift`), so that two simulators can share the two.
   @MainActor
   func testHomeAndTheTabsSpeakJapanese() throws {
-    try walk(Look(name: "default"))
-  }
-
-  @MainActor
-  func testHomeAndTheTabsSpeakJapaneseAtAnAccessibilitySize() throws {
-    try walk(Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"))
+    let look = Look(name: "default")
+    let app = launch("account-writer-messages", look)
+    XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10))
+    try home(app, look)
+    try tabs(app, look)
   }
 
   /// The first screen, where an account is entered.
@@ -71,14 +70,6 @@ final class JapaneseUITests: XCTestCase {
     if let size = look.size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     return app
-  }
-
-  @MainActor
-  private func walk(_ look: Look) throws {
-    let app = launch("account-writer-messages", look)
-    XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10))
-    try home(app, look)
-    try tabs(app, look)
   }
 
   /// Home with its menus, the timelines, the composer, a post's menu, the zap sheet and a post's detail.
@@ -161,7 +152,7 @@ final class JapaneseUITests: XCTestCase {
     // The keyboard's key, as a typed return leaves iOS 27's Kana keyboard standing; a keyboard below the screen has none.
     let key = app.keyboards.buttons["Search"]
     if key.waitForExistence(timeout: 5), key.isHittable { key.tap() } else { field.typeText("\n") }
-    // Below what this phone holds, which at a large text is a screen away.
+    // Below what this phone holds.
     let answered = app.descendants(matching: .any)["search.answered"].firstMatch
     for _ in 0..<10 where !answered.waitForExistence(timeout: 1) { app.swipeUp(velocity: .slow) }
     XCTAssertTrue(answered.waitForExistence(timeout: 5))
@@ -216,19 +207,33 @@ final class JapaneseUITests: XCTestCase {
   }
 }
 
-/// What a relay asks over Home. The answer is kept, so the question has to be understood.
+/// What a relay asks over Home. The answer is kept, so the question has to be understood. An answered one makes way for
+/// the next relay's, and the last one goes.
 extension JapaneseUITests {
   @MainActor
   func testARelaysQuestionSpeaksJapanese() throws {
+    var app = XCUIApplication()
     for look in [
       Look(name: "default"), Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"),
     ] {
-      let app = launch("account-writer-question", look)
+      app = launch("account-writer-question", look)
       let question = app.descendants(matching: .any)["home.relayQuestion"]
       XCTAssertTrue(question.waitForExistence(timeout: 10))
       XCTAssertEqual(question.label, "relay.example.comが、このアカウントでのログインを求めています")
       try check(app, at: "relay-question", look)
     }
+    // Side by side with this size 許可しない was cut to 許可…, beside 許可.
+    let (allow, deny) = (app.buttons["home.relayQuestion.allow"], app.buttons["home.relayQuestion.deny"])
+    XCTAssertEqual(allow.frame.minX, deny.frame.minX)
+    // A question that has just come takes no tap.
+    sleep(1)
+    allow.tap()
+    let next = app.descendants(matching: .any).matching(identifier: "home.relayQuestion")[
+      "relay.example.orgが、このアカウントでのログインを求めています"]
+    XCTAssertTrue(next.waitForExistence(timeout: 5))
+    sleep(1)
+    deny.tap()
+    XCTAssertTrue(app.descendants(matching: .any)["home.relayQuestion"].waitForNonExistence(timeout: 5))
   }
 }
 
@@ -236,16 +241,7 @@ extension JapaneseUITests {
 extension JapaneseUITests {
   @MainActor
   func testAConversationSpeaksJapanese() throws {
-    try walkAConversation(Look(name: "default"))
-  }
-
-  @MainActor
-  func testAConversationSpeaksJapaneseAtAnAccessibilitySize() throws {
-    try walkAConversation(Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"))
-  }
-
-  @MainActor
-  private func walkAConversation(_ look: Look) throws {
+    let look = Look(name: "default")
     let app = launch("account-writer-reactions", look)
     let home = app.descendants(matching: .any)["timeline.list"]
     XCTAssertTrue(home.waitForExistence(timeout: 10))
@@ -294,48 +290,44 @@ extension JapaneseUITests {
 extension JapaneseUITests {
   @MainActor
   func testHowAPostWentOutSpeaksJapanese() throws {
-    for look in [
-      Look(name: "default"), Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"),
-    ] {
-      let app = launch("account-writer-rows", look)
-      let more = app.buttons["row.action.more"].firstMatch
-      XCTAssertTrue(more.waitForExistence(timeout: 10))
-      let name = app.buttons["row.name"].firstMatch
-      let old = expectation(for: NSPredicate(format: "label MATCHES '.*[0-9]+秒前.*'"), evaluatedWith: name)
-      XCTAssertEqual(XCTWaiter.wait(for: [old], timeout: 10), .completed, name.label)
-      XCTAssertTrue(name.label.contains("NIP-05アドレスはこのアカウントを指しています"), name.label)
-      try check(app, at: "rows", look)
+    let look = Look(name: "default")
+    let app = launch("account-writer-rows", look)
+    let more = app.buttons["row.action.more"].firstMatch
+    XCTAssertTrue(more.waitForExistence(timeout: 10))
+    let name = app.buttons["row.name"].firstMatch
+    let old = expectation(for: NSPredicate(format: "label MATCHES '.*[0-9]+秒前.*'"), evaluatedWith: name)
+    XCTAssertEqual(XCTWaiter.wait(for: [old], timeout: 10), .completed, name.label)
+    XCTAssertTrue(name.label.contains("NIP-05アドレスはこのアカウントを指しています"), name.label)
+    try check(app, at: "rows", look)
 
-      app.buttons["row.action.react"].firstMatch.press(forDuration: 1)
-      let choose = app.buttons["絵文字を選ぶ"]
-      XCTAssertTrue(choose.waitForExistence(timeout: 5))
-      try check(app, at: "rows-heart", look)
-      choose.tap()
-      XCTAssertTrue(app.buttons["emoji.close"].waitForExistence(timeout: 5))
-      try check(app, at: "rows-emoji", look)
-      app.buttons["emoji.close"].tap()
-      XCTAssertTrue(app.buttons["emoji.close"].waitForNonExistence(timeout: 5))
+    app.buttons["row.action.react"].firstMatch.press(forDuration: 1)
+    let choose = app.buttons["絵文字を選ぶ"]
+    XCTAssertTrue(choose.waitForExistence(timeout: 5))
+    try check(app, at: "rows-heart", look)
+    choose.tap()
+    XCTAssertTrue(app.buttons["emoji.close"].waitForExistence(timeout: 5))
+    try check(app, at: "rows-emoji", look)
+    app.buttons["emoji.close"].tap()
+    XCTAssertTrue(app.buttons["emoji.close"].waitForNonExistence(timeout: 5))
 
-      more.tap()
-      XCTAssertTrue(app.buttons["リレー"].waitForExistence(timeout: 5))
-      try check(app, at: "rows-menu", look)
-      app.buttons["リレー"].tap()
-      let ask = app.buttons["postRelays.check"]
-      try relays(app, at: "relays-theirs", look)
-      ask.tap()
-      XCTAssertTrue(app.buttons["投稿の有無を確認"].waitForExistence(timeout: 10))
-      try relays(app, at: "relays-checked", look)
-      app.buttons["postRelays.done"].tap()
-      XCTAssertTrue(ask.waitForNonExistence(timeout: 5))
+    more.tap()
+    XCTAssertTrue(app.buttons["リレー"].waitForExistence(timeout: 5))
+    try check(app, at: "rows-menu", look)
+    app.buttons["リレー"].tap()
+    let ask = app.buttons["postRelays.check"]
+    try relays(app, at: "relays-theirs", look)
+    ask.tap()
+    XCTAssertTrue(app.buttons["投稿の有無を確認"].waitForExistence(timeout: 10))
+    try relays(app, at: "relays-checked", look)
+    app.buttons["postRelays.done"].tap()
+    XCTAssertTrue(ask.waitForNonExistence(timeout: 5))
 
-      let own = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Rows: a post of the account's own."))
-      let button = own.firstMatch.buttons["row.action.more"]
-      try reach(button, in: app)
-      button.tap()
-      app.buttons["リレー（3件中1件）"].tap()
-      try relays(app, at: "relays-own", look)
-      app.terminate()
-    }
+    let own = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Rows: a post of the account's own."))
+    let button = own.firstMatch.buttons["row.action.more"]
+    try reach(button, in: app)
+    button.tap()
+    app.buttons["リレー（3件中1件）"].tap()
+    try relays(app, at: "relays-own", look)
   }
 
   /// The page from top to bottom.

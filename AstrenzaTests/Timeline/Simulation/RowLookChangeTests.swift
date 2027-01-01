@@ -1,3 +1,4 @@
+import HomeTimeline
 import SwiftUI
 import Testing
 import TimelineSpikeKit
@@ -43,6 +44,22 @@ struct RowLookChangeTests {
     #expect(abs(after.minY - before.frame.minY) < 1e-6, "it moved by \(after.minY - before.frame.minY) pt")
     #expect(sim.measuredHeights() != heights, "the look changed nothing")
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+  }
+
+  /// The spacing counts in a post that is opened too; its pictures stay as large as they get.
+  @Test func theOpenedPostFollowsTheSpacingAlone() throws {
+    let url = HomeMediaViewTests.urls[0]
+    let post = try HomeMediaViewTests.post(url, tags: [["imeta", "url \(url)", "dim 1600x900"]])
+    let place = PostThreadPlace(entry: PostThread.Entry(id: post.id), post: post)
+    let row = TimelineRowModel(
+      id: TimelineRowID(post.id.hex), content: .thread(.opened(place, isReply: false, .whole)))
+    func height(_ look: RowLook) -> CGFloat {
+      RowHeightCache(key: .init(dynamicTypeSize: .large, look: look, width: 402), scale: 3).measure(row)
+    }
+    let normal = height(RowLook())
+    #expect(height(RowLook(density: .compact)) < normal - 5)
+    #expect(height(RowLook(density: .roomy)) > normal + 5)
+    #expect(height(RowLook(pictures: .small)) == normal)
   }
 
   @Test func whileTheListCoastsItWaitsForTheStop() {

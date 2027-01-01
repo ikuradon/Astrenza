@@ -185,6 +185,35 @@ extension HomeResolverLayoutTests {
     }
   }
 
+  /// The planet of a card whose page is on its way takes no room of its own: the card stays as high when the page could
+  /// not be read, and when it was and names nothing.
+  @Test(arguments: sizes, widths)
+  func aLinkCardIsAsHighWithThePlanetAsWithout(size: DynamicTypeSize, width: CGFloat) throws {
+    let display = ResolverDisplay.shared
+    let saved = (display.images, display.mobileData)
+    let page = "https://slow.example.com/story"
+    defer {
+      (display.images, display.mobileData) = saved
+      display.ended(page: page, .read(nil))
+    }
+    display.images = Self.display()
+    display.mobileData = false
+    let event = HomeFixtures.event(Self.author, 107, content: "read \(page)")
+    var home = HomeMaterializer(authors: [Self.author])
+    _ = home.start([event], cut: false)
+    let waiting = try #require(home.post(event.id))
+    try #require(display.isComing(page: page) && !waiting.resolved.linkRead)
+    let height = Self.height(waiting, width: width, size: size)
+    display.ended(page: page, .failed)
+    #expect(!display.isComing(page: page))
+    #expect(Self.height(waiting, width: width, size: size) == height, "not read, width \(width), \(size)")
+    display.ended(page: page, .read(nil))
+    _ = home.apply([.preview(page, nil)])
+    let read = try #require(home.post(event.id))
+    #expect(read.resolved.linkRead)
+    #expect(Self.height(read, width: width, size: size) == height, "names nothing, width \(width), \(size)")
+  }
+
   static func pictureSize(width: Int, height: Int) -> PictureSize {
     guard let size = PictureSize(width: width, height: height) else { preconditionFailure("\(width) x \(height)") }
     return size

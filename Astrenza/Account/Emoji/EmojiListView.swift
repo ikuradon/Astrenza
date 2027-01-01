@@ -138,6 +138,7 @@ struct EmojiCount: View {
 private struct EmojiSetField: View {
   let open: (EmojiSetAddress) -> Void
   @State private var text = ""
+  @FocusState private var isTyping: Bool
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
@@ -152,6 +153,7 @@ private struct EmojiSetField: View {
             .keyboardType(.asciiCapable)
             .submitLabel(.go)
             .onSubmit(openTyped)
+            .focused($isTyping)
             .holdsWriting(!text.isEmpty)
             .accessibilityLabel("Address of an emoji set")
             .accessibilityIdentifier("emoji.address")
@@ -173,6 +175,8 @@ private struct EmojiSetField: View {
   private func openTyped() {
     guard let address = EmojiSetAddress(typed: text) else { return }
     text = ""
+    // Else the keyboard comes back with this page and lies over the sets.
+    isTyping = false
     open(address)
   }
 }
