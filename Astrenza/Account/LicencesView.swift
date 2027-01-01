@@ -25,8 +25,11 @@ struct Licence: Hashable, Identifiable {
     Licence(name: "simplex-noise", files: ["simplex-noise"]),
     Licence(name: "stellarid", files: ["stellarid"]),
   ]
-  /// Where the Japanese names of emoji come from (`JapaneseEmojiNames`).
-  static let names = [Licence(name: "Unicode CLDR", files: ["unicode-cldr"])]
+  /// Where the emoji and their names come from (`UnicodeEmoji`).
+  static let names = [
+    Licence(name: "Unicode CLDR", files: ["unicode-cldr"]),
+    Licence(name: "Unicode emoji data", files: ["unicode"]),
+  ]
 
   var texts: [String] {
     files.compactMap { file in
@@ -54,7 +57,7 @@ struct LicencesView: View {
       } header: {
         Text("Emoji")
       } footer: {
-        Text("The search for an emoji knows its Japanese names from here.")
+        Text("The list of emoji and the names the search knows come from here.")
       }
     }
     .navigationTitle("Licences")

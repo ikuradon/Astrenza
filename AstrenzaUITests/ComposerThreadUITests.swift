@@ -141,9 +141,10 @@ final class ComposerThreadUITests: XCTestCase {
     text.typeText("A cat ")
     app.buttons["composer.emoji"].tap()
     XCTAssertTrue(app.buttons["emoji.close"].waitForExistence(timeout: 5))
-    let sheet = app.collectionViews.containing(.button, identifier: "emoji.choice").firstMatch
+    app.buttons.matching(identifier: "emoji.index.entry")["Synthetic sea"].tap()
     let cat = app.buttons.matching(NSPredicate(format: "label == 'synthetic_cat'")).firstMatch
-    for _ in 0..<4 where !(cat.exists && cat.isHittable) { sheet.swipeUp() }
+    XCTAssertTrue(cat.waitForExistence(timeout: 5))
+    sleep(1)
     attach(app, "emoji-sheet")
     cat.tap()
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))

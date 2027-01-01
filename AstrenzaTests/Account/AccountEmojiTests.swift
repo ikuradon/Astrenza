@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 import HomeTimeline
 import NostrKit
@@ -6,6 +7,7 @@ import RelayCore
 import SyncCore
 import Testing
 import TimelineSources
+import UIKit
 
 @testable import Astrenza
 
@@ -16,13 +18,35 @@ struct AccountEmojiTests {
   private static let me = TestSigner(label: "account-emoji")
   private static let maker = TestSigner(label: "account-emoji-maker")
 
-  /// What is typed in Japanese is looked for in the file of the app, the rest among the English names.
   @Test func anEmojiIsFoundInBothLanguages() {
     let found = { EmojiPicker.found($0, among: EmojiLists(list: nil, sets: []), most: 140).map(\.content) }
-    #expect(found("ねこ").contains("🐱") && found("猫").contains("🐱"))
-    #expect(found("お祝い").first == "🎉" || found("お祝い").contains("🎉"))
-    #expect(found("rocket") == ["🚀"] && found("ロケット").contains("🚀"))
+    #expect(found("rocket").first == "🚀" && found("ロケット").first == "🚀" && found("fire").first == "🔥")
+    #expect(found("japan").first == "🇯🇵" && found("日本").first == "🇯🇵")
+    #expect(found("ねこ").prefix(2) == ["🐈", "🐱"] && found("猫").contains("🐱"))
+    #expect(found("party").prefix(2) == ["🥳", "🎉"] && found("お祝い").contains("🎉"))
     #expect(found("そんな絵文字はない").isEmpty)
+  }
+
+  /// The font of the lowest iOS has each as one picture: one that it does not know falls apart into its signs, beside
+  /// each other.
+  @Test func everyEmojiOfTheFileIsDrawn() throws {
+    let file = try #require(Bundle.main.url(forResource: "emoji", withExtension: "txt"))
+    let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").filter { !$0.hasPrefix("# ") }
+    let kinds = UnicodeEmoji.Kind.allCases.map(UnicodeEmoji.inApp.emoji)
+    #expect(kinds.allSatisfy { !$0.isEmpty })
+    let emoji = kinds.flatMap(\.self)
+    #expect(emoji.count == lines.count && Set(emoji).count == lines.count)
+    let font = UIFont.preferredFont(forTextStyle: .title1)
+    func width(of emoji: some StringProtocol) -> Double {
+      let text = NSAttributedString(string: String(emoji), attributes: [.font: font])
+      return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(text), nil, nil, nil)
+    }
+    // A few couples are two glyphs over each other, one for each person: counting would not do.
+    let one = width(of: "😀")
+    for line in lines {
+      let emoji = line.prefix { $0 != "\t" }
+      #expect(abs(width(of: emoji) - one) < 0.5, "\(emoji)")
+    }
   }
 
   @Test func theSetsTheListNamesAreAskedForOnce() async throws {

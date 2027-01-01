@@ -73,7 +73,7 @@ final class ComposerSuggestions {
       await book.readLists()
       Task { await book.open() }
     }
-    return EmojiPicker.found(name, among: book.lists, most: Self.maximumEmoji, namesOthers: name.count > 1)
+    return await EmojiPicker.find(name, among: book.lists, most: Self.maximumEmoji, namesOthers: name.count > 1)
   }
 
   private func opened() -> WritingSuggestions? {

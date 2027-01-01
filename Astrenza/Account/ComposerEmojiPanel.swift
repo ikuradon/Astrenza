@@ -72,72 +72,38 @@ private final class ComposerEmojiInput: UIInputView, UIInputViewAudioFeedback {
   var enableInputClicksWhenVisible: Bool { true }
 }
 
-/// The emoji used last, the account's own in their sets and common ones, and below them what a text cannot do without.
+/// The same emoji and the same index as in the sheet, and below them what a text cannot do without.
 private struct ComposerEmojiPanel: View {
   let model: ComposerModel
   let write: (String) -> Void
   let delete: () -> Void
   let close: () -> Void
-  /// Of the account that posts. What is tapped here must not move the others.
-  @State private var last: [ReactionEmoji] = []
-  @State private var pictures = AccountPictures()
-  @Environment(\.pictureRoute) private var route
+  @State private var board = EmojiBoardModel()
+  /// A phone held sideways has no room for two rows under the emoji.
+  @State private var isLow = false
 
   var body: some View {
+    let writer = model.writer
     VStack(spacing: 0) {
-      ScrollView {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 0)], alignment: .leading, spacing: 2) {
-          shelf(Text("Last used"), last)
-          ForEach(model.writer.emoji.lists.sections) { section in
-            shelf(section.title.map { Text(verbatim: $0) } ?? Text("Your emoji"), section.emoji)
-          }
-          shelf(Text("Common"), EmojiNames.common)
-        }
-        .padding(.horizontal, 8)
-        .padding(.bottom, 8)
+      EmojiGrid(model: board, emoji: writer.emoji, activity: writer.activity) { emoji in
+        UIDevice.current.playInputClick()
+        model.insert(emoji)
       }
       .accessibilityIdentifier("composer.panel")
-      keys
-    }
-    // As a keyboard, which has one size.
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    .task(id: model.writer.account) {
-      last = model.writer.activity.lastEmoji(16)
-      await model.writer.emoji.open()
-    }
-  }
-
-  @ViewBuilder private func shelf(_ title: Text, _ emoji: [ReactionEmoji]) -> some View {
-    if !emoji.isEmpty {
-      Section {
-        ForEach(emoji) { emoji in
-          key {
-            model.insert(emoji)
-          } label: {
-            ReactionGlyph(emoji: emoji, picturesReady: pictures.ready, pictures: pictures, isLarge: true)
-              .lineLimit(1)
-              .frame(maxWidth: .infinity, minHeight: 44)
-          }
-          .accessibilityLabel(emoji.spoken)
-          .accessibilityIdentifier("composer.panel.emoji")
-          .task(id: emoji) { load(emoji) }
-        }
-      } header: {
-        title
-          .font(.footnote.weight(.semibold))
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.leading, 8)
-          .padding(.top, 10)
-          .accessibilityAddTraits(.isHeader)
+      let layout = isLow ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+      layout {
+        EmojiIndex(model: board)
+        keys
       }
     }
-  }
-
-  private func load(_ emoji: ReactionEmoji) {
-    guard let picture = emoji.custom?.imageURL else { return }
-    pictures.load([picture], as: .emoji, by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
+    .disabled(model.isPosting)
+    // As a keyboard, which has one size.
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .onGeometryChange(for: Bool.self) {
+      $0.size.width > 500 && $0.size.height < 260
+    } action: {
+      isLow = $0
+    }
   }
 
   private var keys: some View {
@@ -154,6 +120,7 @@ private struct ComposerEmojiPanel: View {
           .frame(maxWidth: .infinity, minHeight: 44)
           .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
       }
+      .frame(width: isLow ? 88 : nil)
       .accessibilityIdentifier("composer.panel.space")
       wideKey(
         Text("Delete", comment: "The key that deletes the character before the cursor"), "delete.backward", delete
@@ -185,7 +152,6 @@ private struct ComposerEmojiPanel: View {
       label().contentShape(.rect)
     }
     .buttonStyle(EmojiKeyStyle())
-    .disabled(model.isPosting)
   }
 }
 

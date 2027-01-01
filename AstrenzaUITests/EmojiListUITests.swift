@@ -48,6 +48,11 @@ final class EmojiListUITests: XCTestCase {
   func testSetsAreAddedPutInOrderAndLeft() throws {
     let app = open()
     XCTAssertEqual(names(app), ["Synthetic sea", "nowhere"])
+    // Three pictures and one of the two sets of its list: nobody has the other.
+    let count = app.staticTexts["emoji.count"]
+    XCTAssertTrue(count.label.hasPrefix("1 set, 3 emoji, list of "), count.label)
+    XCTAssertTrue(app.staticTexts["emoji.notFound"].waitForExistence(timeout: 5))
+    XCTAssertEqual(app.staticTexts["emoji.notFound"].label, "1 set was not found")
     let missing = NSPredicate(format: "label CONTAINS 'Not found' AND label CONTAINS 'relay.example.com'")
     XCTAssertTrue(sets(app).matching(missing).firstMatch.waitForExistence(timeout: 5))
     attach(app, "emoji-sets")
@@ -125,6 +130,8 @@ final class EmojiListUITests: XCTestCase {
   @MainActor
   func testThePagesInJapanese() {
     let app = open(.inJapanese())
+    XCTAssertTrue(app.staticTexts["emoji.notFound"].waitForExistence(timeout: 5))
+    XCTAssertEqual(app.staticTexts["emoji.notFound"].label, "セット1件が見つかりません")
     sleep(1)
     attach(app, "emoji-sets-japanese")
     sets(app).firstMatch.tap()

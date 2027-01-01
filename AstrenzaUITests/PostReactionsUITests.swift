@@ -78,14 +78,8 @@ final class PostReactionsUITests: XCTestCase {
     app.buttons["reaction.add"].tap()
     let fish = app.buttons.matching(NSPredicate(format: "label == 'synthetic_fish'")).firstMatch
     XCTAssertTrue(app.buttons["emoji.close"].waitForExistence(timeout: 5))
-    let sheet = app.collectionViews.containing(.button, identifier: "emoji.choice").firstMatch
-    // Three pictures and one of the two sets of its list: nobody has the other.
-    let count = app.staticTexts["emoji.count"]
-    for _ in 0..<4 where !(count.exists && count.isHittable) { sheet.swipeUp(velocity: .slow) }
-    XCTAssertTrue(count.label.hasPrefix("1 set, 3 emoji, list of "), count.label)
-    XCTAssertEqual(app.staticTexts["emoji.notFound"].label, "1 set was not found")
-    attach(app, "reactions-count")
-    for _ in 0..<4 where !(fish.exists && fish.isHittable) { sheet.swipeUp() }
+    app.buttons.matching(identifier: "emoji.index.entry")["Synthetic sea"].tap()
+    XCTAssertTrue(fish.waitForExistence(timeout: 5))
     sleep(1)
     attach(app, "reactions-choose")
     fish.tap()
@@ -194,10 +188,8 @@ final class PostReactionsUITests: XCTestCase {
     XCTAssertTrue(large.buttons["emoji.close"].waitForExistence(timeout: 5))
     sleep(1)
     attach(large, "reactions-choose-large")
-    let missing = large.staticTexts["emoji.notFound"]
-    let sheet = large.collectionViews.containing(.button, identifier: "emoji.choice").firstMatch
-    for _ in 0..<8 where !(missing.exists && missing.isHittable) { sheet.swipeUp(velocity: .slow) }
-    XCTAssertTrue(missing.isHittable)
-    attach(large, "reactions-count-large")
+    large.descendants(matching: .any)["emoji.grid"].swipeUp()
+    sleep(1)
+    attach(large, "reactions-choose-large-below")
   }
 }

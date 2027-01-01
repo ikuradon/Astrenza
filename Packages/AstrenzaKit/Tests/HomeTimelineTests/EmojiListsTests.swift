@@ -83,22 +83,51 @@ struct EmojiListsTests {
     #expect(lists.matching("猫", most: 5).isEmpty && lists.matching("", most: 5).isEmpty)
   }
 
-  @Test func anEmojiIsFoundByTheWordsOfItsName() {
-    #expect(EmojiNames.matching("Party pop", most: 5).map(\.content) == ["🎉"])
-    #expect(EmojiNames.matching("red", most: 200).contains { $0.content == "🧧" })
-    #expect(EmojiNames.matching(" ", most: 5).isEmpty && EmojiNames.matching("cat", most: 3).count == 3)
-    #expect(EmojiNames.common.count == 21 && EmojiNames.common.first == .heart)
+  private static let unicode = UnicodeEmoji(
+    file: """
+      # smileys
+      🥳\tpartying face|birthday|party|red hat\tパーティーの顔|お祝い|顔
+      🥹\tface holding back tears|sad\t涙をこらえる顔|うれしい|顔
+      😸\tgrinning cat with smiling eyes|animal|cat\tにっこり笑う猫|ネコ|猫の顔
+      # animals
+      🐈\tcat|pet\tネコ|動物|猫
+      # food
+      🍣\tsushi|food\tすし|お寿司|寿司
+      # activities
+      🪅\tpiñata|party\tピニャータ
+      🎉\tparty popper|celebration\tクラッカー|お祝い
+      # symbols
+      #️⃣\tkeycap: #|keycap\t囲み数字: #|囲み数字
+      ♨️\thot springs|infrared\t温泉|湯気
+      # flags
+      🇯🇵\tJapan|flag: Japan|flag\t日本|旗: 日本|旗
+      no emoji\tword\t言葉
+      """)
+
+  @Test func theEmojiOfUnicodeStandInTheirKinds() {
+    #expect(Self.unicode.emoji(of: .smileys).map(\.content) == ["🥳", "🥹", "😸"])
+    #expect(Self.unicode.emoji(of: .symbols).map(\.content) == ["#️⃣", "♨️"])
+    #expect(Self.unicode.emoji(of: .flags).map(\.content) == ["🇯🇵"] && Self.unicode.emoji(of: .objects).isEmpty)
+    #expect(UnicodeEmoji.common.count == 21 && UnicodeEmoji.common.first == .heart)
   }
 
-  /// Before and after it was converted, and the emoji of just that name before those that have it in theirs.
+  /// Its own name counts before the words it is also known by, and a name that is just the word before a longer one.
+  @Test func anEmojiIsFoundByTheWordsOfItsName() {
+    func found(_ text: String) -> [String] { Self.unicode.matching(text, most: 5).map(\.content) }
+    #expect(found("Cat") == ["🐈", "😸"] && found("party") == ["🥳", "🎉", "🪅"])
+    #expect(found("japan") == ["🇯🇵"] && found("flag jap") == ["🇯🇵"] && found("key") == ["#️⃣"])
+    // Not within a word.
+    #expect(found("red") == ["🥳"] && found("tears face") == ["🥹"])
+    #expect(found("pinata") == ["🪅"] && found("Piñata") == ["🪅"])
+    #expect(found(" ").isEmpty && found("dog").isEmpty && Self.unicode.matching("cat", most: 1).count == 1)
+  }
+
+  /// Before and after it was converted.
   @Test func anEmojiIsFoundByItsJapaneseName() {
-    let names = JapaneseEmojiNames(
-      file: "🥹\t涙をこらえる顔|うれしい|顔\n😸\tにっこり笑う猫|ネコ|猫の顔\n🐈\tネコ|動物|猫\n🍣\tすし|お寿司|寿司\n")
-    #expect(names.matching("猫", most: 5).map(\.content) == ["🐈", "😸"])
-    #expect(names.matching("ねこ", most: 1).map(\.content) == ["😸"])
-    #expect(names.matching("寿司", most: 5).map(\.content) == ["🍣"] && names.matching("スシ", most: 5).count == 1)
-    #expect(names.matching("顔　うれしい", most: 5).map(\.content) == ["🥹"])
-    #expect(names.matching("　", most: 5).isEmpty && names.matching("犬", most: 5).isEmpty)
+    func found(_ text: String) -> [String] { Self.unicode.matching(text, most: 5).map(\.content) }
+    #expect(found("ねこ") == ["🐈", "😸"] && found("猫") == ["🐈", "😸"] && found("日本") == ["🇯🇵"])
+    #expect(found("寿司") == ["🍣"] && found("スシ") == ["🍣"] && found("顔　うれしい") == ["🥹"])
+    #expect(found("　").isEmpty && found("犬").isEmpty)
   }
 
   @Test func aPictureThatMayNotBeLoadedIsLeftOut() {

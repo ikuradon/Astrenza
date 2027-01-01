@@ -519,10 +519,9 @@ reaction under an opened post.
 - Under it what people did with it, as chips: **each emoji with the number of people who reacted with it**, custom ones
   as pictures (NIP-30), one's own marked, and beside them the reposts, the quotes and what it got in zaps.
   - A tap on an emoji reacts with the same one; a second tap takes back only that one.
-  - A plus opens a sheet with the emoji used last, common ones, the account's own custom ones (its emoji list, NIP-51
-    kind 10030, and the sets that names, kind 30030) and a search. Over the account's own it says how many sets and emoji
-    there are and from which day the list is ("2 sets, 40 emoji, list of 12/30/2026"), which tells whether this phone
-    has the version another app wrote, and how many sets were not found.
+  - A plus opens a sheet with all emoji: those used last, the account's own list (NIP-51 kind 10030) and its sets (kind
+    30030), each with its name, then the ordinary ones in nine kinds. An index at the bottom leads to each of them, and a
+    search finds them in English and Japanese.
   - A long press on a chip says who it was, and a tap on a name opens the profile. A tap on the reposts or the zaps
     lists everybody, one on the quotes the posts that quote it.
   - Where a custom emoji says which set it is from, the long press has "Emoji set of …" too, with the name of whoever
@@ -581,10 +580,19 @@ nobody anything; only the entry does.
 The number of quotes shows once one is known. One question for them goes out with the one for the reactions, when the post
 opens and at a pull. A muted or deleted quote does not count.
 
+The index has a sign for each kind and the first emoji of each own section, and marks where the list is. With more than
+six own sections a key at its end leads from these to the ordinary ones and back. Common emoji stand there until one row
+of others was used. When a set arrives, the row at the top stays. On mobile data an own section whose picture waits has
+the first letter of its name in the index.
+
+The ordinary emoji are those every iOS the app runs on can draw (Unicode 17). Skin tones and newer emoji are not
+offered; they can be typed.
+
 The search takes the English and Japanese names of emoji, the names of the account's custom ones, and any emoji typed
-there, flags and skin tones too. A Japanese name is found before it is converted where Unicode has it in kana, and by a
-part of it; emoji of just that name come first. Of the custom ones, those of just that name come first too, then those
-whose name begins with it.
+there, skin tones too. It puts an emoji's own name before the words it is also known by; flags are found by their
+country, families and professions have names too. A Japanese name is found before it is converted where Unicode has it in
+kana, and by a part of it; an English one without its accents, and by the beginning of a word in it. Of the custom ones,
+those of just that name come first, then those whose name begins with it. While something is searched there is no index.
 
 Each time the sheet opens the account's relays are asked whether the list is a newer one ("Relays and data"), since
 another app may have changed it a moment ago. A newer list shows as soon as it is there, and the sets it names are asked
@@ -1144,11 +1152,11 @@ The first thing after the first release. An account opened with an npub stays re
   first. A tap puts it in. Right after the sign of a name or a hashtag they are the people the account wrote to last and
   the hashtags it used last.
 - **All of that comes from this device.** No relay is asked for a word that is being written.
-- **The emoji button opens the sheet the reactions have**, with the same emoji: those used last, common ones, the account's
-  own, and a search. A custom one stands in the text as `:name:` and is posted with its picture (NIP-30).
-- **A long press on that button puts the emoji in the keyboard's place**, to write several in a row: those used last, the
-  account's own in their sets, common ones. Below them stand a space, delete, a new line and a key that brings the keyboard
-  back. The composer does not move when one takes the other's place.
+- **The emoji button opens the sheet the reactions have** ("Post detail"). A custom one stands in the text as `:name:` and
+  is posted with its picture (NIP-30).
+- **A long press on that button puts the same emoji with the same index in the keyboard's place**, to write several in a
+  row. Below them stand a space, delete, a new line and a key that brings the keyboard back. The composer does not move
+  when one takes the other's place.
 - **Selected letters can look otherwise**: bold, italic, handwriting, typewriter and others, for apps that show a post
   without such things. While Latin letters or digits are selected, "Aa" stands in the place of the number of characters.
   It opens a strip with the styles, each shown on the selected word itself, and "Normal" to go back. The strip says that
@@ -1213,8 +1221,8 @@ The first thing after the first release. An account opened with an npub stays re
 - A name in katakana is found by its hiragana, before it is converted. One in kanji is found once it is converted. A name
   with spaces is found by one of its words.
 - An emoji is looked for from the first letter after ":" among the account's own and from the second among all others, by
-  their English names. A ":" in a word, a time or an address begins none. Nothing is put around an emoji, as one can follow
-  another.
+  their English names and the words Unicode gives them. A ":" in a word, a time or an address begins none. Nothing is put
+  around an emoji, as one can follow another.
 - A `:name:` that is typed and not picked is a custom emoji when it is one of the account's own. When two picked ones have
   the same name, the second gets a number: a post has one picture for each name.
 - The sets the account's list of emoji names are asked for once a day while the app runs, and the list itself each time,
@@ -1222,7 +1230,8 @@ The first thing after the first release. An account opened with an npub stays re
   The relays learn nothing of the word.
 - The emoji in the keyboard's place are as high as the keyboard was last, and those of the account that posts. The ones
   used last are those the account reacted with, as in the sheet. They stay in their order while they are open. They go
-  when the writing goes on elsewhere, as in the line for the reason. VoiceOver has them as an action of the button.
+  when the writing goes on elsewhere, as in the line for the reason. VoiceOver has them as an action of the button. There
+  is no search among them. On a phone held sideways the index and the keys share one row.
 - With the Japanese kana keyboard the composer sinks a little when the keys come back for the first time, and stays
   there: the keyboard comes back without its empty row for candidates.
 - The styles are letters of their own in Unicode, so every app shows them. There are only those a muted word and the
@@ -1698,7 +1707,8 @@ The first thing after the first release. An account opened with an npub stays re
   - **The sets**, in the order of the list: the name, who made it, how many emoji it has and the first of them. A tap
     opens the set, with all its emoji and their names.
   - **"Single emoji"**, those the list names by themselves. Two of one name with different pictures are two.
-  - Above them how many there are and from which day the list is, as in the sheet to choose one.
+  - Above them how many there are and from which day the list is ("2 sets, 40 emoji, list of 12/30/2026"), which tells
+    whether this phone has the version another app wrote, and how many sets were not found.
 - **A set that was not found stands there too**, with the relays that were asked for it, and can be left like any other.
   So does one that its maker deleted.
 - A set is left with a swipe or with "Edit", which drags the sets into another order as well, or with "Remove set" on its

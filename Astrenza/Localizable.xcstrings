@@ -15737,17 +15737,6 @@
         }
       }
     },
-    "The search for an emoji knows its Japanese names from here." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "絵文字の検索で使う日本語の名前は、このデータから取っています。"
-          }
-        }
-      },
-      "comment" : "Licences, below Unicode CLDR"
-    },
     "The far side of the moon" : {
       "localizations" : {
         "ja" : {
@@ -18411,6 +18400,127 @@
           }
         }
       }
+    },
+    "Smileys & Emotion" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顔と気持ち"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "People & Body" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "人と体"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Animals & Nature" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動物と自然"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Food & Drink" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "食べ物と飲み物"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Activity" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "活動"
+          }
+        }
+      },
+      "comment" : "A kind of emoji: sports, games and festivities"
+    },
+    "Travel & Places" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旅行と場所"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Objects" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "物"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Symbols" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記号"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Flags" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旗"
+          }
+        }
+      },
+      "comment" : "A kind of emoji"
+    },
+    "Kinds of emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字の種類"
+          }
+        }
+      },
+      "comment" : "Read out for the strip that leads to each kind of emoji"
+    },
+    "The list of emoji and the names the search knows come from here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字の一覧と、検索で使う名前の出典です。"
+          }
+        }
+      },
+      "comment" : "Licences, below Unicode CLDR"
     }
   },
   "version" : "1.0"
