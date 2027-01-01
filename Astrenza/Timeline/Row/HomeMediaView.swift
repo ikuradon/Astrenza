@@ -65,6 +65,15 @@ struct HomeMediaView: View {
             .accessibilityLabel(item.spokenLabel)
             .saysPictureIsComing(tile.isComing, item.url, use)
             .accessibilityIdentifier("row.media")
+            .background {
+              if let address = item.pictureAddress, !isDrafted(address) {
+                PressAnchor(
+                  part: .picture(
+                    PressedPicture(
+                      address: address, item: viewer, post: post,
+                      waiting: waiting.contains(.image(address, use)) ? waiting : [])))
+              }
+            }
           }
         }
       }

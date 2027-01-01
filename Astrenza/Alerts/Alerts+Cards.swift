@@ -90,6 +90,7 @@ extension AppModel {
   /// Everything open over the tabs, whatever opened it. What the app has to say stays.
   private func closeSheets() {
     WebLinks.closePage()
+    PictureKeeper.shared.makeWay()
     sheets.close()
     removing = nil
     if isAdding { cancelAdding() }

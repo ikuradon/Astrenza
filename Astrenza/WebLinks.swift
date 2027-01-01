@@ -47,10 +47,12 @@ struct WebLinks {
   /// Over whatever is on the screen, a sheet too. Opened here and not by a view: a cell of the timeline has none of
   /// SwiftUI's environment, and a menu of UIKit's no view at all.
   private static func showPage(_ url: URL) {
+    if let window { PageWindow.show(url, over: window) }
+  }
+
+  /// The one the user is at.
+  static var window: UIWindow? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    guard let window = (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.keyWindow else {
-      return
-    }
-    PageWindow.show(url, over: window)
+    return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.keyWindow
   }
 }

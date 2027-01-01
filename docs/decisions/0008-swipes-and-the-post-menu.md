@@ -18,9 +18,10 @@ A long press that begins on one of the buttons under a post opens that button's 
 alone. The collection view asks the same method for it: a view without touches of its own behind the buttons (`PostBarAnchor`)
 says which place is under the finger, and what is lifted is a snapshot of it, as it is for a chip.
 
-One on somebody's picture or on a link's card works the same way: a view behind it (`PressAnchor`) says what it is. For a
-person and over the heart and the repost button the menu's `previewProvider` draws a card from the store. It asks no
-relay: a finger that rests is no question. The read begins with the press, since a preview keeps the size it opened with.
+One on somebody's picture, on a picture of the post or on a link's card works the same way: a view behind it
+(`PressAnchor`) says what it is. For a person and over the heart and the repost button the menu's `previewProvider`
+draws a card from the store. It asks no relay: a finger that rests is no question. The read begins with the press, since
+a preview keeps the size it opened with.
 
 Each of these menus carries what a tap on its card opens (`PressedCard`, the configuration's identifier), and the
 collection view's one commit method runs it. It opens something and never writes: what a tap on the heart, the repost

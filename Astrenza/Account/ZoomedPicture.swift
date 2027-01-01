@@ -53,6 +53,9 @@ final class PictureZoomView: UIScrollView, UIScrollViewDelegate {
     return pictureView.frame.isEmpty ? nil : convert(pictureView.frame, to: superview)
   }
 
+  /// What the picture's menu has, for VoiceOver.
+  var actions: [UIAccessibilityCustomAction] = [] { didSet { pictureView.accessibilityCustomActions = actions } }
+
   func show(_ picture: DecodedImage, label: String) {
     pictureView.image = UIImage(cgImage: picture.cgImage)
     pictureView.accessibilityLabel = label

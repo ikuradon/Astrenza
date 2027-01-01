@@ -7,7 +7,7 @@ the list and its cells actually have; this keeps any new gesture API in the app'
 The probe's passive finger observer and its pan recorder (a target on UIKit's pan, no recognizer of its own)
 are the only users, in `Astrenza/Timeline/Probe`, beside four of the app's own (decision 0008): the swipe on a post,
 one pan nothing waits for, and the menus of the post in the lists SwiftUI draws and of a message, which
-are screens of their own; and the full-screen viewer's drag, tap, double tap and the scrolling of its long alt text
+are screens of their own; and the full-screen viewer's drag, tap, double tap, menu and the scrolling of its long alt text
 (decision 0009), whose views lie over the tabs and hold no list. The composer, a sheet without a list, has strips that
 scroll sideways, changes its text through the text view (decision 0013) and is pulled to another height (decision 0016).
 The emoji to choose from and their index scroll in a sheet or in the keyboard's place, and the text of an event is a
@@ -40,6 +40,7 @@ CONVERSATION = os.path.join("Astrenza", "Messages", "ConversationView.swift")
 MESSAGE_ROW = os.path.join("Astrenza", "Messages", "MessageRow.swift")
 ZOOMED_PICTURE = os.path.join("Astrenza", "Account", "ZoomedPicture.swift")
 VIEWER_STAGE = os.path.join("Astrenza", "Account", "ViewerStage.swift")
+VIEWER_MENU = os.path.join("Astrenza", "Account", "ViewerStage+Menu.swift")
 VIEWER_ALT_TEXT = os.path.join("Astrenza", "Account", "ViewerAltText.swift")
 LIST_PULL = os.path.join("Astrenza", "Loading", "ListPull.swift")
 COMPOSER_TOOLS = os.path.join("Astrenza", "Account", "ComposerTools.swift")
@@ -73,6 +74,7 @@ ALLOWED = {
         r"UI(Pan|Tap)GestureRecognizer|UIGestureRecognizer(Delegate)?\b|addGestureRecognizer|"
         r"gestureRecognizerShouldBegin|panGestureRecognizer|require\(toFail|shouldBeRequiredToFail"
     ),
+    VIEWER_MENU: re.compile(r"addInteraction|UIContextMenuInteraction\b"),
     # In a sheet of its own, to select from (decision 0015).
     EVENT_TEXT: re.compile(r"\bUITextView\b"),
     VIEWER_ALT_TEXT: re.compile(r"\bScrollView\s*[({]|\.onTapGesture\b"),

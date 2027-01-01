@@ -38,6 +38,8 @@ final class ViewerPicture: UIView {
   /// Nothing brings the picture. Else it is on its way, or will be once the page is on the screen.
   private var isMissing: Bool
   private var loading: Task<Void, Never>?
+  /// Hears how the original went, or that there is no picture at all; nil: it is there.
+  var told: (OriginalProblem?) -> Void = { _ in }
   /// What the screen has at its edges, where no picture stands.
   var room = UIEdgeInsets.zero {
     didSet {
@@ -61,6 +63,9 @@ final class ViewerPicture: UIView {
     empty.accessibilityLabel = media.spokenLabel
     // As over a video.
     planet.tintColor = .white
+    if let address = media.pictureAddress {
+      zoom.actions = PostMenuItem.spokenActions(PostMenuItem.picture(address))
+    }
     for view in [still, empty, planet, zoom] { addSubview(view) }
     showThumbnail()
   }
@@ -78,14 +83,17 @@ final class ViewerPicture: UIView {
       if isOnScreen {
         if zoom.isHidden { stand(isMissing: landscape == nil && !Self.mayCome(media.url)) }
         loading = Task { [weak self, media, route, landscape, arrivals] in
+          var problem: OriginalProblem?
           if let landscape {
             if let large = await ImageCache.app.drawLargeLandscape(of: landscape), !Task.isCancelled {
               self?.show(large)
             }
           } else {
-            await Self.load(media.url, route, arrivals) { self?.show($0) }
+            problem = await Self.load(media.url, route, arrivals) { self?.show($0) }
           }
-          if !Task.isCancelled, let self, zoom.isHidden { stand(isMissing: true) }
+          guard !Task.isCancelled, let self else { return }
+          if zoom.isHidden { stand(isMissing: true) }
+          told(problem)
         }
       } else {
         zoom.makeWhole()
@@ -151,27 +159,39 @@ final class ViewerPicture: UIView {
   }
 
   /// The box's thumbnail of `url`, when memory does not hold it: through the app's picture cache, so through the
-  /// account's preview server or the public loader. Then the sharp picture, unless the thumbnail is as sharp.
+  /// account's preview server or the public loader. Then the sharp picture, unless the thumbnail is as sharp; why there is
+  /// none, if so.
   private static func load(
     _ url: String, _ route: PictureRoute?, _ arrivals: PictureArrivals, _ show: (DecodedImage) -> Void
-  ) async {
-    guard HomeTimelineSource.isLoadable(url), let images = ResolverDisplay.shared.images else { return }
+  ) async -> OriginalProblem? {
+    guard HomeTimelineSource.isLoadable(url), let images = ResolverDisplay.shared.images else { return nil }
     // Over both loads: the planet stands there until a picture does.
     let hears = arrivals.hears(of: url, .media)
     defer { hears(nil) }
     if images.image(url, .media) == nil {
       let arriving: ImageCache.Arriving = { if let part = $0 { hears(part) } }
-      switch await images.loadOutcome(url, .media, by: route, tapped: true, arriving: arriving) {
-      case .ready:
-        guard !Task.isCancelled, let thumbnail = images.image(url, .media) else { return }
-        show(thumbnail)
-      // The server failed, and its settings keep the lists from asking the site: the full screen always does.
-      case .failed where route?.settings.asksSite == false && route?.settings.server != nil: break
-      case .failed, .refused, .notCached: return
-      }
+      let outcome = await images.loadOutcome(url, .media, by: route, tapped: true, arriving: arriving)
+      if let thumbnail = images.image(url, .media), !Task.isCancelled { show(thumbnail) }
+      if leavesNoOriginal(outcome, route) { return .notLoaded }
     }
-    guard images.image(url, .media)?.isWhole != true, let image = await images.original(url), !Task.isCancelled
-    else { return }
-    show(image)
+    guard !Task.isCancelled, images.image(url, .media)?.isWhole != true else { return nil }
+    switch await LoadProgress.tell({ hears($0) }, of: { await images.original(url) }) {
+    case .ready(let image):
+      if !Task.isCancelled { show(image) }
+      return nil
+    case .failed: return .notLoaded
+    case .tooLarge: return .tooLarge
+    }
+  }
+
+  /// Whether asking the site for the original would be in vain after a thumbnail that ended so.
+  private static func leavesNoOriginal(_ outcome: ImageCache.Outcome, _ route: PictureRoute?) -> Bool {
+    switch outcome {
+    // What is refused may be too large for a list only.
+    case .ready, .refused: false
+    // The server failed, and its settings keep the lists from asking the site: the full screen always does.
+    case .failed: route?.settings.asksSite != false || route?.settings.server == nil
+    case .notCached: true
+    }
   }
 }

@@ -4,9 +4,9 @@ import TimelineSources
 import TimelineSpikeKit
 import UIKit
 
-/// A long press on a post opens its menu, and one on a button under it that button's (`PostMenu`); a picture of somebody
-/// and a link card have theirs (`+PressedPart`). UIKit's own menu for
-/// a list: its recognizers hold neither the list's pan nor a tap back.
+/// A long press on a post opens its menu, and one on a button under it that button's (`PostMenu`); somebody's picture, a
+/// picture of the post and a link card have theirs (`+PressedPart`). UIKit's own menu for a list: its recognizers hold
+/// neither the list's pan nor a tap back.
 extension CollectionTimelineController {
   func collectionView(
     _ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath

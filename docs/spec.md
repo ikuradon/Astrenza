@@ -358,6 +358,9 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - Next and previous go through all pictures and videos of the post too. Closing leaves the list as it was.
 - Through the user's own preview server the lists show small copies (see "Preview server"). Full screen then loads the
   picture itself from its own site.
+- Full screen takes an original of up to 20 MB, a list 8. When it is larger, a line over the picture says so, with a
+  button that opens its address in the browser. It comes once by itself, with the other buttons, and goes with them. When
+  the original does not come, the line says that, but only once a tap brings the buttons.
 - Someone without a picture, or whose picture cannot be loaded, has a planet for an avatar, the same one everywhere and
   always: [stellarid](https://github.com/ikuradon/stellarid) draws it from the public key. The app draws it itself and
   asks no server. While a picture is on its way the avatar is a plain colour, from the key too.
@@ -480,12 +483,12 @@ server sends it on to is not checked as for a picture; the app sends no cookies 
 ### Long press
 
 A long press lifts what the finger rests on off the list, as a card, and puts a short menu under it. It is the same in
-every timeline and in a post's detail: on a post, on a button under it, on somebody's picture, on a link's card and on a
-reaction under an opened post.
+every timeline and in a post's detail: on a post, on a button under it, on somebody's picture, on a picture in a post, on
+a link's card and on a reaction under an opened post.
 
-**A tap on the card opens what it shows:** a post its page, a person their profile, a link its page, the names over the
-heart or the repost button and a reaction the list of everybody. It never writes anything: a tap on a lifted heart does
-not react. What is open already, and a button that lifts without names, only closes.
+**A tap on the card opens what it shows:** a post its page, a person their profile, a link its page, a picture the full
+screen, the names over the heart or the repost button and a reaction the list of everybody. It never writes anything: a
+tap on a lifted heart does not react. What is open already, and a button that lifts without names, only closes.
 
 - **On somebody's picture** a small card of them opens: their banner, picture, name and address, up to four lines of
   their biography, whether they follow the account, how many people they follow and how many posts of them there are. A
@@ -497,6 +500,10 @@ not react. What is open already, and a button that lifts without names, only clo
   button: for the heart a line for each of the three emoji used most and how many others there are, each with up to
   four people and the number of the rest. With nobody known there, the button lifts as every other does.
 - **On a link's card**: Open link, Copy link and Share.
+- **On a picture of a post**, in a row and in full screen: Copy, Save to Photos, Save to Files, Copy address and Share.
+  What is kept is always the original, byte for byte as its own site has it, never the preview server's small copy. It is
+  loaded at the tap, when the device does not have it yet, and nobody but the picture's site is asked. A small plate says
+  that it loads, with how much is there and a button that ends it, then that it was copied or saved, or why not.
 - **Nothing is asked of a relay for a long press.** What a card says is what the device has at that moment; only the
   pictures on it are loaded, the usual way.
 
@@ -514,6 +521,11 @@ not react. What is open already, and a button that lifts without names, only clo
 - People the account mutes are left out of the card over the heart and the repost button, as out of every list of
   people.
 - A link with a card has the entries of "Links" in the post's own menu as before.
+- A picture is kept up to 20 MB. iOS is asked for leave to add to Photos at the first "Save to Photos", and for nothing
+  else: the app never sees what is in there. Without it the plate leads to the Settings app, and nothing is loaded.
+- A file is called what the picture's address calls it, without the signs a file's name cannot have.
+- A video, a landscape the app drew and a picture of a post that is still being written have no such menu. In full screen
+  VoiceOver has its entries as actions of the picture.
 - A picture that is not the one of a post's row (in a quote, in a sheet, on a profile's own page) has no card.
 - In what the search finds, on the page of all pinned posts and in the list of quotes, a long press anywhere on a post
   lifts the whole post, with its whole menu: iOS gives a row of those lists one menu only. With another account on the

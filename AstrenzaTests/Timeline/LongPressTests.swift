@@ -121,6 +121,23 @@ struct LongPressTests {
     #expect(try list.press(.link("https://example.com/a"), in: list.post).open != nil)
   }
 
+  /// A picture has a menu of its own, without an account too, and a tap on it opens it as one on its box does. A video has
+  /// its post's.
+  @Test func aPictureOffersToBeKept() throws {
+    let (photo, video) = ("https://media.example.com/a.jpg", "https://media.example.com/b.mp4")
+    let list = PressedList("\(photo) \(video)")
+    defer { list.tearDown() }
+    var opened: [MediaViewerItem] = []
+    list.controller.openMedia = TimelineOpenMedia { opened.append($0) }
+    #expect(
+      titles(PostMenuItem.picture(photo)) == [["Copy", "Save to Photos", "Save to Files"], ["Copy address", "Share"]])
+    let menu = try list.menu(where: \.isPicture, in: list.post)
+    #expect((menu.identifier as? PressedCard)?.radius == HomeMediaView.cornerRadius)
+    try list.tapCard(of: menu)
+    #expect(opened.map(\.shown.url) == [photo] && opened.first?.media.map(\.url) == [photo, video])
+    #expect(try list.parts(in: list.post).filter(\.isPicture).count == 1)
+  }
+
   private static func heart(in cell: UICollectionViewCell) throws -> CGPoint {
     let bar = try #require(PostBarAnchorView.find(in: cell.contentView))
     let heart = bar.symbolFrame(of: .react)
@@ -132,11 +149,12 @@ struct LongPressTests {
 @MainActor
 private struct PressedList {
   let bob = HomeFixtures.key(2)
-  let post = HomeFixtures.event(HomeFixtures.key(1), 200, content: "see https://example.com/a")
+  let post: Event
   let repost: Event
   private let simulation: ContainerSimulation
 
-  init() {
+  init(_ content: String = "see https://example.com/a") {
+    post = HomeFixtures.event(HomeFixtures.key(1), 200, content: content)
     repost = HomeFixtures.event(bob, 300, kind: 6, tags: [["e", post.id.hex], ["p", post.pubkey.hex]])
     let home = HomeTimelineSource(authors: [post.pubkey, bob])
     home.start([repost, post], cut: true)
@@ -161,11 +179,21 @@ private struct PressedList {
   }
 
   func menu(of part: PressedPart, in row: Event) throws -> UIContextMenuConfiguration {
+    try menu(where: { $0.isSame(as: part) }, in: row)
+  }
+
+  func menu(where isMeant: (PressedPart) -> Bool, in row: Event) throws -> UIContextMenuConfiguration {
     try menu(
       at: { cell in
-        let anchor = try #require(Self.anchors(in: cell).first { $0.part?.isSame(as: part) == true })
+        let anchor = try #require(Self.anchors(in: cell).first { $0.part.map(isMeant) == true })
         return anchor.convert(CGPoint(x: anchor.bounds.midX, y: anchor.bounds.midY), to: cell)
       }, in: row)
+  }
+
+  func parts(in row: Event) throws -> [PressedPart] {
+    let index = try #require(controller.indexByID[HomeTimelineSource.rowID(row.id)])
+    let cell = try #require(simulation.collectionView.cellForItem(at: IndexPath(item: index, section: 0)))
+    return Self.anchors(in: cell).compactMap(\.part)
   }
 
   func press(_ part: PressedPart, in row: Event) throws -> PressedCard {
@@ -194,6 +222,8 @@ private final class Committed: NSObject, UIContextMenuInteractionCommitAnimating
 }
 
 extension PressedPart {
+  fileprivate var isPicture: Bool { if case .picture = self { true } else { false } }
+
   fileprivate func isSame(as other: PressedPart) -> Bool {
     switch (self, other) {
     case (.person(let one), .person(let other)): one.key == other.key

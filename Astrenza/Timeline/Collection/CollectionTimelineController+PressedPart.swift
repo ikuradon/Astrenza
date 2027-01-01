@@ -2,19 +2,21 @@ import NostrKit
 import TimelineSources
 import UIKit
 
-/// A long press on somebody's picture lifts a card of them off the list, and one on a link card that card, each with a
-/// short menu (docs/spec.md, "Long press"). Every menu of the list says what a tap on its card opens (`PressedCard`).
+/// A long press on somebody's picture lifts a card of them off the list, and one on a link card or a picture of a post
+/// that one, each with a short menu (docs/spec.md, "Long press"). Every menu of the list says what a tap on its card
+/// opens (`PressedCard`).
 extension CollectionTimelineController {
   func pressedPartMenu(
     at point: CGPoint, of cell: UICollectionViewCell, in list: UICollectionView
   ) -> UIContextMenuConfiguration? {
     let content = cell.contentView
-    guard let writer, let anchor = PressAnchorView.find(at: list.convert(point, to: content), in: content),
-      let part = anchor.part
+    guard let anchor = PressAnchorView.find(at: list.convert(point, to: content), in: content), let part = anchor.part
     else { return nil }
     let frame = anchor.convert(anchor.bounds, to: cell)
     switch part {
+    case .picture(let picture): return menu(of: picture, in: frame)
     case .person(let person):
+      guard let writer else { return nil }
       // Read while the finger still rests: the card has its size when it opens.
       let reading = writer.glance(at: person.key).begin()
       return UIContextMenuConfiguration(
@@ -24,12 +26,25 @@ extension CollectionTimelineController {
           PostMenuItem.menu(PersonMenu.card(of: person, writer: writer) { self?.openAuthor.handler($0) })
         })
     case .link(let url):
-      guard let page = TextLink.page(at: url) else { return nil }
+      guard let writer, let page = TextLink.page(at: url) else { return nil }
       let groups = PostMenuItem.linkCard(page, label: url, writer: writer)
       return UIContextMenuConfiguration(
         identifier: PressedCard(frame: frame, radius: 8) { WebLinks.open(page) },
         actionProvider: { _ in PostMenuItem.menu(groups) })
     }
+  }
+
+  /// A tap on the lifted picture does what one on its box does.
+  private func menu(of picture: PressedPicture, in frame: CGRect) -> UIContextMenuConfiguration {
+    let card = PressedCard(frame: frame, radius: HomeMediaView.cornerRadius) { [weak self] in
+      guard picture.waiting.isEmpty else {
+        for job in picture.waiting { self?.source.perform(.load(job)) }
+        return
+      }
+      self?.pictureTapped(picture.item.knowing(picture.post))
+    }
+    return UIContextMenuConfiguration(
+      identifier: card, actionProvider: { _ in PostMenuItem.menu(PostMenuItem.picture(picture.address)) })
   }
 
   /// The menu of a button under a post. Over the heart's and the repost button's stands who did it, when somebody did.

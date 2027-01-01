@@ -17,6 +17,12 @@ extension PublicImageLoader {
       userAgent: RelayPoolConfiguration(seed: 0).userAgent, meter: DataUseMeter.app.of(.pictures)))
 }
 
+extension PublicHTTPSLoader {
+  /// For a picture the user asked for: a large one over a slow line takes longer than a list waits.
+  fileprivate static let originals = PublicHTTPSLoader(
+    userAgent: RelayPoolConfiguration(seed: 0).userAgent, bodyTimeout: 50, meter: DataUseMeter.app.of(.pictures))
+}
+
 extension EnvironmentValues {
   /// Where views load images from untrusted URLs; tests and previews can put another loader here.
   @Entry var publicImages: PublicImageLoader = .app
@@ -167,7 +173,7 @@ extension ImageCache {
 
   /// The app's picture cache, over the app's one image loader.
   static let app = ImageCache.standard(
-    loader: PublicImageLoader.app.loader, pixelSizes: appPixelSizes,
+    loaders: (PublicImageLoader.app.loader, .originals), pixelSizes: appPixelSizes,
     // From the start: the first picture written would trim the others to a smaller limit.
     limits: StorageLimits.stored(in: .standard).pictures, ended: tellDisplay,
     arriving: { PictureArrivals.shared.hears(of: $0, $1) })
