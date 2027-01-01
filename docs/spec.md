@@ -591,8 +591,9 @@ opens and at a pull. A muted or deleted quote does not count.
 
 The index has a sign for each kind and the first emoji of each own section, and marks where the list is. With more than
 six own sections a key at its end leads from these to the ordinary ones and back. Common emoji stand there until one row
-of others was used. When a set arrives, the row at the top stays. On mobile data an own section whose picture waits has
-the first letter of its name in the index.
+of others was used. When a set arrives, the row at the top stays. It can move what stands below that row, so a tap in
+the half second after it picks nothing: it was meant for the emoji that stood there before. On mobile data an own section
+whose picture waits has the first letter of its name in the index.
 
 The ordinary emoji are those every iOS the app runs on can draw (Unicode 17). Skin tones and newer emoji are not
 offered; they can be typed.

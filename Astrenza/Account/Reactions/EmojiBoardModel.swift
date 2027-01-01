@@ -56,6 +56,11 @@ final class EmojiBoardModel {
   /// A set came while the list moved.
   @ObservationIgnored private var isBehind = false
 
+  /// When a set that came last moved rows that are looked at.
+  @ObservationIgnored private var shifted: ContinuousClock.Instant?
+
+  /// As many rows as the tallest phone shows.
+  private static let mostShown = 24
   /// Two rows of a wide phone held sideways.
   private static let mostUsed = 60
   private static let top = "top"
@@ -161,6 +166,7 @@ final class EmojiBoardModel {
       case .section: CGFloat(new.firstRow(of: section) ?? 0) * rowHeight
       case .row: self.offset + CGFloat(rowsAdded(by: new)) * rowHeight
       }
+    if place == .row, movesRows(new) { shifted = .now }
     board = new
     if found == nil { index = entries }
     if offset != self.offset { position.scrollTo(y: offset) }
@@ -173,6 +179,18 @@ final class EmojiBoardModel {
     guard offset > 0, board.rows.indices.contains(row) else { return 0 }
     let id = board.rows[row].id
     return (new.row(withID: id) ?? new.firstRow(of: id.section) ?? row) - row
+  }
+
+  /// A set comes in between rows that are looked at, as at the top, where nothing above can make room for it.
+  private func movesRows(_ new: EmojiBoard) -> Bool {
+    let row = max(0, row(at: offset))
+    let shown = board.rows.dropFirst(row).prefix(Self.mostShown)
+    return zip(shown, new.rows.dropFirst(row + rowsAdded(by: new))).contains { $0.id != $1.id }
+  }
+
+  /// Not right after rows moved that are looked at: a tap that was on its way then would pick what stands there now.
+  func takesTaps(at now: ContinuousClock.Instant = .now) -> Bool {
+    shifted.map { $0.duration(to: now) > .milliseconds(500) } ?? true
   }
 
   // MARK: Where it is

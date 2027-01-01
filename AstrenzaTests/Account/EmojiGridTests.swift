@@ -73,6 +73,25 @@ struct EmojiGridTests {
     #expect(model.current == "flags")
   }
 
+  /// At the top a set that comes moves what is under it down: a tap that was on its way would pick what stands there now.
+  @Test func aTapPicksNothingRightAfterASetMovedTheRows() async throws {
+    let sets = (0..<3).map(Self.set)
+    func lists(_ sets: [Event]) -> EmojiLists { EmojiLists(list: Self.list(of: sets, at: 1), sets: sets) }
+    let model = EmojiBoardModel()
+    model.fit(into: 380, .large)
+    model.show(lists([sets[0]]))
+    await model.readUnicode()
+    model.jump(to: "flags")
+    let flags = try #require(model.board.firstRow(of: "flags"))
+    model.show(lists([sets[1], sets[0]]))
+    #expect(model.board.firstRow(of: "flags") != flags)
+    #expect(model.takesTaps(), "what is looked at stayed where it was")
+
+    model.jump(to: "top")
+    model.show(lists([sets[2], sets[1], sets[0]]))
+    #expect(!model.takesTaps() && model.takesTaps(at: .now + .seconds(1)))
+  }
+
   private static func scrollView(in view: UIView) -> UIScrollView? {
     (view as? UIScrollView) ?? view.subviews.lazy.compactMap(scrollView).first
   }

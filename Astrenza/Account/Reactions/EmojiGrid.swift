@@ -33,8 +33,8 @@ struct EmojiGrid: View {
               EmojiHeading(title: title).accessibilityFocused($heading, equals: row.id.section)
             case .emoji(let emoji):
               EmojiRow(
-                emoji: emoji, columns: model.board.columns, account: self.emoji, activity: activity, post: post,
-                pictures: pictures, pick: pick)
+                board: model, emoji: emoji, columns: model.board.columns, account: self.emoji, activity: activity,
+                post: post, pictures: pictures, pick: pick)
             }
           }
           .frame(height: model.rowHeight)
@@ -99,6 +99,8 @@ private struct EmojiHeading: View {
 /// Emoji beside each other. A view of its own, so that a picture that comes draws those again that are on the screen, and
 /// not a list of thousands.
 private struct EmojiRow: View {
+  /// Asked at a tap alone.
+  let board: EmojiBoardModel
   let emoji: [ReactionEmoji]
   let columns: Int
   let account: AccountEmoji
@@ -114,7 +116,7 @@ private struct EmojiRow: View {
       ForEach(emoji) { emoji in
         let isGiven = given.contains(emoji)
         Button {
-          pick(emoji)
+          if board.takesTaps() { pick(emoji) }
         } label: {
           ReactionGlyph(emoji: emoji, picturesReady: pictures.ready, pictures: pictures, isLarge: true)
             .lineLimit(1)
