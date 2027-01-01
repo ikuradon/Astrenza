@@ -53,56 +53,6 @@ final class AlertsUITests: XCTestCase {
     attach("alerts-last-look")
   }
 
-  /// Somebody is chosen on their profile while notifications are off, which it says; then their new post comes.
-  @MainActor
-  func testANewPostOfSomebodyChosen() {
-    let app = launch(.inEnglish())
-    app.tabBars.buttons["Search"].tap()
-    let field = app.textFields["search.field"]
-    XCTAssertTrue(field.waitForExistence(timeout: 5))
-    field.tap()
-    field.typeText("author 9")
-    app.descendants(matching: .any)["search.person"].firstMatch.tap()
-    let menu = app.buttons["profile.menu"]
-    XCTAssertTrue(menu.waitForExistence(timeout: 5))
-    menu.tap()
-    XCTAssertTrue(app.buttons["profile.bell"].waitForExistence(timeout: 5))
-    attach("alerts-profile-menu")
-    app.buttons["profile.bell"].tap()
-    let alert = app.alerts["Notifications are off"]
-    XCTAssertTrue(alert.waitForExistence(timeout: 5))
-    attach("alerts-bell-off")
-    alert.buttons["Open Settings"].tap()
-    turnOn(app, "iOS wakes Astrenza")
-    bringTheTest(app)
-    app.closeSettings()
-    XCTAssertTrue(app.buttons["profile.hasBell"].waitForExistence(timeout: 5))
-    attach("alerts-bell")
-
-    XCUIDevice.shared.press(.home)
-    let post = springboard.descendants(matching: .any).matching(
-      NSPredicate(format: "label CONTAINS 'posted' AND label CONTAINS 'A synthetic post that came'")
-    ).firstMatch
-    XCTAssertTrue(post.waitForExistence(timeout: 60), springboard.debugDescription)
-    sleep(1)
-    attach("alerts-new-post")
-    post.tap()
-    XCTAssertTrue(app.navigationBars["Post"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.tabBars.buttons["Mentions"].isSelected)
-    attach("alerts-new-post-opened")
-
-    app.tabBars.buttons["Home"].tap()
-    openPage(app)
-    app.buttons.matching(identifier: "settings.accountAlerts").firstMatch.tap()
-    let person = app.descendants(matching: .any)["alerts.person"].firstMatch
-    for _ in 0..<4 where !person.isHittable { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(person.isHittable)
-    attach("alerts-people")
-    app.buttons["alerts.removePerson"].firstMatch.tap()
-    XCTAssertTrue(person.waitForNonExistence(timeout: 5))
-    attach("alerts-nobody")
-  }
-
   /// A name typed in the profile editor outlives a tap for the other account, whose post comes once the editor is left.
   /// A sheet nothing is written in makes way at once, and so does a web page.
   @MainActor

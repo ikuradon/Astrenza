@@ -88,40 +88,6 @@ final class ComposerAccountUITests: XCTestCase {
     XCTAssertEqual(text.value as? String, "Some words and more")
   }
 
-  /// The plus stands in the row on the keyboard, and the avatar has only the line of the thread under it. The draft comes
-  /// back with the account it was left with.
-  @MainActor
-  func testAThreadIsWrittenFromAnotherAccount() {
-    let app = XCUIApplication.inEnglish()
-    let text = compose(app)
-    let plus = app.buttons["composer.addPost"]
-    XCTAssertTrue(plus.exists && !plus.isEnabled)
-    XCTAssertGreaterThan(plus.frame.minX, app.buttons["composer.hashtag"].frame.maxX)
-    text.typeText("One")
-    let pill = app.buttons["composer.account"]
-    pill.tap()
-    app.buttons["Second Example"].tap()
-    XCTAssertTrue(pill.waits(forValue: "Second Example"))
-    plus.tap()
-    XCTAssertTrue(app.navigationBars["Post 2 of 2"].waitForExistence(timeout: 5))
-    text.typeText("Two")
-    app.buttons["composer.previousPost"].tap()
-    XCTAssertTrue(app.navigationBars["Post 1 of 2"].waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "account-thread")
-    app.buttons["composer.cancel"].tap()
-    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
-    let again = open(app)
-    XCTAssertTrue(pill.waits(forValue: "Second Example"))
-    XCTAssertEqual(again.value as? String, "Two")
-    app.buttons["composer.post"].tap()
-    XCTAssertTrue(text.waitForNonExistence(timeout: 10))
-    XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2))
-    // The next one begins with the account shown.
-    XCTAssertEqual(open(app).value as? String, "")
-    XCTAssertNotEqual(pill.value as? String, "Second Example")
-  }
-
   @MainActor
   func testThePillFitsEverywhere() {
     XCUIDevice.shared.appearance = .dark

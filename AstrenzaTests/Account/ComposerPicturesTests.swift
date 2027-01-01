@@ -137,6 +137,24 @@ struct ComposerPicturesTests {
     #expect(model.isPosted)
   }
 
+  /// The share that went up is of all the pictures of the post, by their sizes: half of the first of two.
+  @Test func anUploadSaysHowMuchOfAllItsPicturesWentUp() async throws {
+    let writer = try await writer()
+    let model = await open(writer)
+    await model.addPictures(Self.picks(1, 2))
+    let files = try writer.pictures().files
+    let sizes = model.pictures.items.compactMap { files.size(of: $0, at: .newPost).map(Double.init) }
+    try #require(sizes.count == 2)
+    server.setSilent(true)
+    let posting = Task { await model.post() }
+    await eventually { model.pictures.sent != nil }
+    #expect(model.pictures.uploading == 1)
+    let sent = try #require(model.pictures.sent)
+    #expect(abs(sent - sizes[0] / 2 / (sizes[0] + sizes[1])) < 0.001)
+    model.pictures.stopUpload()
+    await posting.value
+  }
+
   /// Neither on this device nor on the relays: the user is asked, and nothing is sent anywhere.
   @Test func withoutAServerTheUserIsAskedOnce() async throws {
     let writer = try await writer(naming: nil)
@@ -226,6 +244,21 @@ struct ComposerPicturesTests {
     model.pictures.remove(first)
     #expect(await open(writer).pictures.items == model.pictures.items)
     #expect(throws: (any Error).self) { try writer.pictures().files.file(of: first, at: .newPost) }
+  }
+
+  /// A fifth one is refused and the four stay; those left when the composer closes are there when it opens again.
+  @Test func aPostTakesFourPicturesAndItsDraftKeepsThem() async throws {
+    let writer = try await writer()
+    let model = await open(writer)
+    await model.addPictures(Self.picks(1, 2, 3, 4, 5))
+    let four = model.pictures.items
+    #expect(model.problem == .tooManyPictures && four.count == 4)
+    #expect(model.pictures.room(in: model.draft.id) == 0)
+    await model.addPictures(Self.picks(5))
+    #expect(model.problem == .tooManyPictures && model.pictures.items == four)
+    model.pictures.remove(try #require(four.first))
+    model.close()
+    #expect(await open(writer).pictures.items == Array(four.dropFirst()))
   }
 
   /// One account's drafts and server never show in another's composer.

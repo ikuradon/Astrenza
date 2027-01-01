@@ -81,62 +81,6 @@ final class ListsUITests: XCTestCase {
     attach(app, "lists-newer-name")
   }
 
-  /// One from a list, chosen in the form, and one from a relay with a hashtag, first as fields and then as text.
-  @MainActor
-  func testAListAndAFilterAreChosenInTheForm() {
-    var app = launch("account", "fresh")
-    openForm(app)
-    choose("A list of people", in: app)
-    let own = app.buttons.matching(NSPredicate(format: "identifier == 'timelines.list.own'"))
-    XCTAssertTrue(own.firstMatch.waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["timelines.save"].isEnabled)
-    own.containing(NSPredicate(format: "label CONTAINS 'starter pack'")).firstMatch.tap()
-    attach(app, "lists-form")
-    app.buttons["timelines.save"].tap()
-
-    tap("timelines.add", in: app)
-    choose("Relays or a filter", in: app)
-    attach(app, "filter-form-new")
-    XCTAssertFalse(app.buttons["timelines.save"].isEnabled, "it would be anybody's posts on no relay in particular")
-    type("https://example.com", into: "timelines.filter.relay", in: app)
-    XCTAssertTrue(app.staticTexts["timelines.filter.relay.problem"].waitForExistence(timeout: 5))
-    attach(app, "filter-relay-refused")
-    let relay = app.textFields["timelines.filter.relay"]
-    relay.tap()
-    relay.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 30) + "wss://relay.example.com\n")
-    XCTAssertTrue(app.staticTexts["wss://relay.example.com"].waitForExistence(timeout: 5))
-    type("synthetic", into: "timelines.filter.hashtags", in: app)
-    attach(app, "filter-form")
-    let asText = app.switches["timelines.filter.asText"]
-    uncover(asText, in: app)
-    asText.switches.firstMatch.tap()
-    let text = app.descendants(matching: .any)["timelines.filter.text"].firstMatch
-    XCTAssertTrue(text.waitForExistence(timeout: 5))
-    XCTAssertEqual(text.value as? String, ##"{"kinds":[1,6],"#t":["synthetic"]}"##)
-    attach(app, "filter-text")
-    app.buttons["timelines.save"].tap()
-    XCTAssertTrue(app.textFields["timelines.name"].firstMatch.waitForExistence(timeout: 5))
-    attach(app, "filter-timelines")
-    app.buttons["timelines.done"].tap()
-    app.buttons["home.timeline"].tap()
-    tap("relay.example.com · #synthetic", in: app)
-    XCTAssertTrue(post("Tagged note 19", in: app).waitForExistence(timeout: 5))
-    XCTAssertTrue(post("Synthetic note", in: app).waitForNonExistence(timeout: 5))
-    attach(app, "filter-timeline")
-    app.terminate()
-
-    app = launch("account", "kept", size: "UICTContentSizeCategoryAccessibilityXL", appearance: .dark)
-    XCTAssertTrue(post("Tagged note", in: app).waitForExistence(timeout: 10))
-    editTimelines(app)
-    let change = app.buttons.matching(identifier: "timelines.change").element(boundBy: 1)
-    reach(change, in: app)
-    change.tap()
-    XCTAssertTrue(app.staticTexts["wss://relay.example.com"].waitForExistence(timeout: 5))
-    attach(app, "filter-form-large-dark")
-    reach(app.switches["timelines.filter.reposts"], in: app)
-    attach(app, "filter-form-end-large-dark")
-  }
-
   // MARK: Steps
 
   @MainActor

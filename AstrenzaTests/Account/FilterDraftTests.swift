@@ -86,7 +86,7 @@ struct FilterDraftTests {
     #expect(added.refusal == nil && added.left.isEmpty)
     #expect(draft.relays == [Self.relay] && draft.filter?.relays == [Self.relay])
     let index = BootstrapRelays.indexes[0].string
-    for refused in ["wss://relay.example.com", "wss" + "://127.0.0.1", index, "nsec1qqqq"] {
+    for refused in ["wss://relay.example.com", "https://example.com", "wss" + "://127.0.0.1", index, "nsec1qqqq"] {
       let answer = draft.addRelay(refused)
       #expect(answer.refusal != nil && answer.left == refused)
     }

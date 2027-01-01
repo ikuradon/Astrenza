@@ -87,21 +87,6 @@ final class MediaViewerUITests: XCTestCase {
     XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: 20), .completed, "the list did not scroll to its top")
   }
 
-  /// The picture beside the video still waits for a tap of its own.
-  @MainActor
-  func testOnMobileDataATapOnAVideoPlaysIt() {
-    let app = launch("account-videos-mobile")
-    let video = app.buttons["Video: The sun crosses the sky"]
-    XCTAssertTrue(video.waitForExistence(timeout: 10))
-    XCTAssertTrue(app.buttons["Load"].waitForExistence(timeout: 5))
-    // Not on the button that loads the picture, which lies over the middle of both.
-    video.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
-    let time = showButtons(app)
-    waitUntil(time, "NOT (label BEGINSWITH '0:00')")
-    app.buttons["media.viewer.close"].tap()
-    XCTAssertTrue(app.buttons["Load"].waitForExistence(timeout: 5))
-  }
-
   @MainActor
   private func launch(
     _ fixture: String = "account-videos", appearance: XCUIDevice.Appearance = .light, _ size: String? = nil

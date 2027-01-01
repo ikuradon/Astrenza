@@ -2,7 +2,10 @@ import CoreGraphics
 import HomeTimeline
 import NostrKit
 import Store
+import SwiftUI
 import Testing
+import TimelineRows
+import UIKit
 
 @testable import Astrenza
 @testable import TimelineSources
@@ -228,5 +231,74 @@ struct PostMenuTests {
     #expect(!PostTranslation.isOffered(for: english, to: ["ja-JP", "en-GB"]))
     #expect(PostTranslation.isOffered(for: japanese, to: ["en-US"]))
     #expect(!PostTranslation.isOffered(for: number, to: ["ja-JP"]))
+  }
+}
+
+/// The buttons as the rows draw them.
+extension PostMenuTests {
+  /// Whoever wrote it, whoever reposted it, zapped or not, in a list and opened, at every text size: only the zap may
+  /// be missing, and its place stays empty.
+  @Test(.hangCap, arguments: [DynamicTypeSize.large, .accessibility3, .accessibility5])
+  func everyPostHasItsButtonsAtTheSamePlaces(size: DynamicTypeSize) async throws {
+    let (bob, me) = (HomeFixtures.key(2), HomeFixtures.key(9))
+    let profiles = [alice, me].map {
+      HomeFixtures.event($0, 50, kind: 0, content: #"{"name":"Somebody","lud16":"somebody@example.com"}"#)
+    }
+    let (hers, other, own) = (HomeFixtures.event(alice, 100), HomeFixtures.event(bob, 99), HomeFixtures.event(me, 98))
+    let reposted = HomeFixtures.event(alice, 90)
+    let repost = HomeFixtures.event(bob, 101, kind: 6, tags: [["e", reposted.id.hex], ["p", alice.hex]])
+    var home = HomeMaterializer(authors: [alice, bob, me])
+    _ = home.start([repost, hers, other, own], context: profiles + [reposted], cut: false)
+    let (zapped, unknown) = (try #require(home.post(hers.id)), try #require(home.post(other.id)))
+    let (mine, passedOn) = (try #require(home.post(own.id)), try #require(home.post(repost.id)))
+    #expect(passedOn.repostedPost?.id == reposted.id)
+    let place = PostThreadPlace(entry: PostThread.Entry(id: zapped.id), post: zapped)
+    let rows: KeyValuePairs<String, TimelineRowContent> = [
+      "a post": .post(zapped), "a post by nobody known": .post(unknown), "the account's own": .post(mine),
+      "a repost": .post(passedOn), "the opened post": .thread(.opened(place, isReply: false, .whole)),
+    ]
+    let writer = menu(zapped).writer
+    var first: CGRect?
+    for (name, content) in rows {
+      let bar = try await Self.buttons(of: content, writer: writer, size: size)
+      let expected = first ?? bar.frame
+      first = expected
+      #expect(
+        abs(bar.frame.minX - expected.minX) < 0.5 && abs(bar.frame.width - expected.width) < 0.5,
+        "\(name): \(bar.frame), not \(expected)")
+      let takesZaps = !["a post by nobody known", "the account's own"].contains(name)
+      #expect(bar.drawn == PostBarPlace.allCases.filter { $0 != .zap || takesZaps }, "\(name)")
+    }
+  }
+
+  /// Where a row has its buttons in the window, and the places where one is drawn.
+  private static func buttons(
+    of content: TimelineRowContent, writer: AccountWriter, size: DynamicTypeSize
+  ) async throws -> (frame: CGRect, drawn: [PostBarPlace]) {
+    let row = CollectionRowContent(
+      row: TimelineRowModel(id: TimelineRowID("row"), content: content), dynamicTypeSize: size, activation: .none,
+      writer: writer)
+    let window = try HomeLatePictureTests.window(showing: UIHostingController(rootView: row))
+    defer { window.isHidden = true }
+    // The largest text makes a row higher than a phone.
+    window.frame.size.height = 1_400
+    window.layoutIfNeeded()
+    await eventually { PostBarAnchorView.find(in: window).map { $0.bounds.width > 0 } == true }
+    let bar = try #require(PostBarAnchorView.find(in: window))
+    let pixels = try #require(HomeLatePictureTests.pixels(of: window))
+    let width = Int(window.bounds.width)
+    let drawn = PostBarPlace.allCases.filter { place in
+      let box = bar.convert(bar.symbolFrame(of: place), to: nil)
+      guard window.bounds.contains(box) else { return false }
+      var (darkest, lightest) = (UInt8.max, UInt8.min)
+      for y in Int(box.minY)..<Int(box.maxY) {
+        for x in Int(box.minX)..<Int(box.maxX) {
+          let green = pixels[(y * width + x) * 4 + 1]
+          (darkest, lightest) = (min(darkest, green), max(lightest, green))
+        }
+      }
+      return Int(lightest) - Int(darkest) > 24
+    }
+    return (bar.convert(bar.bounds, to: nil), drawn)
   }
 }

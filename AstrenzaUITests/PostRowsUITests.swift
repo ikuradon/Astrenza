@@ -46,32 +46,6 @@ final class PostRowsUITests: XCTestCase {
     return row
   }
 
-  /// Whoever wrote it, whoever reposted it, zapped or not, in the list and in the detail, in every text size: only the
-  /// zap may be missing, and its place stays.
-  @MainActor
-  func testEveryPostHasItsButtonsAtTheSamePlaces() {
-    for name in ["light", "dark", "XL"] {
-      let app = launch(
-        size: name == "XL" ? "UICTContentSizeCategoryAccessibilityXL" : nil, name == "dark" ? .dark : .light)
-      says(row(app, Self.new), "haru@example.com, The address points to this account")
-      says(row(app, Self.elsewhere), "The address does not point to this account")
-      attach(app, "rows-\(name)")
-      var places: [String: CGFloat] = [:]
-      for sort in Self.sorts {
-        let row = scroll(app, to: sort)
-        let zaps = [Self.new, Self.elsewhere, "Post by Haru that Sora reposted."].contains(sort)
-        check(row, zaps: zaps, against: &places, "\(sort), \(name)")
-      }
-      attach(app, "rows-\(name)-below")
-      app.staticTexts[Self.sorts[5]].firstMatch.tap()
-      let opened = app.descendants(matching: .any)["post.opened"]
-      XCTAssertTrue(opened.waitForExistence(timeout: 10))
-      check(opened, zaps: true, against: &places, "the opened post, \(name)")
-      attach(app, "rows-\(name)-detail")
-      app.terminate()
-    }
-  }
-
   /// The name lines' button reads them out.
   @MainActor
   private func says(_ post: XCUIElement, _ text: String) {

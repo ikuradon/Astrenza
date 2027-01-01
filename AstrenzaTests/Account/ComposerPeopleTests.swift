@@ -71,6 +71,21 @@ struct ComposerPeopleTests {
     #expect(sent.last?.content.contains("nostr:nprofile1") == true)
   }
 
+  /// Nobody is told of an answer of their own, and the line still says whom it answers.
+  @Test func anAnswerBelowOnesOwnNamesOneself() async throws {
+    let me = ComposerModelTests.signer
+    let own = me.sign(
+      createdAt: 200, kind: 1, tags: [["e", Self.post.id.hex, "", "root"], ["p", Self.ben.publicKey.hex]],
+      content: "an answer")
+    let writer = try await writer()
+    composer.backend.timelineStore = FixtureEventStore([Self.post, own])
+    let model = await open(.reply(to: own.id), writer)
+    #expect(model.answeredUntold == me.publicKey)
+    #expect(model.reach?.told == [Self.ben.publicKey])
+    await model.readProfiles(of: [me.publicKey])
+    #expect(model.name(of: me.publicKey) == HomeKeyLabel.short(me.publicKey))
+  }
+
   /// Nor does the post go to the relays the person reads.
   @Test(arguments: [DraftPlace.newPost, .reply(to: post.id), .quote(of: post.id)])
   func whoeverIsNotToldIsNoRecipient(_ place: DraftPlace) async throws {

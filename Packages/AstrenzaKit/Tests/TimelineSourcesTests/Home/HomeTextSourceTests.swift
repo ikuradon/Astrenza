@@ -1,6 +1,7 @@
 import HomeTimeline
 import NostrKit
 import StoreCore
+import Synchronization
 import Testing
 import TimelineRows
 
@@ -59,5 +60,32 @@ struct HomeTextSourceTests {
     recorder.tick(source)
     #expect(recorder.batches.dropFirst(before).first?.heightChanges.keys.sorted() == [row])
     #expect(shown(row, source)?.isCovered == false)
+  }
+
+  /// "Always open content warnings" is turned on: nothing on the screen opens by itself, while a list and a post's page
+  /// opened afterwards show what the warning covers below its words.
+  @Test func whatIsOpenedAfterTheSwitchShowsWhatAWarningCovers() async throws {
+    let opens = Mutex(false)
+    var host = HomeSourceHost.manual()
+    host.opensWarnings = { opens.withLock(\.self) }
+    // Signed: a post's page reads it from a store.
+    let covered = HomeMuteTests.note(100, by: HomeMuteTests.alice, [["content-warning", "spoiler"]])
+    let row = HomeTimelineSource.rowID(covered.id)
+    func opened() -> HomeTimelineSource {
+      let source = HomeTimelineSource(authors: [covered.pubkey], host: host)
+      source.start([covered], context: [], cut: false)
+      source.tick(now: 1)
+      return source
+    }
+    let before = opened()
+    opens.withLock { $0 = true }
+    before.tick(now: 2)
+    #expect(shown(row, before)?.isCovered == true)
+    let after = shown(row, opened())
+    #expect(after?.isCovered == false && after?.contentWarning == "spoiler")
+    let page = PostThreadSource()
+    page.opensWarnings = { opens.withLock(\.self) }
+    page.take(try await PostThreadFeed(store: PostThreadSourceTests.SharedStore([covered])).read(.id(covered.id)))
+    #expect(page.post(covered.id)?.isCovered == false && page.post(covered.id)?.contentWarning == "spoiler")
   }
 }

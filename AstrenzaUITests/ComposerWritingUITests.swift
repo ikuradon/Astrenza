@@ -154,62 +154,6 @@ final class ComposerWritingUITests: XCTestCase {
     }
   }
 
-  /// The post is protected, which the composer says, and who may miss it; then nobody reposts it, and every place says why.
-  @MainActor
-  func testAProtectedPost() {
-    for (name, app) in [("english", XCUIApplication.inEnglish()), ("japanese", .inJapanese())] {
-      XCUIDevice.shared.appearance = name == "japanese" ? .dark : .light
-      let app = launch(app)
-      let text = compose(app)
-      text.typeText("for my own relays")
-      showKeyboard(app, text)
-      app.buttons["composer.menu"].tap()
-      let words = name == "english" ? "Protect this post" : "この投稿を保護"
-      let protect = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
-      XCTAssertTrue(protect.waitForExistence(timeout: 5))
-      sleep(1)
-      attach(app, "protect-\(name)-menu")
-      protect.tap()
-      XCTAssertTrue(says(app, name == "english" ? "name or quote" : "メンション"))
-      sleep(1)
-      attach(app, "protect-\(name)-composer")
-      app.buttons["composer.post"].tap()
-      XCTAssertTrue(text.waitForNonExistence(timeout: 5))
-
-      let row = app.cells.containing(NSPredicate(format: "label CONTAINS 'for my own relays'")).firstMatch
-      XCTAssertTrue(row.waitForExistence(timeout: 5))
-      XCTAssertTrue(row.descendants(matching: .any)["row.protected"].waitForExistence(timeout: 5))
-      sleep(1)
-      attach(app, "protect-\(name)-row")
-      row.buttons["row.action.repost"].tap()
-      let quote = app.buttons[name == "english" ? "Quote" : "引用"]
-      XCTAssertTrue(quote.waitForExistence(timeout: 5))
-      XCTAssertFalse(app.buttons[name == "english" ? "Repost" : "リポスト"].isHittable)
-      sleep(1)
-      attach(app, "protect-\(name)-repost")
-      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
-      XCTAssertTrue(quote.waitForNonExistence(timeout: 5))
-      row.buttons["row.action.repost"].press(forDuration: 1)
-      sleep(2)
-      attach(app, "protect-\(name)-hold")
-      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
-      sleep(1)
-      app.staticTexts["for my own relays"].firstMatch.tap()
-      let opened = app.descendants(matching: .any)["post.opened"]
-      XCTAssertTrue(opened.waitForExistence(timeout: 5))
-      sleep(1)
-      attach(app, "protect-\(name)-opened")
-      opened.buttons["row.action.more"].tap()
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name == "english" ? "Relays" : "リレー")).firstMatch
-        .tap()
-      XCTAssertTrue(app.buttons["postRelays.check"].waitForExistence(timeout: 5))
-      XCTAssertTrue(app.textFields["postRelays.new"].waitForNonExistence(timeout: 5))
-      sleep(1)
-      attach(app, "protect-\(name)-relays")
-      app.terminate()
-    }
-  }
-
   /// The line that stays while a post is protected.
   @MainActor
   private func says(_ app: XCUIApplication, _ words: String) -> Bool {

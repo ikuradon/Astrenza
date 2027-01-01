@@ -30,33 +30,6 @@ final class ProfileListsUITests: XCTestCase {
     attach("profile-reposts")
   }
 
-  /// The switch counts for what a list takes from then on: Home's covered post stays as it is, and the same post in its
-  /// author's profile, opened after it, is open below the words of the warning.
-  @MainActor
-  func testAWarningIsOpenInTheListsOpenedAfterTheSwitch() {
-    let app = launch(XCUIApplication.inEnglish())
-    let cover = app.buttons["row.reveal"].firstMatch
-    show(cover, in: app)
-    app.openSettings("display")
-    app.turn("settings.opensWarnings")
-    app.swipeUp()
-    attach("display-opens-warnings")
-    app.closeSettings()
-    XCTAssertTrue(cover.exists, "a post on the screen opened by itself")
-    open(profileOf: "Example Author 8", in: app)
-    let words = app.descendants(matching: .any)["row.warning"].firstMatch
-    XCTAssertTrue(words.waitForExistence(timeout: 10))
-    XCTAssertEqual(words.label, "Content warning: the end of a story")
-    XCTAssertTrue(cell("The fixture note under the content warning.", in: app).waitForExistence(timeout: 5))
-    show(words, in: app)
-    attach("warning-open-in-a-profile")
-    // On its first words: the link further on opens its page.
-    cell("The fixture note under the content warning.", in: app).buttons.matching(identifier: "row.text").firstMatch
-      .coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.2)).tap()
-    XCTAssertTrue(app.descendants(matching: .any)["post.opened"].waitForExistence(timeout: 10))
-    attach("warning-open-in-a-post")
-  }
-
   @MainActor
   private func launch(_ app: XCUIApplication) -> XCUIApplication {
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]

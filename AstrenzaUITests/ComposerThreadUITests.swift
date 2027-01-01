@@ -193,29 +193,6 @@ final class ComposerThreadUITests: XCTestCase {
     XCTAssertTrue(description.waitForExistence(timeout: 5))
   }
 
-  /// Whoever signs elsewhere is told how often, before and meanwhile.
-  @MainActor
-  func testARemoteSignerIsAskedForEachPost() {
-    let app = XCUIApplication.inEnglish()
-    // Without it the keyboard mostly comes back with the plus, and the button is gone from under the tap.
-    let text = compose(app, fixture: "account-signer-messages", ["-AutomaticMinimizationEnabled", "NO"])
-    text.typeText("One")
-    XCTAssertTrue(app.staticTexts["composer.signerNote"].waitForNonExistence(timeout: 5))
-    app.buttons["composer.addPost"].tap()
-    text.typeText("Two")
-    let note = app.staticTexts["composer.signerNote"]
-    XCTAssertTrue(note.waitForExistence(timeout: 5))
-    XCTAssertTrue(note.label.contains("asked 2 times"), note.label)
-    attach(app, "thread-signer")
-    let (post, sending) = (app.buttons["composer.post"], app.navigationBars["Sending 2 of 2…"])
-    post.tap()
-    // The first tap only brought it back.
-    if !sending.waitForExistence(timeout: 4), app.navigationBars["Post 2 of 2"].exists { post.tap() }
-    XCTAssertTrue(sending.waitForExistence(timeout: 10))
-    attach(app, "thread-sending")
-    XCTAssertTrue(text.waitForNonExistence(timeout: 10))
-  }
-
   /// In Japanese in the dark, and with the largest text: a thread with a picture leaves room to write.
   @MainActor
   func testAThreadFitsEverywhere() {

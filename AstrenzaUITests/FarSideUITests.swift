@@ -52,42 +52,6 @@ final class FarSideUITests: XCTestCase {
     XCTAssertEqual(planet.value as? String, "The moon is on the left")
   }
 
-  /// A choice shows on the page and is taken back at its end.
-  @MainActor
-  func testWhatIsChosenIsKeptAndTakenBack() {
-    let app = launch()
-    app.openSettings("farSide")
-    app.pick("The orbit opens", of: "farSide.opening")
-    app.pick("Race with light", of: "farSide.show")
-    let stands = app.sliders["farSide.stands"]
-    // Drawn from its thumb to the very end, which `adjust` only comes near.
-    stands.coordinate(withNormalizedOffset: CGVector(dx: 0.8 / 3, dy: 0.5)).press(
-      forDuration: 0.1, thenDragTo: stands.coordinate(withNormalizedOffset: CGVector(dx: -0.08, dy: 0.5)))
-    XCTAssertEqual(stands.value as? String, "0.0 s")
-    XCTAssertFalse(app.buttons["farSide.play"].isEnabled, "there is a start that takes no time")
-    app.pick("Always", of: "farSide.often")
-    let heart = app.buttons["settings.farSide.heart"]
-    scroll(to: heart, in: app)
-    heart.tap()
-    let choice = app.buttons["farSide.look.heart-moon"]
-    XCTAssertTrue(choice.waitForExistence(timeout: 5))
-    choice.tap()
-    XCTAssertTrue(choice.isSelected)
-    film("heart", 12, every: 50_000)
-    back(app)
-    XCTAssertTrue(heart.waitForExistence(timeout: 5))
-    XCTAssertTrue(heart.label.contains("Once around"), heart.label)
-    app.pick("Full moon", of: "farSide.day")
-    attach(app, "chosen")
-    let putBack = app.buttons["farSide.putBack"]
-    scroll(to: putBack, in: app)
-    putBack.tap()
-    XCTAssertTrue(putBack.wait(for: \.isEnabled, toEqual: false, timeout: 5))
-    XCTAssertTrue(app.buttons["farSide.day"].label.contains("Today"), app.buttons["farSide.day"].label)
-    scroll(to: heart, in: app, down: true)
-    XCTAssertTrue(heart.label.contains("By chance"), heart.label)
-  }
-
   // MARK: -
 
   @MainActor

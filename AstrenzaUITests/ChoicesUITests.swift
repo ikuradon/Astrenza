@@ -136,49 +136,6 @@ final class ChoicesUITests: XCTestCase {
 
   // MARK: - Show event
 
-  /// Nobody sees the entry who did not ask for it. Then it is on a post, a person and a message, and a message's text
-  /// shows only at a tap.
-  @MainActor
-  func testShowEventOnAPostAPersonAndAMessage() {
-    let note = "Synthetic note 39"
-    let app = launch("account-writer-messages", first: note)
-    let entry = app.buttons["Show event"]
-    row(app, note).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1)
-    XCTAssertTrue(app.buttons["Copy text"].waitForExistence(timeout: 5))
-    XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
-    app.closeMenu(with: "Copy text")
-    app.openSettings("advanced")
-    app.turn("settings.developerMode")
-    attach(app, "developer-mode")
-    app.closeSettings()
-
-    row(app, note).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1)
-    app.reachInMenu("Show event")
-    attach(app, "event-menu")
-    entry.tap()
-    XCTAssertTrue(json(app).contains(#""kind": 1,"#) && json(app).contains(note), json(app))
-    attach(app, "event-post")
-    app.buttons["event.done"].tap()
-
-    row(app, note).buttons["row.name"].tap()
-    app.buttons["profile.menu"].tap()
-    app.reachInMenu("Show event")
-    entry.tap()
-    XCTAssertTrue(json(app).contains(#""kind": 0,"#), json(app))
-    attach(app, "event-person")
-    app.buttons["event.done"].tap()
-
-    openAMessage(app, tab: "Messages")
-    attach(app, "event-message-menu")
-    entry.tap()
-    XCTAssertTrue(json(app).contains(#""kind": 1059,"#), json(app))
-    XCTAssertFalse(everything(app).contains("synthetic message"), "the text shows before the tap")
-    attach(app, "event-message")
-    decrypt(app)
-    XCTAssertTrue(everything(app).contains("synthetic message"), everything(app))
-    attach(app, "event-message-decrypted")
-  }
-
   /// The menu of a message in the first conversation is open after it.
   @MainActor
   private func openAMessage(_ app: XCUIApplication, tab: String) {

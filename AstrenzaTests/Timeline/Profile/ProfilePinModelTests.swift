@@ -2,6 +2,9 @@ import HomeTimeline
 import NostrCrypto
 import NostrKit
 import NostrTestSupport
+import RelayCore
+import StoreCore
+import Sync
 import SyncCore
 import Testing
 
@@ -81,6 +84,27 @@ struct ProfilePinModelTests {
     await sync.store([written])
     await eventually { pinned(model)?.repostedPost?.id == post.id }
     withExtendedLifetime(hold) {}
+  }
+
+  /// The profile says so: the pin shows there though nobody else sees it. A post that was not sent says so in its row.
+  @Test func onlyPinsThatNoRelayTookAreSaidOnTheProfile() throws {
+    let key = FixtureData.writerKey
+    let writer = AccountWriter(
+      account: key.publicKey, activity: OwnActivityModel(account: key.publicKey), backend: backend)
+    func follow(_ event: Event, _ progress: OutboxRelay.Progress) {
+      let entry = OutboxEntry(
+        event: event, createdAt: 400, relays: [OutboxRelay(relay: FixtureData.relays[0], progress: progress)],
+        isPlanned: true)
+      writer.follow([event.id: OutboxItem(entry)])
+    }
+    let post = try key.sign(EventDraft(kind: 1, content: "mine", createdAt: 300))
+    let pins = try key.sign(EventDraft(kind: PinList.kind, content: "", tags: [["e", post.id.hex]], createdAt: 400))
+    follow(post, .refused)
+    #expect(!writer.unsent.isEmpty && !writer.hasUnsentPins)
+    follow(pins, .waiting)
+    #expect(!writer.hasUnsentPins)
+    follow(pins, .refused)
+    #expect(writer.hasUnsentPins)
   }
 
   /// The person pinned something since. A pull brings it, though their lists come after their newest posts: it ends only

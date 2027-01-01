@@ -1,7 +1,12 @@
+import Compose
+import DirectMessages
 import Foundation
 import HomeTimeline
 import NostrKit
+import NostrTestSupport
+import SwiftUI
 import Testing
+import UIKit
 
 @testable import Astrenza
 @testable import TimelineSources
@@ -65,5 +70,34 @@ struct EventJSONTests {
     #expect(try EventRequest.person(bob).events(in: store).isEmpty)
     let shown = try #require(try EventRequest.post(post.id, row: post.id).events(in: store).first)
     #expect(shown.json.raw == post.rawJSONString && !shown.relays.isEmpty)
+  }
+
+  /// A message's sheet opens with what the relays have: its text is there for a tap, and not before.
+  @Test(.hangCap) func aMessagesTextIsCoveredUntilATap() async throws {
+    let world = try MessagesHarness()
+    try world.keep([try await world.wrap("a secret word", from: world.alice, sent: 60)])
+    let run = await world.running(try await world.launch())
+    defer { run.cancel() }
+    let conversation = Conversation([world.alice.publicKey], without: world.me.publicKey)
+    let model = ConversationModel(conversation, messages: world.model)
+    await model.read()
+    let message = try #require(model.shown.first)
+    let decrypted = try await world.model.box?.decryptedEvent(of: message.id, in: conversation)
+    #expect(decrypted?.contains("a secret word") == true)
+
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    // All of it is on the screen: a list makes no rows further down.
+    window.frame = CGRect(x: 0, y: 0, width: 390, height: 3_000)
+    window.rootViewController = UIHostingController(rootView: MessageEventView(message: message, model: model))
+    window.isHidden = false
+    defer { window.isHidden = true }
+    await eventually { Self.texts(in: window).contains { $0.contains(#""kind": 1059"#) } }
+    window.layoutIfNeeded()
+    #expect(Self.texts(in: window).allSatisfy { !$0.contains("secret") })
+  }
+
+  private static func texts(in view: UIView) -> [String] {
+    [(view as? UITextView)?.text].compactMap(\.self) + view.subviews.flatMap { texts(in: $0) }
   }
 }

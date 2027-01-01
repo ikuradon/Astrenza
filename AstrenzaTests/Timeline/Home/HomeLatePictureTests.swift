@@ -69,8 +69,8 @@ struct HomeLatePictureTests {
     return window
   }
 
-  /// Whether enough of what `window` draws has the colour of `HomeResolverLayoutTests.picture`.
-  static func showsThePicture(_ window: UIWindow) -> Bool {
+  /// What `window` draws, a pixel for each point: red, green, blue and alpha, from the top left.
+  static func pixels(of window: UIWindow) -> [UInt8]? {
     window.layoutIfNeeded()
     let (width, height) = (Int(window.bounds.width), Int(window.bounds.height))
     let format = UIGraphicsImageRendererFormat()
@@ -83,8 +83,14 @@ struct HomeLatePictureTests {
       let context = CGContext(
         data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-    else { return false }
+    else { return nil }
     context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    return pixels
+  }
+
+  /// Whether enough of what `window` draws has the colour of `HomeResolverLayoutTests.picture`.
+  static func showsThePicture(_ window: UIWindow) -> Bool {
+    guard let pixels = Self.pixels(of: window) else { return false }
     let colour: [Int] = [204, 77, 51]
     var matching = 0
     for index in stride(from: 0, to: pixels.count, by: 4) {

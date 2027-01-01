@@ -74,24 +74,6 @@ final class PostListsUITests: XCTestCase {
     XCTAssertTrue(hidden.waitForNonExistence(timeout: 5))
   }
 
-  /// No relay takes the list: the profile shows the pin, and says so.
-  @MainActor
-  func testAPinNoRelayTookSaysSo() {
-    let app = launch("account-writer-refused")
-    let post = bring(app, Self.own)
-    post.buttons["row.notSent.retry"].tap()
-    let more = post.buttons["row.action.more"]
-    XCTAssertTrue(more.waitForExistence(timeout: 5))
-    more.tap()
-    app.buttons["Pin to profile"].tap()
-    app.tabBars.buttons["Profile"].tap()
-    let said = app.descendants(matching: .any).matching(
-      NSPredicate(format: "label CONTAINS 'No relay took your pinned posts'")
-    ).firstMatch
-    XCTAssertTrue(said.waitForExistence(timeout: 10))
-    attach(app, "pin-refused")
-  }
-
   // MARK: Steps
 
   @MainActor

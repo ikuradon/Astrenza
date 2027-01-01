@@ -88,25 +88,6 @@ final class ComposerPicturesUITests: XCTestCase {
     XCTAssertFalse(row.label.contains("Not saved"), row.label)
   }
 
-  /// Four pictures are all in sight and are the limit. Closing the composer keeps them, and a removed one does not come
-  /// back.
-  @MainActor
-  func testAClosedComposerKeepsItsPictures() {
-    let app = launch()
-    compose(app, pictures: 4)
-    XCTAssertTrue(
-      app.buttons.matching(identifier: "composer.picture.remove").allElementsBoundByIndex.allSatisfy(\.isHittable))
-    XCTAssertFalse(app.buttons["composer.addPictures"].isEnabled)
-    attach(app, "pictures-four")
-    app.buttons["composer.picture.remove"].firstMatch.tap()
-    app.buttons["composer.cancel"].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["composer.text"].waitForNonExistence(timeout: 5))
-    app.buttons["home.compose"].tap()
-    let pictures = app.descendants(matching: .any).matching(identifier: "composer.picture")
-    XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 5))
-    XCTAssertEqual(pictures.count, 3)
-  }
-
   /// With the largest text and a quoted post there is still room to write, and nothing is under the title or the
   /// keyboard.
   @MainActor
