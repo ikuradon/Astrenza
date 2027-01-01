@@ -6,7 +6,7 @@ Date: 2026-12-31.
 iOS lets an app run for about 30 seconds now and then (`BGAppRefreshTask`), when it sees fit. In that time Astrenza asks
 some relays for what names its accounts and shows the news as local notifications. No server is involved and nobody learns
 anything new: the relays are the account's own, which the app asks anyway. A push server that sees the relays for the app
-is another way, for later; `AlertCore` holds what both must agree on.
+is the second way (decision 0020); `AlertCore` holds what both must agree on, and the looks go on beside it.
 
 ## One rule for the badge and for what is told
 
@@ -105,4 +105,5 @@ without Mentions being read on this phone it would never go. The tab has it.
 ## What UIKit is needed for
 
 A tap on a notification is only told to a delegate that stands before the launch ends, which SwiftUI has no place for.
-`AppDelegate` is there for that and does nothing else.
+`AppDelegate` is there for that, and for the device token and the silent push of the second way (decision 0020), which iOS
+hands to nobody else. It does nothing else.

@@ -294,6 +294,9 @@ The testing rule, verbatim:
   `Config/Signing.xcconfig` alone, and the Debug app's has `.dev` behind it (decision 0019): a script that looks for the
   app on a simulator reads the id from the built app or from there. `make` and CI sign simulator builds ad hoc, without a
   team, because the Keychain refuses an unsigned app (`errSecMissingEntitlement`), and build for a device unsigned.
+- **Two files of entitlements** (`Config/`), chosen by `ASTRENZA_PUSH` (decision 0020). The one without push stays as it is
+  for a free team, which cannot sign `aps-environment`. In the other the app's own Keychain group stands first: items
+  without a group go into the first one.
 - **Never run Keychain code in a package test.** Those run on a developer's Mac and would write to its keychain, so
   `KeychainKeyStore` compiles for iOS only; its tests are app unit tests (`AccountKeyStoreTests`).
 - **One DerivedData per workspace, reused** (`make` uses `./DerivedData`); each fresh one costs several GB. After a

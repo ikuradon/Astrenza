@@ -2124,8 +2124,11 @@ The first thing after the first release. An account opened with an npub stays re
 - **iOS wakes Astrenza**, now and then, and the app asks the account's own relays itself. No server is involved. iOS
   decides when: sometimes every hour, sometimes a few times a day, not in Low Power Mode, and not after the app was closed
   in the app switcher. The page says so, and when the last look was.
-- iOS asks for its permission when this is turned on, and never elsewhere. Without it notifications stay off, and a line
-  leads to the settings of the iPhone. When the permission or Background App Refresh is taken away later, the page and the
+- **A push server** watches the account's relays and has Apple deliver what is new, within seconds and also while the app
+  is closed ("Push servers", below). iOS still wakes the app then, for all that no server watches. Only an app built for
+  it can do this; any other says so in one sentence and does not list this way.
+- iOS asks for its permission when one of them is turned on, and never elsewhere. Without it notifications stay off, and
+  a line leads to the settings of the iPhone. When the permission or Background App Refresh is taken away later, the page and the
   row that leads there say so. They also do on a new iPhone, where a backup brings the choice but not the permission: the
   page has a button that asks for it.
 - **Each account chooses for itself**, whether it is shown or not: on or off, which of replies, mentions, quotes, zaps,
@@ -2187,6 +2190,43 @@ The first thing after the first release. An account opened with an npub stays re
   until that is done, since its screens take the place of these.
 - There is no number on the app's icon: with looks that iOS allows a few times a day it would mostly be wrong.
 - "Send a test notification" shows one at once, also while the app is in front.
+
+### Push servers
+
+- **The user chooses, and nothing is chosen for them.** Any server that speaks the open protocol will do. An account's
+  page lists those its own read relays name, "For relay.example.com"; the one this version of the app suggests, which
+  says so; and those whose address was typed. Several can be on, each with a state of its own. An account uses its own
+  ones, whether it is shown or not.
+- **A server's page says first what it does and what it learns**, and the button stands below all that:
+  - which of the account's read relays it watches, and which not: there Astrenza still looks itself;
+  - what it tells of, and what of the account's choices it does not do: that Astrenza looks up itself too;
+  - that whoever runs it learns which account it is, the relays it reads, whom it follows and mutes publicly, who
+    answers it and when, and that this goes to one iPhone; of a second account there, that both are on the same iPhone;
+  - when it can sign in to relays as the user, and when it takes only whom its operator lets in;
+  - the bridge, which hands everything on to Apple and cannot read it. When the same operator runs both, the page says so,
+    and also when the server cannot keep from the bridge whose iPhone it is.
+- **One that cannot be used says why**: it costs something, it does not send to this app's bridge, it cannot keep to the
+  people one follows though that was chosen, it has nothing of what the account is told of, it speaks a newer version, or
+  it does not answer.
+- **"Turn on" takes one signature of the account** and a few steps, each named while it goes on. One that fails says
+  which it was and why, and "Try again" goes on from there. iOS may hold the bridge's silent push back: after 30 seconds the
+  page says so, and goes on waiting until "Stop".
+- **A change of what the account is told of reaches a server only by "Save"** on its page, since it needs a signature. Until
+  then "Not saved" stands on its row. A signer is asked at such a tap and never otherwise.
+- **"Turn off" has the server forget the account**, without a signature, and so does choosing another way, and removing the
+  account from this device. When the server does not answer, the page says that it may go on.
+- An account that only reads cannot use one, and its page says so. One with a remote signer can while it is shown.
+
+**Chosen here:**
+
+- A relay's word alone is not enough: a server counts as watching a relay when each of the two names the other, or when it
+  says that it opens any relay.
+- Direct messages and the posts of chosen people are not asked of a server yet, and a private mute is never told to one:
+  Astrenza goes on looking these up itself.
+- The servers an account uses share nothing: each has an address of its own for this iPhone and keys of its own, so two of
+  them cannot tell that it is the same iPhone. Accounts at the same server share them, which its page says.
+- One server is turned on at a time. Waiting for a signer does not count, and holds up nobody.
+- Nothing of the server's own words is shown but its name and how to reach whoever runs it.
 
 ## Search and hashtags
 
@@ -2406,6 +2446,8 @@ below the one for the whole app, since one looks for all of it in one place.
   back or closing the settings keeps it, and "Not saved" stands on the row that leads there and on the account's row,
   until it is saved or taken back. Save also adds the address of a relay that was typed and not added yet. "Your lists", under "Timelines", are the exception: each change there is published at
   the tap, as everywhere else ("Lists"), and only a new name has its Save. So are those under "Custom emoji".
+  What an account is told of counts for the app at once, and for a push server with the Save on that server's page, which
+  the account signs ("Push servers").
 - **What is wrong is said where one looks first**: a signer that does not answer, a preview server that fails, no relay
   list, on the account's row and on the row of the page that mends it.
 - Where the app says that something is missing, "Open Settings" opens the page where it is entered. Back leads from
@@ -2652,8 +2694,8 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 ## Data use
 
 - Settings have "Data use", beside "Storage": what went over the network today or this month, in both directions
-  together, as a number, a bar and a list of its parts (relays, pictures and link pages, videos, the preview server),
-  with Wi-Fi and mobile data apart.
+  together, as a number, a bar and a list of its parts (relays, pictures and link pages, videos, the preview server, push
+  servers), with Wi-Fi and mobile data apart.
 - **Every relay has a row**, the heaviest first: its address, how many events it sent and how many of them were new to
   this device ("12,300 events, 9% new"), what was received and sent, and a thin bar for its part of all relays. A relay
   that sends a lot and little of it new brings what others bring too.
@@ -2786,6 +2828,5 @@ Decided by the owner up to 2026-12-24: what stays as it is, and what may come. W
   the post, so readers ask nobody. No NIP says how to write a preview into a post. For the pictures it uploads the app
   writes their shape and blurhash (NIP-92).
 
-Not in v1: several timelines beside each other, long-form posts, communities, push notifications through a server,
-comments (kind 1111) and picture posts (kind 20) as rows of a list or among the replies to a post, generic reposts (kind
-16) as rows.
+Not in v1: several timelines beside each other, long-form posts, communities, comments (kind 1111) and picture posts
+(kind 20) as rows of a list or among the replies to a post, generic reposts (kind 16) as rows.
