@@ -1662,10 +1662,12 @@ The first thing after the first release. An account opened with an npub stays re
   every post is refused. One that takes too long on a post does not mute that post; after three such posts it mutes
   nothing more in that load.
 - A private key pasted as a word or a pattern is taken out of the field and is not kept.
-- A muted conversation, which only other apps' lists have so far, covers the post and the replies to it.
+- A muted conversation, which only other apps' lists have so far, covers the post and the replies to it. Those lists
+  name an article by the id of one version: the next one shows again.
 - A hidden post is muted for good and alone: its reposts go with it, a quote card of it says "Muted", and in a list where
   it stands a second time it dims there until the next pull. Its menu says "Show again" wherever it still shows, as in a
-  conversation. Among the posts of somebody muted, on their own profile, it is one line like the others.
+  conversation. Among the posts of somebody muted, on their own profile, it is one line like the others. An article is
+  hidden by its address, so it stays hidden when its author changes it.
 - A repost of something muted is left out, the account's own too. The account's own posts are never muted, and nobody can
   mute themselves.
 - A quote card of a muted post says "Muted". In a conversation and on a muted person's own profile a muted post is one

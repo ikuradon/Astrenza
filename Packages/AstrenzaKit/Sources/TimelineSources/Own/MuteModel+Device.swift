@@ -42,17 +42,19 @@ extension MuteModel {
   /// The user hid one post (docs/spec.md, "Mutes"), on this device and for this account alone. False when it could not be
   /// saved.
   @discardableResult
-  public func hide(_ post: EventID) -> Bool {
-    isHidden(post) || save(items + [MuteItem(kind: .post, value: post.hex)])
+  public func hide(_ post: PostName) -> Bool {
+    isHidden(post) || save(items + [MuteItem(kind: .post, value: post.tagValue)])
   }
 
-  public func showAgain(_ post: EventID) { save(items.filter { $0.kind != .post || $0.value != post.hex }) }
+  public func showAgain(_ post: PostName) {
+    save(items.filter { $0.kind != .post || PostName(tagValue: $0.value) != post })
+  }
 
-  public func isHidden(_ post: EventID) -> Bool { rules.posts.contains(post) }
+  public func isHidden(_ post: PostName) -> Bool { rules.posts.contains(post) }
 
   /// The hidden posts, the one hidden last first.
-  public var hiddenPosts: [EventID] {
-    items.reversed().filter { $0.kind == .post }.compactMap { EventID(hex: $0.value) }
+  public var hiddenPosts: [PostName] {
+    items.reversed().filter { $0.kind == .post }.compactMap { PostName(tagValue: $0.value) }
   }
 
   public func isMuted(_ person: PublicKey) -> Bool { rules.people.contains(person) }

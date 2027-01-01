@@ -236,13 +236,13 @@ struct PostMenu {
   private var hide: PostMenuItem? {
     guard !isOwn else { return nil }
     let row = row ?? id
-    guard writer.mutes.isHidden(id) else {
+    guard writer.mutes.isHidden(post.name) else {
       return PostMenuItem(title: String(localized: "Hide post"), symbol: "eye.slash") {
-        if writer.mutes.hide(id) { perform(.hide(id, row: row)) }
+        if writer.mutes.hide(post.name) { perform(.hide(id, row: row)) }
       }
     }
     return PostMenuItem(title: String(localized: "Show again"), symbol: "eye") {
-      writer.mutes.showAgain(id)
+      writer.mutes.showAgain(post.name)
       if post.mute.isOneLine { perform(.revealPost(row)) }
     }
   }

@@ -40,9 +40,9 @@ extension HomeTimelineModelTests {
     await eventually { !source.isRefreshing }
     #expect(shown() == [300, 200])
     // One he hides goes at once, and the list knows the rules that say so.
-    #expect(mutes.hide(note(bob, 300).id))
+    #expect(mutes.hide(.id(note(bob, 300).id)))
     source.perform(.hide(note(bob, 300).id, row: note(bob, 300).id))
-    #expect(shown() == [200] && source.mutes.rules.posts == [note(bob, 300).id])
+    #expect(shown() == [200] && source.mutes.rules.posts == [.id(note(bob, 300).id)])
   }
 
   @Test func aPullOnTheProfileOfAMutedPersonReachesBothTabs() async throws {

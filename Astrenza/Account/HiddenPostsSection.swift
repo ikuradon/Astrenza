@@ -7,22 +7,22 @@ import TimelineSources
 /// The posts hidden one by one (docs/spec.md, "Mutes"), the last one first.
 struct HiddenPostsSection: View {
   let mutes: MuteModel
-  let posts: [EventID: HiddenPost]
+  let posts: [PostName: HiddenPost]
 
   var body: some View {
     Section {
-      ForEach(mutes.hiddenPosts, id: \.self) { id in
+      ForEach(mutes.hiddenPosts, id: \.self) { post in
         HStack {
           VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: posts[id]?.text ?? HomeKeyLabel.short(id)).lineLimit(2)
-            if let author = posts[id]?.author {
+            Text(verbatim: posts[post]?.text ?? HomeKeyLabel.short(post)).lineLimit(2)
+            if let author = posts[post]?.author {
               Text(verbatim: author).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
             }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("mutes.hidden")
-          Button("Show again") { mutes.showAgain(id) }
+          Button("Show again") { mutes.showAgain(post) }
             .buttonStyle(.borderless)
             .accessibilityIdentifier("mutes.showAgain")
         }
@@ -43,15 +43,15 @@ struct HiddenPost: Equatable {
 
 extension AccountWriter {
   /// Those of the hidden posts that are still stored. One nobody would want to read unasked is named by its warning.
-  func hiddenPosts(_ ids: [EventID]) async -> [EventID: HiddenPost] {
-    guard !ids.isEmpty else { return [:] }
-    let stored = await read { try $0.events(matching: Filter(ids: Array(ids.prefix(500)))) } ?? []
+  func hiddenPosts(_ posts: [PostName]) async -> [PostName: HiddenPost] {
+    guard !posts.isEmpty else { return [:] }
+    let stored = await read { try $0.posts(named: posts.prefix(500)) } ?? []
     let names = await names(of: Set(stored.map(\.pubkey)))
     return Dictionary(
       stored.map { event in
         let text = HomePost(event: event)?.contentWarning == nil ? event.postText : String(localized: "Content warning")
         let author = names[event.pubkey] ?? HomeKeyLabel.short(event.pubkey)
-        return (event.id, HiddenPost(author: author, text: NotSentSection.line(text)))
+        return (event.lastingName, HiddenPost(author: author, text: NotSentSection.line(text)))
       }, uniquingKeysWith: { first, _ in first })
   }
 }

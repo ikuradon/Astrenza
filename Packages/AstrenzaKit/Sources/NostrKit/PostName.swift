@@ -20,6 +20,17 @@ public enum PostName: Hashable, Comparable, Sendable {
     }
   }
 
+  /// From `tagValue`; nil for the address of anything but an article.
+  public init?(tagValue: String) {
+    if let id = EventID(hex: tagValue) {
+      self = .id(id)
+    } else if let address = EventCoordinate(tagValue) {
+      self.init(address)
+    } else {
+      return nil
+    }
+  }
+
   public var id: EventID? { if case .id(let id) = self { id } else { nil } }
   public var address: EventCoordinate? { if case .address(let address) = self { address } else { nil } }
 
@@ -87,6 +98,9 @@ extension Event {
 
   /// The address of an article, by which posts name it.
   public var articleAddress: EventCoordinate? { kind == PostKinds.article ? address : nil }
+
+  /// What names it for good: an article's address, which its next version has too.
+  public var lastingName: PostName { articleAddress.map(PostName.address) ?? .id(id) }
 
   /// This is a deletion by the event's author (NIP-09) that names it: by its id, or by its address, which counts for
   /// every version up to the deletion's own time.

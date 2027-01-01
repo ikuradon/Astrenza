@@ -19,7 +19,9 @@ extension MuteItem {
     let value =
       switch kind {
       case .person: PublicKey(hex: text)?.hex
-      case .conversation, .post: EventID(hex: text)?.hex
+      case .conversation: EventID(hex: text)?.hex
+      // An article's name is its author's, spaces at its end too.
+      case .post: PostName(tagValue: entry)?.tagValue
       case .word: MutedWord(text).map { _ in text }
       case .hashtag: try hashtag(text)
       // As it was typed: a space may be part of it.
