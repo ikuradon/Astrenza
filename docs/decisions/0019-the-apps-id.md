@@ -48,3 +48,6 @@ another id and team, and its files are in a container of its own, so the new app
 - **The names of the services and the access group**, from the first person on who keeps a key in the app. Under another
   name their key is not found. A later change has to read the old name, write the new one and keep both for a while.
 - **The ids of extensions** have to begin with the app's.
+
+`Astrenza/PrivacyInfo.xcprivacy` is what an upload needs beside that: the kinds of API Apple wants a reason for, and the
+reason the app has. GRDB and swift-crypto bring files of their own; swift-secp256k1 uses none of these APIs.

@@ -42,6 +42,14 @@ Leave the team and the bundle id in the Signing & Capabilities tab alone: settin
 file, and that value wins over `Config/Local.xcconfig`. If you already did, check `git diff` and then undo that change
 with `git restore Astrenza.xcodeproj/project.pbxproj`.
 
+### A build for TestFlight
+
+1. Pick the scheme "Astrenza for daily use" and "Any iOS Device" as the destination, then Product > Archive.
+2. In the Organizer, which opens by itself, pick the archive and Distribute App.
+
+Xcode raises the build number at the upload, so nobody changes it in the project. The version people see is
+`MARKETING_VERSION` in the project: a new one starts a new row of builds.
+
 ```sh
 make lint    # SwiftLint and swift-format, both strict
 make build   # build the app for the iOS simulator
