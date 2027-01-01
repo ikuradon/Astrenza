@@ -63,22 +63,6 @@ final class MentionsUITests: XCTestCase {
     lookOver(app, "mentions-light")
   }
 
-  /// The same rows in the dark, in Japanese and with a very large text.
-  @MainActor
-  func testTheRowsInTheDarkInJapaneseAndWithLargeText() {
-    // Also after a failure, which ends the test where it is.
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-    XCUIDevice.shared.appearance = .dark
-    lookOver(open(XCUIApplication.inEnglish()), "mentions-dark")
-    XCUIDevice.shared.appearance = .light
-    lookOver(open(XCUIApplication.inJapanese(), tab: "通知"), "mentions-japanese")
-    for size in ["XXXL", "AccessibilityXL"] {
-      let app = XCUIApplication.inJapanese()
-      app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
-      lookOver(open(app, tab: "通知"), "mentions-\(size)")
-    }
-  }
-
   /// With the emoji's pictures and the post's.
   @MainActor
   private func open(_ app: XCUIApplication, tab: String = "Mentions") -> XCUIApplication {

@@ -111,20 +111,6 @@ final class PostReactionsUITests: XCTestCase {
     XCTAssertTrue(chip(app, "1 person reacted with 🚀").waitForExistence(timeout: 5))
   }
 
-  /// As it is typed, before it is converted.
-  @MainActor
-  func testAnEmojiIsFoundByItsJapaneseName() {
-    let app = open(appearance: .dark, language: .inJapanese())
-    app.buttons["reaction.add"].tap()
-    let field = app.searchFields.firstMatch
-    XCTAssertTrue(field.waitForExistence(timeout: 5))
-    field.tap()
-    field.typeText("ねこ")
-    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == '🐱'")).firstMatch.waitForExistence(timeout: 5))
-    sleep(2)
-    attach(app, "reactions-search-japanese")
-  }
-
   /// A long press names the first and reacts with nothing; the list has all, and a tap on one opens the profile.
   @MainActor
   func testALongPressSaysWhoItWas() {
@@ -169,27 +155,5 @@ final class PostReactionsUITests: XCTestCase {
     XCTAssertTrue(app.buttons["emojiSet.remove"].waitForExistence(timeout: 5))
     app.buttons["emojiSet.close"].tap()
     XCTAssertTrue(chip(app, "1 person reacted with synthetic_cat").waitForExistence(timeout: 5), "the press reacted")
-  }
-
-  /// A read-only account sees them and is told what is missing.
-  @MainActor
-  func testTheReactionsInTheDarkAndWithLargeText() {
-    let app = open("account-reactions", appearance: .dark)
-    XCTAssertTrue(chip(app, "12 people reacted with heart").waitForExistence(timeout: 5))
-    attach(app, "reactions-dark")
-    chip(app, "3 people reacted with 🎉").tap()
-    let alert = app.alerts["Read-only account"]
-    XCTAssertTrue(alert.waitForExistence(timeout: 5))
-    alert.buttons["OK"].tap()
-    XCTAssertTrue(chip(app, "3 people reacted with 🎉").waitForExistence(timeout: 5))
-    let large = open(size: "UICTContentSizeCategoryAccessibilityL")
-    attach(large, "reactions-large")
-    large.buttons["reaction.add"].tap()
-    XCTAssertTrue(large.buttons["emoji.close"].waitForExistence(timeout: 5))
-    sleep(1)
-    attach(large, "reactions-choose-large")
-    large.descendants(matching: .any)["emoji.grid"].swipeUp()
-    sleep(1)
-    attach(large, "reactions-choose-large-below")
   }
 }

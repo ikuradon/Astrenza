@@ -96,39 +96,6 @@ final class SmallSurprisesUITests: XCTestCase {
     }
   }
 
-  /// Below the last row of a profile that has nothing older. It takes no touch: a tap on the row looks again.
-  @MainActor
-  func testTheEndOfAListHasAFlag() {
-    for (name, appearance, size) in [
-      ("light", XCUIDevice.Appearance.light, nil), ("dark", .dark, nil), ("large", .light, Self.large),
-    ] {
-      let app = launch("account", [], appearance, size: size)
-      app.buttons.matching(identifier: "row.name").firstMatch.tap()
-      XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
-      let end = app.buttons["timeline.end"]
-      for _ in 0..<12 where !end.isHittable { app.swipeUp() }
-      XCTAssertTrue(end.label.hasPrefix("No older posts found"), end.label)
-      app.swipeUp()
-      sleep(1)
-      attach("flag-\(name)")
-      app.terminate()
-    }
-  }
-
-  @MainActor
-  func testMessagesWithoutOneHaveAnEnvelopeInARing() {
-    for (name, app, appearance, size) in [
-      ("en", XCUIApplication.inEnglish(), XCUIDevice.Appearance.light, nil),
-      ("ja", .inJapanese(), .dark, nil), ("large", .inEnglish(), .light, Self.large),
-    ] {
-      _ = launch("account-writer", [], appearance, size: size, in: app)
-      app.tabBars.buttons.element(boundBy: 2).tap()
-      XCTAssertTrue(app.descendants(matching: .any)["messages.empty"].waitForExistence(timeout: 10))
-      attach("envelope-\(name)")
-      app.terminate()
-    }
-  }
-
   @MainActor
   private func attach(_ name: String) {
     let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

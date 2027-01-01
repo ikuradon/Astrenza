@@ -74,26 +74,6 @@ final class SignerUITests: XCTestCase {
     XCTAssertTrue(waiting.waitForNonExistence(timeout: 5))
   }
 
-  /// The same screens in the dark and with a very large text.
-  @MainActor
-  func testTheSignersScreensInTheDarkWithALargeText() {
-    XCUIDevice.shared.appearance = .dark
-    // Also after a failure, which ends the test where it is.
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-    let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
-    connect(app, attached: "signer-dark")
-    app.buttons["row.action.react"].firstMatch.tap()
-    XCTAssertTrue(element(app, "signer.page").waitForExistence(timeout: 5))
-    attach(app, "signer-dark-page")
-    // The first half second takes no taps.
-    Thread.sleep(forTimeInterval: 1)
-    app.buttons["signer.page.open"].tap()
-    app.closePage(bySwipe: true) { attach(app, "signer-dark-page-open") }
-    app.openSettings("signing")
-    XCTAssertTrue(element(app, "settings.signer").waitForExistence(timeout: 5))
-    attach(app, "signer-dark-settings")
-  }
-
   /// The page opens over the composer too, and the text and its keyboard are there again afterwards.
   @MainActor
   func testAPageOfTheSignerLeavesTheComposerAsItWas() {

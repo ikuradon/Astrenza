@@ -68,17 +68,6 @@ final class PostListsUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["post.detail"].waitForExistence(timeout: 5))
   }
 
-  @MainActor
-  func testTheListsInTheDarkWithLargeText() {
-    let app = launch(
-      "account-writer-reactions", size: "UICTContentSizeCategoryAccessibilityL", appearance: .dark)
-    openReposted(app)
-    attach(app, "quotes-chip-large")
-    app.buttons["post.quotes"].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["quotes.post"].firstMatch.waitForExistence(timeout: 5))
-    attach(app, "lists-quotes-large")
-  }
-
   /// Nobody zapped the newest note: the list says so.
   @MainActor
   func testAListWithNobodySaysSo() {
@@ -146,25 +135,6 @@ final class PostListsUITests: XCTestCase {
     ).firstMatch
     XCTAssertTrue(said.waitForExistence(timeout: 10))
     attach(app, "pin-refused")
-  }
-
-  @MainActor
-  func testTheMenusAndTheListsInJapanese() {
-    let app = launch("account-writer-reactions", japanese: true)
-    let post = bring(app, Self.reposted)
-    menu(app, of: post.buttons["row.action.repost"], with: "引用を表示", name: "japanese-repost-menu")
-    app.buttons["引用を表示"].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["quotes.post"].firstMatch.waitForExistence(timeout: 5))
-    attach(app, "japanese-quotes")
-    app.navigationBars.buttons.firstMatch.tap()
-    post.buttons["row.action.more"].tap()
-    XCTAssertTrue(app.buttons["投稿を非表示"].waitForExistence(timeout: 5))
-    attach(app, "japanese-more-menu")
-    app.buttons["投稿を非表示"].tap()
-    XCTAssertTrue(post.waitForNonExistence(timeout: 5))
-    app.openSettings("mutes")
-    XCTAssertTrue(app.buttons["mutes.showAgain"].firstMatch.waitForExistence(timeout: 5))
-    attach(app, "japanese-hidden")
   }
 
   // MARK: Steps

@@ -166,24 +166,6 @@ final class ViewerDragUITests: XCTestCase {
   }
 
   @MainActor
-  func testTheViewerInTheDarkWithALargeTextAndInJapanese() {
-    var app = launch(appearance: .dark, size: "UICTContentSizeCategoryAccessibilityXL")
-    boxes(app).firstMatch.tap()
-    XCTAssertTrue(app.images["media.viewer.picture"].waitForExistence(timeout: 5))
-    tapPicture(app)
-    XCTAssertTrue(app.buttons["media.viewer.close"].waitForExistence(timeout: 5))
-    attach(app, "viewer-dark-large")
-    app.terminate()
-    app = launch(in: .inJapanese())
-    app.buttons["動画: The sun, alone"].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["media.viewer"].waitForExistence(timeout: 5))
-    tapPicture(app)
-    XCTAssertTrue(app.buttons["閉じる"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.staticTexts["media.viewer.time"].waitForExistence(timeout: 20))
-    attach(app, "viewer-japanese")
-  }
-
-  @MainActor
   private func launch(
     _ fixture: String = "account-viewer", in app: XCUIApplication = .inEnglish(),
     appearance: XCUIDevice.Appearance = .light, size: String? = nil

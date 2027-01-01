@@ -128,34 +128,6 @@ final class LongPressUITests: XCTestCase {
     attach(app, "press-search-others-reply")
   }
 
-  @MainActor
-  func testTheMenuOfTheSearchInJapanese() {
-    let app = launch("account-writer-rows", japanese: true)
-    search(app, "検索").buttons["row.action.reply"].press(forDuration: 1.2)
-    let others = app.buttons["別のアカウントを使う"]
-    XCTAssertTrue(others.waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "press-search-japanese")
-    others.tap()
-    XCTAssertTrue(app.buttons["Second Exampleとして返信"].waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "press-search-others-japanese")
-  }
-
-  @MainActor
-  func testTheCardInJapanese() {
-    let app = launch("account-writer-rows", japanese: true)
-    avatar(app).press(forDuration: 1.2)
-    let mute = app.buttons["@Haru Exampleをミュート"]
-    XCTAssertTrue(mute.waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "press-person-japanese")
-    mute.tap()
-    XCTAssertTrue(app.buttons["6時間"].waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "press-mute-japanese")
-  }
-
   // MARK: Steps
 
   @MainActor

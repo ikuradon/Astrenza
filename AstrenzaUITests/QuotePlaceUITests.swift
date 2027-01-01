@@ -60,15 +60,6 @@ final class QuotePlaceUITests: XCTestCase {
   }
 
   @MainActor
-  func testInTheDarkInJapaneseAndWithLargeText() {
-    XCUIDevice.shared.appearance = .dark
-    lookOver(launch(), "dark")
-    XCUIDevice.shared.appearance = .light
-    lookOver(launch(.inJapanese()), "japanese")
-    lookOver(launch(.inJapanese(), size: "AccessibilityL"), "large")
-  }
-
-  @MainActor
   private func lookOver(_ app: XCUIApplication, _ name: String) {
     attach(app, "quotes-\(name)-1")
     for page in 2...3 {

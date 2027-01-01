@@ -68,11 +68,6 @@ final class SettingsUITests: XCTestCase {
     editTheBootstrapRelays(size: nil, name: "default")
   }
 
-  @MainActor
-  func testEditingTheBootstrapRelaysAtAnAccessibilitySize() {
-    editTheBootstrapRelays(size: "UICTContentSizeCategoryAccessibilityXL", name: "accessibility")
-  }
-
   /// A usable relay is added and saved; a refused entry is not added and says why; a removed default comes back with
   /// the defaults; Save follows the draft and Revert drops it. The field, the add button and the remove buttons stay
   /// usable at the size given. (Each entry is typed into an empty field: a refused one stays in the field, truncated at

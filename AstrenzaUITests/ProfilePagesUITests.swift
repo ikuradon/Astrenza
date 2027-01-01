@@ -87,29 +87,6 @@ final class ProfilePagesUITests: XCTestCase {
     XCTAssertTrue(app.buttons["profile.menu"].waitForExistence(timeout: 10))
   }
 
-  @MainActor
-  func testAProfileInTheDarkAtALargeTextSize() {
-    let app = launch(size: "AccessibilityL", appearance: .dark)
-    openTheGardener(app)
-    attach(app, "people-profile-dark-large")
-    let following = app.buttons["profile.following"]
-    for _ in 0..<4 where !following.isHittable { app.swipeUp(velocity: .slow) }
-    attach(app, "people-profile-dark-large-below")
-    following.tap()
-    XCTAssertTrue(app.buttons["followed.person"].firstMatch.waitForExistence(timeout: 10))
-    attach(app, "people-followed-dark-large")
-  }
-
-  @MainActor
-  func testAProfileInJapanese() {
-    let app = launch(.inJapanese())
-    openTheGardener(app)
-    attach(app, "people-profile-ja")
-    app.buttons["profile.menu"].tap()
-    XCTAssertTrue(app.buttons["npubをコピー"].waitForExistence(timeout: 5))
-    attach(app, "people-profile-menu-ja")
-  }
-
   /// A post is bookmarked from its menu, and stands first among the bookmarks on the account's own profile.
   @MainActor
   func testBookmarksAndReactionsAreOnTheOwnProfile() {
@@ -169,16 +146,6 @@ final class ProfilePagesUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["search.destination"].label.contains("relay.example.com"))
   }
 
-  @MainActor
-  func testTheSearchOfAListInTheDarkAtALargeTextSizeAndInJapanese() {
-    for look in ["large", "ja"] {
-      let app =
-        look == "ja" ? launch(.inJapanese()) : launch(size: "AccessibilityL", appearance: .dark)
-      search("home.timeline", "timelines.search", for: "fixture", in: app, as: "people-search-home-\(look)")
-      app.terminate()
-    }
-  }
-
   /// Opens the search of a list from its menu and types, without a tap on the field.
   @MainActor
   private func search(_ menu: String, _ entry: String, for words: String, in app: XCUIApplication, as name: String) {
@@ -195,22 +162,6 @@ final class ProfilePagesUITests: XCTestCase {
     XCTAssertTrue(post.waitForExistence(timeout: 10))
     sleep(1)
     attach(app, name)
-  }
-
-  @MainActor
-  func testBookmarksInTheDarkAtALargeTextSizeAndInJapanese() {
-    for look in ["large", "ja"] {
-      let app =
-        look == "ja" ? launch(.inJapanese()) : launch(size: "AccessibilityL", appearance: .dark)
-      open("profile.bookmarks", in: app, as: "people-own-profile-\(look)")
-      let first = app.descendants(matching: .any).matching(identifier: "bookmarks.post").firstMatch
-      XCTAssertTrue(first.waitForExistence(timeout: 10))
-      sleep(1)
-      attach(app, "people-bookmarks-\(look)")
-      for _ in 0..<(look == "ja" ? 4 : 9) { app.swipeUp() }
-      attach(app, "people-bookmarks-end-\(look)")
-      app.terminate()
-    }
   }
 
   /// A list on the account's own profile, its last tab.

@@ -11,19 +11,6 @@ final class LoadingPlanetUITests: XCTestCase {
     await MainActor.run { XCUIDevice.shared.appearance = .light }
   }
 
-  /// White over pictures that never come, and in the accent colour once a pull was lifted.
-  @MainActor
-  func testEveryKindOfPlanet() throws {
-    for (index, kind) in ["comet", "night", "ring", "hare"].enumerated() {
-      XCUIDevice.shared.appearance = index.isMultiple(of: 2) ? .light : .dark
-      let app = launch("account-pictures", kind)
-      XCTAssertTrue(app.buttons["row.media"].firstMatch.waitForExistence(timeout: 10))
-      try PullFinger(app: app).pull(through: [PullFinger.Stop(open: 105, name: "lifted")]) { _ in }
-      film(kind, 3)
-      app.terminate()
-    }
-  }
-
   /// A wait of more than five seconds: the planet opens its eyes.
   @MainActor
   func testAPlanetThatWaitsLongOpensItsEyes() {

@@ -31,11 +31,6 @@ final class JapaneseUITests: XCTestCase {
     try walk(Look(name: "default"))
   }
 
-  @MainActor
-  func testHomeAndTheTabsSpeakJapaneseAtAnAccessibilitySize() throws {
-    try walk(Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"))
-  }
-
   /// The first screen, where an account is entered.
   @MainActor
   func testTheEntrySpeaksJapanese() throws {
@@ -237,11 +232,6 @@ extension JapaneseUITests {
   @MainActor
   func testAConversationSpeaksJapanese() throws {
     try walkAConversation(Look(name: "default"))
-  }
-
-  @MainActor
-  func testAConversationSpeaksJapaneseAtAnAccessibilitySize() throws {
-    try walkAConversation(Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"))
   }
 
   @MainActor

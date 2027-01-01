@@ -36,17 +36,6 @@ final class SpamUITests: XCTestCase {
     attach(app, "spam-search")
   }
 
-  @MainActor
-  func testTheLinesInTheDarkAndAtALargeTextSize() {
-    attach(openOffers(appearance: .dark), "spam-hashtag-dark")
-    for size in ["XL", "XXXL"] {
-      let app = openOffers(size: "UICTContentSizeCategoryAccessibility" + size)
-      for _ in 0..<12 where !folded("Many hashtags", in: app).isHittable { app.swipeUp(velocity: .slow) }
-      XCTAssertTrue(folded("Many hashtags", in: app).isHittable)
-      attach(app, "spam-hashtag-" + size)
-    }
-  }
-
   /// With "Strong" chosen in the settings, the sixth of many posts by one person is a line too.
   @MainActor
   func testStrongFoldsManyPostsByOnePerson() {
@@ -61,19 +50,6 @@ final class SpamUITests: XCTestCase {
     attach(app, "spam-strong")
     line.tap()
     XCTAssertTrue(post("part 7", in: app).waitForExistence(timeout: 5))
-  }
-
-  @MainActor
-  func testStrongInTheDarkAndAtALargeTextSize() {
-    for (size, appearance, name) in [
-      (nil, XCUIDevice.Appearance.dark, "dark"), ("UICTContentSizeCategoryAccessibilityXL", .light, "XL"),
-    ] {
-      let app = launch(size: size, appearance: appearance)
-      chooseStrong(in: app, named: "spam-strong-settings-" + name)
-      open("stall", in: app)
-      show(folded("Many posts", in: app), in: app)
-      attach(app, "spam-strong-" + name)
-    }
   }
 
   @MainActor

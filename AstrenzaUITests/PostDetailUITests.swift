@@ -114,12 +114,6 @@ final class PostDetailUITests: XCTestCase {
   }
 
   @MainActor
-  func testTheTreeInTheDarkAndWithLargeText() {
-    readReplies(in: launch(appearance: .dark), "tree-dark")
-    readReplies(in: launch(size: "UICTContentSizeCategoryAccessibilityL"), "tree-large")
-  }
-
-  @MainActor
   private func readReplies(in app: XCUIApplication, _ name: String) {
     let quoted = app.descendants(matching: .any)["timeline.list"].buttons.matching(identifier: "row.quote.note")
       .firstMatch

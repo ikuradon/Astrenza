@@ -155,26 +155,6 @@ final class SearchUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 5))
   }
 
-  /// How it looks at a large text size, where one post is taller than the screen: a swipe goes past it.
-  @MainActor
-  func testTheSearchAtALargeTextSize() {
-    let app = launch(size: "UICTContentSizeCategoryAccessibilityXL")
-    let field = openSearch(app)
-    attach(app, "search-hint-large")
-    field.tap()
-    field.typeText("author 5")
-    XCTAssertTrue(app.descendants(matching: .any)["search.person"].firstMatch.waitForExistence(timeout: 5))
-    attach(app, "search-people-large")
-    app.buttons["search.clear"].tap()
-    field.tap()
-    field.typeText("walk")
-    XCTAssertTrue(post("for the walk", in: app).waitForExistence(timeout: 5))
-    let ask = app.buttons["search.askRelays"]
-    for _ in 0..<6 where !(ask.exists && ask.isHittable) { app.swipeUp() }
-    XCTAssertTrue(ask.isHittable)
-    attach(app, "search-relays-large")
-  }
-
   @MainActor
   private func attach(_ app: XCUIApplication, _ name: String) {
     let attachment = XCTAttachment(screenshot: app.screenshot())

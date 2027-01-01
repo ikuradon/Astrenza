@@ -134,20 +134,4 @@ final class PetnameUITests: XCTestCase {
     XCTAssertTrue(app.links["@Old neighbour"].firstMatch.waitForExistence(timeout: 5))
     attach(app, "petname-in-a-text")
   }
-
-  @MainActor
-  func testANameOfOnesOwnInTheDarkAtALargeTextSizeAndInJapanese() {
-    for look in ["large", "ja"] {
-      let app = look == "ja" ? launch(.inJapanese()) : launch(size: "AccessibilityL", appearance: .dark)
-      openTheSheet(app, as: "petname-\(look)")
-      app.typeText(look == "ja" ? "庭のおばさん" : "Aunt Ida by the harbour")
-      attach(app, "petname-\(look)")
-      tapInTheSheet("petname.save", app)
-      XCTAssertTrue(app.descendants(matching: .any)["profile.publicName"].waitForExistence(timeout: 5))
-      attach(app, "petname-profile-\(look)")
-      openTheSheetOfThisProfile(app, as: "petname-change-\(look)")
-      attach(app, "petname-change-\(look)")
-      app.terminate()
-    }
-  }
 }

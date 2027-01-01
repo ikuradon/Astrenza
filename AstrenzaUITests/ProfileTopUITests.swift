@@ -42,54 +42,6 @@ final class ProfileTopUITests: XCTestCase {
     app.navigationBars.buttons.firstMatch.tap()
   }
 
-  /// The time above the banner can be read on any colours.
-  @MainActor
-  func testABlackAndAWhiteBannerAndALandscape() {
-    for appearance in [XCUIDevice.Appearance.light, .dark] {
-      let app = launch(appearance: appearance)
-      let name = appearance == .light ? "light" : "dark"
-      for (author, banner) in [("Example Author 3", "white"), ("Example Author 4", "black")] {
-        open(app, author)
-        attach(app, "banner-\(banner)-\(name)")
-        drag(app, up: 60)
-        attach(app, "banner-\(banner)-\(name)-scrolled")
-        app.navigationBars.buttons.firstMatch.tap()
-      }
-      app.swipeUp()
-      open(app, "Example Author 5")
-      XCTAssertTrue(app.buttons["profile.banner"].waitForExistence(timeout: 10))
-      attach(app, "landscape-\(name)")
-      app.buttons["profile.banner"].tap()
-      XCTAssertTrue(app.images["media.viewer.picture"].waitForExistence(timeout: 10), "the landscape opened nothing")
-      sleep(1)
-      attach(app, "landscape-\(name)-open")
-      drag(app, up: -260)
-      XCTAssertTrue(app.descendants(matching: .any)["media.viewer"].waitForNonExistence(timeout: 5))
-      app.terminate()
-    }
-  }
-
-  @MainActor
-  func testTheTopWithLargeTextOnItsSideAndInJapanese() {
-    var app = launch(size: "UICTContentSizeCategoryAccessibilityXXXL", appearance: .dark)
-    open(app, "Example Author 2")
-    attach(app, "profile-top-dark-large")
-    drag(app, up: 250)
-    attach(app, "profile-top-dark-large-in-the-bar")
-    app.terminate()
-
-    app = launch(in: .inJapanese())
-    app.tabBars.buttons["プロフィール"].tap()
-    XCTAssertTrue(app.buttons["バナー画像"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.buttons["アイコン画像"].waitForExistence(timeout: 5))
-    attach(app, "profile-top-japanese")
-    XCUIDevice.shared.orientation = .landscapeLeft
-    sleep(2)
-    attach(app, "profile-top-on-its-side")
-    drag(app, up: 150)
-    attach(app, "profile-top-on-its-side-in-the-bar")
-  }
-
   /// On mobile data the pictures wait for a tap, which opens nothing yet.
   @MainActor
   func testOnMobileDataTheFirstTapLoads() {

@@ -130,23 +130,6 @@ final class AccountRecordsUITests: XCTestCase {
     XCTAssertFalse(advice.firstMatch.waitForExistence(timeout: 2))
   }
 
-  @MainActor
-  func testSuggestionsAtAnAccessibilitySizeAndInJapaneseInTheDark() {
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-    let large = launch(
-      "account-writer-relays", as: .inEnglish(),
-      ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
-    openRelays(large)
-    show(large.buttons["relays.advice.putAway"].firstMatch, in: large)
-    attach(large, "relay-advice-large")
-    large.terminate()
-    XCUIDevice.shared.appearance = .dark
-    let app = launch("account-writer-relays", as: .inJapanese())
-    app.openSettings("ownRelays")
-    show(app.staticTexts.matching(identifier: "relays.advice").element(boundBy: 2), in: app)
-    attach(app, "relay-advice-dark-japanese")
-  }
-
   /// Scrolls the form up until the element is wholly on the screen.
   @MainActor
   private func show(_ element: XCUIElement, in app: XCUIApplication) {

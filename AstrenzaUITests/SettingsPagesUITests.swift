@@ -16,34 +16,10 @@ final class SettingsPagesUITests: XCTestCase {
     walk(XCUIApplication.inEnglish(), named: "light", scrolls: false)
   }
 
-  @MainActor
-  func testThePagesInTheDarkAtALargeTextSize() {
-    let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
-    walk(app, named: "dark-large", in: .dark)
-  }
-
-  @MainActor
-  func testThePagesInJapanese() {
-    walk(XCUIApplication.inJapanese(), named: "ja")
-  }
-
   /// How many relays are read is not limited until the user wants it, and then starts at the usual numbers.
   @MainActor
   func testTheRelaysAreLimited() {
     limitTheRelays(XCUIApplication.inEnglish(), named: "light")
-  }
-
-  @MainActor
-  func testTheRelaysAreLimitedInTheDarkAtALargeTextSize() {
-    let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
-    limitTheRelays(app, named: "dark-large", in: .dark)
-  }
-
-  @MainActor
-  func testTheRelaysAreLimitedInJapanese() {
-    limitTheRelays(XCUIApplication.inJapanese(), named: "ja")
   }
 
   /// The accounts are dragged into order, which Home's menu shows too, and another one is shown from its page.

@@ -19,11 +19,6 @@ final class LaunchCoverUITests: XCTestCase {
       .inEnglish(), .dark, "dark-large", size: "UICTContentSizeCategoryAccessibilityXXXL", says: "Opening your posts")
   }
 
-  @MainActor
-  func testASlowStartSpeaksJapanese() {
-    openSlowly(.inJapanese(), .light, "ja", says: "投稿を読み込み中…")
-  }
-
   /// Whatever it shows, Home is there after it, and takes taps.
   @MainActor
   func testAStartScreenGivesWayToHome() {

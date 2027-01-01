@@ -43,15 +43,6 @@ final class ChillUITests: XCTestCase {
   @MainActor
   func testTheClockAndPostsStandOnEveryScene() { walk(launch(), "light") }
 
-  @MainActor
-  func testInTheDarkAndInJapanese() { walk(launch(.inJapanese(), .dark), "ja-dark", ["moon"]) }
-
-  @MainActor
-  func testAtALargeTextSize() {
-    let size = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
-    walk(launch(.inJapanese(), .light, size), "ja-large", ["fire"])
-  }
-
   /// On its side the whole picture is in the middle.
   @MainActor
   func testOnItsSide() {

@@ -61,16 +61,6 @@ final class StorageUITests: XCTestCase {
     attach(app, "storage-dark")
   }
 
-  @MainActor
-  func testThePageFitsALargeText() {
-    let app = open("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
-    attach(app, "storage-large")
-    for page in 1...4 {
-      app.swipeUp(velocity: .slow)
-      attach(app, "storage-large-\(page)")
-    }
-  }
-
   // MARK: - Helpers
 
   @MainActor

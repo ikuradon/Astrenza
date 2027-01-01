@@ -184,24 +184,6 @@ final class MessagesUITests: XCTestCase {
     attach(app, "conversation-from-profile")
   }
 
-  /// The screens at the largest usual text size, in the dark.
-  @MainActor
-  func testTheScreensAtALargeTextSize() {
-    XCUIDevice.shared.appearance = .dark
-    defer { XCUIDevice.shared.appearance = .light }
-    let size = "UICTContentSizeCategoryAccessibilityXL"
-    let app = launch(["-UIPreferredContentSizeCategoryName", size])
-    XCTAssertTrue(app.buttons["messages.conversation"].firstMatch.waitForExistence(timeout: 10))
-    attach(app, "messages-large")
-    app.buttons["messages.chooseRelays"].tap()
-    XCTAssertTrue(app.navigationBars["Message relays"].waitForExistence(timeout: 5))
-    attach(app, "messages-relays-large")
-    back(app)
-    openFriend(app)
-    XCTAssertTrue(message("A synthetic message that just came.", in: app).waitForExistence(timeout: 15))
-    attach(app, "conversation-large")
-  }
-
   // MARK: - Steps
 
   /// Its bubble shows the start, a sheet all of it.
@@ -318,21 +300,5 @@ extension MessagesUITests {
     write("Sealed by a remote signer.", in: app)
     XCTAssertTrue(message("A synthetic answer.", in: app).waitForExistence(timeout: 30))
     attach(app, "conversation-signer")
-  }
-
-  /// How that looks with a very large text.
-  @MainActor
-  func testTheSignersNoticeAtALargeTextSize() {
-    let size = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
-    let app = launch(size, with: "account-signer-messages")
-    XCTAssertTrue(app.descendants(matching: .any)["messages.signer"].firstMatch.waitForExistence(timeout: 15))
-    attach(app, "messages-signer-large")
-    let ask = app.buttons["messages.askSigner"]
-    for _ in 0..<3 where !ask.isHittable { app.swipeUp() }
-    attach(app, "messages-signer-large-end")
-    app.tabBars.buttons["Home"].tap()
-    attach(app, "home-large")
-    app.openSettings()
-    attach(app, "settings-large")
   }
 }

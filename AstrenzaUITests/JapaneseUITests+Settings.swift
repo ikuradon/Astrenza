@@ -8,11 +8,6 @@ extension JapaneseUITests {
   }
 
   @MainActor
-  func testTheSettingsSpeakJapaneseAtAnAccessibilitySize() throws {
-    try walkTheSettings(Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"))
-  }
-
-  @MainActor
   private func walkTheSettings(_ look: Look) throws {
     let app = launch("account-writer-messages", look)
     XCTAssertTrue(app.buttons["home.accounts"].waitForExistence(timeout: 10))

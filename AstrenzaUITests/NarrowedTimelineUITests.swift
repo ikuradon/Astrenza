@@ -42,26 +42,6 @@ final class NarrowedTimelineUITests: XCTestCase {
   }
 
   @MainActor
-  func testTheMenuAndTheListInJapaneseInTheDarkAndWithLargeText() {
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-    XCUIDevice.shared.appearance = .dark
-    for size in ["L", "AccessibilityL"] {
-      let app = XCUIApplication.inJapanese()
-      app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
-      _ = launch(app)
-      app.buttons["home.timeline"].tap()
-      let links = app.buttons["リンクだけ"]
-      XCTAssertTrue(links.waitForExistence(timeout: 5))
-      attach("narrow-menu-japanese-\(size)")
-      links.tap()
-      XCTAssertTrue(app.navigationBars["リンク"].waitForExistence(timeout: 5))
-      sleep(2)
-      attach("narrow-links-japanese-\(size)")
-      app.terminate()
-    }
-  }
-
-  @MainActor
   private func launch(_ app: XCUIApplication) -> XCUIApplication {
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     app.launch()

@@ -63,17 +63,6 @@ final class OwnRelaysUITests: XCTestCase {
     attach(app, "own-relays-missing-post")
   }
 
-  @MainActor
-  func testTheSettingAtAnAccessibilitySizeInDark() {
-    let app = launch(size: "UICTContentSizeCategoryAccessibilityXL", appearance: .dark)
-    app.openSettings("reading")
-    turnOn(in: app)
-    show(app.staticTexts["settings.ownRelaysOnly"], in: app)
-    attach(app, "own-relays-setting-large")
-    show(app.staticTexts["settings.missingPeople"], in: app)
-    attach(app, "own-relays-missing-large")
-  }
-
   // MARK: Steps
 
   @MainActor

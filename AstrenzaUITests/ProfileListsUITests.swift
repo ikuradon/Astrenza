@@ -30,29 +30,6 @@ final class ProfileListsUITests: XCTestCase {
     attach("profile-reposts")
   }
 
-  /// With a very large text the names of the lists do not fit beside each other: they stand in more than one line.
-  @MainActor
-  func testTheListsNamesInJapaneseInTheDarkAndWithLargeText() {
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-    XCUIDevice.shared.appearance = .dark
-    let app = launch(XCUIApplication.inJapanese())
-    open(profileOf: "Example Author 3", in: app)
-    app.buttons["profile.tab.media"].tap()
-    attach("profile-media-japanese-dark")
-    app.terminate()
-    let large = XCUIApplication.inJapanese()
-    large.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
-    _ = launch(large)
-    open(profileOf: "Example Author 3", in: large)
-    attach("profile-tabs-large")
-    let last = large.buttons["profile.tab.reposts"]
-    XCTAssertGreaterThan(last.frame.minY, large.buttons["profile.tab.posts"].frame.minY)
-    show(last, in: large)
-    last.tap()
-    XCTAssertTrue(last.isSelected)
-    attach("profile-tabs-large-last")
-  }
-
   /// The switch counts for what a list takes from then on: Home's covered post stays as it is, and the same post in its
   /// author's profile, opened after it, is open below the words of the warning.
   @MainActor

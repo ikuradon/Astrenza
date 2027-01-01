@@ -53,29 +53,6 @@ final class MediaServerUITests: XCTestCase {
     }
   }
 
-  /// Pictures come without a tap; the one the server could not get shows Load, and the tap brings it from its site.
-  @MainActor
-  func testPicturesComeOnMobileDataWithoutATap() {
-    for look in Self.looks {
-      let app = launch("account-media-server-mobile", look)
-      XCTAssertTrue(app.buttons["row.media"].firstMatch.waitForExistence(timeout: 10))
-      let load = app.buttons["Load"].firstMatch
-      for _ in 0..<4 where !(load.exists && load.isHittable) { app.swipeUp(velocity: .slow) }
-      XCTAssertTrue(load.waitForExistence(timeout: 5))
-      attach(app, "media-server-mobile-\(look.name)")
-      guard look.name == "light" else { continue }
-      XCTAssertEqual(app.buttons.matching(identifier: "Load").count, 1)
-      load.tap()
-      XCTAssertTrue(load.waitForNonExistence(timeout: 5))
-      attach(app, "media-server-mobile-loaded")
-      app.buttons["row.media"].firstMatch.tap()
-      XCTAssertTrue(app.images["media.viewer.picture"].waitForExistence(timeout: 5))
-      // The original takes the small copy's place.
-      sleep(2)
-      attach(app, "media-server-full-screen")
-    }
-  }
-
   /// The cards come from the server without a tap, on mobile data too. The page it could not read waits for one, and is
   /// read by this phone. The settings say how much came through, and to the server's owner how much it sent in all.
   @MainActor

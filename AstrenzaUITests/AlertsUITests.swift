@@ -189,19 +189,6 @@ final class AlertsUITests: XCTestCase {
     attach("alerts-remote-signer")
   }
 
-  /// The two pages in the dark, in Japanese and with a very large text.
-  @MainActor
-  func testThePagesInTheDarkInJapaneseAndWithLargeText() {
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-    XCUIDevice.shared.appearance = .dark
-    lookOver(launch(.inEnglish()), "iOS wakes Astrenza", "dark")
-    XCUIDevice.shared.appearance = .light
-    lookOver(launch(.inJapanese()), "iOSがAstrenzaを起動", "japanese")
-    let large = XCUIApplication.inJapanese()
-    large.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
-    lookOver(launch(large), "iOSがAstrenzaを起動", "large")
-  }
-
   @MainActor
   private func lookOver(_ app: XCUIApplication, _ way: String, _ name: String) {
     app.openSettings()

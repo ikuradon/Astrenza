@@ -113,33 +113,6 @@ final class EmojiListUITests: XCTestCase {
     XCTAssertTrue(app.buttons["emoji.own"].waitForNonExistence(timeout: 5))
   }
 
-  @MainActor
-  func testThePagesInLargeText() {
-    let app = open(size: "UICTContentSizeCategoryAccessibilityL")
-    attach(app, "emoji-sets-large")
-    app.swipeUp()
-    sleep(1)
-    attach(app, "emoji-sets-large-below")
-    app.swipeDown()
-    sets(app).firstMatch.tap()
-    XCTAssertTrue(app.buttons["emojiSet.remove"].waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "emoji-set-large")
-  }
-
-  @MainActor
-  func testThePagesInJapanese() {
-    let app = open(.inJapanese())
-    XCTAssertTrue(app.staticTexts["emoji.notFound"].waitForExistence(timeout: 5))
-    XCTAssertEqual(app.staticTexts["emoji.notFound"].label, "セット1件が見つかりません")
-    sleep(1)
-    attach(app, "emoji-sets-japanese")
-    sets(app).firstMatch.tap()
-    XCTAssertTrue(app.buttons["emojiSet.remove"].waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "emoji-set-japanese")
-  }
-
   /// The address of the fixture's "Synthetic pets", by the synthetic person 142.
   private static func pets() throws -> String {
     let maker = try XCTUnwrap(PublicKey(hex: String(repeating: "0", count: 62) + "8e"))

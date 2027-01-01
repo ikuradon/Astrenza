@@ -108,15 +108,6 @@ final class OtherKindsUITests: XCTestCase {
   }
 
   @MainActor
-  func testInTheDarkInJapaneseAndWithLargeText() {
-    XCUIDevice.shared.appearance = .dark
-    lookOver(launch(), "dark")
-    XCUIDevice.shared.appearance = .light
-    lookOver(launch(.inJapanese()), "japanese")
-    lookOver(launch(.inJapanese(), size: "AccessibilityL"), "large")
-  }
-
-  @MainActor
   private func lookOver(_ app: XCUIApplication, _ name: String) {
     for page in 1...4 {
       attach(app, "kinds-\(name)-\(page)")

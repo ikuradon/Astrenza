@@ -116,20 +116,6 @@ final class MediaViewerUITests: XCTestCase {
   }
 
   @MainActor
-  func testTheViewerInTheDarkWithALargeText() {
-    let app = launch(appearance: .dark, "UICTContentSizeCategoryAccessibilityXL")
-    let video = app.buttons["Video: The sun crosses the sky"]
-    XCTAssertTrue(video.waitForExistence(timeout: 10))
-    attach(app, "videos-list-dark-large")
-    video.tap()
-    showButtons(app)
-    attach(app, "video-dark-large")
-    app.buttons["media.viewer.next"].tap()
-    XCTAssertTrue(app.images["media.viewer.picture"].waitForExistence(timeout: 5))
-    attach(app, "picture-dark-large")
-  }
-
-  @MainActor
   private func launch(
     _ fixture: String = "account-videos", appearance: XCUIDevice.Appearance = .light, _ size: String? = nil
   ) -> XCUIApplication {

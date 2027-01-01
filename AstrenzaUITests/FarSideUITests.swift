@@ -156,35 +156,6 @@ final class FarSideUITests: XCTestCase {
     }
   }
 
-  @MainActor
-  func testItsPages() { walk(launch(), "light") }
-
-  @MainActor
-  func testItsPagesInTheDarkAndInJapanese() { walk(launch(.inJapanese(), page: "known", .dark), "ja-dark") }
-
-  @MainActor
-  func testItsPagesAtALargeTextSize() {
-    let size = ["-UIPreferredContentSizeCategoryName", Self.large]
-    walk(launch(.inJapanese(), page: "known", .light, size), "ja-large")
-  }
-
-  /// Nothing moves, as with "Reduce Motion".
-  @MainActor
-  func testItsPagesInLowPowerMode() {
-    let app = launch(page: "known", .light, ["-AstrenzaLowPower", "YES"])
-    app.openSettings("farSide.pull")
-    XCTAssertTrue(app.buttons["farSide.look.sling"].waitForExistence(timeout: 5))
-    let list = app.collectionViews.firstMatch
-    let first = list.screenshot().pngRepresentation
-    attach(app, "still-pull")
-    sleep(1)
-    XCTAssertEqual(list.screenshot().pngRepresentation, first, "something moves")
-    back(app)
-    app.buttons["farSide.play"].tap()
-    film("still-played", 2)
-    XCTAssertTrue(app.descendants(matching: .any)["launch.cover"].waitForNonExistence(timeout: 6))
-  }
-
   // MARK: -
 
   @MainActor

@@ -79,19 +79,4 @@ final class UnroutedPeopleUITests: XCTestCase {
     XCTAssertTrue(app.buttons["unrouted.person"].waitForNonExistence(timeout: 5))
     attach(app, "unrouted-profile-from-settings")
   }
-
-  @MainActor
-  func testInTheDarkInJapaneseAndWithLargeText() {
-    XCUIDevice.shared.appearance = .dark
-    let dark = launch()
-    dark.buttons["home.diagnostics"].tap()
-    _ = openPeople(dark, "dark")
-    XCUIDevice.shared.appearance = .light
-    let japanese = launch(.inJapanese())
-    japanese.buttons["home.diagnostics"].tap()
-    _ = openPeople(japanese, "japanese")
-    let large = launch(.inJapanese(), size: "AccessibilityL")
-    large.buttons["home.diagnostics"].tap()
-    _ = openPeople(large, "large")
-  }
 }

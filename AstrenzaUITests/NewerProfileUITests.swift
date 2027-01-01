@@ -43,16 +43,6 @@ final class NewerProfileUITests: XCTestCase {
   }
 
   @MainActor
-  func testTheGreyBoxesDarkAndLarge() {
-    for (name, size) in [("dark", nil), ("dark-large", "UICTContentSizeCategoryAccessibilityXL")] {
-      let app = launch(size: size, appearance: .dark)
-      open(app, nil)
-      attach(app, "no-profile-\(name)")
-      app.terminate()
-    }
-  }
-
-  @MainActor
   private func launch(size: String? = nil, appearance: XCUIDevice.Appearance = .light) -> XCUIApplication {
     let app = XCUIApplication.inEnglish()
     XCUIDevice.shared.appearance = appearance

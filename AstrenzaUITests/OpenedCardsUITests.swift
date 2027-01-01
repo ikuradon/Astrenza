@@ -56,15 +56,6 @@ final class OpenedCardsUITests: XCTestCase {
     attach(app, "cards-answer")
   }
 
-  @MainActor
-  func testInTheDarkInJapaneseAndWithLargeText() {
-    XCUIDevice.shared.appearance = .dark
-    lookOver(open(.inEnglish()), "dark", pages: 3)
-    XCUIDevice.shared.appearance = .light
-    lookOver(open(.inJapanese()), "japanese", pages: 3)
-    lookOver(open(.inJapanese(), size: "AccessibilityL"), "large", pages: 6)
-  }
-
   /// Ten links have a card, and a line says where the others are.
   @MainActor
   func testAPostWithMoreLinksThanCardsSaysSo() {

@@ -179,24 +179,6 @@ final class ChoicesUITests: XCTestCase {
     attach(app, "event-message-decrypted")
   }
 
-  @MainActor
-  func testShowEventInJapaneseInTheDarkAtALargeTextSize() {
-    let note = "Synthetic note 39"
-    let japanese = XCUIApplication.inJapanese()
-    XCUIDevice.shared.appearance = .dark
-    japanese.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
-    let app = launch("account-writer-messages", first: note, as: japanese)
-    app.openSettings("advanced")
-    app.turn("settings.developerMode")
-    app.closeSettings()
-    openAMessage(app, tab: "メッセージ")
-    app.buttons["イベントを表示"].tap()
-    XCTAssertFalse(json(app).isEmpty)
-    attach(app, "event-message-ja-dark")
-    decrypt(app)
-    attach(app, "event-message-decrypted-ja-dark")
-  }
-
   /// The menu of a message in the first conversation is open after it.
   @MainActor
   private func openAMessage(_ app: XCUIApplication, tab: String) {

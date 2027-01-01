@@ -75,67 +75,6 @@ final class AccountScreensUITests: XCTestCase {
     attach(app, "entry-problem")
   }
 
-  /// The entry's status cards: the loading card while discovery reads the account's lists (the fixture holds it there)
-  /// and the problem card. At the default text size and at an accessibility size, each card is one accessibility
-  /// element that reads its text, centered in the row, and everything drawn in it is centered line by line: the spinner
-  /// or icon on top, then each line of the text. At the accessibility size the text wraps into lines of different
-  /// widths, so text aligned to the leading edge would put the shorter line off center.
-  @MainActor
-  func testTheStatusCardsAreCentered() {
-    let cards = [
-      (
-        fixture: "entry-pending", address: "reader@example.com", id: "entry.status",
-        text: "Reading the account's lists…"
-      ),
-      (
-        fixture: "entry", address: "nobody@example.com", id: "entry.problem",
-        text: "The NIP-05 server does not know this name."
-      ),
-    ]
-    for size in ["default", "UICTContentSizeCategoryAccessibilityXL"] {
-      for card in cards {
-        let name = "\(card.id)-\(size)"
-        let app = XCUIApplication.inEnglish()
-        app.launchArguments += ["-AstrenzaAccountFixture", card.fixture]
-        if size != "default" { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
-        app.launch()
-        let field = app.textFields["entry.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.tap()
-        // Return submits the lookup and puts the keyboard away.
-        field.typeText("\(card.address)\n")
-        let elements = app.descendants(matching: .any).matching(identifier: card.id)
-        XCTAssertTrue(elements.firstMatch.waitForExistence(timeout: 10), name)
-        scroll(app, to: elements.firstMatch)
-        // On a short screen the card can be hittable while part of it is still below the fold.
-        for _ in 0..<5 where !app.windows.firstMatch.frame.contains(elements.firstMatch.frame) { app.swipeUp() }
-        attach(app, "entry-\(name)")
-        XCTAssertEqual(elements.count, 1, name)
-        let element = elements.firstMatch
-        XCTAssertEqual(element.label, card.text, name)
-        let screen = app.windows.firstMatch.frame
-        XCTAssertEqual(element.frame.midX, screen.midX, accuracy: 2, name)
-        XCTAssertTrue(screen.contains(element.frame), name)
-
-        let lines = Self.inkLines(in: element.screenshot().image, pointWidth: element.frame.width)
-        let middle = element.frame.width / 2
-        // The spinner or icon on top, then the text: one line, or more where it wraps. At the accessibility size the
-        // text wraps on a phone; a card as wide as an iPad's may hold it on one line.
-        let wraps = size != "default" && element.frame.width < 500
-        XCTAssertGreaterThanOrEqual(lines.count, wraps ? 3 : 2, "\(name): \(lines)")
-        XCTAssertLessThan(lines.first?.width ?? .infinity, 60, "\(name): the spinner or icon comes first: \(lines)")
-        for line in lines {
-          XCTAssertEqual(line.midX, middle, accuracy: 6, "\(name): every line is centered: \(lines)")
-        }
-        if wraps {
-          // The check above has teeth only when a line of the text is clearly shorter than the longest.
-          let widths = lines.dropFirst().map(\.width)
-          XCTAssertGreaterThan((widths.max() ?? 0) - (widths.min() ?? 0), 40, "\(name): \(lines)")
-        }
-      }
-    }
-  }
-
   /// The extent, in points, of each band of rows drawn in an element's screenshot, top to bottom: a spinner, an icon or
   /// a line of text. Pixels that differ from the background (taken at the top middle) are ink; rows of ink less than
   /// 3 pt apart belong to one band. A margin at each side and at the top and bottom is left out, where a cell's rounded

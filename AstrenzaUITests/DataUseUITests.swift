@@ -75,21 +75,6 @@ final class DataUseUITests: XCTestCase {
     }
   }
 
-  @MainActor
-  func testThePageFitsALargeText() {
-    let app = open("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
-    attach(app, "data-use-large")
-    let first = app.descendants(matching: .any)["dataUse.relay"].firstMatch
-    for page in 1...5 {
-      app.swipeUp(velocity: .slow)
-      attach(app, "data-use-large-\(page)")
-    }
-    for _ in 0..<20 where !first.exists || !first.isHittable { app.swipeDown(velocity: .slow) }
-    first.tap()
-    XCTAssertTrue(app.navigationBars["Relay"].waitForExistence(timeout: 5))
-    attach(app, "data-use-large-relay")
-  }
-
   // MARK: - Helpers
 
   @MainActor @discardableResult

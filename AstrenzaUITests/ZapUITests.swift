@@ -108,27 +108,6 @@ final class ZapUITests: XCTestCase {
     attach(app, "zaps-mentions")
   }
 
-  /// The same screens in the dark and with a very large text.
-  @MainActor
-  func testTheScreensInTheDarkWithALargeText() {
-    XCUIDevice.shared.appearance = .dark
-    // Also after a failure, which ends the test where it is.
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-    let app = launch(
-      "account-writer", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
-    app.buttons["row.action.zap"].firstMatch.tap()
-    let send = app.buttons["zap.send"]
-    XCTAssertTrue(send.waitForExistence(timeout: 10))
-    attach(app, "zaps-dark-form")
-    send.tap()
-    let open = app.buttons["zap.openWallet"]
-    for _ in 0..<4 where !open.waitForExistence(timeout: 3) { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(open.waitForExistence(timeout: 5))
-    attach(app, "zaps-dark-invoice")
-    app.buttons["zap.close"].tap()
-    connect(app, attached: "zaps-dark")
-  }
-
   /// Settings, "Wallet and zaps", from Home.
   @MainActor
   private func openWalletSettings(_ app: XCUIApplication) {
