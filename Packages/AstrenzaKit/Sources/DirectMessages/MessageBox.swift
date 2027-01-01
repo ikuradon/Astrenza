@@ -49,11 +49,18 @@ public actor MessageBox {
     var since: Int64
     /// The conversations that have something new: who wrote it, by their key in hex, and when they did last.
     var unread: [String: [String: Int64]] = [:]
+    /// When the first of it by each of them came. Missing in what older versions kept.
+    var unreadSince: [String: [String: Int64]]?
     /// Texts written and not sent.
     var drafts: [String: String] = [:]
     /// Events a remote signer did not open, by their id in hex, and that it is not asked any more (`SignerReading`).
     var refused: [String]?
     var stopped: SignerReading.Stop?
+
+    mutating func read(_ conversation: String) {
+      unread[conversation] = nil
+      unreadSince?[conversation] = nil
+    }
   }
 
   public nonisolated let account: PublicKey
@@ -64,6 +71,8 @@ public actor MessageBox {
   var conversations: [Conversation: [Entry]] = [:]
   /// One message may come in several wraps.
   var known: Set<EventID> = []
+  /// What their writers took back, also before it came (`MessageBox+Opening`).
+  var takenBack: [PublicKey: Set<EventID>] = [:]
   /// What the account wrote and is not done with yet, by the message's id (`MessageBox+Sending`).
   var outgoing: [EventID: Outgoing] = [:]
   /// Those being brought on their way now, and those with something new to look at meanwhile.
@@ -74,7 +83,7 @@ public actor MessageBox {
   private var isLoaded = false
   private var isClosed = false
   /// What is on screen: nothing new there is unread.
-  private var onScreen: Conversation?
+  private(set) var onScreen: Conversation?
 
   public init(
     account: PublicKey, store: GRDBStore, vault: MessageVault,
@@ -102,13 +111,22 @@ public actor MessageBox {
   /// Reads what was kept, once. What this device's key does not open any more is opened again from its event.
   public func load() throws {
     guard !isLoaded else { return }
-    (conversations, known, outgoing) = ([:], [], [:])
+    (conversations, known, outgoing, takenBack) = ([:], [], [:], [:])
     if let kept = try storedMarks() {
       marks = kept
     } else {
       // Kept at once: what comes while the app is closed is new at the next launch.
       try save()
     }
+    try readSealed()
+    // A message that came in two wraps was taken back out of one.
+    let left = takenBack.keys.flatMap { leaveOut(takenBackBy: $0) }
+    if !left.isEmpty { try save(left) }
+    try loadOutgoing()
+    isLoaded = true
+  }
+
+  private func readSealed() throws {
     var stale: [EventID] = []
     var last: EventID?
     while true {
@@ -116,18 +134,17 @@ public actor MessageBox {
       guard !batch.isEmpty else { break }
       last = batch.last?.event
       for (event, sealed) in batch {
-        guard let (message, time) = message(in: sealed, of: event) else {
-          stale.append(event)
-          continue
+        switch content(in: sealed, of: event) {
+        case (.message(let message), let time)?:
+          guard known.insert(message.id).inserted else { continue }
+          conversations[message.conversation, default: []].append(Self.entry(message, at: time, from: .event(event)))
+        case (.deletion(let deletion), _)?: takenBack[deletion.author, default: []].formUnion(deletion.messages)
+        case nil: stale.append(event)
         }
-        guard known.insert(message.id).inserted else { continue }
-        conversations[message.conversation, default: []].append(Self.entry(message, at: time, from: .event(event)))
       }
     }
     for conversation in conversations.keys { conversations[conversation]?.sort { $0.place < $1.place } }
     try store.forgetOpened(stale)
-    try loadOutgoing()
-    isLoaded = true
   }
 
   private func storedMarks() throws -> Marks? {
@@ -143,11 +160,16 @@ public actor MessageBox {
     return (written.values.count { $0.delivery != .sent }, try storedMarks()?.drafts.count ?? 0)
   }
 
-  func message(in sealed: Data, of event: EventID) -> (DirectMessage, Int64)? {
+  func message(in sealed: Data, of event: EventID) -> DirectMessage? {
+    guard case (.message(let message), _)? = content(in: sealed, of: event) else { return nil }
+    return message
+  }
+
+  func content(in sealed: Data, of event: EventID) -> (WrapContent, Int64)? {
     guard let kept: Kept = unsealed(sealed, as: event.hex), let unsigned = try? UnsignedEvent(json: kept.event),
-      let message = try? DirectMessage(unsigned, for: account)
+      let content = try? WrapContent(unsigned, for: account)
     else { return nil }
-    return (message, kept.time)
+    return (content, kept.time)
   }
 
   func unsealed<Value: Decodable>(_ sealed: Data, as name: String) -> Value? {
@@ -169,9 +191,10 @@ public actor MessageBox {
     if isClosed { throw CancellationError() }
   }
 
-  /// False: it is known already.
+  /// False: it is known already, or was taken back.
   @discardableResult
   func add(_ message: DirectMessage, at time: Int64, from source: Source) -> Bool {
+    guard !isTakenBack(message.id, by: message.author) else { return false }
     guard known.insert(message.id).inserted else {
       if case .event = source { copyCame(back: message, as: source) }
       return false
@@ -188,85 +211,6 @@ public actor MessageBox {
       place: MessagePlace(time: time, id: message.id), author: message.author,
       preview: DirectMessage.line(message.text, previewLength), subject: message.subject, isOld: message.isOld,
       source: source)
-  }
-}
-
-// Opening what came.
-extension MessageBox {
-  /// Opens the next events nobody looked at, `count` at most and the newest first, and returns how many it looked at.
-  /// Anybody can send thousands, so the caller asks again as often as it wants to. Throws what the key or the signer
-  /// says when it cannot be asked: what was opened before is kept, and the rest is opened later, as when the task is
-  /// cancelled. A signer that is somewhere else is asked about one event, and not about every one (`askNext`).
-  public func openNext(_ count: Int = 20, by cipher: any AccountSigner) async throws -> Int {
-    guard !cipher.mayTakeLong else { return try await askNext(cipher) ? 1 : 0 }
-    let events = try store.unopenedMessages(account: account, limit: count)
-    var found: [(event: EventID, message: Result<DirectMessage, MessageProblem>)] = []
-    var failure: (any Error)?
-    for event in events {
-      do {
-        try Task.checkCancellation()
-        found.append((event.id, .success(try await message(in: event, by: cipher))))
-      } catch let problem as MessageProblem {
-        found.append((event.id, .failure(problem)))
-      } catch {
-        failure = error
-        break
-      }
-    }
-    try takeIn(found)
-    if let failure { throw failure }
-    return events.count
-  }
-
-  /// Nobody decrypts the account's own copy of what it wrote on this device: a signer would be asked twice for each.
-  func message(in event: Event, by cipher: any AccountSigner) async throws -> DirectMessage {
-    if let own = outgoing.values.first(where: { $0.isCopy(event.id) }) { return own.message }
-    return try await GiftWrap.open(event, by: cipher)
-  }
-
-  /// In one step with the write: a message shows only once its text can be read.
-  func takeIn(_ found: [(event: EventID, message: Result<DirectMessage, MessageProblem>)]) throws {
-    guard !found.isEmpty else { return }
-    let before = (conversations, known, marks)
-    if let refused = marks.refused {
-      let left = refused.filter { id in !found.contains { $0.event.hex == id } }
-      marks.refused = left.isEmpty ? nil : left
-    }
-    do {
-      try save(
-        found.map { event, message in
-          switch message {
-          case .success(let message): try keep(message, from: event)
-          case .failure(let problem): OpenedMessage(event: event, result: .none(problem: problem.name))
-          }
-        })
-    } catch {
-      (conversations, known, marks) = before
-      throw error
-    }
-  }
-
-  /// Takes a message in and seals it. Its time is its writer's word: one from the future shows as it came, or it would
-  /// stay above everything for good.
-  private func keep(_ message: DirectMessage, from event: EventID) throws -> OpenedMessage {
-    let time = min(message.event.createdAt, now())
-    if add(message, at: time, from: .event(event)) { note(message, at: time) }
-    let kept = Kept(time: time, event: message.json)
-    return OpenedMessage(event: event, result: .sealed(try sealed(kept, as: event.hex)))
-  }
-
-  /// A message that just came is new, unless the account wrote something after it, on this device or another.
-  private func note(_ message: DirectMessage, at time: Int64) {
-    let name = message.conversation.name
-    if message.author == account {
-      let later = marks.unread[name]?.filter { $0.value > time } ?? [:]
-      marks.unread[name] = later.isEmpty ? nil : later
-      return
-    }
-    let answered = conversations[message.conversation]?.last { $0.author == account }?.place.time
-    guard time > marks.since, answered.map({ $0 < time }) ?? true, onScreen != message.conversation else { return }
-    let writer = message.author.hex
-    marks.unread[name, default: [:]][writer] = max(marks.unread[name]?[writer] ?? time, time)
   }
 }
 
@@ -331,7 +275,7 @@ extension MessageBox {
 
   private func text(of entry: Entry) throws -> String? {
     switch entry.source {
-    case .event(let event): try store.sealedMessage(of: event).flatMap { message(in: $0, of: event) }?.0.text
+    case .event(let event): try store.sealedMessage(of: event).flatMap { message(in: $0, of: event) }?.text
     case .outgoing: outgoing[entry.place.id]?.message.text
     }
   }
@@ -340,7 +284,8 @@ extension MessageBox {
   @discardableResult
   public func show(_ conversation: Conversation?) throws -> Bool {
     onScreen = conversation
-    guard let conversation, marks.unread.removeValue(forKey: conversation.name) != nil else { return false }
+    guard let conversation, marks.unread[conversation.name] != nil else { return false }
+    marks.read(conversation.name)
     try save()
     return true
   }

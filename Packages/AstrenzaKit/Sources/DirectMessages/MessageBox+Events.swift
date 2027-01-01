@@ -19,7 +19,7 @@ extension MessageBox {
   /// What was in it, in the clear, for the user who asked to see it: never to be written or logged.
   public func decryptedEvent(of message: EventID, in conversation: Conversation) throws -> String? {
     switch source(of: message, in: conversation) {
-    case .event(let id): try store.sealedMessage(of: id).flatMap { self.message(in: $0, of: id) }?.0.json
+    case .event(let id): try store.sealedMessage(of: id).flatMap { self.message(in: $0, of: id) }?.json
     case .outgoing: outgoing[message]?.message.json
     case nil: nil
     }

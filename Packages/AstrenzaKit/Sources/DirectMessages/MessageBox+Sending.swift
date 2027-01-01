@@ -63,7 +63,7 @@ extension MessageBox {
     let new = Outgoing(row: UUID().uuidString, message: message, record: Outgoing.Record(message: message.json))
     let before = marks
     marks.drafts[conversation.name] = nil
-    marks.unread[conversation.name] = nil
+    marks.read(conversation.name)
     do { try save(new) } catch {
       marks = before
       throw error
@@ -96,6 +96,12 @@ extension MessageBox {
   /// now, without the key or the network, waits for the next call; so does everything once the task is cancelled.
   public func deliver(by signer: (any AccountSigner)?, through carrier: any MessageCarrier) async {
     try? readOutbox(for: &outgoing)
+    // The account took them back with another app: who has none yet gets none.
+    for (id, message) in outgoing where isTakenBack(id, by: account) && !busy.contains(id) {
+      guard (try? store.removeOutgoing(message.row)) != nil else { continue }
+      outgoing[id] = nil
+      await discardWraps(of: message, through: carrier)
+    }
     for id in outgoing.values.sorted(by: { $0.message.event.createdAt < $1.message.event.createdAt }).map(\.message.id)
     {
       // One run for each: another one meanwhile would make a second wrap for the same person.
@@ -266,6 +272,10 @@ extension MessageBox {
     let conversation = message.message.conversation
     conversations[conversation]?.removeAll { $0.place.id == id }
     if conversations[conversation]?.isEmpty == true { conversations[conversation] = nil }
+    await discardWraps(of: message, through: carrier)
+  }
+
+  private func discardWraps(of message: Outgoing, through carrier: any MessageCarrier) async {
     for wrap in message.record.wraps.values.compactMap({ EventID(hex: $0.id) }) { await carrier.discard(wrap) }
   }
 }

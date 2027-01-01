@@ -84,13 +84,25 @@ final class MessagesHarness {
     let receiver = writer.publicKey == me.publicKey ? alice : me
     let people = Conversation([receiver.publicKey] + others.map(\.publicKey), without: writer.publicKey)
     let message = try DirectMessage(text, to: people, by: writer.publicKey, createdAt: Self.now - sent)
-    let seal = try await writer.sign(GiftWrap.seal(message, for: me.publicKey, by: writer, now: Self.now))
+    return try await wrap(message.json, by: writer, dated: dated ?? sent)
+  }
+
+  /// Somebody takes a message of theirs back.
+  func takingBack(_ message: EventID, by writer: TestSigner) async throws -> Event {
+    let deletion = UnsignedEvent(
+      pubkey: writer.publicKey, createdAt: Self.now, kind: 5, tags: [["e", message.hex]], content: "")
+    return try await wrap(deletion.json(id: message), by: writer, dated: 0)
+  }
+
+  private func wrap(_ event: String, by writer: TestSigner, dated: Int64) async throws -> Event {
+    let seal = writer.sign(
+      createdAt: Self.now, kind: GiftWrap.sealKind, content: try await writer.encrypt(event, to: me.publicKey))
     // `GiftWrap.wrap` picks a date of its own.
     let key = SecretKey.oneTime()
     return try key.sign(
       EventDraft(
         kind: GiftWrap.kind, content: try key.encryptNIP44(seal.rawJSONString, to: me.publicKey),
-        tags: [["p", me.publicKey.hex]], createdAt: Self.now - (dated ?? sent)))
+        tags: [["p", me.publicKey.hex]], createdAt: Self.now - dated))
   }
 
   /// A session whose relays are known.

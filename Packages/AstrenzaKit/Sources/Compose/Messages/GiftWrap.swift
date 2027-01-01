@@ -29,10 +29,19 @@ public enum GiftWrap {
         createdAt: earlier(than: now)))
   }
 
-  /// The message in a wrap, or in an older kind 4, whose own signature was verified. Throws a `MessageProblem` for one
-  /// that holds none, for good; any other error is the key's or the signer's, and the event can be opened later.
+  /// The message in a wrap, or in an older kind 4, whose own signature was verified.
   public static func open(_ event: Event, by cipher: some MessageCipher) async throws -> DirectMessage {
-    if event.kind == DirectMessage.oldKind { return try await openOld(event, by: cipher) }
+    guard case .message(let message) = try await content(of: event, by: cipher) else {
+      throw MessageProblem.unknownKind
+    }
+    return message
+  }
+
+  /// What is in a wrap, or in an older kind 4, whose own signature was verified. Throws a `MessageProblem` for one that
+  /// holds nothing the app reads, for good; any other error is the key's or the signer's, and the event can be opened
+  /// later.
+  public static func content(of event: Event, by cipher: some MessageCipher) async throws -> WrapContent {
+    if event.kind == DirectMessage.oldKind { return .message(try await openOld(event, by: cipher)) }
     guard event.kind == kind else { throw MessageProblem.unknownKind }
     let sealed = try await text(event.content, from: event.pubkey, by: cipher)
     guard let seal = try? Event(json: sealed), seal.kind == sealKind else { throw MessageProblem.unreadable }
@@ -42,8 +51,8 @@ public enum GiftWrap {
     guard let message = try? UnsignedEvent(json: written) else { throw MessageProblem.unreadable }
     guard message.pubkey == seal.pubkey else { throw MessageProblem.wrongSender }
     // An old one never travels in a wrap.
-    guard message.kind == DirectMessage.kind else { throw MessageProblem.unknownKind }
-    return try DirectMessage(message, for: cipher.publicKey)
+    guard message.kind != DirectMessage.oldKind else { throw MessageProblem.unknownKind }
+    return try WrapContent(message, for: cipher.publicKey)
   }
 
   private static func openOld(_ event: Event, by cipher: some MessageCipher) async throws -> DirectMessage {

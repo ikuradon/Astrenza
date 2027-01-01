@@ -1905,6 +1905,8 @@ The first thing after the first release. An account opened with an npub stays re
 - **Nothing written is lost, and nothing is sent twice.** A message shows at once and is sent in the background, also after
   a relaunch. It counts as sent once a relay of the other person took it. One that was not says "Not sent" and why, with
   Try again and Delete.
+- **A message its writer took back is gone here too**, whether that comes before the message or after it, and what was
+  new of it is not new any more. Only who wrote a message can take it back. A conversation goes with its last message.
 - Messages of the older kind (NIP-04) are in the same conversation, marked "Less private": everybody can see who wrote
   to whom and when. The app never writes that kind.
 - What was decrypted is encrypted again on this device, with a key of its own that is in the Keychain. It is deleted with
@@ -1962,7 +1964,13 @@ The first thing after the first release. An account opened with an npub stays re
 - A message has up to 28 kB, which is about 9,000 Japanese characters. One that holds a private key is refused, and the
   key is left out of the text that is kept.
 - What was typed and not sent is there again when the conversation is opened the next time.
-- Delete takes a message back that nobody got, on this device. Nothing that was sent can be deleted.
+- Delete takes a message back that nobody got, on this device. Nothing that was sent can be taken back with this app yet.
+- Another app takes one back with a deletion (kind 5, NIP-09) that is sealed and wrapped like a message; it may name up to
+  100. The text goes from this device, and the deletion stays, sealed, so that the message is left out when it comes
+  again. In an open conversation that is scrolled up it leaves once the reader is back at the end, so that nothing moves.
+  What the account took back with another app is not sent on to those who do not have it yet.
+- A deletion that no app sealed takes back no message: everybody would see whom it is for. A message of the older kind
+  cannot be taken back, and a notification that a message came stays.
 - Try again makes a new wrap, since the date of the first one may be too old by then to be asked for. The message in it is
   the same, so it shows once.
 - The question before an account is removed counts a message for a group once, and drafts of messages with the others.
