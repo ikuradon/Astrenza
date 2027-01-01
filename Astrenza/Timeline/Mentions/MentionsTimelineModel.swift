@@ -19,8 +19,10 @@ import ZapCore
 /// were asked there as well, or cannot be.
 @MainActor @Observable
 final class MentionsTimelineModel {
-  /// `nil` until the run read the store.
-  private(set) var source: HomeTimelineSource?
+  /// `nil` until the run read the store. Another one once the user chose something else (`choose(_:)`).
+  var source: HomeTimelineSource?
+  /// What the user chose: which entries the list shows, and how those about one post stand together.
+  var choice = MentionsChoice()
   /// The entries since the tab last showed its newest one, `countCap` at most.
   private(set) var newCount = 0
   /// Set when the store could not be read: the list shows what it has, and the screen says so.
@@ -29,20 +31,25 @@ final class MentionsTimelineModel {
   private let peopleList: PostPeople
   var people: PostDetailModel? { peopleList.model }
   @ObservationIgnored let session: AccountSession
+  /// The number of the run: what an earlier one still waits for says nothing any more.
+  @ObservationIgnored private(set) var runs = 0
   /// One for all runs: what an earlier one saved is written before a later one reads.
   @ObservationIgnored private var keeper: MentionMarkKeeper?
   /// Unix seconds now, and how long the tab waits on screen before it asks again.
   @ObservationIgnored let clock: @MainActor () -> Int64
   @ObservationIgnored private let pause: Duration
-  @ObservationIgnored private(set) var marks = MentionMarks()
+  @ObservationIgnored var marks = MentionMarks()
+  /// Reads the store for the list, and is another one with each list.
   @ObservationIgnored var feed: MentionsFeed?
+  @ObservationIgnored var store: (any EventStore & Sendable)?
+  @ObservationIgnored var resolved: ResolversFeed?
   @ObservationIgnored var sync: (any AccountSync)?
-  @ObservationIgnored private var isOnScreen = false
-  /// Hears up to which second the tab was read.
-  @ObservationIgnored var wasRead: ((Int64) -> Void)?
+  @ObservationIgnored private(set) var isOnScreen = false
+  /// Hears up to which second the tab was read, and what it listed.
+  @ObservationIgnored var wasRead: ((Int64, MentionsShown) -> Void)?
   @ObservationIgnored private var asking: Task<Void, Never>?
   /// The newest entry while the list shows it.
-  @ObservationIgnored private var newestShown: HomeOrder?
+  @ObservationIgnored var newestShown: HomeOrder?
   @ObservationIgnored private var counts = 0
 
   /// What makes a zap of the account count, and the question for it that runs.
@@ -51,13 +58,18 @@ final class MentionsTimelineModel {
   @ObservationIgnored var askingForZapKey: Task<Void, Never>?
 
   // What the list shows of the store.
+  /// What was chosen when it was made.
+  @ObservationIgnored var listed = MentionsChoice()
+  /// Makes it anew with what was chosen since, and the batches that came meanwhile, for the next one.
+  @ObservationIgnored var remaking: Task<Void, Never>?
+  @ObservationIgnored var meanwhile: [[Event]]?
   /// The second it reads down to, and the place it read down to; `moreStored`: a page ended there before that second.
   @ObservationIgnored var shownFrom: Int64 = 0
   @ObservationIgnored var readDown = TimelineCursor.below(second: 0)
   @ObservationIgnored var moreStored = false
   /// Entries stored below `readDown` while a page from there is read, which may have missed them.
-  @ObservationIgnored private var readingStored = false
-  @ObservationIgnored private var parked: [Event] = []
+  @ObservationIgnored var readingStored = false
+  @ObservationIgnored var parked: [Event] = []
 
   // What the relays are asked.
   /// How far down the list goes, and the relays are asked for what it shows.
@@ -97,35 +109,16 @@ final class MentionsTimelineModel {
   }
 
   func run() async {
-    source?.stop()
-    (source, feed, sync, problem, newestShown) = (nil, nil, nil, nil, nil)
-    (relays, lines, owed, looking) = ([], RelayLines(session.pullHost), nil, nil)
-    (isFirstLook, olderRunning) = (true, false)
-    (readingStored, parked, olderSpan) = (false, [], Self.firstOlderSpan)
-    let rules: MuteRules
-    let inputs: ProfileTimelineInputs
-    let page: HomeStorePage
-    let feed: MentionsFeed
+    reset()
+    let opened: Opened
     do {
-      guard let read = try await session.profileInputs() else { return }
-      inputs = read
-      let keeper = try keeper ?? MentionMarkKeeper(store: session.mentionMarks(), account: session.account)
-      self.keeper = keeper
-      marks = try await keeper.load()
-      let now = clock()
-      // Nobody starts with everything they ever got as new.
-      if marks.seen == nil { save(.above(second: now)) }
-      // The badge counts all that is new, so the list goes down to there as well.
-      floor = min(now - MentionLook.deep.lead, marks.seen?.createdAt ?? now)
-      shownFrom = floor
-      rules = session.mutes.rules
-      zapReceiver = await zaps.known()
-      feed = MentionsFeed(store: inputs.store, account: session.account, mutes: rules, zaps: zapReceiver)
-      page = try await feed.page(below: nil, since: shownFrom)
+      guard let read = try await open() else { return }
+      opened = read
     } catch {
       problem = Self.readProblem
       return
     }
+    let (inputs, feed, page, rules) = (opened.inputs, opened.feed, opened.page, opened.mutes)
     guard !Task.isCancelled else { return }
     let list = makeList(page, feed: feed, mutes: rules)
     noteRead(page)
@@ -134,8 +127,11 @@ final class MentionsTimelineModel {
     if session.mutes.rules.version > rules.version { setMutes(session.mutes.rules) }
     if moreStored { list.setEnd(.more) }
     if isOnScreen { list.start() }
-    let resolved = ProfileResolvers.connect(inputs.resolvers, to: [list])
-    let mode = ProfileResolvers.follow(inputs.sync, into: [list])
+    let shown = { @MainActor [weak self] in [self?.source].compactMap(\.self) }
+    let resolved = ProfileResolvers.connect(inputs.resolvers, to: shown)
+    self.resolved = resolved
+    list.resolverFeed = resolved
+    let mode = ProfileResolvers.follow(inputs.sync, into: shown)
     let states = Task { await self.follow(inputs.sync) }
     defer {
       states.cancel()
@@ -143,12 +139,58 @@ final class MentionsTimelineModel {
       resolved?.end()
     }
     await count()
-    for await batch in inputs.events where !batch.isEmpty { await show(batch) }
-    list.stop()
+    let run = runs
+    for await batch in inputs.events where !batch.isEmpty {
+      meanwhile?.append(batch)
+      await show(batch)
+    }
+    if runs == run { source?.stop() }
   }
 
-  private func makeList(_ page: HomeStorePage, feed: MentionsFeed, mutes rules: MuteRules) -> HomeTimelineSource {
-    let list = HomeTimelineSource(mentionsOf: session.account, mutes: rules, host: .display(pulls: session.pullHost))
+  private func reset() {
+    runs += 1
+    source?.stop()
+    remaking?.cancel()
+    (remaking, meanwhile) = (nil, nil)
+    (source, feed, sync, problem, newestShown) = (nil, nil, nil, nil, nil)
+    (relays, lines, owed, looking) = ([], RelayLines(session.pullHost), nil, nil)
+    (isFirstLook, olderRunning) = (true, false)
+    (readingStored, parked, olderSpan) = (false, [], Self.firstOlderSpan)
+  }
+
+  /// What a run begins with.
+  private struct Opened {
+    let inputs: ProfileTimelineInputs
+    let feed: MentionsFeed
+    let page: HomeStorePage
+    /// Those the page was judged by.
+    let mutes: MuteRules
+  }
+
+  private func open() async throws -> Opened? {
+    guard let inputs = try await session.profileInputs() else { return nil }
+    let keeper = try keeper ?? MentionMarkKeeper(store: session.mentionMarks(), account: session.account)
+    self.keeper = keeper
+    marks = try await keeper.load()
+    (choice, listed) = (marks.choice, marks.choice)
+    let now = clock()
+    // Nobody starts with everything they ever got as new.
+    let seen = marks.seen ?? .above(second: now)
+    if marks.seen == nil { save(seen) }
+    // The badge counts all that is new, so the list goes down to there as well.
+    floor = min(now - MentionLook.deep.lead, seen.oldest(of: listed.shown.kinds).createdAt)
+    shownFrom = floor
+    let rules = session.mutes.rules
+    zapReceiver = await zaps.known()
+    store = inputs.store
+    let feed = MentionsFeed(
+      store: inputs.store, account: session.account, listing: listed.shown.kinds, mutes: rules, zaps: zapReceiver)
+    return Opened(inputs: inputs, feed: feed, page: try await feed.page(below: nil, since: shownFrom), mutes: rules)
+  }
+
+  func makeList(_ page: HomeStorePage, feed: MentionsFeed, mutes rules: MuteRules) -> HomeTimelineSource {
+    let list = HomeTimelineSource(
+      mentionsOf: session.account, grouping: listed.grouping, mutes: rules, host: .display(pulls: session.pullHost))
     list.links = session.links
     session.writer.petnames.follow(list)
     // The first ones may come from several relays one after another: until the first look ended, the newest shows.
@@ -156,7 +198,9 @@ final class MentionsTimelineModel {
     list.mutes.judge = { try? await feed.judge($0) }
     list.mutes.atPull = { [session] in session.refreshMutes() }
     list.mutes.current = { [session] in session.mutes.rules }
-    list.profile?.actions = { [weak self] in self?.perform($0) }
+    list.profile?.actions = { [weak self, weak list] action in
+      if let self, source === list { perform(action) }
+    }
     // In a task of its own: a list that leaves the screen cancels its pull, not the query.
     list.refreshAction = { [weak self] pull in await Task { await self?.refresh(until: pull) }.value }
     list.start(page.events, context: page.context, cut: false, muted: page.muted)
@@ -177,62 +221,14 @@ final class MentionsTimelineModel {
   /// The sheet of them was closed.
   func peopleClosed() { peopleList.closed() }
 
-  // MARK: The store
-
-  /// A batch the store inserted: the entries down to where the list read, and with them whatever a shown row waits for.
-  /// Those below come with the page that reads there.
-  private func show(_ batch: [Event]) async {
-    guard let feed, let source else { return }
-    if batch.contains(where: { $0.kind == 0 && $0.pubkey == session.account }) { askForZapKey() }
-    let counts = batch.contains { $0.kind == 5 || source.materializer.waitsForCard($0) }
-    guard let page = try? await feed.judged(batch) else {
-      problem = Self.readProblem
-      return
-    }
-    guard self.feed === feed else { return }
-    if readingStored { parked += page.events.filter { !isRead($0) } }
-    source.receive(page.events.filter(isRead), context: page.context, muted: page.muted)
-    if counts || !page.events.isEmpty { await count() }
-  }
-
-  private func isRead(_ event: Event) -> Bool { !readDown.lists(before: TimelineCursor(event)) }
-
-  private func noteRead(_ page: HomeStorePage) {
-    moreStored = page.cut
-    readDown = page.cut ? page.events.last.map { TimelineCursor($0) } ?? readDown : .below(second: shownFrom)
-  }
-
-  /// The next stored entries, down to `shownFrom`, and how many came. `nil` when the store cannot be read.
-  func readOn(_ feed: MentionsFeed) async -> Int? {
-    readingStored = true
-    let page = try? await feed.page(below: readDown, since: shownFrom)
-    guard self.feed === feed else { return nil }
-    readingStored = false
-    let waiting = parked
-    parked = []
-    guard let page else {
-      problem = Self.readProblem
-      return nil
-    }
-    noteRead(page)
-    source?.receive(page.events, context: page.context, muted: page.muted)
-    let missed = waiting.filter(isRead)
-    if !missed.isEmpty { await show(missed) }
-    return page.events.count + missed.count
-  }
-
-  /// The newest stored entries again: a look's end may be heard before the batches it stored.
-  func readNewest(_ feed: MentionsFeed) async {
-    guard let page = try? await feed.page(below: nil, since: shownFrom), self.feed === feed else { return }
-    source?.receive(page.events.filter(isRead), context: page.context, muted: page.muted)
-  }
-
   // MARK: Marks and badge
 
-  private func save(_ seen: TimelineCursor) {
+  private func save(_ seen: MentionsSeen) {
     marks.seen = seen
-    Task { [keeper, marks] in await keeper?.save(marks) }
+    saveMarks()
   }
+
+  func saveMarks() { Task { [keeper, marks] in await keeper?.save(marks) } }
 
   func count() async {
     guard let feed, let seen = marks.seen else { return }
@@ -243,17 +239,18 @@ final class MentionsTimelineModel {
     newCount = count
   }
 
-  /// The tab shows its newest entry. One dated later than now is seen only up to now, or it would hide what comes until
-  /// its time.
+  /// The tab shows its newest entry: what it lists was seen up to there, and nothing of what it leaves out. One dated later
+  /// than now is seen only up to now, or it would hide what comes until its time.
   private func markSeen() {
     guard isOnScreen, !isFirstLook, let newestShown, let seen = marks.seen else { return }
     let now = clock()
     let newest =
       newestShown.createdAt > now
       ? TimelineCursor.above(second: now) : TimelineCursor(createdAt: newestShown.createdAt, id: newestShown.id)
-    guard newest.lists(before: seen) else { return }
-    save(newest)
-    wasRead?(newest.createdAt)
+    let all = seen.seeing(newest, of: listed.shown.kinds)
+    guard all != seen else { return }
+    save(all)
+    wasRead?(newest.createdAt, listed.shown)
     Task { await count() }
   }
 
@@ -284,10 +281,10 @@ final class MentionsTimelineModel {
     isOnScreen = true
     if back {
       source?.showWaitingRows()
-    } else if newestShown != nil {
-      source?.jumpToNewest()
     } else {
-      source?.showWaitingChanges()
+      // It opens at the top: nobody is at a place that would change.
+      if newestShown != nil || source?.readingAnchor == nil { source?.gatherRows() }
+      if newestShown != nil { source?.jumpToNewest() } else { source?.showWaitingChanges() }
     }
     source?.start()
     asking?.cancel()

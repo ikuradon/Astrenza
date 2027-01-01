@@ -109,7 +109,7 @@ struct MentionsTests {
     source.receive(batch.events, context: batch.context, muted: batch.muted)
     source.tick(now: 2)
     #expect(source.rowIDs == Self.ids([theirs]) + [HomeTimelineSource.gapRowID])
-    let seen = TimelineCursor(createdAt: 0, id: mine.id)
+    let seen = MentionsSeen(TimelineCursor(createdAt: 0, id: mine.id))
     #expect(try await feed.newCount(after: seen, now: 1_000, cap: 100) == 1)
   }
 
@@ -170,7 +170,7 @@ struct MentionsTests {
     let later = Self.note(9_000, by: Self.bob, to: [Self.me])
     let feed = Self.feed([mine, deletion, later] + entries)
     func count(after entry: Event, now: Int64 = 5_000) async throws -> Int {
-      try await feed.newCount(after: TimelineCursor(entry), now: now, cap: 100)
+      try await feed.newCount(after: MentionsSeen(TimelineCursor(entry)), now: now, cap: 100)
     }
     #expect(try await count(after: entries[116]) == 2, "one of three was taken back")
     #expect(try await count(after: entries[116], now: 9_000) == 3, "a post dated later counts at its time")

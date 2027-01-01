@@ -1840,7 +1840,15 @@ The first thing after the first release. An account opened with an npub stays re
   card a quoted one has everywhere.
 - A tap on an avatar opens that person. One on the sentence opens the person, or the list of everybody who did it, and so
   does one on the number of the others. The card does what a quoted post does, and an empty place opens the post.
-- A badge on the tab says how many came since the tab last showed its newest entry.
+- **"All" and "@"** in the place of the title switch between everything and only what others wrote: replies, mentions and
+  quotes. What the list leaves out does not stand between two others of a row either.
+- **How the reactions to one post and its reposts stand together** is chosen in the menu beside it: "Each on its own",
+  "Next to each other" as above, which it begins with, or "By post", where all of them are in one row whatever stands
+  between them: "**Minato** and 2 others liked and reposted".
+- Both are kept for each account. **A change moves nothing and loses nothing**: the entry being read stays where it is,
+  what is newer stands above it, and what the list left out is as new as it was.
+- A badge on the tab says how many came since the tab last showed its newest entry. It counts what the list shows: with
+  "@" no reaction.
 - The account's own posts, and people, words and conversations that are muted, are neither listed nor counted.
 
 **Chosen here:**
@@ -1850,6 +1858,12 @@ The first thing after the first release. An account opened with an npub stays re
 - A row stands where the newest of it stands. **A row that shows is never split or merged**, whatever comes in: what
   comes late between two of its people goes right below it, and what comes late next to it joins it. A list made anew
   goes by the order alone. Neither days nor numbers end a row.
+- After a change the first entry on the screen that both lists have stays in its place. When there is none, the next older
+  one takes the place of the first. The relays are asked for all of it whatever was chosen, so a change shows at once.
+  The notifications of iOS have a choice of their own (see "Notifications").
+- By post a row stands where its newest stood when the list was made. Who reacts later joins it as long as no other entry
+  stands above it, and begins a row of their own at the top else: a row that was read does not jump up. All of a post is
+  in one row again once the tab opens at its newest entry.
 - Somebody with two emoji counts once and stands at the newer. The badge counts what came, not the rows. Whoever is in a
   row was seen once its top shows, where the people stand: the foot of its card alone is not enough.
 - Whoever took a reaction back, or is muted, is neither in the row nor in its number, and what they did does not stand

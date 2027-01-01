@@ -68,6 +68,20 @@ extension HomeMaterializer {
 
   func place(of id: EventID) -> HomeOrder { place(ofRow: id) ?? order(of: id) }
 
+  /// Every row with its place, in the list's order.
+  public var placesOfRows: [(row: EventID, place: HomeOrder)] {
+    activityRows?.places.map { ($0.row, $0.order) } ?? order.map { ($0.id, $0) }
+  }
+
+  /// The list opens anew: what stands in several rows of one post is one (`HomeActivityRows.gather()`).
+  public mutating func gatherRows() -> HomeUpdate {
+    var update = HomeUpdate()
+    guard let (emptied, grown) = activityRows?.gather() else { return update }
+    update.removed = emptied
+    update.resolved = judgedRows(of: [], and: grown)
+    return update
+  }
+
   /// The row as it is drawn now; `nil` once nobody is in it.
   func drawn(_ row: HomeActivityRows.Row) -> HomePost? {
     guard let newest = row.people.places.first, var post = posts[newest.id] else { return nil }
@@ -76,10 +90,19 @@ extension HomeMaterializer {
       place: row.place,
       people: row.people.places.prefix(HomeActivityCrowd.shownPeople).compactMap { posts[$0.id]?.withoutCard },
       count: row.people.count,
-      signs: row.signs.places.prefix(HomeActivityCrowd.shownSigns).compactMap { posts[$0.id]?.withoutCard },
+      signs: signs(of: row),
       isSeveral: row.people.count > 1, arrived: row.arrived)
     post.id = row.name
     return post
+  }
+
+  /// As many as the row draws. That somebody reposted the post is among them whatever else they reacted with.
+  private func signs(of row: HomeActivityRows.Row) -> [HomePost] {
+    var shown = Array(row.signs.places.prefix(HomeActivityCrowd.shownSigns))
+    if let repost = row.signs.places.dropFirst(shown.count).first(where: { posts[$0.id]?.activity == .repost }) {
+      shown[shown.count - 1] = repost
+    }
+    return shown.compactMap { posts[$0.id]?.withoutCard }
   }
 
   /// `update`, which tells of posts, as the rows have it: who joined one or went from one that others are in changes

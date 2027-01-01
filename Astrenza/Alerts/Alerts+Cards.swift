@@ -1,6 +1,7 @@
 import AlertCore
 import Foundation
 import NostrKit
+import TimelineSources
 
 /// Notifications shown, taken away again, and tapped (docs/spec.md, "Notifications").
 extension Alerts {
@@ -27,9 +28,12 @@ extension Alerts {
     return told.count > 1 ? await backend.entry(for: account).title : nil
   }
 
-  /// The Mentions tab showed everything up to this second.
-  func read(upTo second: Int64, of account: PublicKey) {
-    takeAway { $0.target.account == account && $0.date.map { $0 <= second } == true }
+  /// The Mentions tab showed up to this second what it lists: `shown`.
+  func read(upTo second: Int64, in shown: MentionsShown = .everything, of account: PublicKey) {
+    takeAway { card in
+      card.target.account == account && card.date.map { $0 <= second } == true
+        && (shown == .everything || !card.tellsOfActivity)
+    }
   }
 
   /// Its messages are on screen.

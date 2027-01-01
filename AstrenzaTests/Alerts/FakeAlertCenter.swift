@@ -25,7 +25,9 @@ final class FakeAlertCenter: AlertCenter {
 
   func shown() async -> [ShownAlert] {
     cards.compactMap { card in
-      card.target.map { ShownAlert(id: card.id, target: $0, date: card.date) }
+      card.target.map {
+        ShownAlert(id: card.id, target: $0, date: card.date, tellsOfActivity: card.tellsOfActivity)
+      }
     }
   }
 

@@ -1,32 +1,60 @@
 import Foundation
+import HomeTimeline
 import NostrKit
 import Store
 import StoreCore
 import Synchronization
+import TimelineSources
+
+/// What the user chose for Mentions: which entries it lists, and how those about one post stand together.
+struct MentionsChoice: Hashable, Sendable {
+  var shown = MentionsShown.everything
+  var grouping = HomeActivityGrouping.adjacent
+}
 
 /// Where an account stands with its mentions, kept on the device. What its relays were asked for is not in it: that is
 /// the store's coverage of each relay.
 struct MentionMarks: Codable, Sendable, Equatable {
-  /// The newest entry the tab showed: the badge counts those above it.
-  var seen: TimelineCursor?
+  /// How far the tab showed them: the badge counts what is newer.
+  var seen: MentionsSeen?
+  var choice = MentionsChoice()
 
-  init(seen: TimelineCursor? = nil) { self.seen = seen }
+  init(seen: MentionsSeen? = nil, choice: MentionsChoice = MentionsChoice()) {
+    (self.seen, self.choice) = (seen, choice)
+  }
 
-  private enum CodingKeys: String, CodingKey { case seenAt, seenID }
+  /// The first two are all that older versions kept.
+  private enum CodingKeys: String, CodingKey { case seenAt, seenID, further, shown, grouping }
+
+  private struct Place: Codable {
+    let at: Int64
+    let id: String
+
+    init(_ cursor: TimelineCursor) { (at, id) = (cursor.createdAt, cursor.id.hex) }
+
+    var cursor: TimelineCursor? { EventID(hex: id).map { TimelineCursor(createdAt: at, id: $0) } }
+  }
 
   init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     if let time = try values.decodeIfPresent(Int64.self, forKey: .seenAt),
       let id = try values.decodeIfPresent(String.self, forKey: .seenID).flatMap(EventID.init(hex:))
     {
-      seen = TimelineCursor(createdAt: time, id: id)
+      let further = try values.decodeIfPresent([Int: Place].self, forKey: .further) ?? [:]
+      seen = MentionsSeen(TimelineCursor(createdAt: time, id: id), further: further.compactMapValues(\.cursor))
     }
+    // One that only a newer version knows is as if nothing was chosen.
+    choice.shown = (try? values.decode(MentionsShown.self, forKey: .shown)) ?? .everything
+    choice.grouping = (try? values.decode(HomeActivityGrouping.self, forKey: .grouping)) ?? .adjacent
   }
 
   func encode(to encoder: any Encoder) throws {
     var values = encoder.container(keyedBy: CodingKeys.self)
-    try values.encodeIfPresent(seen?.createdAt, forKey: .seenAt)
-    try values.encodeIfPresent(seen?.id.hex, forKey: .seenID)
+    try values.encodeIfPresent(seen?.all.createdAt, forKey: .seenAt)
+    try values.encodeIfPresent(seen?.all.id.hex, forKey: .seenID)
+    try values.encodeIfPresent(seen?.further.mapValues(Place.init), forKey: .further)
+    try values.encode(choice.shown, forKey: .shown)
+    try values.encode(choice.grouping, forKey: .grouping)
   }
 }
 

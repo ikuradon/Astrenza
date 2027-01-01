@@ -47,6 +47,7 @@ public final class HomeTimelineSource: TimelineSource {
   /// Set before the list shows, by who opens it knowing that no place was saved.
   @ObservationIgnored var opening = Opening.none
   @ObservationIgnored public private(set) var pendingRestoreHolds = false
+  @ObservationIgnored public internal(set) var pendingRestoreMayLackRows = false
   /// The relaunch restore `pendingRestore` came from, to pick its post again (`retargetGoneRestore()`).
   @ObservationIgnored var restoreRequest: HomeRestore?
   /// The saved position a fallback restore stands in for (the saved post was not shown, so another post took its
@@ -290,7 +291,8 @@ public final class HomeTimelineSource: TimelineSource {
 
   /// `holdsPosition`: a relaunch restore, whose row stays put until the user acts; false for a jump.
   public func requestRestore(_ anchor: TimelineAnchor, holdsPosition: Bool) {
-    (pendingRestore, pendingRestoreHolds) = (anchor, holdsPosition)
+    (pendingRestoreHolds, pendingRestoreMayLackRows) = (holdsPosition, false)
+    pendingRestore = anchor
     restoreRequest = nil
   }
 

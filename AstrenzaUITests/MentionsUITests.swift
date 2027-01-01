@@ -39,6 +39,14 @@ final class MentionsUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Example Person 131"].waitForExistence(timeout: 5))
     app.navigationBars.buttons.firstMatch.tap()
     XCTAssertTrue(reply.waitForExistence(timeout: 5))
+
+    // "@" leaves what people wrote.
+    let shown = app.segmentedControls["mentions.shown"]
+    shown.buttons.element(boundBy: 1).tap()
+    XCTAssertTrue(author.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(reply.exists)
+    shown.buttons.element(boundBy: 0).tap()
+    XCTAssertTrue(author.waitForExistence(timeout: 5))
   }
 
   @MainActor

@@ -40,9 +40,12 @@ extension CollectionTimelineController {
     // A relaunch restore: from here on the restored row is the compensation reference (measuring around it
     // included). A jump (setup, or a future "jump to post") holds nothing: rule R6 picks the reference.
     restoredReference = holds ? placed : nil
+    let mayLackRows = source.pendingRestoreMayLackRows
     let place = {
       placed = self.referenceShowingAPost(placed)
       guard let index = self.indexByID[placed.id] else { return }
+      // No empty room above the first row.
+      if mayLackRows { placed.offset = min(placed.offset, self.layout.top(of: index)) }
       self.reserveEndSpace(EndReservation(reference: placed, overscroll: 0), report: true)
       self.setOffsetY(self.layout.top(of: index) - placed.offset - self.barInsets.top)
     }

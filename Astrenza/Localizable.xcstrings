@@ -18676,6 +18676,316 @@
           }
         }
       }
+    },
+    "%@ liked and reposted" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんがいいね・リポスト"
+          }
+        }
+      }
+    },
+    "%@ liked and reposted your post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんが投稿にいいねして、リポストしました"
+          }
+        }
+      }
+    },
+    "%@ reacted %@ and reposted" : {
+      "comment" : "Mentions: who, and the emoji",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ reacted %2$@ and reposted"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さんが %2$@ でリアクション・リポスト"
+          }
+        }
+      }
+    },
+    "%@ reacted with %@ to your post and reposted it" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ reacted with %2$@ to your post and reposted it"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さんが投稿に%2$@でリアクションして、リポストしました"
+          }
+        }
+      }
+    },
+    "%@ and %lld others liked and reposted" : {
+      "comment" : "Mentions: the last to do it, and how many more people",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ liked and reposted"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん ほか%2$lld人がいいね・リポスト"
+          }
+        }
+      }
+    },
+    "%@ and %lld others liked and reposted your post" : {
+      "comment" : "VoiceOver, Mentions: the last to do it, and how many more people",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ liked and reposted your post"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん、ほか%2$lld人が投稿にいいねやリポストをしました"
+          }
+        }
+      }
+    },
+    "%@ and %lld others reacted %@ and reposted" : {
+      "comment" : "Mentions: who, and the emoji",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ reacted %3$@ and reposted"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん ほか%2$lld人が %3$@ でリアクション・リポスト"
+          }
+        }
+      }
+    },
+    "%@ and %lld others reacted with %@ to your post and reposted it" : {
+      "comment" : "VoiceOver, Mentions: the last to do it, and how many more people, and the emoji",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ reacted with %3$@ to your post and reposted it"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん、ほか%2$lld人が投稿に%3$@でリアクションやリポストをしました"
+          }
+        }
+      }
+    },
+    "Reactions and reposts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションとリポスト"
+          }
+        }
+      },
+      "comment" : "Mentions, a menu: how those to one post stand together"
+    },
+    "Each on its own" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1件ずつ"
+          }
+        }
+      },
+      "comment" : "Mentions: every reaction and repost has a row of its own"
+    },
+    "Next to each other" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "続いているものをまとめる"
+          }
+        }
+      },
+      "comment" : "Mentions: reactions to one post with nothing between them are one row"
+    },
+    "By post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿ごとにまとめる"
+          }
+        }
+      },
+      "comment" : "Mentions: all reactions to one post and its reposts are one row"
+    },
+    "Replies and mentions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信とメンション"
+          }
+        }
+      },
+      "comment" : "VoiceOver, Mentions: the switch's \"@\""
+    },
+    "No replies or mentions yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信やメンションはまだありません"
+          }
+        }
+      }
+    },
+    "mentions.all" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "All"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて"
+          }
+        }
+      },
+      "comment" : "Mentions, a switch of two: everything, beside \"@\"",
+      "extractionState" : "extracted_with_value"
+    },
+    "mentions.shows" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Shows"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示する通知"
+          }
+        }
+      },
+      "comment" : "VoiceOver, Mentions: everything, or only replies and mentions",
+      "extractionState" : "extracted_with_value"
     }
   },
   "version" : "1.0"

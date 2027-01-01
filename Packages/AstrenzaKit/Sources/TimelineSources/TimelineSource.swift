@@ -112,6 +112,9 @@ public protocol TimelineSource: AnyObject {
   var pendingRestore: TimelineAnchor? { get }
   /// The pending restore is a relaunch restore: the restored row stays put until the user acts.
   var pendingRestoreHolds: Bool { get }
+  /// The restored row comes from another list, and here the rows above it may not reach up to the top of the screen: it
+  /// then stands as far down as they reach.
+  var pendingRestoreMayLackRows: Bool { get }
   func didRestore()
   /// The list's restored row stopped holding, or the user acted on a list whose restored row stopped holding earlier:
   /// told for every touch and every offset change the list did not make itself, with why.
@@ -313,6 +316,7 @@ extension TimelineSource {
   public func jumpToNewest() {}
   public var followsNewest: Bool { false }
   public var opensAtNewest: Bool { false }
+  public var pendingRestoreMayLackRows: Bool { false }
   public func reachedNewest() {}
   public func loadGap(_ id: TimelineRowID, end: HomeLoadEnd) {}
   public func acceptsOlderEnd(for id: TimelineRowID) -> Bool { false }

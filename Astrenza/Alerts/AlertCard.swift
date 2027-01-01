@@ -20,6 +20,8 @@ struct AlertCard: Hashable, Sendable {
   var owner: String?
   /// Of the newest thing the Mentions tab lists; nil: reading that tab does not take it away.
   let date: Int64?
+  /// Somebody reacted, reposted or zapped: the tab can leave that out.
+  let tellsOfActivity: Bool
   let isPassive: Bool
   var hasSound = false
 
@@ -33,6 +35,7 @@ struct AlertCard: Hashable, Sendable {
     target = Target(account: account, tab: tab, post: notice.isRest ? nil : newest.post)
     words = AlertWords(notice)
     date = mentions.map(\.at).max()
+    tellsOfActivity = mentions.contains { [.reaction, .repost, .zap].contains($0.kind) }
     isPassive = notice.isPassive
   }
 
@@ -43,7 +46,7 @@ struct AlertCard: Hashable, Sendable {
 
   private init() {
     (id, target, words, date) = (Self.testID, nil, .test, nil)
-    (isPassive, hasSound) = (false, true)
+    (tellsOfActivity, isPassive, hasSound) = (false, false, true)
   }
 }
 
@@ -52,6 +55,7 @@ struct ShownAlert: Hashable, Sendable {
   let id: String
   let target: AlertCard.Target
   let date: Int64?
+  let tellsOfActivity: Bool
 }
 
 enum AlertPermission: Sendable { case notAsked, given, refused }
