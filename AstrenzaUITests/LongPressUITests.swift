@@ -61,6 +61,19 @@ final class LongPressUITests: XCTestCase {
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
       XCTAssertTrue(app.buttons["Copy text"].waitForNonExistence(timeout: 5))
     }
+    // A tap on the lifted post opens it, and does not do what the button under it does.
+    let heart = post.buttons["row.action.react"]
+    heart.press(forDuration: 1.2)
+    let first = app.buttons.matching(NSPredicate(format: "label == 'Reply' AND identifier != 'row.action.reply'"))
+      .firstMatch
+    XCTAssertTrue(first.waitForExistence(timeout: 5))
+    sleep(1)
+    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: first.frame.minY - 60))
+      .tap()
+    XCTAssertTrue(app.descendants(matching: .any)["post.detail"].waitForExistence(timeout: 10), "it opens nothing")
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(heart.waitForExistence(timeout: 10))
+    XCTAssertFalse(heart.isSelected, "a tap on the lifted post reacted")
     post.buttons["row.action.reply"].press(forDuration: 1.2)
     app.buttons["From another account"].tap()
     let reply = app.buttons["Reply from Second Example"]

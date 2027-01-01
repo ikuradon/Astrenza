@@ -108,6 +108,8 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   In the code they are never "notices": that word is taken. `OpenSheets` knows what is open when one is tapped: a new
   sheet over the tabs is closed there (`AccountWriter.closeSheets`, `makesWay`), and one with a field says while
   something is typed in it (`holdsWriting`).
+- `Images/`: how pictures are loaded and shown, and `PictureKeeper`, which copies, saves and shares the original of one
+  (`Timeline/Row/PictureMenu.swift` is the menu that asks for it).
 - `WebLinks.swift`: the one place that opens web links; `PageWindow.swift`: the window of a page over the app.
 - `Launch/`: the start screen. `LaunchShows.swift` alone says what it can show, how often and for how long,
   `LaunchPlan` chooses, `LaunchStage` turns each drawing in `Drawings/` into Core Animation layers (decision 0011), and

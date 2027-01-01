@@ -519,8 +519,8 @@ tap on a lifted heart does not react. What is open already, and a button that li
   its own, and the tap opens the quoted one.
 - A post that is one line, muted or folded, opens its page too. A direct message has no page: a tap on it closes the
   menu.
-- In what the search finds, on the page of all pinned posts, in the quotes, the bookmarks and the reactions a tap on the
-  lifted post only closes the menu: iOS tells nobody of it in the lists SwiftUI draws.
+- In what the search finds, on the page of all pinned posts, in the quotes, the bookmarks and the reactions a long press
+  lifts the whole post wherever the finger rests, and a tap on it opens its page.
 - Up to 1,000 posts of a person are counted, then it says "1,000 or more posts". People they follow come from their
   follow list, when the device has it.
 - People the account mutes are left out of the card over the heart and the repost button, as out of every list of

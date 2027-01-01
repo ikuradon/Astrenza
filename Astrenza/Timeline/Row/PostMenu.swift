@@ -316,22 +316,6 @@ extension PostMenu {
   }
 }
 
-/// The menu of a post where SwiftUI shows it.
-struct PostMenuButtons: View {
-  let post: HomePost
-  let writer: AccountWriter?
-  let actions: TimelineRowActions
-
-  var body: some View {
-    MenuItems {
-      guard let writer, let drawn = post.drawn else { return [] }
-      return PostMenu(
-        post: drawn, row: post.id, writer: writer, open: { actions.openNote($0) }, perform: actions.perform
-      ).alone
-    }
-  }
-}
-
 extension HomePost {
   /// The post a row draws: its own, or the stored one a repost shows; nil while that is missing, and for what somebody
   /// did with a post of the account: nobody replies to a reaction.

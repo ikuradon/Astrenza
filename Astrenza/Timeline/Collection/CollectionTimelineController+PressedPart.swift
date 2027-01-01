@@ -79,15 +79,12 @@ extension CollectionTimelineController {
     PressCardLook(route: pictureRoute, dynamicTypeSize: dynamicTypeSize, style: traitCollection.userInterfaceStyle)
   }
 
-  /// A tap on the card. It goes back to its place first, and only then something opens: the lifted row is the cell itself,
-  /// and a page pushed over the list takes that out of its window, which UIKit's previews do not survive.
   func collectionView(
     _ collectionView: UICollectionView,
     willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration,
     animator: any UIContextMenuInteractionCommitAnimating
   ) {
-    animator.preferredCommitStyle = .dismiss
-    if let open = (configuration.identifier as? PressedCard)?.open { animator.addCompletion { open() } }
+    PressedCard.open(configuration, animator)
   }
 }
 
@@ -105,4 +102,12 @@ final class PressedCard: NSObject, NSCopying {
   }
 
   func copy(with zone: NSZone? = nil) -> Any { self }
+
+  /// A tap on the card. It goes back to its place first, and only then something opens: the lifted row is the cell itself,
+  /// and a page pushed over the list takes that out of its window, which UIKit's previews do not survive.
+  @MainActor
+  static func open(_ menu: UIContextMenuConfiguration, _ animator: any UIContextMenuInteractionCommitAnimating) {
+    animator.preferredCommitStyle = .dismiss
+    if let open = (menu.identifier as? PressedCard)?.open { animator.addCompletion { open() } }
+  }
 }

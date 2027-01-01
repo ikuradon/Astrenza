@@ -89,7 +89,7 @@ private struct ListFinder: UIViewRepresentable {
     /// Once this update is over: SwiftUI makes the list in it.
     func find() {
       Task { [weak self] in
-        guard let self, let list = around(), list !== self.list else { return }
+        guard let self, let list = listAround(), list !== self.list else { return }
         pull?.leave()
         self.list = list
         let pull = ListPull(list) { [weak self] in self?.run() }
@@ -134,20 +134,23 @@ private struct ListFinder: UIViewRepresentable {
         await pull?.endOnceLetGo()
       }
     }
+  }
+}
 
-    private func around() -> UICollectionView? {
-      var around = superview
-      while let view = around {
-        if let list = Self.list(in: view) { return list }
-        // Beyond the screen's own view another one's list could be found.
-        around = view.next is UIViewController ? nil : view.superview
-      }
-      return nil
+extension UIView {
+  /// The list SwiftUI draws in front of this view, or around it.
+  func listAround() -> UICollectionView? {
+    var around = superview
+    while let view = around {
+      if let list = Self.list(in: view) { return list }
+      // Beyond the screen's own view another one's list could be found.
+      around = view.next is UIViewController ? nil : view.superview
     }
+    return nil
+  }
 
-    private static func list(in view: UIView) -> UICollectionView? {
-      if let list = view as? UICollectionView { return list }
-      return view.subviews.lazy.compactMap(list).first
-    }
+  private static func list(in view: UIView) -> UICollectionView? {
+    if let list = view as? UICollectionView { return list }
+    return view.subviews.lazy.compactMap(list).first
   }
 }

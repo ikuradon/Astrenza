@@ -3,22 +3,19 @@ import Resolvers
 import SwiftUI
 import TimelineSources
 
-/// A post in a list SwiftUI draws (the search, a profile's other pinned posts): its row, and the menu of a long press,
-/// which a timeline's container has of its own. The post has one menu, wherever the finger rests: a `List` takes one
-/// `.contextMenu` for a whole row, also when it stands on a button in it.
+/// A post in a list SwiftUI draws (the search, a profile's other pinned posts): its row, which has one menu, wherever the
+/// finger rests (`ListedPostMenus`).
 struct ListedPost: View {
   let post: HomePost
   let source: PostRowsSource
   let identifier: String
-  @Environment(\.accountWriter) private var writer
-  @Environment(\.timelineRowActions) private var actions
   @Environment(\.rowLook) private var look
 
   var body: some View {
     VStack(spacing: 0) {
       HomePostRowContent(post: post)
         .listedPostPadding(of: post, look)
-        .contextMenu { PostMenuButtons(post: post, writer: writer, actions: actions) }
+        .background { ListedPostMark(post: post) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
       Divider()
@@ -43,17 +40,19 @@ extension View {
 
 private struct ListedPostActions: ViewModifier {
   let source: PostRowsSource
+  @Environment(\.accountWriter) private var writer
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.timelineOpenMedia) private var openMedia
   @Environment(\.timelineOpenNote) private var openNote
   @Environment(\.timelineOpenHashtag) private var openHashtag
 
   func body(content: Content) -> some View {
-    content.environment(
-      \.timelineRowActions,
-      TimelineRowActions(
-        perform: { [source] in source.perform($0) }, openAuthor: { [openAuthor] in openAuthor.handler($0) },
-        openMedia: { [openMedia] in openMedia.handler($0) }, openNote: { [openNote] in openNote.handler($0, $1) },
-        openHashtag: { [openHashtag] in openHashtag.handler($0) }))
+    let actions = TimelineRowActions(
+      perform: { [source] in source.perform($0) }, openAuthor: { [openAuthor] in openAuthor.handler($0) },
+      openMedia: { [openMedia] in openMedia.handler($0) }, openNote: { [openNote] in openNote.handler($0, $1) },
+      openHashtag: { [openHashtag] in openHashtag.handler($0) })
+    content
+      .environment(\.timelineRowActions, actions)
+      .background { ListedPostMenus(writer: writer, actions: actions).accessibilityHidden(true) }
   }
 }

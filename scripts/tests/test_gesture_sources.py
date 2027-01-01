@@ -53,7 +53,7 @@ COMPOSER_SHEET = os.path.join("Astrenza", "Account", "ComposerSheet.swift")
 COMPOSER_SHEET_PULL = os.path.join("Astrenza", "Account", "ComposerSheetPull.swift")
 COMPOSER_TEXT_EDIT = os.path.join("Astrenza", "Account", "ComposerTextEdit.swift")
 EVENT_TEXT = os.path.join("Astrenza", "Account", "Events", "EventText.swift")
-LISTED_POST = os.path.join("Astrenza", "Timeline", "Row", "ListedPost.swift")
+LISTED_POST_MENUS = os.path.join("Astrenza", "Timeline", "Row", "ListedPostMenus.swift")
 # What a file may use although it is forbidden elsewhere. The naive negative-control list is itself a SwiftUI scroll
 # view (the list, not a scroll view nested in a row). So is a conversation of direct messages, a screen of its own: no
 # list whose pan the probe judges is on it.
@@ -68,7 +68,7 @@ ALLOWED = {
     ),
     LIST_PULL: re.compile(r"UIPanGestureRecognizer|panGestureRecognizer\.(add|remove)Target"),
     MESSAGE_ROW: re.compile(r"\.contextMenu\b"),
-    LISTED_POST: re.compile(r"\.contextMenu\b"),
+    LISTED_POST_MENUS: re.compile(r"addInteraction|UIContextMenuInteraction\b"),
     ZOOMED_PICTURE: re.compile(r"UITapGestureRecognizer|addGestureRecognizer"),
     VIEWER_STAGE: re.compile(
         r"UI(Pan|Tap)GestureRecognizer|UIGestureRecognizer(Delegate)?\b|addGestureRecognizer|"
