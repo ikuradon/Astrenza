@@ -34,6 +34,13 @@ public enum HomeMediaLayout: Hashable, Sendable {
     Int((Double(size.width) * 100 / Double(size.height)).rounded())
   }
 
+  /// Longer than any box of a list: alone in its post it still loses more than a twentieth. By the picture alone, not by
+  /// what its box cuts now: a box that still learns its size cuts pictures it will show whole.
+  public static func isLong(_ size: PictureSize) -> Bool {
+    let aspect = Double(size.width) * 100 / Double(size.height)
+    return aspect < Double(imageAspects.lowerBound) * 0.95 || aspect * 0.95 > Double(imageAspects.upperBound)
+  }
+
   /// The box of a single picture of `size` (`nil`: not known).
   public static func picture(_ size: PictureSize?) -> Int {
     guard let size else { return capAspect }

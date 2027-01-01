@@ -784,6 +784,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
         height;
       - an ALT badge on a picture with `imeta alt` (cut to 6,000 bytes) and the "+N" are overlays of a
         fixed font and size nothing; under a content warning the media stay under its cover and size nothing;
+      - the waves of a single picture that loses more than a twentieth in the longest box there is
+        (`HomeMediaLayout.isLong`, `PictureOutline`) cut only what is drawn, and come by the picture's own shape alone: a
+        box that still learns its size crops pictures it will show whole;
     - the quote card, sized to the note it draws ("Quote cards (Content rows 4)");
   - the text folds at 10 lines with "Read more", known at the first measure; the full note opens in its detail (docs/spec.md, "A post in a list");
   - the action buttons, one row of a fixed height, at six places that follow from the width alone (`PostBarPlace`): one

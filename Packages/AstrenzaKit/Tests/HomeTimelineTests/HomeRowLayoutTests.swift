@@ -188,6 +188,16 @@ struct HomeMediaLayoutTests {
     #expect(single("100000x1") == .single(aspect: 300))
   }
 
+  /// Only what loses more than a twentieth in the longest box there is: not a phone's own photo, nor a wide screen's.
+  @Test func aPictureIsLongWhenNoBoxShowsIt() {
+    for (width, height, isLong) in [
+      (1179, 2556, true), (600, 3000, true), (4000, 1000, true), (900, 1600, false), (900, 1200, false),
+      (1600, 1200, false), (3000, 1000, false),
+    ] {
+      #expect(HomeMediaLayout.isLong(size(width, height)) == isLong, "\(width)x\(height)")
+    }
+  }
+
   /// An event's numbers are untrusted: a side of zero, a negative one, one past `PictureSize.sides` or one that does
   /// not fit an integer is no `dim` (the cap box), never a trap.
   @Test func anUntrustedDimIsNoDim() {

@@ -366,6 +366,9 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
   asks no server. While a picture is on its way the avatar is a plain colour, from the key too.
 - Pictures keep their shape, up to a height limit. Very tall ones are cropped in the centre. Several pictures form a
   grid; from five on, the fourth tile says "+N".
+- **A picture alone in its post that is too long for its box has soft waves where it is cut**, as a drawing shows that
+  something goes on: at the top and the bottom, or at both sides. There are no words for it on the screen; VoiceOver says
+  "Partly shown". Several pictures are cut to their tiles without a sign.
 - Until a picture is there, its box shows it blurred, when the post brings that (a blurhash, NIP-92) or the user's own
   preview server knows it, else it is grey. Videos show theirs too. It changes no height, and under a content warning
   nothing of it shows.

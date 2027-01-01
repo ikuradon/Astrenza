@@ -19071,6 +19071,17 @@
         }
       }
     },
+    "Partly shown" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一部だけ表示中"
+          }
+        }
+      },
+      "comment" : "VoiceOver, of a picture in a list that is cut because it is very long"
+    },
     "Repost again" : {
       "localizations" : {
         "ja" : {

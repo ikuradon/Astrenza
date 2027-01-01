@@ -63,7 +63,7 @@ struct HomeMediaView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.spokenLabel)
-            .saysPictureIsComing(tile.isComing, item.url, use)
+            .saysPictureIsComing(tile.isComing, item.url, use, isPartly: tile.long != nil)
             .accessibilityIdentifier("row.media")
             .background {
               if let address = item.pictureAddress, !isDrafted(address) {
@@ -135,6 +135,16 @@ private struct HomeMediaTile: View {
   let more: Int
   /// A single box rounds its own corners (it may be narrower than the frame); a grid's frame rounds the tiles'.
   let cornerRadius: CGFloat
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  /// The width over the height of a picture alone in its post that is too long for any box. In a grid nearly every picture
+  /// is cut: a sign that is always there says nothing.
+  var long: CGFloat? {
+    guard cornerRadius > 0, more == 0, let picture,
+      let size = PictureSize(scaling: picture.sourceWidth, picture.sourceHeight), HomeMediaLayout.isLong(size)
+    else { return nil }
+    return CGFloat(size.width) / CGFloat(size.height)
+  }
 
   var body: some View {
     Rectangle()
@@ -172,10 +182,17 @@ private struct HomeMediaTile: View {
             .accessibilityLabel("\(more) more")
         }
       }
+      .overlay {
+        // Its outer half is cut away below.
+        if let long {
+          CutLine(long: long, cornerRadius: cornerRadius)
+            .stroke(Color.primary.opacity(contrast == .increased ? 0.7 : 0.45), lineWidth: 2)
+        }
+      }
       .overlay(alignment: .bottomTrailing) {
         if item.alt != nil, more == 0 { HomeMediaBadge(text: "ALT") }
       }
-      .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+      .clipShape(PictureOutline(long: long, cornerRadius: cornerRadius))
   }
 }
 
