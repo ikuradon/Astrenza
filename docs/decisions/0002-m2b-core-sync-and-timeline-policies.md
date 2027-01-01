@@ -384,10 +384,12 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
 - **The account's own lists (`QuerySpec.ownLists`, `OwnLists.swift`).** Every relay of the account's kind 10002 is
   asked, those to write to and those to read from, 20 at most, in both modes and never an index relay. In mobile data
   mode the open ones are asked; own read relays of the home plan count as open, since Home connects to them and right
-  after a start nothing is open yet; and never fewer than for any other question about a person. Such a question reaches
-  a year ahead of this device's clock. The machine remembers when a relay answered it (`ownListAnswers`) and leaves that
-  relay out for 15 s when the identical question comes again; one that said nothing is asked again, and a question that
-  still runs is shared, not cut off. It records no coverage, so none is loaded for it.
+  after a start nothing is open yet; and never fewer than for any other question about a person. The lists of people are
+  asked of the first five write relays as well, whatever the network (`Sync.refreshPeopleLists`): only the screen that
+  shows them asks, and it says so when one of the account's relays did not answer or was left out. Such a question
+  reaches a year ahead of this device's clock. The machine remembers when a relay answered it (`ownListAnswers`) and
+  leaves that relay out for 15 s when the identical question comes again; one that said nothing is asked again, and a
+  question that still runs is shared, not cut off. It records no coverage, so none is loaded for it.
 - **What is paged.** On each relay a query pages from the top of the newest stretch of its window (its floor up to its
   `until`, never past now) that the relay's coverage lacks, down to its floor, newest first, with the relay's current
   limits, at most `pages` pages and for at most 10 s (`queryTimeLimit`). Paging only the newest hole would let a query

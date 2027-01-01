@@ -751,10 +751,11 @@ as soon as a relay brings it.
   holds nothing up. The look in the background asks all of them for the profile, the follow list and the relay list.
 - **Chosen here, for the account's own lists:** 20 relays are asked at most. One that answered the same question less
   than 15 seconds ago is not asked again, so a pull right after the start asks only those that said nothing. On mobile
-  data those that are connected are asked, and never fewer than the two that any question about a person goes to. A
-  version dated up to a year ahead counts: the clock of another device may be wrong. When a relay has an older version
-  than the newest one, the app does nothing about it. The first look at an account that was just entered asks the
-  bootstrap relays alone, so that nobody waits longer for it; the next one, in the background, asks its own as well.
+  data those that are connected are asked, and never fewer than the two that any question about a person goes to; for
+  the lists of people the first five the account writes to as well, as before a change. A version dated up to a year
+  ahead counts: the clock of another device may be wrong. When a relay has an older version than the newest one, the app
+  does nothing about it. The first look at an account that was just entered asks the bootstrap relays alone, so that
+  nobody waits longer for it; the next one, in the background, asks its own as well.
 - **A post can have an end** (NIP-40), such as "live for the next hour". After it the post does not come in, and nothing
   lists, counts, quotes or finds it any more. One that is on the screen when its end passes stays there until the list is
   loaded again, so nothing moves; in an open conversation that is until a pull, and the post the page is of stays. A mute
@@ -1498,7 +1499,8 @@ The first thing after the first release. An account opened with an npub stays re
   looked up.
 - The lists are asked for when a screen that shows them opens, from every relay of the account ("Relays and data"). What
   one of them has shows while another one is waited for. When not every relay answered, the screen says that a list may
-  be missing. The index relays are not asked then, and are sent no list.
+  be missing; so it does on mobile data when one was not asked. The index relays are not asked then, and are sent no
+  list.
 - A list is deleted by a request to the relays (NIP-09), by its address. One that a relay goes on sending stays away here.
   One deleted with another app shows until this device has that request too.
 - A list named "mute" of kind 30000, in which old apps kept muted people, is not offered.

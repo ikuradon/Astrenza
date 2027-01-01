@@ -148,6 +148,21 @@ struct SyncShellOwnListTests {
     #expect(await told.after.contains { $0 <= .seconds(3) })
   }
 
+  /// On mobile data too the relays are asked that decide before a change. What is left out may have a list, which the
+  /// screen says. Whoever opens it again at once asks nobody twice.
+  @Test func onMobileDataAListOfPeopleIsStillLookedFor() async throws {
+    let list = Fix.account.sign(createdAt: Fix.now - 10, kind: 30_000, tags: [["d", "friends"]], content: "")
+    let bed = try await Self.world(holding: [])
+    await bed.sync.setMobileData(true)
+    bed.network.store([list], on: Self.written[3])
+    let leftOut = [Self.written[5]]
+    #expect(await SyncAnswer.wait(in: bed) { await $0.refreshPeopleLists {} } == leftOut)
+    #expect(try bed.store.event(id: list.id) == list)
+    let asked = OwnRelays.requests(bed)
+    #expect(await SyncAnswer.wait(in: bed) { await $0.refreshPeopleLists {} } == leftOut)
+    #expect(OwnRelays.requests(bed) == asked)
+  }
+
   private actor Told {
     private(set) var after: [Interval] = []
     func add(_ time: Interval) { after.append(time) }

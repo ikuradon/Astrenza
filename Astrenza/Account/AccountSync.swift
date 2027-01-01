@@ -91,7 +91,7 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   /// The same for one of its lists of people.
   func newest(_ list: EventCoordinate) async -> NewestRecord
   /// Asks the account's relays for all its lists of people, which the store then has. `came`: some are there, while other
-  /// relays are still waited for. The relays that said nothing; nil: none could be asked.
+  /// relays are still waited for. The relays that said nothing or were left out; nil: none could be asked.
   func refreshPeopleLists(_ came: @Sendable () async -> Void) async -> [RelayURL]?
   /// The follows of whom the account's own read relays have nothing of the last 30 days; nil when that is not known.
   func unseenFollows() async -> [PublicKey]?

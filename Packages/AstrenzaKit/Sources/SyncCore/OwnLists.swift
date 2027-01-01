@@ -20,6 +20,13 @@ extension QuerySpec {
   /// How far ahead of this device's clock a version of an own list may be dated, in seconds: by another device.
   public static let ownListLead: Int64 = 365 * 24 * 3600
 
+  /// The question itself, whichever relays it names: those change as relays connect and fail.
+  var ofAnyRelay: QuerySpec {
+    var spec = self
+    spec.relays = nil
+    return spec
+  }
+
   /// The newest second asked for when the spec names none.
   func newestSecond(at unixNow: Int64) -> Int64 { asksEveryOwnRelay ? unixNow + Self.ownListLead : unixNow }
 }
@@ -65,7 +72,7 @@ extension SyncMachine {
   func withoutRested(
     _ planned: [(relay: RelayURL, authors: [PublicKey])], _ spec: QuerySpec
   ) -> [(relay: RelayURL, authors: [PublicKey])] {
-    guard spec.asksEveryOwnRelay, let answers = queries.ownListAnswers[spec] else { return planned }
+    guard spec.asksEveryOwnRelay, let answers = queries.ownListAnswers[spec.ofAnyRelay] else { return planned }
     return planned.filter { entry in
       answers[entry.relay].map { now - $0 >= QueryPlanner.ownListRest } ?? true
     }
@@ -73,7 +80,7 @@ extension SyncMachine {
 
   mutating func noteOwnListAnswer(of relay: RelayURL, to spec: QuerySpec?) {
     guard let spec, spec.asksEveryOwnRelay else { return }
-    queries.ownListAnswers[spec, default: [:]][relay] = now
+    queries.ownListAnswers[spec.ofAnyRelay, default: [:]][relay] = now
   }
 
   func timeLimit(of query: QueryID) -> Interval { queries.queries[query]?.spec.timeLimit ?? config.queryTimeLimit }

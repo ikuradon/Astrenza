@@ -21,14 +21,22 @@ extension Sync {
     return lists.first { $0.address == list }.map { .newest($0.event) } ?? .none
   }
 
-  /// Asks the relays the account writes to or reads from for all its lists, which the store then has. `came`: some of them
-  /// are there, while other relays are still waited for. The relays that said nothing; nil: none could be asked, or an
-  /// answer could not be stored.
+  /// Asks the relays the account writes to or reads from for all its lists, which the store then has: on mobile data
+  /// those that are connected, and always the ones that decide before a change. `came`: some of the lists are there, while
+  /// other relays are still waited for. The relays of the account that said nothing or were left out, each of which may
+  /// have another list; nil: none could be asked, or an answer could not be stored.
   public func refreshPeopleLists(_ came: @Sendable () async -> Void) async -> [RelayURL]? {
-    for await update in await query(.ownLists(PeopleList.kinds, of: account, pages: 2), readsLocal: false) {
+    let first = listRelays(for: account)
+    let asked = first + ownListRelays().filter { !first.contains($0) }
+    guard !asked.isEmpty else { return nil }
+    let leftOut = QueryPlanner.everyOwnRelay(of: account, lists: storedLists(of: [account]))
+      .filter { !asked.contains($0) }
+    var spec = QuerySpec.ownLists(PeopleList.kinds, of: account, pages: 2)
+    spec.relays = asked
+    for await update in await query(spec, readsLocal: false) {
       switch update {
       case .stored: await came()
-      case .ended(let end): return Self.silent(in: end)?.sorted()
+      case .ended(let end): return Self.silent(in: end)?.union(leftOut).sorted()
       case .local, .found, .answered: continue
       }
     }

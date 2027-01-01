@@ -47,8 +47,9 @@ extension Sync {
     guard machine != nil, !stopped, !first.isEmpty else { return .unknown(silent: []) }
     let asked = first + indexRelays.filter { !first.contains($0) }
     let spec = recordSpec(record)
-    guard var (silent, others) = await silentOwnRelays(among: own.isEmpty ? Self.groups(asked) : [asked], for: spec)
+    guard let (unheard, others) = await silentOwnRelays(among: own.isEmpty ? Self.groups(asked) : [asked], for: spec)
     else { return .unknown(silent: []) }
+    var silent = unheard
     var newest: Event?
     // A store that cannot be read is no word that there is none.
     do { newest = try stored(record) } catch { return .unknown(silent: []) }

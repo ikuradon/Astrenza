@@ -17,7 +17,8 @@ final class PeopleListsModel {
   private(set) var lists: [PeopleList] = []
   /// The relays are being asked.
   private(set) var isAsking = false
-  /// Not every relay answered when they were asked last: a list may be missing, or have changed.
+  /// Not every relay answered when they were asked last, or one was left out on mobile data: a list may be missing, or
+  /// have changed.
   private(set) var isUnsure = false
   /// The lists being changed: the relays are asked for the newest version first, which takes a moment.
   private(set) var changing: Set<EventCoordinate> = []
