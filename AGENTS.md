@@ -183,9 +183,9 @@ DerivedData per checkout, and delete it after switching to another commit when a
 or app test at a time on a machine: two simulators fill 18 GB of memory. `make -n gate-local` is no dry run.
 
 CI runs everything for a pull request into `main` and for a push to it: lint, the package tests on macOS and Linux, the
-app unit tests in three shards, the script tests and the release symbol check. Changes to documentation only run lint
-only. It never runs UI tests or the gate, nor `MediaViewerTests`, whose videos hang on its Macs: run that suite here when
-the viewer or its fixture changes.
+app unit tests in three shards, the script tests and the release symbol check. A pull request that changes nothing but
+documentation runs lint alone; a push to `main` always runs everything. CI never runs UI tests or the gate, nor
+`MediaViewerTests`, whose videos hang on its Macs: run that suite here when the viewer or its fixture changes.
 
 A pull request into another branch gets a light run: lint, Linux, and on one Mac the app unit tests and the script tests.
 The slow timeline suites and the release check join in when it touches what they guard (`scripts/ci_changes.py`). So only

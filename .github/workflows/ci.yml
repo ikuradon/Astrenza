@@ -27,7 +27,8 @@ env:
 # Everything runs for main. A pull request into another branch is one of a stack, pushed often, and hosted Macs are
 # scarce: it gets lint, the Linux job and one Mac, and a job more only when it touches what that job guards
 # (scripts/ci_changes.py). What it leaves out runs at the latest for main, and before that for the next branch of the
-# stack that touches it. A change of documentation alone runs lint only.
+# stack that touches it. A pull request that changes nothing but documentation runs lint alone. A push to main always
+# runs everything.
 
 jobs:
   changes:
