@@ -221,7 +221,8 @@ Every change that moves rows goes through the container's batches. The rules (de
 - **A button that comes late leaves its place empty until then**, and a time or a mark that changes keeps its width: the
   zap comes with the profile, the mark beside an address with its server's answer, "9m" becomes "10m".
 - **UIKit hides the view a context menu lifts.** A preview of the cell with a `visiblePath` around one button hides the
-  whole row while the menu is open: lift a snapshot of that part, placed over the list.
+  whole row while the menu is open: lift a snapshot of that part, placed over the list. And open a page only once the
+  card is back: a preview of a view that has left its window ends the app.
 - **`clipped()` cuts only what is drawn.** A long picture that fills its box keeps the taps from the text above the box,
   and its whole frame is what VoiceOver and the UI tests get: the box's button has a `contentShape` of both kinds
   (`HomeMediaView`).

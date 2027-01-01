@@ -22,6 +22,11 @@ One on somebody's picture or on a link's card works the same way: a view behind 
 person and over the heart and the repost button the menu's `previewProvider` draws a card from the store. It asks no
 relay: a finger that rests is no question. The read begins with the press, since a preview keeps the size it opened with.
 
+Each of these menus carries what a tap on its card opens (`PressedCard`, the configuration's identifier), and the
+collection view's one commit method runs it. It opens something and never writes: what a tap on the heart, the repost
+button or a chip itself does is no model for it. The card goes back to its place first (`.dismiss`, the opening in the
+completion). `.pop` is for a card that is the page, and what is lifted here is a row, a picture or a small card.
+
 The lists SwiftUI draws have neither: a `List` keeps one `.contextMenu` for a whole row, whichever view in it that stands
 on (iOS 27.3). With one on the picture and one on the post, either could open for the other. So the post's stands alone,
 and what only the menus on the buttons have elsewhere, the entries for the account's other accounts, is a submenu of it.

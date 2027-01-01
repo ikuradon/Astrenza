@@ -282,9 +282,9 @@ struct HomeLinkCard: View {
     .pressed(.link(url))
   }
 
-  /// Only a web address is opened, as in the text (`HomeTextLink`).
+  /// Only a web address is opened, as in the text.
   private func open() {
-    if let url = URL(string: url), case .web(let page) = HomeTextLink(url) { actions.openWeb(page) }
+    if let page = TextLink.page(at: url) { actions.openWeb(page) }
   }
 
   @ViewBuilder private func lines(_ layout: HomeLinkCardLayout) -> some View {

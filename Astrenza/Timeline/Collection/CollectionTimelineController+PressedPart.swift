@@ -3,7 +3,7 @@ import TimelineSources
 import UIKit
 
 /// A long press on somebody's picture lifts a card of them off the list, and one on a link card that card, each with a
-/// short menu (docs/spec.md, "Long press").
+/// short menu (docs/spec.md, "Long press"). Every menu of the list says what a tap on its card opens (`PressedCard`).
 extension CollectionTimelineController {
   func pressedPartMenu(
     at point: CGPoint, of cell: UICollectionViewCell, in list: UICollectionView
@@ -18,16 +18,17 @@ extension CollectionTimelineController {
       // Read while the finger still rests: the card has its size when it opens.
       let reading = writer.glance(at: person.key).begin()
       return UIContextMenuConfiguration(
-        identifier: PartOfRow(frame: frame, person: person.key),
+        identifier: PressedCard(frame: frame) { [weak self] in self?.openAuthor.handler(person.key) },
         previewProvider: { [cardLook] in cardLook.preview(PersonCard(person: person, reading: reading)) },
         actionProvider: { [weak self] _ in
           PostMenuItem.menu(PersonMenu.card(of: person, writer: writer) { self?.openAuthor.handler($0) })
         })
     case .link(let url):
-      let groups = PostMenuItem.linkCard(url, writer: writer)
-      guard !groups.isEmpty else { return nil }
+      guard let page = TextLink.page(at: url) else { return nil }
+      let groups = PostMenuItem.linkCard(page, label: url, writer: writer)
       return UIContextMenuConfiguration(
-        identifier: PartOfRow(frame: frame, radius: 8), actionProvider: { _ in PostMenuItem.menu(groups) })
+        identifier: PressedCard(frame: frame, radius: 8) { WebLinks.open(page) },
+        actionProvider: { _ in PostMenuItem.menu(groups) })
     }
   }
 
@@ -46,22 +47,47 @@ extension CollectionTimelineController {
         reading.value.flatMap { $0.isEmpty ? nil : cardLook.preview(PostGlanceCard(glance: $0)) }
       }
     }
+    // A button that lifts without names opens nothing, and above all does not do what a tap on it does.
+    let open = glance.map { reading in
+      { @MainActor [writer] in
+        guard let first = reading.value?.lines.first else { return }
+        // The reposts come first when there are any.
+        writer?.openList?(place == .react ? .reactions : first.sign == .quote ? .quotes : .reposts, post)
+      }
+    }
     return UIContextMenuConfiguration(
-      identifier: PartOfRow(frame: frame), previewProvider: card, actionProvider: { _ in PostMenuItem.menu(groups) })
+      identifier: PressedCard(frame: frame, open: open), previewProvider: card,
+      actionProvider: { _ in PostMenuItem.menu(groups) })
   }
 
   private var cardLook: PressCardLook {
     PressCardLook(route: pictureRoute, dynamicTypeSize: dynamicTypeSize, style: traitCollection.userInterfaceStyle)
   }
 
-  /// A tap on somebody's card opens their profile, as one on their picture does.
+  /// A tap on the card. It goes back to its place first, and only then something opens: the lifted row is the cell itself,
+  /// and a page pushed over the list takes that out of its window, which UIKit's previews do not survive.
   func collectionView(
     _ collectionView: UICollectionView,
     willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration,
     animator: any UIContextMenuInteractionCommitAnimating
   ) {
-    guard let person = (configuration.identifier as? PartOfRow)?.person else { return }
     animator.preferredCommitStyle = .dismiss
-    animator.addCompletion { [weak self] in self?.openAuthor.handler(person) }
+    if let open = (configuration.identifier as? PressedCard)?.open { animator.addCompletion { open() } }
   }
+}
+
+/// What a long press lifted off the list, and what a tap on it opens.
+final class PressedCard: NSObject, NSCopying {
+  /// Where in its cell it is; nil: the whole row.
+  let frame: CGRect?
+  /// Of its corners.
+  let radius: CGFloat
+  /// Nil: a tap only closes the menu. It opens something and never writes: a tap on a lifted heart is no reaction.
+  let open: (@MainActor () -> Void)?
+
+  init(frame: CGRect? = nil, radius: CGFloat? = nil, open: (@MainActor () -> Void)? = nil) {
+    (self.frame, self.radius, self.open) = (frame, radius ?? (frame?.height ?? 0) / 2, open)
+  }
+
+  func copy(with zone: NSZone? = nil) -> Any { self }
 }

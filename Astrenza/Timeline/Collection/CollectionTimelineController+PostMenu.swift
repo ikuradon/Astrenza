@@ -70,7 +70,20 @@ extension CollectionTimelineController {
       let button = bar.convert(bar.symbolFrame(of: place).insetBy(dx: -10, dy: -7), to: cell)
       return self.menu(groups, at: place, of: menu.post.id, in: button)
     }
-    return UIContextMenuConfiguration(actionProvider: { _ in PostMenuItem.menu(menu.whole) })
+    return UIContextMenuConfiguration(
+      identifier: PressedCard(open: opens(menu, in: ids[indexPath.item])),
+      actionProvider: { _ in PostMenuItem.menu(menu.whole) })
+  }
+
+  /// What a tap on a lifted row opens; nil where that is open. A quote of an opened post is a row of its own: it opens
+  /// the quoted post, unless it says "Muted".
+  private func opens(_ menu: PostMenu, in id: TimelineRowID) -> (@MainActor () -> Void)? {
+    if case .thread(.card(_, let card)) = source.row(id)?.content {
+      guard card.card?.isDimmed != true, let quoted = card.quotedPost?.name else { return nil }
+      return { [weak self] in self?.openNote.handler(quoted, nil) }
+    }
+    guard let open = menu.open else { return nil }
+    return { [name = menu.post.name] in open(name) }
   }
 
   /// The row as it stands, or the button the menu is for, on the list's own colour: a cell has none, and what is lifted

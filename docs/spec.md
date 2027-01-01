@@ -483,12 +483,16 @@ A long press lifts what the finger rests on off the list, as a card, and puts a 
 every timeline and in a post's detail: on a post, on a button under it, on somebody's picture, on a link's card and on a
 reaction under an opened post.
 
+**A tap on the card opens what it shows:** a post its page, a person their profile, a link its page, the names over the
+heart or the repost button and a reaction the list of everybody. It never writes anything: a tap on a lifted heart does
+not react. What is open already, and a button that lifts without names, only closes.
+
 - **On somebody's picture** a small card of them opens: their banner, picture, name and address, up to four lines of
   their biography, whether they follow the account, how many people they follow and how many posts of them there are. A
   line under the numbers says they are what this device knows.
 - Its menu: Mention, Mute with its times (or Unmute and "Pause the mute"), Add to a list, Open profile, Share, and at its
-  end Follow or Unfollow, which asks first. A tap on the card opens the profile too. One's own picture has only Open
-  profile and Share, a read-only account no Mention, list or Follow.
+  end Follow or Unfollow, which asks first. One's own picture has only Open profile and Share, a read-only account no
+  Mention, list or Follow.
 - **On the heart and on the repost button** a card names who reacted, or reposted and quoted, over the entries of that
   button: for the heart a line for each of the three emoji used most and how many others there are, each with up to
   four people and the number of the rest. With nobody known there, the button lifts as every other does.
@@ -498,6 +502,13 @@ reaction under an opened post.
 
 **Chosen here:**
 
+- The card goes back to its place first, then the page comes. Nothing in the list moves for it.
+- A quote in a post of a list lifts the whole post, so the tap opens that post. In an opened post a quote has a row of
+  its own, and the tap opens the quoted one.
+- A post that is one line, muted or folded, opens its page too. A direct message has no page: a tap on it closes the
+  menu.
+- In what the search finds, on the page of all pinned posts, in the quotes, the bookmarks and the reactions a tap on the
+  lifted post only closes the menu: iOS tells nobody of it in the lists SwiftUI draws.
 - Up to 1,000 posts of a person are counted, then it says "1,000 or more posts". People they follow come from their
   follow list, when the device has it.
 - People the account mutes are left out of the card over the heart and the repost button, as out of every list of
