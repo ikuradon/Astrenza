@@ -64,6 +64,17 @@ struct AccountSessionTests {
     #expect(await second.authAnswers.isEmpty)
   }
 
+  /// On the screen the two look the same once they are tapped: the question goes.
+  @Test(arguments: [("Allow", AuthAnswer.allow), ("Don't allow", .deny)])
+  func aButtonUnderARelaysQuestionGivesTheAnswerOnIt(title: String, answer: AuthAnswer) async throws {
+    let sync = FakeSync()
+    let question = AuthQuestion(
+      id: AuthQuestionID(value: 1), relay: RelayURL("wss://relay.example.com"), account: FixtureData.account)
+    let choices = RelayQuestion(question: question, sync: sync).choices
+    await (try #require(choices.first { $0.title.key == title })).take()
+    #expect(await sync.authAnswers == [question.id: answer])
+  }
+
   /// The action buttons show what the account did before this launch and what the sync stores while it runs, also after
   /// a restart with new settings.
   @Test func theActionButtonsFollowTheAccountsOwnEvents() async throws {

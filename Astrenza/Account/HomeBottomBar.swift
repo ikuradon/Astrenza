@@ -62,23 +62,18 @@ private struct RelayQuestionBanner: View {
     }
   }
 
-  @ViewBuilder private var answers: some View {
-    answer("Don't allow", .deny)
-      .accessibilityHint("Posts only this relay has are not shown")
-      .accessibilityIdentifier("home.relayQuestion.deny")
-    answer("Allow", .allow)
-      .accessibilityHint("Tells the relay which account is reading")
-      .accessibilityIdentifier("home.relayQuestion.allow")
-  }
-
-  private func answer(_ title: LocalizedStringKey, _ answer: AuthAnswer) -> some View {
-    Button {
-      guard takesTaps else { return }
-      Task { await question.answer(answer) }
-    } label: {
-      Text(title).lineLimit(1).frame(maxWidth: .infinity, minHeight: 30)
+  private var answers: some View {
+    ForEach(question.choices) { choice in
+      Button {
+        guard takesTaps else { return }
+        Task { await choice.take() }
+      } label: {
+        Text(choice.title).lineLimit(1).frame(maxWidth: .infinity, minHeight: 30)
+      }
+      .buttonStyle(.bordered)
+      .buttonBorderShape(.capsule)
+      .accessibilityHint(Text(choice.hint))
+      .accessibilityIdentifier("home.relayQuestion.\(choice.id)")
     }
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
   }
 }

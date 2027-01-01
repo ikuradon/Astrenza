@@ -207,19 +207,30 @@ final class JapaneseUITests: XCTestCase {
   }
 }
 
-/// What a relay asks over Home. The answer is kept, so the question has to be understood.
+/// What a relay asks over Home. The answer is kept, so the question has to be understood. An answered one makes way for
+/// the next relay's, and the last one goes.
 extension JapaneseUITests {
   @MainActor
   func testARelaysQuestionSpeaksJapanese() throws {
+    var app = XCUIApplication()
     for look in [
       Look(name: "default"), Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"),
     ] {
-      let app = launch("account-writer-question", look)
+      app = launch("account-writer-question", look)
       let question = app.descendants(matching: .any)["home.relayQuestion"]
       XCTAssertTrue(question.waitForExistence(timeout: 10))
       XCTAssertEqual(question.label, "relay.example.comが、このアカウントでのログインを求めています")
       try check(app, at: "relay-question", look)
     }
+    // A question that has just come takes no tap.
+    sleep(1)
+    app.buttons["home.relayQuestion.allow"].tap()
+    let next = app.descendants(matching: .any).matching(identifier: "home.relayQuestion")[
+      "relay.example.orgが、このアカウントでのログインを求めています"]
+    XCTAssertTrue(next.waitForExistence(timeout: 5))
+    sleep(1)
+    app.buttons["home.relayQuestion.deny"].tap()
+    XCTAssertTrue(app.descendants(matching: .any)["home.relayQuestion"].waitForNonExistence(timeout: 5))
   }
 }
 
