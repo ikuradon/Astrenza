@@ -25,8 +25,8 @@ struct PostMenu {
   /// The menu button's. What stands on a button of its own is not in it.
   var more: [[PostMenuItem]] {
     filled([
-      [hide], [relays], [translate, bookmark], [copyAddress, browser], PostList.allCases.map(view) + [details],
-      isOwn ? [pin, delete] : mutes, [event],
+      [hide], [relays], [translate, bookmark, pin], [copyAddress, browser],
+      PostList.allCases.map(view) + [details], isOwn ? [delete] : mutes, [event],
     ])
   }
 
@@ -34,8 +34,8 @@ struct PostMenu {
   var whole: [[PostMenuItem]] {
     filled([
       [reply, repost, repostAgain, quote, react, chooseEmoji, zap], links, [hide], [relays],
-      [translate, bookmark, copyText, copyAddress, share, browser], PostList.allCases.map(view),
-      isOwn ? [pin, delete] : mutes, [event],
+      [translate, bookmark, pin, copyText, copyAddress, share, browser], PostList.allCases.map(view),
+      isOwn ? [delete] : mutes, [event],
     ])
   }
 
@@ -270,14 +270,14 @@ struct PostMenu {
     return PersonMenu.mutes(of: post.author, as: .named(name), writer: writer)
   }
 
-  /// On the account's profile, where its notes can stand: not one that no relay has yet.
+  /// To the account's own profile, where notes can stand, whoever wrote them: not one that no relay has yet.
   private var pin: PostMenuItem? {
-    guard isOwn, post.kind == 1, writer.unsent[id] == nil else { return nil }
+    guard post.kind == 1, writer.unsent[id] == nil else { return nil }
     let isPinned = writer.activity.pins.contains(id)
     return PostMenuItem(
-      title: isPinned ? String(localized: "Unpin") : String(localized: "Pin to profile"),
+      title: isPinned ? String(localized: "Unpin") : String(localized: "Pin to your profile"),
       symbol: isPinned ? "pin.slash" : "pin"
-    ) { Task { await writer.setPinned(id, !isPinned) } }
+    ) { Task { await writer.setPinned(id, by: post.author, !isPinned) } }
   }
 
   private var delete: PostMenuItem {

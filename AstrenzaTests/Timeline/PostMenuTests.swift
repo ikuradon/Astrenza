@@ -50,9 +50,11 @@ struct PostMenuTests {
     let theirs = titles(menu(try post(by: alice)).more)
     let own = titles(menu(try post(by: HomeFixtures.key(9))).more)
     let views = ["View quotes", "View reposts", "View reactions"]
-    let both = [["Relays"], ["Bookmark"], ["Copy address", "Open in browser"], views + ["View details"]]
+    let both = [
+      ["Relays"], ["Bookmark", "Pin to your profile"], ["Copy address", "Open in browser"], views + ["View details"],
+    ]
     #expect(theirs == [["Hide post"]] + both + [["Mute @Alice"]])
-    #expect(own == both + [["Pin to profile", "Delete post"]])
+    #expect(own == both + [["Delete post"]])
     #expect(titles(menu(try post(by: alice), opens: false).more)?.contains(views) == true)
     let times = try #require(menu(try post(by: alice)).more.last?.first)
     #expect(

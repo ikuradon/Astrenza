@@ -8,6 +8,7 @@ import Testing
 /// The account's list of pinned posts (docs/spec.md, "Profile"), changed on top of the newest one.
 struct PinListDraftsTests {
   private let me = TestSigner(label: "pins-me")
+  private let bob = TestSigner(label: "pins-bob").publicKey
   private let now: Int64 = 1_700_000_100
 
   private func post(_ number: Int64) -> EventID { me.sign(createdAt: number, kind: 1, content: "post \(number)").id }
@@ -21,13 +22,17 @@ struct PinListDraftsTests {
     ]
     let list = me.sign(createdAt: now + 500, kind: 10_001, tags: tags, content: "a private part")
     let pinned = try #require(
-      EventDraft.pinList(list, pinning: post(3), true, seenOn: RelayURL("wss://relay.example.com"), createdAt: now))
+      EventDraft.pinList(
+        list, pinning: post(3), by: bob, true, seenOn: RelayURL("wss://relay.example.com"), createdAt: now))
     #expect(pinned.kind == 10_001 && pinned.content == "a private part" && pinned.createdAt == now + 501)
-    #expect(pinned.tags == tags + [["e", post(3).hex, "wss://relay.example.com"]])
-    let unpinned = try #require(EventDraft.pinList(list, pinning: post(1), false, createdAt: now))
+    #expect(pinned.tags == tags + [["e", post(3).hex, "wss://relay.example.com", bob.hex]])
+    let unpinned = try #require(EventDraft.pinList(list, pinning: post(1), by: me.publicKey, false, createdAt: now))
     #expect(unpinned.tags == Array(tags.dropFirst()) && unpinned.content == "a private part")
-    #expect(EventDraft.pinList(list, pinning: post(2), true, createdAt: now) == nil)
-    #expect(EventDraft.pinList(nil, pinning: post(1), false, createdAt: now) == nil)
-    #expect(EventDraft.pinList(nil, pinning: post(1), true, createdAt: now)?.tags == [["e", post(1).hex]])
+    #expect(EventDraft.pinList(list, pinning: post(2), by: me.publicKey, true, createdAt: now) == nil)
+    #expect(EventDraft.pinList(nil, pinning: post(1), by: me.publicKey, false, createdAt: now) == nil)
+    // Without a relay its place stays empty.
+    #expect(
+      EventDraft.pinList(nil, pinning: post(1), by: bob, true, createdAt: now)?.tags
+        == [["e", post(1).hex, "", bob.hex]])
   }
 }

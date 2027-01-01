@@ -23,12 +23,15 @@ struct ProfilePinModelTests {
     return model.posts?.post(HomeTimelineSource.pinRowID)
   }
 
+  /// It may be somebody else's, and go when they delete it.
   @Test func aPinTheDeviceLacksIsAskedForOnceAndTheOthersShowOnTheirScreen() async throws {
     let posts = [300, 200].map { alice.sign(createdAt: $0, kind: 1, content: "note \($0)") }
-    let old = alice.sign(createdAt: 5, kind: 1, content: "an old one")
+    let bob = TestSigner(label: "pin-model-bob")
+    let old = bob.sign(createdAt: 5, kind: 1, content: "an old one")
     let nowhere = alice.sign(createdAt: 4, kind: 1, content: "no relay has it")
     let list = alice.sign(
-      createdAt: 400, kind: PinList.kind, tags: [posts[1], old, nowhere].map { ["e", $0.id.hex] }, content: "")
+      createdAt: 400, kind: PinList.kind,
+      tags: [posts[1], old, nowhere].map { ["e", $0.id.hex, "", $0.pubkey.hex] }, content: "")
     let store = RecordingStore(posts + [list])
     backend.timelineStore = store
     let session = try AccountSession(account: FixtureData.account, backend: backend)
@@ -53,6 +56,11 @@ struct ProfilePinModelTests {
     let reading = Task { await others.run() }
     defer { reading.cancel() }
     await eventually { others.source.pins == [posts[1].id] }
+
+    let deletion = bob.sign(createdAt: 500, kind: 5, tags: [["e", old.id.hex]], content: "")
+    store.add([deletion])
+    await sync.store([deletion])
+    await eventually { pinned(model)?.repostedPost?.id == posts[1].id && others.source.pins.isEmpty }
   }
 
   /// The account pins a post of its own while its profile is read: whoever tapped looks for it, so it does not wait.
@@ -78,7 +86,7 @@ struct ProfilePinModelTests {
     list.restoredReferenceEnded(.touch)
 
     await sync.setNewest(.pins, .none)
-    await session.writer.setPinned(post.id, true)
+    await session.writer.setPinned(post.id, by: key.publicKey, true)
     let written = try #require(await sync.published.last)
     store.add([written])
     await sync.store([written])

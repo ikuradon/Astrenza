@@ -75,6 +75,8 @@ final class ProfileTimelineModel {
   @ObservationIgnored var refreshing: Task<Void, Never>?
   /// Pushes one of the person's other lists on the stack this profile is on (`AccountTabsModel`).
   @ObservationIgnored var openPage: (ProfilePage) -> Void = { _ in }
+  /// As they were read last.
+  @ObservationIgnored var pins = ProfilePins.none
 
   enum Times {
     /// How long a stored header is held back for the newest profile, from the tap on. The screen slides in meanwhile.
@@ -142,7 +144,7 @@ final class ProfileTimelineModel {
     let own = lists
     holdsHeader = header?.profile != nil
     (self.feed, sync) = (feed, inputs.sync)
-    if let pins { posts?.setPins(pins) }
+    if let pins { take(pins) }
     // They may have changed during the reads.
     if session.mutes.rules.version > rules.version { setMutes(session.mutes.rules) }
     // The first frame shows the end row loading while the newest query runs (and fills an empty list).

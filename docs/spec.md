@@ -330,10 +330,10 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - **The buttons stand at the same places on every post**, whoever wrote it: reply, repost, heart, zap, share and "…",
   even steps from the text's left edge to the right one, and under the opened post of a detail where they are under every
   other. The zap's place is empty for somebody who cannot be zapped and on the account's own posts.
-- **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Bookmark, Copy address,
-  Open in browser, View quotes, View reposts, View reactions, View zaps (for somebody who can be zapped), View details
-  (not where they are open already), and at its end Mute, or Pin to profile and Delete post on one's own. While a post is
-  sent, a ring around "…" shows how many relays took it (see "How a post went out").
+- **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Bookmark, Pin to your
+  profile, Copy address, Open in browser, View quotes, View reposts, View reactions, View zaps (for somebody who can be
+  zapped), View details (not where they are open already), and at its end Mute, or Delete post on one's own. While a
+  post is sent, a ring around "…" shows how many relays took it (see "How a post went out").
 - **Bookmark** puts the post into the account's public list of bookmarks (NIP-51, kind 10003), the one other apps show
   too, and "Remove bookmark" takes it out. It stands in the menu of the heart as well. The menus say at once what was
   tapped. The list may be another app's: it is read from the relays before every change, without their answer nothing is
@@ -746,9 +746,9 @@ or name, and as a tab for the account itself.
 - A tap on the image, the landscape or the avatar opens it full screen. On mobile data the first tap loads the pictures
   of the profile. A planet opens nothing.
 - The newest post the person pinned (NIP-51, kind 10001) stands above "Posts", marked "Pinned", a full post like the
-  others. It stays in its own place among them too. With more than one, "N more pinned" under it opens the others in a
-  list of their own, the newest pin first.
-- Only posts by the person themselves are shown. A pinned post that is not found takes no room and is not mentioned.
+  others, with the picture and the name of whoever wrote it. One's own stays in its place among the posts too. With more
+  than one, "N more pinned" under it opens the others in a list of their own, the newest pin first.
+- A pinned post that is not found takes no room and is not mentioned.
 - **It does not change before one's eyes.** The relays are asked at the tap, beside reading what is stored. A stored
   profile is held back until they answered, 0.3 seconds after the tap at most, while the screen slides in. What comes
   later fades in where it stands, and only the parts that changed: the name, the address, the bio, the follow count and
@@ -776,9 +776,9 @@ or name, and as a tab for the account itself.
   by page, older ones as the end comes near. A post the device lacks is looked for like a quoted one. A line under the
   list says how many are not shown because nobody had them, that bookmarks are public, and when another app keeps
   private ones in the list, which Astrenza does not show.
-- **A post of one's own is pinned from its menu**, "Pin to profile", and "Unpin" takes it down again. The list may be
-  another app's: it is read from the relays before every change, and without their answer nothing is changed. The profile
-  shows the change at once, and says so when no relay took it.
+- **Any post is pinned to one's own profile from its menu**, "Pin to your profile", whoever wrote it, and "Unpin" takes
+  it down again. The list may be another app's: it is read from the relays before every change, and without their answer
+  nothing is changed. The profile shows the change at once, and says so when no relay took it.
 
 **Chosen here:** the name stands under the avatar, over the whole width, and the button to follow or edit beside it. The
 bar has no title of its own; VoiceOver says the person's name there. The image fades into the list's colour towards the
@@ -830,21 +830,22 @@ that finds nothing reads five pages of older posts, and its last row then waits 
 the person reposted is under "Reposts" only. When a large text leaves the names of the four no room beside each other,
 they stand in two lines.
 
-The last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once.
-Of a long list the 21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that
-can be shown. Once the reader touched the profile, a pinned post waits until its place is off screen or for a pull, so
-nothing they read moves: the first one, another one in its place, and none at all. It does not go in with newer posts or
-on a return to the screen. Before that it goes in at once. A pull shows what it finds pinned, except a post that then
-has to be asked for by its id, which waits like any other. A pinned post its author deleted makes way for the next one
-at once. A muted one is left out, and on the profile of somebody muted it is one line, like their other posts. The list
-behind "N more pinned" follows the profile and has no pull of its own.
+The last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once. Of a long list the
+21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that can be shown. Once
+the reader touched the profile, a pinned post waits until its place is off screen or for a pull, so nothing they read
+moves: the first one, another one in its place, and none at all. It does not go in with newer posts or on a return to
+the screen. Before that it goes in at once. A pull shows what it finds pinned, except a post that then has to be asked
+for by its id, which waits like any other. A pinned post its author deleted makes way for the next one at once. One by
+somebody muted is left out, and on the profile of somebody muted it is one line, like their other posts. The list behind
+"N more pinned" follows the profile and has no pull of its own.
 
-The list of pinned posts is changed under the same conditions as the follow list ("Posting"), one change at a time. A new
-pin comes last, which makes it the newest, and the other pins, tags and the content of other apps stay. Notes of one's
-own can be pinned, replies too, once a relay may have them; what other apps pin of others stays in the list, and is not
-shown. A pin made here goes in at once also where the reader is at the top of the profile, for they asked for it. "Not
-sent" in Settings has a list no relay took, with Try again and Discard; once it is discarded, the one before counts again
-as soon as a relay brings it.
+The list of pinned posts is changed under the same conditions as the follow list ("Posting"), one change at a time. A
+new pin comes last, which makes it the newest, and the other pins, tags and the content of other apps stay. Notes can be
+pinned, whoever wrote them, replies too, one's own once a relay may have them. The list names each with its author and a
+relay they write to. The author is not told. What other apps pin of other kinds stays in the list, and is not shown. A
+pin made here goes in at once also where the reader is at the top of the profile, for they asked for it. "Not sent" in
+Settings has a list no relay took, with Try again and Discard; once it is discarded, the one before counts again as soon
+as a relay brings it.
 
 ### Relays and data
 

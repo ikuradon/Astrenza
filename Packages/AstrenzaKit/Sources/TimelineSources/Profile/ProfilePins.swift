@@ -17,11 +17,16 @@ public struct ProfilePins: Sendable {
   public var order: [EventID]
   /// Those the store does not hold, with where they may be found.
   public var missing: [EventID: NoteHints]
+
+  /// A batch the store inserted has one of those it lacked, or takes one back.
+  public func concerns(_ batch: [Event]) -> Bool {
+    batch.contains { event in missing[event.id] != nil || page.events.contains(where: event.deletes) }
+  }
 }
 
 extension ProfileFeed {
-  /// The pinned posts of the profile's person (NIP-51, kind 10001): their own alone, not those they deleted, nor muted
-  /// ones, unless they are muted themselves (whoever opens their profile came to look at them).
+  /// The pinned posts of the profile's person (NIP-51, kind 10001), whoever wrote them: not those their author deleted,
+  /// nor muted ones, unless the person is muted themselves (whoever opens their profile came to look at them).
   public func pins() throws -> ProfilePins {
     dispatchPrecondition(condition: .notOnQueue(.main))
     guard case .author(let author) = subject,
@@ -32,15 +37,16 @@ extension ProfileFeed {
     let stored = Dictionary(
       try store.events(matching: Filter(ids: pins.map(\.id))).map { ($0.id, $0) },
       uniquingKeysWith: { first, _ in first })
-    let own = pins.compactMap { stored[$0.id] }.filter { $0.kind == 1 && $0.pubkey == author }
-    let context = try HomeStoreReads.context(for: own, in: store) { _ in false }
-    let verdict = mutes.verdict(on: own + context)
-    let left = own.filter { !HomeStoreReads.isDeleted($0, by: context) }
+    let notes = pins.compactMap { stored[$0.id] }.filter { $0.kind == 1 }
+    let context = try HomeStoreReads.context(for: notes, in: store) { _ in false }
+    let verdict = mutes.verdict(on: notes + context)
+    let left = notes.filter { !HomeStoreReads.isDeleted($0, by: context) }
     let hidden = mutes.people.contains(author) ? [] : verdict.ids
     var page = HomeStorePage(events: left.filter { !hidden.contains($0.id) }, context: context, cut: false)
     page.muted = verdict
     let missing = pins.filter { stored[$0.id] == nil }.map { pin in
-      (pin.id, NoteHints(explicit: pin.relay.map { [$0] } ?? [], author: author, referencing: [list.id]))
+      // Their own where the tag names nobody, as an app that pins only these writes it.
+      (pin.id, NoteHints(explicit: pin.relay.map { [$0] } ?? [], author: pin.author ?? author, referencing: [list.id]))
     }
     return ProfilePins(page: page, order: left.map(\.id), missing: Dictionary(uniqueKeysWithValues: missing))
   }

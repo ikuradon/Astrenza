@@ -15259,16 +15259,6 @@
         }
       }
     },
-    "Pin to profile" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プロフィールに固定"
-          }
-        }
-      }
-    },
     "Unpin" : {
       "localizations" : {
         "ja" : {
@@ -19201,6 +19191,17 @@
           }
         }
       }
+    },
+    "Pin to your profile" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のプロフィールに固定"
+          }
+        }
+      },
+      "comment" : "The menu entry that pins a post, whoever wrote it, to the profile of the account shown"
     },
     "Sounds" : {
       "localizations" : {

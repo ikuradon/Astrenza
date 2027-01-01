@@ -110,7 +110,7 @@ struct SignerPermissionsTests {
       try EventDraft.repost(of: event(1), createdAt: 1), try EventDraft.repost(of: event(20), createdAt: 1),
       try EventDraft.deletion(of: [event(1)], by: me.publicKey, createdAt: 1),
       try #require(EventDraft.followList(nil, following: signer, true, createdAt: 1)),
-      try #require(EventDraft.pinList(nil, pinning: event(1).id, true, createdAt: 1)),
+      try #require(EventDraft.pinList(nil, pinning: event(1).id, by: signer, true, createdAt: 1)),
       try #require(EventDraft.bookmarkList(nil, [BookmarkChange(post: .id(event(1).id), isSet: true)], createdAt: 1)),
       try #require(
         EventDraft.emojiList(

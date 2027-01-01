@@ -46,30 +46,45 @@ struct ProfilePinTests {
     return profile
   }
 
+  /// Whoever wrote them. Only notes are pinned posts: a picture post another app pinned is none.
   @Test func theNewestPinStandsAboveThePostsAndTheOthersBehindIt() async throws {
     let posts = [note(300), note(200), note(100)]
-    let others = TestSigner(label: "pin-bob").sign(createdAt: 250, kind: 1, content: "not hers")
-    let unknown = note(50)
+    let bob = TestSigner(label: "pin-bob")
+    let bobs = bob.sign(createdAt: 250, kind: 1, content: "not hers")
+    let picture = author.sign(createdAt: 240, kind: 20, content: "a picture")
+    let unknown = [note(50), bob.sign(createdAt: 40, kind: 1, content: "not here")]
     let quoting = note(20, "an old post")
-    let list = pins(400, [quoting.id, posts[1].id, unknown.id, quoting.id, others.id, posts[2].id])
+    var pinning = pins(
+      400, [picture.id, quoting.id, posts[1].id, unknown[0].id, quoting.id, bobs.id, posts[2].id]
+    ).tags
+    pinning.append(["e", unknown[1].id.hex, "wss://bob.example.com", bob.publicKey.hex])
+    let list = author.sign(createdAt: 400, kind: PinList.kind, tags: pinning, content: "")
     let feed = ProfileFeed(
-      store: Store(posts + [others, quoting, pins(10, [posts[0].id]), list]), subject: .author(alice))
+      store: Store(posts + [bobs, picture, quoting, pins(10, [posts[0].id]), list]), subject: .author(alice))
     let read = try await feed.pins()
-    #expect(read.page.events == [posts[2], quoting, posts[1]], "newest first, each once, and none of Bob's")
-    #expect(read.missing.keys.map(\.self) == [unknown.id])
-    #expect(read.missing[unknown.id]?.explicit == ["wss://pins.example.com"])
-    #expect(read.missing[unknown.id]?.author == alice)
+    #expect(read.page.events == [posts[2], bobs, quoting, posts[1]], "newest first, each once")
+    #expect(Set(read.missing.keys) == Set(unknown.map(\.id)))
+    #expect(read.missing[unknown[0].id]?.explicit == ["wss://pins.example.com"])
+    #expect(read.missing[unknown[0].id]?.author == alice)
+    #expect(read.missing[unknown[1].id]?.explicit == ["wss://bob.example.com"])
+    #expect(read.missing[unknown[1].id]?.author == bob.publicKey)
+    // What fills a place, or takes a post back, is worth another look; what somebody else says of it is not.
+    func deletion(by signer: TestSigner) -> Event {
+      signer.sign(createdAt: 500, kind: 5, tags: [["e", bobs.id.hex]], content: "")
+    }
+    #expect(read.concerns([unknown[1]]) && read.concerns([deletion(by: bob)]))
+    #expect(!read.concerns([deletion(by: author), posts[0]]))
 
     let profile = open(posts)
     profile.list.setPins(read)
     profile.tick()
     #expect(profile.list.rowIDs == [header, pinned] + ids(posts) + [end], "the post stays in its own place too")
     #expect(profile.list.post(pinned)?.repostedPost?.id == posts[2].id)
-    #expect(profile.list.post(pinned)?.morePins == 2)
+    #expect(profile.list.post(pinned)?.morePins == 3)
 
     let behind = PinnedPostsSource()
     behind.take(read)
-    #expect(behind.pins == [quoting.id, posts[1].id])
+    #expect(behind.pins == [bobs.id, quoting.id, posts[1].id])
   }
 
   /// What is being read stays: a pin that comes after the reader touched the profile waits until its place is off
