@@ -9,6 +9,10 @@ import Testing
 
 @testable import Astrenza
 
+extension FakeSync {
+  func discard(_ id: EventID) { discarded.append(id) }
+}
+
 /// What no relay took (docs/spec.md, W6), and what an account without its key can still do.
 extension AccountWriterTests {
   private func item(
@@ -41,6 +45,7 @@ extension AccountWriterTests {
 
     // The relay refused it, so nobody has it and no deletion is asked for.
     await writer.discard(heart.id)
+    #expect(await sync.discarded == [heart.id])
     #expect(await sync.published.isEmpty)
   }
 

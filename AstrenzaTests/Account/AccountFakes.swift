@@ -63,9 +63,9 @@ actor FakeSync: AccountSync {
   }
 
   var ownRelays = [pageRelay]
-  /// What `check` answers, and where each `broadcast` went.
+  /// What `check` answers, where each `broadcast` went, and what was discarded.
   var checks: [RelayURL: PostCheck] = [:]
-  var broadcasts: [[RelayURL]] = []
+  var (broadcasts, discarded): ([[RelayURL]], [EventID]) = ([], [])
   var broadcastRefusal: PublishError?
 
   /// What the relays say the newest of the account's records is, and of its lists of people.

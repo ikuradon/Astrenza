@@ -93,6 +93,8 @@ struct EventJSONTests {
     window.isHidden = false
     defer { window.isHidden = true }
     await eventually { Self.texts(in: window).contains { $0.contains(#""kind": 1059"#) } }
+    // Longer than it takes to open the message and to show it.
+    try await Task.sleep(for: .seconds(1))
     window.layoutIfNeeded()
     #expect(Self.texts(in: window).allSatisfy { !$0.contains("secret") })
   }
