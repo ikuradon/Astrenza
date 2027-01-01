@@ -94,7 +94,8 @@ final class PostRowUITests: XCTestCase {
   }
 
   /// Reading a page is no way out of Home: a post the reader uncovered stays so, and what is below it stands where it
-  /// stood, whether the page is closed by its button or pulled down. A tap on the status bar is for the page.
+  /// stood, whether the page is closed by its button or with a swipe from the left edge. One that is given up half way
+  /// leaves the page. A tap on the status bar is for the page.
   @MainActor
   func testAPageLeavesHomeAsItWas() {
     let app = launch()
@@ -109,15 +110,17 @@ final class PostRowUITests: XCTestCase {
     // On its right: on its left iOS shows the way back to the app before, when a test before this one opened one.
     let statusBar = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0))
       .withOffset(CGVector(dx: -60, dy: 35))
-    for byPull in [false, true] {
+    for bySwipe in [false, true] {
       link.tap()
-      app.closePage(byPull: byPull) {
+      app.closePage(bySwipe: bySwipe) {
         statusBar.tap()
+        Thread.sleep(forTimeInterval: 1)
+        if bySwipe { app.swipeFromEdge(givenUp: true) }
         Thread.sleep(forTimeInterval: 1)
       }
       // Time to build the list again, which must not happen.
       Thread.sleep(forTimeInterval: 1)
-      attach("post-revealed-after-the-page-\(byPull ? "pulled" : "closed")")
+      attach("post-revealed-after-the-page-\(bySwipe ? "swiped" : "closed")")
       XCTAssertFalse(cover.exists, "the post is covered again")
       XCTAssertEqual(link.frame, place)
       XCTAssertEqual(next.frame, below)

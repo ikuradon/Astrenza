@@ -2060,13 +2060,15 @@ its width.
 
 - A web link opens **in Astrenza**, over what is on the screen, with the page iOS lends the app; or, when that is chosen,
   **in the default browser**. It is the same for a link in a post, in a message and on a card.
+- **A swipe from the left edge goes back a page**, and at the first page it closes them, with what lies below in sight on
+  the way. The button at the top closes at once from any page. A signer's page is the same.
 - **"Open links in their apps"**, off by default, gives a link to the app on this iPhone it belongs to first.
 - **A long press on a post** offers to open its link the other way, and "Copy link". With several links each of the two
   asks which. The menu of a message has them too. One on a link's card is about that link ("Long press").
 
 **Chosen here:** closing the page leaves everything as it was: a post that was uncovered stays so, what a search found is
-still there, and nothing has moved. The page is a sheet: beside its button a pull down closes it, at its bar or once it
-is scrolled to its top, and a signer's page too. With the default browser there is no switch for the apps, since iOS
+still there, a text being written goes on where it was with its keyboard, and nothing has moved. A swipe given up half
+way leaves the page. A pull down does not close it. With the default browser there is no switch for the apps, since iOS
 gives them their links by itself then. The menu names 20 links at most and none of a covered text. A post's own page
 ("Open in browser"), the page of a signer and a video that cannot be played are no links in a text and open as they did.
 

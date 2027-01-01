@@ -115,10 +115,11 @@ extension XCUIApplication {
     XCTAssertTrue(buttons[entry].waitForNonExistence(timeout: 5), "the menu stays", file: file, line: line)
   }
 
-  /// Waits for the web page that opens over the app, does `reading`, and closes it, by its button or with a pull down.
+  /// Waits for the web page that opens over the app, does `reading`, and closes it, by its button or with a swipe from
+  /// the left edge.
   @MainActor
   func closePage(
-    byPull: Bool = false, file: StaticString = #filePath, line: UInt = #line, reading: @MainActor () -> Void = {}
+    bySwipe: Bool = false, file: StaticString = #filePath, line: UInt = #line, reading: @MainActor () -> Void = {}
   ) {
     // iOS draws the page's bar, in the language of the phone and not the app's: its first button closes it.
     let bar = descendants(matching: .any)["TopBrowserBar"].firstMatch
@@ -130,14 +131,24 @@ extension XCUIApplication {
     let cross = bar.buttons.firstMatch.frame
     let corner = windows.firstMatch.coordinate(withNormalizedOffset: .zero)
     for _ in 0..<3 where bar.exists {
-      if byPull {
-        let grip = corner.withOffset(CGVector(dx: bar.frame.midX, dy: bar.frame.midY))
-        grip.press(forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: 500)))
+      if bySwipe {
+        swipeFromEdge()
       } else {
         corner.withOffset(CGVector(dx: cross.midX, dy: cross.midY)).tap()
       }
       _ = bar.waitForNonExistence(timeout: 3)
     }
     XCTAssertFalse(bar.exists, "the page does not close", file: file, line: line)
+  }
+
+  /// A finger that comes in over the left edge and goes across the screen. `givenUp`: it stops on the way and is lifted.
+  @MainActor
+  func swipeFromEdge(givenUp: Bool = false) {
+    let edge = windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.6))
+      .withOffset(CGVector(dx: 1, dy: 0))
+    let end = windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: givenUp ? 0.35 : 0.9, dy: 0.6))
+    edge.press(
+      forDuration: 0.05, thenDragTo: end, withVelocity: givenUp ? .slow : .default, thenHoldForDuration: givenUp ? 1 : 0
+    )
   }
 }
