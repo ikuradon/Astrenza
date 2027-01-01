@@ -1,5 +1,12 @@
-// Code signing for the app and its test bundles, read by every target through the project's build configurations.
-//
+// What the app is called to iOS, and the code signing of the app and its test bundles: read by every target through the
+// project's build configurations.
+
+// The app's bundle id, and the only place that says it. The project makes the others from it: the Debug build is an app
+// of its own with ".dev" behind it, the test bundles have ".tests" and ".uitests", and the background task in
+// Info.plist ".look". Local.xcconfig can name another one, which a build with a team of your own needs: Apple gives
+// each id to one team. Never change it here once a build was uploaded (docs/decisions/0019-the-apps-id.md).
+ASTRENZA_BUNDLE_ID = cat.labo.astrenza
+
 // Xcode signs device builds automatically with the development team from Config/Local.xcconfig. That file is not in
 // the repository: copy Config/Local.xcconfig.example to Config/Local.xcconfig and put your own team in it. Without it,
 // simulator builds still work and a device build asks for a team.

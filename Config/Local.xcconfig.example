@@ -3,3 +3,8 @@
 // "Apple Development" certificate in Keychain Access.
 
 DEVELOPMENT_TEAM = YOUR_TEAM_ID
+
+// Apple gives each bundle id to one team. With any team but the app's own, name an id of yours here, after a domain or a
+// name that is yours. The Debug app and the test bundles get theirs from it.
+//
+// ASTRENZA_BUNDLE_ID = com.example.astrenza

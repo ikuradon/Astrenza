@@ -38,7 +38,7 @@ public final class InMemoryMediaServerSignInStore: MediaServerSignInStore {
 
   /// The sign-ins in the device's Keychain (`KeychainItems`), beside the accounts' keys and apart from them.
   public struct KeychainMediaServerSignInStore: MediaServerSignInStore {
-    public static let defaultService = "io.github.ikuradon.astrenza.media-server"
+    public static let defaultService = "cat.labo.astrenza.media-server"
     private let items: KeychainItems
 
     /// `service` names the items: tests use one of their own.

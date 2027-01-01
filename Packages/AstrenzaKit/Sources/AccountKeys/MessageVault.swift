@@ -56,7 +56,7 @@ public final class InMemoryVaultStore: VaultStore {
   /// The vaults' keys in the device's Keychain, beside the accounts' own and as they are: readable only while the device
   /// is unlocked, never synchronised, in no backup another device can read.
   public struct KeychainVaultStore: VaultStore {
-    public static let defaultService = "io.github.ikuradon.astrenza.message-vault"
+    public static let defaultService = "cat.labo.astrenza.message-vault"
     private let service: String
 
     /// `service` names the items: tests use one of their own.

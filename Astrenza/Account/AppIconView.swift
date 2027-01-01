@@ -20,7 +20,15 @@ enum AppIcon: String, CaseIterable {
   }
 
   /// The document as Icon Composer draws it at 60 points, light and dark. An app cannot draw an icon document itself.
-  var picture: String { "AppIcons/\(rawValue)" }
+  var picture: String { "AppIcons/\(self == .pixelPlanet ? Self.own : rawValue)" }
+
+  /// The document of the app's own icon, as the build named it: a Debug build is an app of its own, with the same planet
+  /// in other colours (decision 0019).
+  private static let own: String = {
+    let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
+    let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
+    return primary?["CFBundleIconName"] as? String ?? pixelPlanet.rawValue
+  }()
 
   var title: LocalizedStringKey {
     switch self {

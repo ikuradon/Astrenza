@@ -2332,7 +2332,8 @@ swipes have the app's colour, but for the one that reposts, the one that reacts 
 has a deeper violet on dark screens than a text, so that the words on it can be read. The bars of "Storage" and "Data use" begin with
 that violet; the other colours in them were picked so that every two can be told apart, by people who see few colours
 too, and every part has its name and its size below the bar. The planet that turns while something loads is
-the one of the app's own icon, whichever icon was chosen.
+the one of the app's own icon, whichever icon was chosen. The app that is built for working on the code is called
+"Astrenza Dev" and has the same planet in other colours, so that it stands beside the one for every day.
 
 ## After the first release
 

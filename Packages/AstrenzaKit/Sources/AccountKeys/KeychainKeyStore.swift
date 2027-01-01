@@ -8,7 +8,7 @@
 
   /// The accounts' keys in the device's Keychain (`KeychainItems`).
   public struct KeychainKeyStore: AccountKeyStore {
-    public static let defaultService = "io.github.ikuradon.astrenza.account-key"
+    public static let defaultService = "cat.labo.astrenza.account-key"
     private let items: KeychainItems
 
     /// `service` names the items: tests use one of their own.

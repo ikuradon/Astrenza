@@ -19,7 +19,6 @@
 #                without XCUITest the real drags and flings are skipped, so a strict run here never passes
 set -euo pipefail
 
-BUNDLE_ID=io.github.ikuradon.astrenza
 IMPL=${IMPL:-naive}
 SEEDS=${SEEDS:-1-20}
 SCENARIO=${SCENARIO:-full}
@@ -27,6 +26,7 @@ TIME_SCALE=${TIME_SCALE:-1}
 EXPECT=${EXPECT:-pass}
 TIMEOUT=${TIMEOUT:-1800}
 APP=${APP:-DerivedData/Build/Products/Debug-iphonesimulator/Astrenza.app}
+BUNDLE_ID=$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")
 if [[ -z "${DEVICE:-}" && "${DESTINATION:-}" == *id=* ]]; then
   DEVICE=${DESTINATION##*id=}
   DEVICE=${DEVICE%%,*}

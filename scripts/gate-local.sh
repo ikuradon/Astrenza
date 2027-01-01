@@ -149,9 +149,11 @@ lane_of() {
 
 # The collection list's diagnostics logs stay in the app's data container (on an id= destination).
 copy_diagnostics() {
-  local destination=$1 directory=$2 udid data
+  local destination=$1 directory=$2 udid data bundle_id
   udid=$(simulator_id "$destination")
-  if [[ $destination == *id=* ]] && data=$(xcrun simctl get_app_container "$udid" io.github.ikuradon.astrenza data 2>/dev/null); then
+  # The Debug app's, as the project makes it.
+  bundle_id=$(sed -n 's/^ASTRENZA_BUNDLE_ID *= *//p' Config/Signing.xcconfig Config/Local.xcconfig 2>/dev/null | tail -1).dev
+  if [[ $destination == *id=* ]] && data=$(xcrun simctl get_app_container "$udid" "$bundle_id" data 2>/dev/null); then
     mkdir -p "$directory"
     cp "$data"/Documents/*diagnostics*.json "$directory"/ 2>/dev/null || true
   fi

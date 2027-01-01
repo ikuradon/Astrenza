@@ -2,22 +2,9 @@
   "sourceLanguage" : "en",
   "strings" : {
     "CFBundleDisplayName" : {
-      "comment" : "The app's name under its icon",
+      "comment" : "The app's name under its icon. The same in every language, and another one in a Debug build: Info.plist says it",
       "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Astrenza"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Astrenza"
-          }
-        }
-      }
+      "shouldTranslate" : false
     },
     "CFBundleName" : {
       "comment" : "The app's short name",
