@@ -37,7 +37,10 @@ struct SearchView: View {
         .refreshesOnPull(telling: model.pulls.relays, taps: taps) { await model.pull() }
         .saysWhatPullsBrought(model.pulls)
         .onScrollPhaseChange { _, phase in source.moving(in: phase) }
-        .onChange(of: model.term) { scroll.scrollTo(Self.top, anchor: .top) }
+        .onChange(of: model.term) {
+          taps?.left = nil
+          scroll.scrollTo(Self.top, anchor: .top)
+        }
       }
     }
     .onAppear { model.appeared() }

@@ -2708,6 +2708,8 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 - In a timeline the way back works after the pill and the status bar as well. What came meanwhile is unread too. The place
   is forgotten once the reader scrolls on from elsewhere, and when the app ends. When its post is gone, the next older one
   takes its place.
+- Messages and Search go back to the same distance from the top. They forget it in the same way, and Search with other
+  words in its field too.
 - The dot is there for posts by others alone, and for the timeline that Home shows, also one the user made. It stays until
   Home is shown.
 

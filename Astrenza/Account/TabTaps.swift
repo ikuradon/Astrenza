@@ -1,3 +1,5 @@
+import CoreGraphics
+
 /// What a tap on the tab that is shown does with the list on its first screen (docs/spec.md, "Tabs"): to its top, and at
 /// the top back to where the reader was.
 ///
@@ -11,4 +13,7 @@ protocol ListOfTab: AnyObject {
 @MainActor
 final class TabTaps {
   weak var list: (any ListOfTab)?
+  /// How far down a list that SwiftUI draws was at the tap. `nil`: the reader went on from elsewhere since, or the list
+  /// shows something else. A timeline keeps a place of its own (`TimelineSource.leftForTop`).
+  var left: CGFloat?
 }

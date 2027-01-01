@@ -64,7 +64,7 @@ private struct ListFinder: UIViewRepresentable {
   func makeUIView(context: Context) -> FinderView { FinderView() }
 
   func updateUIView(_ view: FinderView, context: Context) {
-    (view.target, view.relays, view.refresh) = (target, relays, refresh)
+    (view.target, view.relays, view.taps, view.refresh) = (target, relays, taps, refresh)
     taps?.list = view
     view.find()
   }
@@ -74,11 +74,11 @@ private struct ListFinder: UIViewRepresentable {
   final class FinderView: UIView, ListOfTab {
     weak var target: PullTarget?
     var relays: RelayWait?
+    weak var taps: TabTaps?
     var refresh: @MainActor () async -> Void = {}
     private(set) var pull: ListPull?
     private weak var list: UICollectionView?
-    /// How far down the list was when its tab was tapped.
-    private var left: CGFloat?
+    private var watch: NSKeyValueObservation?
 
     override func didMoveToWindow() {
       super.didMoveToWindow()
@@ -96,6 +96,8 @@ private struct ListFinder: UIViewRepresentable {
         pull.relays = relays
         self.pull = pull
         target?.pull = pull
+        taps?.left = nil
+        watch = list.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.moved() } }
         // In a sheet a finger that draws a list down at its top moves the sheet. UIKit leaves it to a list with a refresh
         // control, so this one has one, which stands nowhere and does nothing.
         let control = UIRefreshControl()
@@ -105,15 +107,22 @@ private struct ListFinder: UIViewRepresentable {
     }
 
     func tabTapped() {
-      guard let list else { return }
-      guard list.contentOffset.y <= Self.top(of: list) + 1 else {
-        left = list.contentOffset.y
-        // iOS does it for some lists only: under the field of Search it leaves the list where it is.
-        return scroll(list, to: Self.top(of: list))
+      guard let list, let taps else { return }
+      guard !Self.isAtTop(list) else {
+        // The place stays for a tap on the way there. A finger that moves the list ends it.
+        if let place = taps.left { scroll(list, to: place) }
+        return
       }
-      guard let place = left else { return }
-      left = nil
-      scroll(list, to: place)
+      // Tapped again on the way, it stays the place it was left at.
+      if taps.left == nil || !list.isScrollAnimating { taps.left = list.contentOffset.y }
+      // iOS does it for some lists only: under the field of Search it leaves the list where it is.
+      scroll(list, to: Self.top(of: list))
+    }
+
+    /// A finger took the list elsewhere: the reader goes on from there.
+    private func moved() {
+      guard let list, list.isTracking, !Self.isAtTop(list) else { return }
+      taps?.left = nil
     }
 
     /// After the tap, in which iOS may take the list to its top.
@@ -127,6 +136,8 @@ private struct ListFinder: UIViewRepresentable {
     }
 
     private static func top(of list: UICollectionView) -> CGFloat { -list.adjustedContentInset.top }
+
+    private static func isAtTop(_ list: UICollectionView) -> Bool { list.contentOffset.y <= top(of: list) + 1 }
 
     private func run() {
       Task { [refresh, pull] in
