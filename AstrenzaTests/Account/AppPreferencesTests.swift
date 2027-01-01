@@ -1,4 +1,5 @@
 import Foundation
+import HomeTimeline
 import Testing
 
 @testable import Astrenza
@@ -23,6 +24,7 @@ struct AppPreferencesTests {
     #expect(preferences.appearance == .system && preferences.textSize == nil && preferences.rows == RowLook())
     #expect(preferences.haptics && !preferences.developerMode && !preferences.linksOpenTheirApps)
     #expect(preferences.linkPlace == .app && preferences.swipes == SwipeChoices())
+    #expect(preferences.postPages == WebPages() && preferences.articlePages == WebPages())
     #expect(!preferences.remindsOfDescriptions)
   }
 
@@ -37,6 +39,8 @@ struct AppPreferencesTests {
     chosen.rows = RowLook(density: .compact, pictures: .medium)
     chosen.linkPlace = .browser
     chosen.linksOpenTheirApps = true
+    chosen.postPages.viewer = .jumble
+    chosen.articlePages = WebPages(viewer: .own, address: "example.com/read")
     chosen.swipes[.longRight] = .zap
     chosen.swipes[.shortLeft] = nil
     chosen.haptics = false
@@ -45,6 +49,7 @@ struct AppPreferencesTests {
     #expect(next.absoluteTimes && next.appearance == .dark && next.textSize == .accessibility2)
     #expect(next.rows == chosen.rows && next.swipes == chosen.swipes)
     #expect(next.linkPlace == .browser && next.linksOpenTheirApps)
+    #expect(next.postPages == chosen.postPages && next.articlePages == chosen.articlePages)
     #expect(!next.haptics && next.developerMode && next.remindsOfDescriptions)
     // The size follows iOS again.
     next.textSize = nil
@@ -56,10 +61,13 @@ struct AppPreferencesTests {
     let store = MemoryPreferences()
     store.set("sepia", forKey: "appearance")
     store.set("tiny", forKey: "rowDensity")
+    store.set("another", forKey: "postViewer")
+    store.set("example.com", forKey: "postAddress")
     store.set(["shortRight": "teleport", "shortLeft": "", "longLeft": "zap"], forKey: "swipes")
     let preferences = AppPreferences(store: store)
     #expect(preferences.appearance == .system && preferences.rows.density == .normal)
     #expect(preferences.swipes[.shortRight] == .reply && preferences.swipes[.shortLeft] == nil)
     #expect(preferences.swipes[.longLeft] == .zap)
+    #expect(preferences.postPages == WebPages(address: "example.com"))
   }
 }

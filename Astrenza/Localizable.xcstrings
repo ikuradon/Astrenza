@@ -18585,6 +18585,97 @@
         }
       },
       "comment" : "VoiceOver: the custom emoji in the post being written, by their names"
+    },
+    "Where \"Open in browser\" leads" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「ブラウザで開く」の開く先"
+          }
+        }
+      }
+    },
+    "Articles" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記事"
+          }
+        }
+      }
+    },
+    "Custom" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム"
+          }
+        }
+      }
+    },
+    "\"Open in browser\" and \"Read the article\" open these sites. Whoever runs a site can see which posts you open there." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「ブラウザで開く」と「記事を読む」で開くサイトです。サイトの管理者には、そこで開いた投稿がわかります。"
+          }
+        }
+      }
+    },
+    "The post's address goes to the end, or where %@ stands." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿のアドレスは末尾に付きます。途中に入れるときは、その場所に%@と書いてください。"
+          }
+        }
+      }
+    },
+    "Opens %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開くページ: %@"
+          }
+        }
+      },
+      "comment" : "The address of a page that is opened"
+    },
+    "Until then njump.me opens." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "それまではnjump.meで開きます。"
+          }
+        }
+      }
+    },
+    "Address of the site for posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を開くサイトのアドレス"
+          }
+        }
+      }
+    },
+    "Address of the site for articles" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記事を開くサイトのアドレス"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -67,7 +67,7 @@ extension HomeTextRun {
     case .nprofile(let pointer): return .mention(pointer.pubkey)
     case .note, .nevent, .naddr:
       guard let post = reference.entity.post else {
-        return .link(label: shortened(text), url: PostWebPage.address(of: text))
+        return .link(label: shortened(text), url: WebViewer.njump.address(of: text))
       }
       // The entity's own relays, and those the event's tags add.
       return .note(

@@ -114,6 +114,26 @@ final class ChoicesUITests: XCTestCase {
     XCTAssertTrue(post.buttons["row.action.react"].wait(for: \.isSelected, toEqual: true, timeout: 5))
   }
 
+  /// "Custom" comes with the keyboard, and the line under the address says at every letter what opens.
+  @MainActor
+  func testPostsOpenOnASiteOfOnesOwn() {
+    let app = launch("account-writer", first: "Synthetic note 39")
+    app.openSettings("links")
+    app.pick("Custom", of: "settings.postPages")
+    let address = app.textFields["settings.postPages.address"]
+    XCTAssertTrue(address.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Until then njump.me opens."].exists)
+    app.typeText("pages")
+    let problem = "Enter a whole address that starts with https://. Until then njump.me opens."
+    XCTAssertTrue(app.staticTexts[problem].waitForExistence(timeout: 5))
+    app.typeText(".example.com/%s")
+    XCTAssertTrue(app.staticTexts["Opens https://pages.example.com/nevent1…"].waitForExistence(timeout: 5))
+    attach(app, "links-custom")
+    app.backToSettings()
+    app.openSettings("links")
+    XCTAssertEqual(address.value as? String, "pages.example.com/%s")
+  }
+
   // MARK: - Show event
 
   /// Nobody sees the entry who did not ask for it. Then it is on a post, a person and a message, and a message's text

@@ -155,8 +155,7 @@ private struct ReadArticleButton: View {
   var body: some View {
     Button {
       Task {
-        guard let address = await writer?.address(of: post), let page = URL(string: PostWebPage.address(of: address))
-        else { return }
+        guard let address = await writer?.address(of: post), let page = WebLinks.page(of: address) else { return }
         WebLinks.open(page)
       }
     } label: {

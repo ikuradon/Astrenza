@@ -1,4 +1,5 @@
 import Foundation
+import HomeTimeline
 import UIKit
 
 /// Where a page opens.
@@ -33,6 +34,11 @@ struct WebLinks {
     case .app: show(url)
     case .browser: handOver(url)
     }
+  }
+
+  /// The page that shows what a NIP-19 code names on the web, on the site chosen for articles or the one for posts.
+  static func page(of code: String, as preferences: AppPreferences = .shared) -> URL? {
+    (WebViewer.isArticle(code) ? preferences.articlePages : preferences.postPages).page(of: code)
   }
 
   /// Closes the page open over the app.

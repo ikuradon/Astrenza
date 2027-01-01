@@ -221,7 +221,7 @@ struct PostMenu {
   private var browser: PostMenuItem {
     PostMenuItem(title: String(localized: "Open in browser"), symbol: "safari") {
       Task {
-        guard let page = URL(string: PostWebPage.address(of: await writer.address(of: post))) else { return }
+        guard let page = WebLinks.page(of: await writer.address(of: post)) else { return }
         await UIApplication.shared.open(page)
       }
     }

@@ -435,9 +435,10 @@ only while the list stands still and nothing else is loading. It goes to the rel
 profiles the device lacks, and a question nobody answered is asked again after five minutes. When each of 2,000 people
 was asked about is kept on the device, in the file named below.
 
-"Open in browser" opens the post's page on njump.me, which shows any post to whoever has no Nostr app. The app itself
-asks that site nothing. Translate stands on a post when the phone recognises its language and it is none of those in the
-phone's settings; for a language it does not have yet, iOS offers a download.
+"Open in browser" opens the post's page on the site chosen under "Links", njump.me unless another is chosen. It shows a
+post to whoever has no Nostr app. The app itself asks that site nothing. Translate stands on a post when the phone
+recognises its language and it is none of those in the phone's settings; for a language it does not have yet, iOS offers
+a download.
 
 The text a planet is drawn from is the public key in hexadecimal digits, in lower case: stellarid takes any text and
 says nothing about keys. The avatar is the middle of its picture, the planet and a rim of the sky around it, since moons
@@ -652,8 +653,8 @@ The page of an article says what it is about, and leads to its text.
 
 - It is the page any post has: the article's picture, title and summary with its author, the date and the buttons, what
   people did with it, and the answers to it.
-- **"Read the article"** opens its text as a web page, where "Links" in the settings says. Reading an article inside the
-  app comes later, as work of its own.
+- **"Read the article"** opens its text as a web page, on the site chosen for articles under "Links", in Astrenza or in
+  the default browser as every web link. Reading an article inside the app comes later, as work of its own.
 - **The page goes by the article's address**, which stays the same when its author changes the article: they send the
   whole article again as a new version. What the device has shows at once. The relays its author writes to are asked for
   a newer version, and it takes the place of the older one, also while the page is open. The answers below stay where
@@ -2347,12 +2348,22 @@ its width.
 - **"Open links in their apps"**, off by default, gives a link to the app on this iPhone it belongs to first.
 - **A long press on a post** offers to open its link the other way, and "Copy link". With several links each of the two
   asks which. The menu of a message has them too. One on a link's card is about that link ("Long press").
+- **The site that shows a post on the web is chosen**, and one for articles beside it: njump.me, which is the default,
+  nostter, Jumble, Primal, or an address of one's own that begins with `https://`. "Open in browser" on a post and "Read
+  the article" lead there. Under "Custom" a line says at every letter what opens.
 
 **Chosen here:** closing the page leaves everything as it was: a post that was uncovered stays so, what a search found is
 still there, a text being written goes on where it was with its keyboard, and nothing has moved. A swipe given up half
 way leaves the page. A pull down does not close it. With the default browser there is no switch for the apps, since iOS
 gives them their links by itself then. The menu names 20 links at most and none of a covered text. A post's own page
 ("Open in browser"), the page of a signer and a video that cannot be played are no links in a text and open as they did.
+
+- An address of one's own gets the post's code at its end, where `%s` stands, or in place of a code that is in it
+  already, as in an address copied from that site. Until it is valid, njump.me opens. There is no Save, and the address
+  stays while another site is chosen. What could be a private key leaves the field and is not kept.
+- The address of something the app has no page for, such as a live stream, opens on njump.me whatever is chosen: a site
+  for articles would not show it.
+- "Share" and "Copy address" give the `nostr:` address whatever is chosen, since every Nostr app takes it.
 
 ### Gestures and feedback
 
