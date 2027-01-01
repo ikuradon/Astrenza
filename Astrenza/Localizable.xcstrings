@@ -17900,6 +17900,110 @@
           }
         }
       }
+    },
+    "Search these posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここの投稿を検索"
+          }
+        }
+      },
+      "comment" : "In the menu of a profile and of Home's title: opens a search in the posts of that list alone. Also over the explanation on that screen"
+    },
+    "Posts by %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の投稿"
+          }
+        }
+      },
+      "comment" : "Title of the search in one person's posts"
+    },
+    "Posts in %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の投稿"
+          }
+        }
+      },
+      "comment" : "Title of the search in a timeline: Home, or the name of the user's own"
+    },
+    "Words in these posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿に含まれるキーワード"
+          }
+        }
+      },
+      "comment" : "Placeholder of the search field of one list"
+    },
+    "What you type is looked for on this device. Relays get it only when you tap \"Search on relays\" or the keyboard's search key." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力したキーワードで、このiPhone内を検索します。リレーに送るのは、「リレーで検索」かキーボードの検索キーをタップしたときだけです。"
+          }
+        }
+      }
+    },
+    "What you type is looked for on this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力したキーワードで、このiPhone内を検索します。"
+          }
+        }
+      }
+    },
+    "None of these posts on this device has these words." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここの投稿のうち、このiPhone内にキーワードを含むものはありません。"
+          }
+        }
+      }
+    },
+    "None of this timeline's relays is known to search." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このタイムラインのリレーの中に、検索できるリレーが見つかりません。"
+          }
+        }
+      }
+    },
+    "Your words go to %@, among the relays this person writes to." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力したキーワードを、このユーザの書き込み用リレーのうち%@に送ります。"
+          }
+        }
+      }
+    },
+    "Your words go to %@, among this timeline's relays." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力したキーワードを、このタイムラインのリレーのうち%@に送ります。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -8,28 +8,44 @@ import TimelineSources
 
 extension AccountSession {
   /// Where words go when nobody says where; `nil`: no relay is known that searches. `list`: the account's newest search
-  /// list (kind 10007); `mobileData`: fewer of them, for a search that is asked once.
-  func searchRelays(list: Event?, mobileData: Bool = false) -> SearchRelays? {
-    SearchRelays(
+  /// list (kind 10007); `mobileData`: fewer of them, for a search that is asked once. `scope`: the one list it stays in,
+  /// and `person`, where the one whose posts it is writes, whom "My relays only" does not ask.
+  func searchRelays(
+    list: Event?, in scope: SearchScope? = nil, person: [RelayURL] = [], mobileData: Bool = false
+  ) -> SearchRelays? {
+    let searching = Set(state.relays.filter(\.value.searches).keys)
+    if let scope, !scope.seenOn.isEmpty {
+      return SearchRelays(timelineOf: scope.seenOn, searching: searching, mobileData: mobileData)
+    }
+    return SearchRelays(
       list: list, device: settings.searchRelay.flatMap(RouteDiscovery.usableRelay),
-      readRelays: state.discovery.account?.ownReadRelays ?? [],
-      searching: Set(state.relays.filter(\.value.searches).keys), mobileData: mobileData)
+      readRelays: state.discovery.account?.ownReadRelays ?? [], searching: searching,
+      person: settings.mode == .ownRelays ? [] : person, mobileData: mobileData)
   }
 }
 
 /// Asking relays for the words (NIP-50), and which ones.
 extension SearchModel {
   /// Where the words go when the reader asks relays; `nil`: no relay is known that searches.
-  var relays: SearchRelays? { session.searchRelays(list: searchList, mobileData: session.state.mobileData) }
+  var relays: SearchRelays? {
+    guard isOnRelays else { return nil }
+    return session.searchRelays(
+      list: searchList, in: list?.scope, person: personsRelays, mobileData: session.state.mobileData)
+  }
 
-  /// What a timeline of the search is made from, once relays were asked for the words.
+  /// Relays can have posts of the list searched.
+  var isOnRelays: Bool { list?.scope.isOnRelays != false }
+
+  /// What a timeline of the search is made from, once relays were asked for the words. Not of one in a single list.
   var kept: FilterDraft? {
-    guard case .ended(let relays, _) = asking, let words = SearchTerm.askable(text) else { return nil }
+    guard list == nil, case .ended(let relays, _) = asking, let words = askable else { return nil }
     return FilterDraft(account: session.account, searching: words, on: relays.relays)
   }
 
   /// The words may go to a relay (`SearchTerm.askable`).
-  var isAskable: Bool { SearchTerm.askable(text) != nil }
+  var isAskable: Bool { askable != nil }
+
+  private var askable: String? { SearchTerm.askable(text, inList: list != nil) }
 
   /// Asks the relays for the words. What each finds shows below what is listed, in its order.
   func askRelays() {
@@ -42,8 +58,10 @@ extension SearchModel {
 
   /// `pull`: what is found until it is over shows at its end (`pull()`). `false`: these words go to no relay.
   private func ask(_ relays: SearchRelays, until pull: PullRound? = nil) -> Bool {
-    guard let asked = SearchTerm.askable(text), let sync, let feed else { return false }
-    var spec = QuerySpec(authors: [], kinds: [1], search: asked, pages: 1, recordsCoverage: false)
+    guard let asked = askable, let sync, let feed else { return false }
+    var spec =
+      list?.scope.question(asked)
+      ?? QuerySpec(authors: [], kinds: [1], search: asked, pages: 1, recordsCoverage: false)
     spec.relays = relays.relays
     pulls.first.end()
     question = Task { [spec] in
@@ -66,7 +84,7 @@ extension SearchModel {
       case .found(let events):
         // What this device has comes first, as far as it was read by then, and a post is listed once.
         await reading?.value
-        guard !Task.isCancelled, let page = try? await feed.shown(events), !Task.isCancelled else { continue }
+        guard !Task.isCancelled, let page = try? await feed.found(events), !Task.isCancelled else { continue }
         finds.append(page)
         if let pull, pull.answer == nil { continue }
         source.append(found: page)

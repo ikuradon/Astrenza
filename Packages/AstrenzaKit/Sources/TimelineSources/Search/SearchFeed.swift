@@ -1,7 +1,9 @@
 import Dispatch
 import HomeTimeline
 import NostrKit
+import RelayCore
 import StoreCore
+import SyncCore
 
 /// Somebody a search found on this device.
 public struct SearchPerson: Identifiable, Hashable, Sendable {
@@ -28,6 +30,8 @@ public actor SearchFeed {
   }
 
   private let store: any EventStore & Sendable
+  /// The list the search stays in; `nil`: everybody's posts.
+  private let scope: SearchScope?
   private var mutes: MuteRules
   /// What the posts found are folded by; `nil`: nothing.
   private var spam: SpamRules?
@@ -45,9 +49,8 @@ public actor SearchFeed {
   public static let pageLimit = 20
   static let peopleLimit = 50
 
-  public init(store: any EventStore & Sendable, mutes: MuteRules = .none) {
-    self.store = store
-    self.mutes = mutes
+  public init(store: any EventStore & Sendable, mutes: MuteRules = .none, scope: SearchScope? = nil) {
+    (self.store, self.mutes, self.scope) = (store, mutes, scope)
   }
 
   // MARK: People
@@ -119,6 +122,14 @@ public actor SearchFeed {
     return try store.events(matching: Filter(authors: [account], kinds: [RelayLists.searchListKind], limit: 1)).first
   }
 
+  /// Where the person whose posts are searched writes, as their stored relay list has it.
+  public func personsRelays() throws -> [RelayURL] {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    guard let person = scope?.person else { return [] }
+    let lists = Filter(authors: [person], kinds: [RelayLists.relayListKind, RelayLists.contactListKind])
+    return QueryPlanner.writeRelays(of: person, lists: try store.events(matching: lists))
+  }
+
   // MARK: Posts
 
   /// The rules for the posts read from now on, by whom the account follows now.
@@ -136,21 +147,10 @@ public actor SearchFeed {
     var (cursor, more, steps) = (below, true, 0)
     while more, events.count < limit, steps < Self.stepLimit {
       try Task.checkCancellation()
-      let read = try store.timelinePage(
-        matching: Filter(kinds: [1]), from: cursor, direction: .older, inclusive: false, limit: Self.step)
-      more = read.count == Self.step
+      let read = try step(words, below: cursor, room: limit - events.count)
+      (more, cursor) = (!read.isLast, read.readTo ?? cursor)
       steps += 1
-      var holding: [Event] = []
-      for event in read {
-        cursor = TimelineCursor(event)
-        guard words.areIn([FoldedText(event.content)]) else { continue }
-        holding.append(event)
-        guard events.count + holding.count < limit else {
-          more = true
-          break
-        }
-      }
-      let page = try shown(holding)
+      let page = try shown(read.holding)
       events += page.events
       context += page.context
       verdict.ids.formUnion(page.muted.ids)
@@ -159,6 +159,53 @@ public actor SearchFeed {
     var page = HomeStorePage(events: events, context: context, cut: more)
     page.muted = verdict
     return SearchPosts(page: page, next: more ? cursor : nil)
+  }
+
+  private struct Step {
+    var holding: [Event] = []
+    var readTo: TimelineCursor?
+    var isLast: Bool
+  }
+
+  /// One step down the store, or down the list the search stays in: the posts that hold the words, `room` at most. A
+  /// repost counts as the stored post it is about, as the list shows it.
+  private func step(_ words: SearchWords, below place: TimelineCursor?, room: Int) throws -> Step {
+    let read =
+      try scope?.page(of: store, below: place, limit: Self.step)
+      ?? store.timelinePage(
+        matching: Filter(kinds: [1]), from: place, direction: .older, inclusive: false, limit: Self.step)
+    let reposted = try reposted(by: read)
+    var step = Step(isLast: read.count < Self.step)
+    for event in read {
+      step.readTo = TimelineCursor(event)
+      let target = reposted[event.id]
+      guard let post = event.kind == 6 ? target : event, words.areIn([FoldedText(post.content)]),
+        scope?.shows(event, reposted: target) != false
+      else { continue }
+      step.holding.append(post)
+      guard step.holding.count < room else {
+        step.isLast = false
+        break
+      }
+    }
+    return step
+  }
+
+  /// The stored posts that the reposts among `events` are about, by the repost; none of a muted person's.
+  private func reposted(by events: [Event]) throws -> [EventID: Event] {
+    let targets = events.reduce(into: [EventID: EventID]()) { targets, event in
+      guard event.kind == 6, !mutes.people.contains(event.pubkey) else { return }
+      targets[event.id] = Repost(event: event)?.target?.id
+    }
+    guard !targets.isEmpty else { return [:] }
+    let posts = try store.events(matching: Filter(ids: Set(targets.values).sorted()))
+    let byID = Dictionary(posts.map { ($0.id, $0) }) { first, _ in first }
+    return targets.compactMapValues { byID[$0] }
+  }
+
+  /// What a relay found, as `shown`, without what is not of the list the search stays in.
+  public func found(_ posts: [Event]) throws -> HomeStorePage {
+    try shown(scope.map { posts.filter($0.holds) } ?? posts)
   }
 
   /// `posts` in their order, with their context, without those their authors deleted and those a mute leaves out.

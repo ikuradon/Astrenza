@@ -687,7 +687,7 @@ or name, and as a tab for the account itself.
 - **"Follows you"** stands beside the follow button of whoever follows the account, as far as their stored follow list
   says: no relay is asked for it, and without a stored list nothing is said.
 - **The follow count opens the people they follow** in a list of their own, each with a button to follow or unfollow.
-- The menu has "Copy npub" and "Share", on the own profile too.
+- The menu has "Copy npub" and "Share", on the own profile too, and "Search these posts" ("Search and hashtags").
 - When nothing is stored of somebody, the screen shows at once, with grey boxes in the places of the name, the address,
   the bio and the follow count, in their sizes, until something comes or the relays have answered.
 - The list of the pins is asked for with the person's profile, and a post the device lacks by its id, like a quoted one,
@@ -1524,7 +1524,8 @@ The first thing after the first release. An account opened with an npub stays re
 - **Home and every timeline can be narrowed for a moment.** The menu in the title has "Everything", which is ticked,
   "Only pictures and videos", "Only links" and "Only reposts". One of them opens a list of these posts over the
   timeline, at the post being read or at the next older one that fits. "Everything" in the same menu, or going back,
-  closes it, and the timeline stands behind it as it was left, at the same post. Nothing of it is kept.
+  closes it, and the timeline stands behind it as it was left, at the same post. Nothing of it is kept. "Search these
+  posts" in that menu looks for words in what the timeline shows ("Search and hashtags").
 - A timeline behaves like Home (H1 to H9): each comes back to its own place, follows at its own top, and has its own pill
   and gap markers. The pill counts only what the timeline shows.
 - Posts of its own load while the timeline is shown, beside Home, which stays up to date. They never get into Home. When
@@ -2027,6 +2028,10 @@ The first thing after the first release. An account opened with an npub stays re
   is there as long as the search is.
 - A private key, an encrypted one too, or a piece of one is refused: it leaves the field at once and is looked for
   nowhere.
+- **One list can be searched alone.** "Search these posts" in the menu of a profile looks through what that person wrote,
+  and in the menu of Home's title through what Home or the timeline in its place shows. It opens a screen over the list
+  that is named after it, with the field ready to type in and the same rows as in this tab: first what this device has,
+  then, on the same button or key, what relays find. All that is typed there is words, and no people are listed.
 - **A tap on a hashtag** in a post opens the list of the posts that have it, on the same tab. It is an ordinary list (see
   "Every other list") of what the account's own read relays have, by anyone. Up to 8 are asked, or 3 on mobile data.
 - What is muted is left out of both.
@@ -2054,6 +2059,14 @@ The first thing after the first release. An account opened with an npub stays re
   the account follows, whoever else took the name.
 - A relay entered on this device goes before the read relays that say they search. Up to three relays are asked, two on
   mobile data, each once for one answer. The private part of the search list is not read.
+- A search in somebody's posts asks the relays that person writes to, as far as they say that they search, and with "My
+  relays only" none of them. Without such a one, and for a timeline, the same relays are asked as in this tab, for the
+  people, hashtags or filter of that list. For a timeline of certain relays only those of them that search are, since
+  what another one has does not belong to it. The screen says which, as here.
+- What a search in a timeline finds is what that timeline shows: a repost counts as the post it is about, and its
+  conditions hold, also for what relays send. It is searched as it was when the search was opened, and its older posts
+  on this device too. In one of reposts alone no relay is asked: a repost has no words of its own. Somebody's reposts
+  are not searched with their posts.
 - 64 hexadecimal digits in a row may be a private key as well as a public one. They are looked for on this device and sent
   to no relay, whatever is typed around them: such a text is no hashtag and no address.
 - A relay that refuses a search, or wants to know who asks, is still read for everything else. Of a search it may send as

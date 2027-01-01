@@ -149,6 +149,55 @@ final class ProfilePagesUITests: XCTestCase {
     attach(app, "people-reactions")
   }
 
+  /// The same search from a profile's menu and from Home's title: only that list's posts, and relays on the search key.
+  @MainActor
+  func testOnesPostsAndTheTimelineAreSearchedAlone() {
+    let app = launch()
+    openTheGardener(app)
+    search("profile.menu", "profile.search", for: "tulips", in: app, as: "people-search-person")
+    XCTAssertTrue(app.navigationBars["Posts by Mara of the Garden"].exists)
+    app.typeText("\n")
+    XCTAssertTrue(app.descendants(matching: .any)["search.answered"].waitForExistence(timeout: 5))
+    sleep(1)
+    attach(app, "people-search-person-relays")
+    for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
+
+    search("home.timeline", "timelines.search", for: "fixture", in: app, as: "people-search-home")
+    XCTAssertTrue(app.navigationBars["Posts in Home"].exists)
+    XCTAssertTrue(app.descendants(matching: .any)["search.destination"].label.contains("relay.example.com"))
+  }
+
+  @MainActor
+  func testTheSearchOfAListInTheDarkAtALargeTextSizeAndInJapanese() {
+    for look in ["large", "ja"] {
+      let app =
+        look == "ja" ? launch(.inJapanese()) : launch(size: "AccessibilityL", appearance: .dark)
+      search("home.timeline", "timelines.search", for: "fixture", in: app, as: "people-search-home-\(look)")
+      app.terminate()
+    }
+  }
+
+  /// Opens the search of a list from its menu and types, without a tap on the field.
+  @MainActor
+  private func search(_ menu: String, _ entry: String, for words: String, in app: XCUIApplication, as name: String) {
+    app.buttons[menu].tap()
+    let search = app.buttons[entry]
+    for _ in 0..<3 where !(search.waitForExistence(timeout: 3) && search.isHittable) {
+      app.collectionViews.allElementsBoundByIndex.last?.swipeUp()
+    }
+    sleep(1)
+    attach(app, "\(name)-menu")
+    search.tap()
+    XCTAssertTrue(app.textFields["search.field"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the field takes no typing by itself")
+    attach(app, "\(name)-empty")
+    app.typeText(words)
+    let post = app.descendants(matching: .any).matching(identifier: "search.post").firstMatch
+    XCTAssertTrue(post.waitForExistence(timeout: 10))
+    sleep(1)
+    attach(app, name)
+  }
+
   @MainActor
   func testBookmarksInTheDarkAtALargeTextSizeAndInJapanese() {
     for look in ["large", "ja"] {

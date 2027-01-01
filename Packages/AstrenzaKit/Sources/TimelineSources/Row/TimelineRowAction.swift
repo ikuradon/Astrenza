@@ -9,6 +9,8 @@ public enum ProfilePage: Hashable, Sendable {
   case followed
   /// On the account's own profile: the posts it bookmarked or reacted to.
   case collected(PostCollection)
+  /// The search in their posts; `named`: what the profile calls them.
+  case search(named: String)
 }
 
 /// A tap inside a row that its list's source handles.

@@ -74,6 +74,8 @@ struct FollowsYouMark: View {
       .padding(.horizontal, 8)
       .padding(.vertical, 3)
       .background(Color(.tertiarySystemFill), in: .capsule)
+      // It stands between the avatar and the button, which grow no wider than that either.
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
       .accessibilityIdentifier("profile.followsYou")
   }
 }

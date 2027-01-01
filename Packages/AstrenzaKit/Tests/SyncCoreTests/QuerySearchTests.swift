@@ -73,4 +73,18 @@ struct QuerySearchTests {
     #expect(relays(nil, searching: [Fix.relayB, Fix.relayC])?.relays == [Fix.relayB])
     #expect(relays(nil) == nil, "the app names none of its own")
   }
+  /// The words looked for in somebody's posts go first to where that person writes, when such a relay says that it
+  /// searches; those for a timeline of certain relays to one of these, and to no other.
+  @Test func theWordsForOneListGoToItsOwnRelays() {
+    func relays(_ person: [RelayURL], searching: Set<RelayURL>) -> SearchRelays? {
+      SearchRelays(
+        list: nil, device: Fix.relayC, readRelays: [Fix.relayB], searching: searching, person: person)
+    }
+    let own = relays([Fix.relayA, Fix.relayB], searching: [Fix.relayB])
+    #expect(own?.relays == [Fix.relayB] && own?.source == .person)
+    #expect(relays([Fix.relayA], searching: [])?.source == .device)
+    let timeline = SearchRelays(timelineOf: [Fix.relayA, Fix.relayB], searching: [Fix.relayB, Fix.relayC])
+    #expect(timeline?.relays == [Fix.relayB] && timeline?.source == .timeline)
+    #expect(SearchRelays(timelineOf: [Fix.relayA], searching: [Fix.relayC]) == nil)
+  }
 }

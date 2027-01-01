@@ -244,7 +244,7 @@ extension View {
           case .conversation, .messageRequests, .messageRelays: messageScreen(screen)
           case .hashtag(let model, let hashtag):
             HashtagView(model: model, hashtag: hashtag, timelines: tabs.timelines)
-          case .pins, .followed, .collected, .quotes: listScreen(screen, tabs)
+          case .pins, .followed, .collected, .quotes, .search: listScreen(screen, tabs)
           case .narrowed(let narrowed): NarrowedTimelineView(tabs: tabs, narrowed: narrowed)
           case .diagnostics: DiagnosticsView(session: tabs.session, timeline: tabs.home) { tabs.open($0) }
           case .unrouted(let group):
@@ -263,6 +263,7 @@ extension View {
     case .followed(let model): FollowedPeopleView(model: model, people: tabs.messages.people)
     case .collected(let model): CollectedPostsView(model: model)
     case .quotes(let model): PostQuotesView(model: model)
+    case .search(let model): SearchView(model: model, timelines: tabs.timelines)
     default: EmptyView()
     }
   }

@@ -66,6 +66,10 @@ struct ProfileView: View {
         ToolbarItem(placement: .topBarTrailing) {
           Menu("More", systemImage: "ellipsis") {
             if writer.account != author { toPerson(author, writer) }
+            Button("Search these posts", systemImage: "magnifyingglass") {
+              model.openPage(.search(named: model.shownName(of: author)))
+            }
+            .accessibilityIdentifier("profile.search")
             MenuItems { [PersonMenu.addresses(of: author, writer: writer)] }
             if writer.account != author {
               MenuItems {

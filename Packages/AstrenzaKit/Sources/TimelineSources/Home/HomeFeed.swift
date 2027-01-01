@@ -63,6 +63,13 @@ public actor HomeFeed {
       account: account, mutes: mutes, condition: condition, languages: languages, pause: { try await self.pause() })
   }
 
+  /// What a search in the list goes through.
+  public nonisolated var scope: SearchScope {
+    SearchScope(
+      posts: subject?.asked ?? Filter(authors: authors, kinds: [1, 6]), seenOn: subject?.seenOn ?? [],
+      condition: condition ?? HomeCondition(), languages: languages, account: account)
+  }
+
   /// Between two steps of a walk through the store, which a list with few posts far apart makes long: what waits for the
   /// feed goes first, above all the place of a list that is left, and the walks of a list that was left end.
   private func pause() async throws {

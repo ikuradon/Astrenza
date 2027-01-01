@@ -21,6 +21,8 @@ struct PushedRoute: Hashable {
     case quotes(EventID)
     /// Fewer posts of the timeline in the Home tab, for a moment.
     case narrowed
+    /// The search in that timeline.
+    case timelineSearch
     case diagnostics
     case unrouted(UnroutedPeople)
   }
@@ -32,7 +34,7 @@ struct PushedRoute: Hashable {
   var hasSignerBanner: Bool {
     switch target {
     case .conversation, .profile, .hashtag, .narrowed: true
-    case .post, .messageRequests, .messageRelays, .page, .quotes, .diagnostics, .unrouted: false
+    case .post, .messageRequests, .messageRelays, .page, .quotes, .timelineSearch, .diagnostics, .unrouted: false
     }
   }
 }
@@ -50,6 +52,7 @@ enum PushedScreen {
   case followed(FollowedPeople)
   case collected(CollectedPostsModel)
   case quotes(PostQuotesModel)
+  case search(SearchModel)
   case narrowed(NarrowedTimeline)
   case diagnostics
   case unrouted(UnroutedPeople)
@@ -61,6 +64,7 @@ enum PushedScreen {
     case .pins(let model): await model.run()
     case .collected(let model): await model.run()
     case .quotes(let model): await model.run()
+    case .search(let model): await model.run()
     case .narrowed(let narrowed): await narrowed.run()
     case .conversation, .messageRequests, .messageRelays, .followed, .diagnostics, .unrouted: break
     }
@@ -73,6 +77,7 @@ enum PushedScreen {
     case .pins(let model): model.setMutes(rules)
     case .collected(let model): model.setMutes(rules)
     case .quotes(let model): model.setMutes(rules)
+    case .search(let model): model.setMutes(rules)
     case .narrowed(let narrowed): narrowed.model.setMutes(rules)
     // The messages were read again without the people muted.
     case .conversation, .messageRequests, .messageRelays, .followed, .diagnostics, .unrouted: break
@@ -263,6 +268,8 @@ final class AccountTabsModel {
     case .followed: push(target, .followed(FollowedPeople(of: author, writer: session.writer)), on: tab)
     case .collected(let collection):
       push(target, .collected(CollectedPostsModel(session: session, collection: collection)), on: tab)
+    case .search(let name):
+      push(target, .search(SearchModel(session: session, in: SearchedList(postsOf: author, named: name))), on: tab)
     }
   }
 

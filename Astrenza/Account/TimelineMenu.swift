@@ -29,6 +29,10 @@ struct TimelineMenu: View {
         }
         .pickerStyle(.inline)
       }
+      if tabs.home.source != nil {
+        Button("Search these posts", systemImage: "magnifyingglass") { tabs.searchTimeline(named: title) }
+          .accessibilityIdentifier("timelines.search")
+      }
       Button("Edit timelines", systemImage: "slider.horizontal.3") { timelines.isEditing = true }
         .accessibilityIdentifier("timelines.edit")
     } label: {
