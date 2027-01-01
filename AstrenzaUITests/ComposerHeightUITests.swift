@@ -119,7 +119,7 @@ final class ComposerHeightUITests: XCTestCase {
       XCTAssertTrue(app.descendants(matching: .any)["composer.problem"].waitForExistence(timeout: 5))
       Thread.sleep(forTimeInterval: 1)
       attach(app, "height-reply-parts-\(size)")
-      XCTAssertFalse(app.descendants(matching: .any)["composer.answered"].exists)
+      XCTAssertTrue(app.descendants(matching: .any)["composer.answered"].waitForNonExistence(timeout: 5))
       XCTAssertGreaterThan(text.frame.height, 40, "no line to write in at \(size)")
       app.terminate()
     }

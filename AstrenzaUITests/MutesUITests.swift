@@ -23,7 +23,7 @@ final class MutesUITests: XCTestCase {
     week.tap()
     XCTAssertTrue(week.waitForNonExistence(timeout: 5))
     // It dims where it is, and a pull takes it away.
-    XCTAssertTrue(post.exists)
+    XCTAssertTrue(post.waitForExistence(timeout: 5))
     let list = app.descendants(matching: .any)["timeline.list"].firstMatch
     list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(
       forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)),

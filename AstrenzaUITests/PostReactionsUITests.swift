@@ -63,7 +63,7 @@ final class PostReactionsUITests: XCTestCase {
   func testAnEmojiIsAddedAndTakenBack() {
     let app = open()
     // This account mutes one of the twelve.
-    XCTAssertTrue(chip(app, "11 people reacted with heart").exists)
+    XCTAssertTrue(chip(app, "11 people reacted with heart").waitForExistence(timeout: 5))
     XCTAssertEqual(app.buttons["post.reposts"].label, "Reposted by 3 people")
     attach(app, "reactions")
     chip(app, "3 people reacted with 🎉").tap()
@@ -181,13 +181,13 @@ final class PostReactionsUITests: XCTestCase {
   @MainActor
   func testTheReactionsInTheDarkAndWithLargeText() {
     let app = open("account-reactions", appearance: .dark)
-    XCTAssertTrue(chip(app, "12 people reacted with heart").exists)
+    XCTAssertTrue(chip(app, "12 people reacted with heart").waitForExistence(timeout: 5))
     attach(app, "reactions-dark")
     chip(app, "3 people reacted with 🎉").tap()
     let alert = app.alerts["Read-only account"]
     XCTAssertTrue(alert.waitForExistence(timeout: 5))
     alert.buttons["OK"].tap()
-    XCTAssertTrue(chip(app, "3 people reacted with 🎉").exists)
+    XCTAssertTrue(chip(app, "3 people reacted with 🎉").waitForExistence(timeout: 5))
     let large = open(size: "UICTContentSizeCategoryAccessibilityL")
     attach(large, "reactions-large")
     large.buttons["reaction.add"].tap()

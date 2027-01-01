@@ -63,7 +63,7 @@ final class DataUseUITests: XCTestCase {
     for (look, app) in [("light", XCUIApplication.inEnglish()), ("ja-dark", .inJapanese())] {
       XCUIDevice.shared.appearance = look == "light" ? .light : .dark
       open("-AstrenzaLowPower", "YES", in: app)
-      XCTAssertTrue(app.descendants(matching: .any)["dataUse.lowPower"].firstMatch.exists)
+      XCTAssertTrue(app.descendants(matching: .any)["dataUse.lowPower"].firstMatch.waitForExistence(timeout: 5))
       attach(app, "data-use-low-power-\(look)")
       let days = app.buttons["dataUse.measured.days"].firstMatch
       reach(days, in: app)

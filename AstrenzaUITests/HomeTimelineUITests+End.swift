@@ -13,6 +13,6 @@ extension HomeTimelineUITests {
     let older = element(app, containing: "Synthetic note 503")
     for _ in 0..<60 where !older.exists { list.swipeUp(velocity: .slow) }
     attach(app, "older-posts")
-    XCTAssertTrue(older.exists, "the older posts never loaded")
+    XCTAssertTrue(older.waitForExistence(timeout: 5), "the older posts never loaded")
   }
 }

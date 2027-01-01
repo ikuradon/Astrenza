@@ -44,9 +44,9 @@ final class ProfilePagesUITests: XCTestCase {
   func testABiographyAndItsFactsLeadOn() {
     let app = launch()
     openTheGardener(app)
-    XCTAssertTrue(app.staticTexts["profile.followsYou"].exists)
+    XCTAssertTrue(app.staticTexts["profile.followsYou"].waitForExistence(timeout: 5))
     XCTAssertEqual(app.buttons["profile.website"].label, "garden.example.com")
-    XCTAssertTrue(app.buttons["profile.lightning"].exists)
+    XCTAssertTrue(app.buttons["profile.lightning"].waitForExistence(timeout: 5))
     attach(app, "people-profile")
     app.buttons["profile.menu"].tap()
     XCTAssertTrue(app.buttons["Copy npub"].waitForExistence(timeout: 5))
@@ -134,7 +134,7 @@ final class ProfilePagesUITests: XCTestCase {
     let first = app.descendants(matching: .any).matching(identifier: "bookmarks.post").firstMatch
     XCTAssertTrue(first.waitForExistence(timeout: 10))
     let newest = NSPredicate(format: "label CONTAINS 'tulips are out' OR value CONTAINS 'tulips are out'")
-    XCTAssertTrue(first.descendants(matching: .any).matching(newest).firstMatch.exists)
+    XCTAssertTrue(first.descendants(matching: .any).matching(newest).firstMatch.waitForExistence(timeout: 5))
     sleep(1)
     attach(app, "people-bookmarks")
     for _ in 0..<4 { app.swipeUp() }
@@ -155,7 +155,7 @@ final class ProfilePagesUITests: XCTestCase {
     let app = launch()
     openTheGardener(app)
     search("profile.menu", "profile.search", for: "tulips", in: app, as: "people-search-person")
-    XCTAssertTrue(app.navigationBars["Posts by Mara of the Garden"].exists)
+    XCTAssertTrue(app.navigationBars["Posts by Mara of the Garden"].waitForExistence(timeout: 5))
     // The key, as a typed return leaves the Kana keyboard standing; a keyboard below the screen has none.
     let key = app.keyboards.buttons["Search"]
     if key.waitForExistence(timeout: 5), key.isHittable { key.tap() } else { app.typeText("\n") }
@@ -165,7 +165,7 @@ final class ProfilePagesUITests: XCTestCase {
     for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
 
     search("home.timeline", "timelines.search", for: "tulips", in: app, as: "people-search-home")
-    XCTAssertTrue(app.navigationBars["Posts in Home"].exists)
+    XCTAssertTrue(app.navigationBars["Posts in Home"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.descendants(matching: .any)["search.destination"].label.contains("relay.example.com"))
   }
 

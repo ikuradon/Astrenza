@@ -49,8 +49,8 @@ final class ListsUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["list.person"].firstMatch.waitForExistence(timeout: 5))
     let author = app.descendants(matching: .any)
       .matching(NSPredicate(format: "identifier == 'list.person' AND label CONTAINS 'Author 9'")).firstMatch
-    XCTAssertTrue(author.exists)
-    XCTAssertTrue(app.descendants(matching: .any)["list.private"].exists)
+    XCTAssertTrue(author.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any)["list.private"].waitForExistence(timeout: 5))
     attach(app, "lists-one")
     tap("list.addTimeline", in: app)
     app.buttons["Remove Example Author 9"].tap()
@@ -77,7 +77,7 @@ final class ListsUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Hikers"].waitForExistence(timeout: 30))
     XCTAssertTrue(name.waitForExistence(timeout: 5))
     XCTAssertEqual(name.value as? String, "Hikers")
-    XCTAssertFalse(app.buttons["list.rename"].exists)
+    XCTAssertTrue(app.buttons["list.rename"].waitForNonExistence(timeout: 5))
     attach(app, "lists-newer-name")
   }
 
@@ -104,7 +104,7 @@ final class ListsUITests: XCTestCase {
     XCTAssertTrue(list("Walkers", in: app).waitForNonExistence(timeout: 5))
     back(app)
     XCTAssertTrue(app.buttons["timelines.add"].waitForExistence(timeout: 5))
-    XCTAssertFalse(app.textFields["timelines.name"].exists)
+    XCTAssertTrue(app.textFields["timelines.name"].waitForNonExistence(timeout: 5))
   }
 
   /// One from a list, chosen in the form, and one from a relay with a hashtag, first as fields and then as text.
@@ -147,7 +147,7 @@ final class ListsUITests: XCTestCase {
     app.buttons["home.timeline"].tap()
     tap("relay.example.com · #synthetic", in: app)
     XCTAssertTrue(post("Tagged note 19", in: app).waitForExistence(timeout: 5))
-    XCTAssertFalse(post("Synthetic note", in: app).exists)
+    XCTAssertTrue(post("Synthetic note", in: app).waitForNonExistence(timeout: 5))
     attach(app, "filter-timeline")
     app.terminate()
 

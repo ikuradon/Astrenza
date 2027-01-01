@@ -122,7 +122,7 @@ final class HomeTimelineUITests: XCTestCase {
     let list = app.descendants(matching: .any)["timeline.list"]
     XCTAssertTrue(list.waitForExistence(timeout: 10))
     XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
-    XCTAssertFalse(app.descendants(matching: .any)["home.problem"].exists)
+    XCTAssertTrue(app.descendants(matching: .any)["home.problem"].waitForNonExistence(timeout: 5))
     attach(app, "home-timeline")
     let restingTop = topRowY(list)
     let read = try XCTUnwrap(topPost(list), "no post wholly in the list")
@@ -214,7 +214,9 @@ final class HomeTimelineUITests: XCTestCase {
     attach(app, "home-followed")
     XCTAssertEqual(topRowY(list), restingTop, accuracy: 1, "the list does not rest at its top")
     XCTAssertTrue(newest.isHittable, "the newest post is not on screen")
-    XCTAssertFalse(app.descendants(matching: .any)["timeline.unreadPill"].exists, "a followed post is unread")
+    XCTAssertTrue(
+      app.descendants(matching: .any)["timeline.unreadPill"].waitForNonExistence(timeout: 5),
+      "a followed post is unread")
   }
 
   /// A refresh whose older post comes in a later batch (two relays answering apart): it lands between the newer post
@@ -252,7 +254,7 @@ final class HomeTimelineUITests: XCTestCase {
       topRowY(list), restingTop, accuracy: 1,
       "after the drags the list does not rest at its top (a refresh still running holds it a band lower)")
     XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "a post stays unread at the newest post")
-    XCTAssertTrue(element(app, containing: "Synthetic note 1003").exists)
+    XCTAssertTrue(element(app, containing: "Synthetic note 1003").waitForExistence(timeout: 5))
   }
 
   @MainActor
@@ -261,11 +263,11 @@ final class HomeTimelineUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
     let banner = app.descendants(matching: .any)["home.problem"]
     XCTAssertTrue(banner.waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "Paused: no network").exists)
+    XCTAssertTrue(element(app, containing: "Paused: no network").waitForExistence(timeout: 5))
     attach(app, "home-banner")
     banner.tap()
     XCTAssertTrue(element(app, containing: "Newest events").waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "Paused: no network").exists)
+    XCTAssertTrue(element(app, containing: "Paused: no network").waitForExistence(timeout: 5))
     attach(app, "diagnostics-paused")
   }
 }

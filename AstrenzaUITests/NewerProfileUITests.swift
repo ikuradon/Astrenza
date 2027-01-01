@@ -20,7 +20,7 @@ final class NewerProfileUITests: XCTestCase {
     let place = tabs.frame
     attach(app, "newer-profile-before")
     XCTAssertTrue(app.staticTexts["Example New Name"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.buttons["56 following"].exists)
+    XCTAssertTrue(app.buttons["56 following"].waitForExistence(timeout: 5))
     XCTAssertEqual(tabs.frame, place, "the header changed its height")
     sleep(1)
     attach(app, "newer-profile-after")
@@ -32,7 +32,9 @@ final class NewerProfileUITests: XCTestCase {
     open(app, nil)
     let tabs = app.descendants(matching: .any)["profile.tab.posts"]
     let place = tabs.frame
-    XCTAssertTrue(app.descendants(matching: .any)["profile.header"].descendants(matching: .any)["Loading"].exists)
+    XCTAssertTrue(
+      app.descendants(matching: .any)["profile.header"].descendants(matching: .any)["Loading"].waitForExistence(
+        timeout: 5))
     attach(app, "no-profile-before")
     XCTAssertTrue(app.staticTexts["Example Stranger"].waitForExistence(timeout: 10))
     XCTAssertEqual(tabs.frame, place, "the header changed its height")

@@ -19,23 +19,23 @@ final class ViewerDragUITests: XCTestCase {
     XCTAssertTrue(picture.waitForExistence(timeout: 5))
     let close = app.buttons["media.viewer.close"]
     let alt = app.descendants(matching: .any)["media.viewer.alt"].firstMatch
-    XCTAssertFalse(close.exists)
-    XCTAssertFalse(alt.exists)
+    XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(alt.waitForNonExistence(timeout: 5))
     attach(app, "viewer-open")
     let whole = picture.frame
     tapPicture(app)
     XCTAssertTrue(close.waitForExistence(timeout: 5))
     XCTAssertEqual(picture.frame, whole, "the picture moved for the buttons")
-    XCTAssertTrue(alt.exists)
+    XCTAssertTrue(alt.waitForExistence(timeout: 5))
     XCTAssertLessThan(alt.frame.height, app.frame.height * 0.34)
     attach(app, "viewer-buttons")
     // The long text scrolls, and does not take the viewer along.
     alt.swipeUp()
-    XCTAssertTrue(close.exists)
+    XCTAssertTrue(close.waitForExistence(timeout: 5))
     attach(app, "viewer-alt-scrolled")
     tapPicture(app)
     XCTAssertTrue(close.waitForNonExistence(timeout: 5))
-    XCTAssertFalse(alt.exists)
+    XCTAssertTrue(alt.waitForNonExistence(timeout: 5))
 
     app.swipeLeft()
     waitUntil(picture, "label == 'Picture'")
@@ -147,6 +147,8 @@ final class ViewerDragUITests: XCTestCase {
     tapPicture(app)
     let time = app.staticTexts["media.viewer.time"]
     XCTAssertTrue(time.waitForExistence(timeout: 20))
+    // From its very start to there is less than the slider counts as a movement.
+    waitUntil(time, "NOT (label BEGINSWITH '0:00')")
     app.buttons["media.viewer.play"].tap()
     app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.1)
     waitUntil(time, "label BEGINSWITH '0:01' OR label BEGINSWITH '0:02' OR label BEGINSWITH '0:03'")

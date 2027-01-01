@@ -47,7 +47,7 @@ final class ComposerPeopleUITests: XCTestCase {
       found.tap()
       if found.waitForNonExistence(timeout: 3) { return }
     }
-    XCTAssertFalse(found.exists)
+    XCTAssertTrue(found.waitForNonExistence(timeout: 5))
   }
 
   /// The line comes with the first person, where nothing moves for it. A tick taken away is said there, and is still away
@@ -58,7 +58,7 @@ final class ComposerPeopleUITests: XCTestCase {
     let text = compose(app)
     let (line, post) = (app.buttons["composer.people"], app.buttons["composer.post"])
     sleep(1)
-    XCTAssertFalse(line.exists)
+    XCTAssertTrue(line.waitForNonExistence(timeout: 5))
     let (place, top) = (post.frame, text.frame.minY)
     attach(app, "people-none")
     pick(app, "composer.mention", "ハナコ")

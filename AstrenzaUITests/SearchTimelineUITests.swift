@@ -21,7 +21,8 @@ final class SearchTimelineUITests: XCTestCase {
     app.buttons["search.keep"].tap()
     XCTAssertTrue(app.buttons["timelines.cancel"].waitForExistence(timeout: 5))
     XCTAssertEqual(app.textFields["timelines.filter.search"].value as? String, "walk")
-    XCTAssertTrue(app.staticTexts["wss://relay.example.com"].exists, "the relay the search went to")
+    XCTAssertTrue(
+      app.staticTexts["wss://relay.example.com"].waitForExistence(timeout: 5), "the relay the search went to")
     attach(app, "search-timeline-form")
     app.buttons["timelines.save"].tap()
     let show = app.alerts.buttons["Show it"]
@@ -29,7 +30,7 @@ final class SearchTimelineUITests: XCTestCase {
     attach(app, "search-timeline-added")
     show.tap()
     XCTAssertTrue(post("found on a relay", in: app).waitForExistence(timeout: 10))
-    XCTAssertFalse(post("Synthetic note", in: app).exists)
+    XCTAssertTrue(post("Synthetic note", in: app).waitForNonExistence(timeout: 5))
     XCTAssertEqual(app.buttons["home.timeline"].value as? String, "walk · relay.example.com")
     attach(app, "search-timeline")
 
@@ -55,7 +56,7 @@ final class SearchTimelineUITests: XCTestCase {
     let app = launch(.inEnglish(), "kept", size: "UICTContentSizeCategoryAccessibilityXL", appearance: .dark)
     let notice = app.descendants(matching: .any)["home.searchNotice"].firstMatch
     XCTAssertTrue(notice.waitForExistence(timeout: 10))
-    XCTAssertTrue(post("walk", in: app).exists)
+    XCTAssertTrue(post("walk", in: app).waitForExistence(timeout: 5))
     attach(app, "search-timeline-reasons-large-dark")
     app.buttons["home.searchNotice.close"].tap()
     XCTAssertTrue(notice.waitForNonExistence(timeout: 5))

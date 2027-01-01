@@ -26,7 +26,7 @@ final class AccountScreensUITests: XCTestCase {
   @MainActor
   func scroll(_ app: XCUIApplication, to element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
     for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
-    XCTAssertTrue(element.exists, file: file, line: line)
+    XCTAssertTrue(element.waitForExistence(timeout: 5), file: file, line: line)
   }
 
   @MainActor
@@ -48,8 +48,8 @@ final class AccountScreensUITests: XCTestCase {
     app.buttons["entry.lookUp"].tap()
     let confirm = app.buttons["entry.confirm"]
     XCTAssertTrue(confirm.waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "Example Reader").exists)
-    XCTAssertTrue(element(app, containing: "Follows 120").exists)
+    XCTAssertTrue(element(app, containing: "Example Reader").waitForExistence(timeout: 5))
+    XCTAssertTrue(element(app, containing: "Follows 120").waitForExistence(timeout: 5))
     attach(app, "entry-found")
     confirm.tap()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
@@ -66,7 +66,7 @@ final class AccountScreensUITests: XCTestCase {
     app.buttons["entry.lookUp"].tap()
     let problems = app.descendants(matching: .any).matching(identifier: "entry.problem")
     XCTAssertTrue(problems.firstMatch.waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "does not know this name").exists)
+    XCTAssertTrue(element(app, containing: "does not know this name").waitForExistence(timeout: 5))
     // The label and its icon carry the identifier; neither repeats the address.
     for problem in problems.allElementsBoundByIndex {
       XCTAssertFalse(problem.label.contains("nobody"))
@@ -204,7 +204,7 @@ final class AccountScreensUITests: XCTestCase {
     XCTAssertTrue(problem.waitForExistence(timeout: 5))
     // Save tries to add it too, and saves nothing without it.
     app.buttons["settings.save"].tap()
-    XCTAssertTrue(problem.exists)
+    XCTAssertTrue(problem.waitForExistence(timeout: 5))
     XCTAssertEqual(newRelay.value as? String, "https://relay.example.com")
     attach(app, "settings-problem")
     // The keyboard stays up for the entry to be corrected, and the reason is not under it.
@@ -212,7 +212,7 @@ final class AccountScreensUITests: XCTestCase {
     app.backToSettings()
     app.openSettings("diagnostics")
     XCTAssertTrue(element(app, containing: "Newest events").waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "110 of 120 follows covered (92%)").exists)
+    XCTAssertTrue(element(app, containing: "110 of 120 follows covered (92%)").waitForExistence(timeout: 5))
     attach(app, "diagnostics")
     let degraded = element(app, containing: "relay.example.net")
     scroll(app, to: degraded)

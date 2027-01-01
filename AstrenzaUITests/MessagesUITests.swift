@@ -92,7 +92,7 @@ final class MessagesUITests: XCTestCase {
     app.closeSettings()
     app.tabBars.buttons["Messages"].tap()
     XCTAssertTrue(app.descendants(matching: .any)["messages.readOnly"].waitForExistence(timeout: 5))
-    XCTAssertFalse(row.exists)
+    XCTAssertTrue(row.waitForNonExistence(timeout: 5))
     attach(app, "messages-without-key")
     app.buttons["messages.openSettings"].tap()
     XCTAssertTrue(app.secureTextFields["settings.key"].waitForExistence(timeout: 5))
@@ -209,7 +209,7 @@ final class MessagesUITests: XCTestCase {
   private func readTheLongMessage(_ app: XCUIApplication) {
     let more = app.buttons["message.more"]
     XCTAssertTrue(more.waitForExistence(timeout: 5))
-    XCTAssertFalse(message("The end of it.", in: app).exists)
+    XCTAssertTrue(message("The end of it.", in: app).waitForNonExistence(timeout: 5))
     attach(app, "conversation-long")
     more.tap()
     let whole = app.descendants(matching: .any).matching(identifier: "message.whole")
@@ -299,7 +299,7 @@ extension MessagesUITests {
     let app = launch(with: "account-signer-messages")
     let notice = app.descendants(matching: .any)["messages.signer"].firstMatch
     XCTAssertTrue(notice.waitForExistence(timeout: 15))
-    XCTAssertFalse(app.buttons["messages.conversation"].exists)
+    XCTAssertTrue(app.buttons["messages.conversation"].waitForNonExistence(timeout: 5))
     attach(app, "messages-signer")
     attachDark(app, "messages-signer-dark")
     app.buttons["messages.openSettings"].tap()
@@ -312,7 +312,7 @@ extension MessagesUITests {
     app.buttons["messages.askSigner"].tap()
     let rows = app.buttons.matching(identifier: "messages.conversation")
     XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 15))
-    XCTAssertFalse(notice.exists)
+    XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
     attach(app, "messages-signer-reads")
     openFriend(app)
     write("Sealed by a remote signer.", in: app)

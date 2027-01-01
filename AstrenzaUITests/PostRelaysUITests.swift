@@ -116,7 +116,7 @@ final class PostRelaysUITests: XCTestCase {
       ).firstMatch
       attach(app, "relays-own-\(name)")
       for _ in 0..<4 where !reason.exists { app.swipeUp() }
-      XCTAssertTrue(reason.exists)
+      XCTAssertTrue(reason.waitForExistence(timeout: 5))
       let retry = app.buttons["postRelays.retry"]
       for _ in 0..<4 where !retry.exists || !retry.isHittable { app.swipeUp() }
       retry.tap()

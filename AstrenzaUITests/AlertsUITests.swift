@@ -21,8 +21,8 @@ final class AlertsUITests: XCTestCase {
     openPage(app)
     attach("alerts-off")
     turnOn(app, "iOS wakes Astrenza")
-    XCTAssertTrue(app.buttons["alerts.test"].waitForExistence(timeout: 5))
     attach("alerts-on")
+    bringTheTest(app)
     app.buttons.matching(identifier: "settings.accountAlerts").element(boundBy: 1).tap()
     XCTAssertTrue(app.switches["alerts.isOn"].waitForExistence(timeout: 5))
     app.turn("alerts.reaction")
@@ -33,7 +33,7 @@ final class AlertsUITests: XCTestCase {
     let reply = springboard.descendants(matching: .any).matching(
       NSPredicate(format: "label CONTAINS 'Example Person 134 replied to you' AND label CONTAINS %@", Self.second)
     ).firstMatch
-    XCTAssertTrue(reply.waitForExistence(timeout: 20), springboard.debugDescription)
+    XCTAssertTrue(reply.waitForExistence(timeout: 60), springboard.debugDescription)
     // It comes in from above.
     sleep(1)
     attach("alerts-delivered")
@@ -51,13 +51,6 @@ final class AlertsUITests: XCTestCase {
     openPage(app)
     XCTAssertTrue(app.staticTexts["alerts.lastLook"].waitForExistence(timeout: 5))
     attach("alerts-last-look")
-    app.buttons["alerts.test"].tap()
-    let test = springboard.descendants(matching: .any).matching(
-      NSPredicate(format: "label CONTAINS 'Test notification'")
-    )
-    .firstMatch
-    XCTAssertTrue(test.waitForExistence(timeout: 10))
-    attach("alerts-test")
   }
 
   /// Somebody is chosen on their profile while notifications are off, which it says; then their new post comes.
@@ -81,6 +74,7 @@ final class AlertsUITests: XCTestCase {
     attach("alerts-bell-off")
     alert.buttons["Open Settings"].tap()
     turnOn(app, "iOS wakes Astrenza")
+    bringTheTest(app)
     app.closeSettings()
     XCTAssertTrue(app.buttons["profile.hasBell"].waitForExistence(timeout: 5))
     attach("alerts-bell")
@@ -89,7 +83,7 @@ final class AlertsUITests: XCTestCase {
     let post = springboard.descendants(matching: .any).matching(
       NSPredicate(format: "label CONTAINS 'posted' AND label CONTAINS 'A synthetic post that came'")
     ).firstMatch
-    XCTAssertTrue(post.waitForExistence(timeout: 20), springboard.debugDescription)
+    XCTAssertTrue(post.waitForExistence(timeout: 60), springboard.debugDescription)
     sleep(1)
     attach("alerts-new-post")
     post.tap()
@@ -116,6 +110,7 @@ final class AlertsUITests: XCTestCase {
     let app = launch(.inEnglish())
     openPage(app)
     turnOn(app, "iOS wakes Astrenza")
+    bringTheTest(app)
     // Of the two only the first is told of.
     app.buttons.matching(identifier: "settings.accountAlerts").element(boundBy: 1).tap()
     app.turn("alerts.isOn")
@@ -175,7 +170,7 @@ final class AlertsUITests: XCTestCase {
     let reply = springboard.descendants(matching: .any).matching(
       NSPredicate(format: "label CONTAINS 'Example Person 133 replied to you'")
     ).firstMatch
-    XCTAssertTrue(reply.waitForExistence(timeout: 20), springboard.debugDescription)
+    XCTAssertTrue(reply.waitForExistence(timeout: 60), springboard.debugDescription)
     sleep(1)
     reply.tap()
   }
@@ -190,7 +185,7 @@ final class AlertsUITests: XCTestCase {
     let row = app.descendants(matching: .any)["alerts.noMessages"].firstMatch
     for _ in 0..<4 where !row.isHittable { app.swipeUp(velocity: .slow) }
     XCTAssertTrue(row.isHittable)
-    XCTAssertFalse(app.switches["alerts.message"].exists)
+    XCTAssertTrue(app.switches["alerts.message"].waitForNonExistence(timeout: 5))
     attach("alerts-remote-signer")
   }
 
@@ -246,6 +241,21 @@ final class AlertsUITests: XCTestCase {
   }
 
   /// iOS asks once for each installation of the app, in the language of the phone.
+  /// The test notification of the settings. A phone that was just started takes up to a minute for its first one, and
+  /// before iOS has said that they are allowed nothing is news.
+  @MainActor
+  private func bringTheTest(_ app: XCUIApplication) {
+    let button = app.buttons["alerts.test"]
+    XCTAssertTrue(button.waitForExistence(timeout: 5))
+    button.tap()
+    let test = springboard.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS 'Test notification'")).firstMatch
+    XCTAssertTrue(test.waitForExistence(timeout: 90))
+    attach("alerts-test")
+    test.swipeUp()
+    XCTAssertTrue(test.waitForNonExistence(timeout: 10))
+  }
+
   @MainActor
   private func turnOn(_ app: XCUIApplication, _ way: String) {
     let choice = app.descendants(matching: .any)[way].firstMatch

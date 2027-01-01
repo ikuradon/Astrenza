@@ -48,7 +48,7 @@ final class ComposerPasteUITests: XCTestCase {
     let shown = app.descendants(matching: .any).matching(identifier: "composer.picture")
     XCTAssertTrue(shown.element(boundBy: 3).waitForExistence(timeout: 10))
     XCTAssertEqual(shown.count, 4)
-    XCTAssertFalse(paste.exists)
+    XCTAssertTrue(paste.waitForNonExistence(timeout: 5))
     attach(app, "paste-pasted")
 
     UIPasteboard.general.string = "Some words"

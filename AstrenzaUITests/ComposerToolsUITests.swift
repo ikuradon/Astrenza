@@ -53,7 +53,8 @@ final class ComposerToolsUITests: XCTestCase {
     app.buttons["composer.mention"].tap()
     // Before anything was typed: whom the account wrote to last.
     XCTAssertTrue(suggestion(app, "ハナコ").waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["composer.mention"].exists, "the strip stands in the row's place")
+    XCTAssertTrue(
+      app.buttons["composer.mention"].waitForNonExistence(timeout: 5), "the strip stands in the row's place")
     text.typeText("3")
     XCTAssertTrue(suggestion(app, "Example Author 3").waitForExistence(timeout: 5))
     attach(app, "tools-people")

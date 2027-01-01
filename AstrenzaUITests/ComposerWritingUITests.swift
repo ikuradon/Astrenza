@@ -60,7 +60,7 @@ final class ComposerWritingUITests: XCTestCase {
     tool.press(forDuration: 0.8)
     let panel = app.descendants(matching: .any)["composer.panel"]
     XCTAssertTrue(panel.waitForExistence(timeout: 5))
-    XCTAssertFalse(app.navigationBars["Emoji"].exists, "a long press is no tap")
+    XCTAssertTrue(app.navigationBars["Emoji"].waitForNonExistence(timeout: 5), "a long press is no tap")
     sleep(2)
     attach(app, "panel-light")
     XCTAssertEqual(tool.frame, toolPlace)
@@ -125,7 +125,7 @@ final class ComposerWritingUITests: XCTestCase {
       let app = launch(app)
       let text = compose(app)
       text.typeText("hello")
-      XCTAssertFalse(app.buttons["composer.letters"].exists)
+      XCTAssertTrue(app.buttons["composer.letters"].waitForNonExistence(timeout: 5))
       showKeyboard(app, text)
       text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 25, dy: 18)).doubleTap()
       let letters = app.buttons["composer.letters"]
@@ -173,7 +173,7 @@ final class ComposerWritingUITests: XCTestCase {
 
       let row = app.cells.containing(NSPredicate(format: "label CONTAINS 'for my own relays'")).firstMatch
       XCTAssertTrue(row.waitForExistence(timeout: 5))
-      XCTAssertTrue(row.descendants(matching: .any)["row.protected"].exists)
+      XCTAssertTrue(row.descendants(matching: .any)["row.protected"].waitForExistence(timeout: 5))
       sleep(1)
       attach(app, "protect-\(name)-row")
       row.buttons["row.action.repost"].tap()
@@ -198,7 +198,7 @@ final class ComposerWritingUITests: XCTestCase {
       app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name == "english" ? "Relays" : "リレー")).firstMatch
         .tap()
       XCTAssertTrue(app.buttons["postRelays.check"].waitForExistence(timeout: 5))
-      XCTAssertFalse(app.textFields["postRelays.new"].exists)
+      XCTAssertTrue(app.textFields["postRelays.new"].waitForNonExistence(timeout: 5))
       sleep(1)
       attach(app, "protect-\(name)-relays")
       app.terminate()

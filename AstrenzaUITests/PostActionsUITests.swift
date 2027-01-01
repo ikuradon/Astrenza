@@ -72,7 +72,7 @@ final class PostActionsUITests: XCTestCase {
     XCTAssertTrue(question.waitForExistence(timeout: 5))
     question.buttons["Cancel"].tap()
     XCTAssertTrue(question.waitForNonExistence(timeout: 5))
-    XCTAssertTrue(post.exists)
+    XCTAssertTrue(post.waitForExistence(timeout: 5))
 
     more.tap()
     app.buttons["Delete post"].tap()
@@ -83,7 +83,7 @@ final class PostActionsUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["This post was deleted"].waitForExistence(timeout: 5))
     app.navigationBars.buttons.element(boundBy: 0).tap()
     XCTAssertTrue(row(app, Self.note).waitForExistence(timeout: 5))
-    XCTAssertFalse(row(app, Self.own).exists, "the deleted post is still in Home")
+    XCTAssertTrue(row(app, Self.own).waitForNonExistence(timeout: 5), "the deleted post is still in Home")
   }
 
   @MainActor

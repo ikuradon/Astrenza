@@ -22,7 +22,9 @@ final class StorageUITests: XCTestCase {
     choose("30 days", from: age, in: app)
     let question = app.alerts["Delete old posts?"]
     XCTAssertTrue(question.waitForExistence(timeout: 10))
-    XCTAssertTrue(question.staticTexts.containing(says("1,280 posts")).firstMatch.exists, question.debugDescription)
+    XCTAssertTrue(
+      question.staticTexts.containing(says("1,280 posts")).firstMatch.waitForExistence(timeout: 5),
+      question.debugDescription)
     attach(app, "storage-question")
     question.buttons["Cancel"].tap()
     XCTAssertTrue(question.waitForNonExistence(timeout: 5))

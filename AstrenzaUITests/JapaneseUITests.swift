@@ -25,13 +25,14 @@ final class JapaneseUITests: XCTestCase {
     await MainActor.run { XCUIDevice.shared.appearance = .light }
   }
 
+  // The settings are a walk of their own (`JapaneseUITests+Settings.swift`), so that two simulators can share the two.
   @MainActor
-  func testEveryScreenSpeaksJapanese() throws {
+  func testHomeAndTheTabsSpeakJapanese() throws {
     try walk(Look(name: "default"))
   }
 
   @MainActor
-  func testEveryScreenSpeaksJapaneseAtAnAccessibilitySize() throws {
+  func testHomeAndTheTabsSpeakJapaneseAtAnAccessibilitySize() throws {
     try walk(Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"))
   }
 
@@ -78,8 +79,6 @@ final class JapaneseUITests: XCTestCase {
     XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10))
     try home(app, look)
     try tabs(app, look)
-    app.tabBars.buttons["ホーム"].tap()
-    try settings(app, look)
   }
 
   /// Home with its menus, the timelines, the composer, a post's menu, the zap sheet and a post's detail.
@@ -165,7 +164,7 @@ final class JapaneseUITests: XCTestCase {
     // Below what this phone holds, which at a large text is a screen away.
     let answered = app.descendants(matching: .any)["search.answered"].firstMatch
     for _ in 0..<10 where !answered.waitForExistence(timeout: 1) { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(answered.exists)
+    XCTAssertTrue(answered.waitForExistence(timeout: 5))
     try check(app, at: "search-relays", look)
 
     app.tabBars.buttons["プロフィール"].tap()
@@ -177,51 +176,6 @@ final class JapaneseUITests: XCTestCase {
     try check(app, at: "profile-editor", look)
     app.buttons["editor.cancel"].tap()
     XCTAssertTrue(app.buttons["editor.cancel"].waitForNonExistence(timeout: 5))
-  }
-
-  /// The settings, then each of their pages, from top to bottom.
-  @MainActor
-  private func settings(_ app: XCUIApplication, _ look: Look) throws {
-    app.buttons["home.accounts"].tap()
-    XCTAssertTrue(app.buttons["home.settings"].waitForExistence(timeout: 5))
-    try check(app, at: "accounts", look)
-    app.buttons["home.settings"].tap()
-    XCTAssertTrue(app.navigationBars["設定"].waitForExistence(timeout: 10))
-    try check(app, at: "settings", look)
-    app.swipeUp()
-    try check(app, at: "settings-below", look)
-    let pages = [
-      "account", "signing", "ownRelays", "messageRelays", "reading", "mutes", "timelines", "emoji", "mediaServer",
-      "pictureServer", "zaps", "display", "tabs", "alerts", "appIcon", "writing", "storage", "dataUse", "advanced",
-      "diagnostics", "about", "licences", "farSide", "farSide.loading", "farSide.pull", "farSide.heart",
-      "farSideFound", "farSideStarts",
-    ]
-    for page in pages {
-      app.openSettings(page)
-      try check(app, at: "settings-\(page)", look)
-      for part in 1...(page == "reading" ? 4 : 1) {
-        app.swipeUp()
-        try check(app, at: "settings-\(page)-below-\(part)", look)
-      }
-      if page == "dataUse" { try countedRelay(app, look) }
-      if page == "timelines" {
-        app.buttons["timelines.add"].tap()
-        XCTAssertTrue(app.navigationBars["新しいタイムライン"].waitForExistence(timeout: 5))
-      }
-      app.backToSettings()
-    }
-  }
-
-  @MainActor
-  private func countedRelay(_ app: XCUIApplication, _ look: Look) throws {
-    let relay = app.descendants(matching: .any)["dataUse.relay"].firstMatch
-    for _ in 0..<10 where !relay.exists || !relay.isHittable { app.swipeUp(velocity: .slow) }
-    relay.tap()
-    XCTAssertTrue(app.navigationBars["リレー"].waitForExistence(timeout: 5))
-    try check(app, at: "settings-dataUse-relay", look)
-    app.swipeUp()
-    try check(app, at: "settings-dataUse-relay-below", look)
-    back(app)
   }
 
   @MainActor
@@ -306,8 +260,8 @@ extension JapaneseUITests {
     let add = app.buttons["reaction.add"]
     for _ in 0..<8 where !(add.exists && add.isHittable) { detail.swipeUp(velocity: .slow) }
     let hearts = app.buttons["11人がハートでリアクション"]
-    XCTAssertTrue(hearts.exists)
-    XCTAssertTrue(app.buttons["3人がリポスト"].exists)
+    XCTAssertTrue(hearts.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["3人がリポスト"].waitForExistence(timeout: 5))
     try check(app, at: "reactions", look)
     add.tap()
     XCTAssertTrue(app.buttons["emoji.close"].waitForExistence(timeout: 5))

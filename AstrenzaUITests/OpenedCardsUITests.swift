@@ -17,12 +17,12 @@ final class OpenedCardsUITests: XCTestCase {
   func testAnOpenedPostShowsEveryCard() {
     let app = open(.inEnglish())
     let any = app.descendants(matching: .any)
-    XCTAssertTrue(any["row.quote"].firstMatch.exists)
+    XCTAssertTrue(any["row.quote"].firstMatch.waitForExistence(timeout: 5))
     attach(app, "cards-1")
 
     any["row.quote"].firstMatch.press(forDuration: 1.2)
     XCTAssertTrue(app.buttons["Copy text"].waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["View details"].exists)
+    XCTAssertTrue(app.buttons["View details"].waitForNonExistence(timeout: 5))
     sleep(1)
     attach(app, "cards-press")
     // Below the bar with the time, which takes a tap for itself.
@@ -49,7 +49,7 @@ final class OpenedCardsUITests: XCTestCase {
       scroll(app)
     }
     XCTAssertEqual(links.count, 4, "\(links)")
-    XCTAssertTrue(any["post.opened.foot"].buttons["row.action.reply"].exists)
+    XCTAssertTrue(any["post.opened.foot"].buttons["row.action.reply"].waitForExistence(timeout: 5))
     // The answer under it has the one card of a row.
     scroll(app)
     sleep(1)
@@ -72,8 +72,8 @@ final class OpenedCardsUITests: XCTestCase {
       _ = open(app, words: "Every shop on the quay")
       let more = app.staticTexts["post.more.cards"]
       for _ in 0..<6 where !(more.exists && more.isHittable) { scroll(app) }
-      XCTAssertTrue(more.exists)
-      XCTAssertTrue(app.buttons.matching(identifier: "row.link").firstMatch.exists)
+      XCTAssertTrue(more.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons.matching(identifier: "row.link").firstMatch.waitForExistence(timeout: 5))
       attach(app, "cards-more-\(name)")
       app.terminate()
     }

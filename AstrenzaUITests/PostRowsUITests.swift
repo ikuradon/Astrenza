@@ -42,7 +42,7 @@ final class PostRowsUITests: XCTestCase {
         forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)), withVelocity: .slow,
         thenHoldForDuration: 0.1)
     }
-    XCTAssertTrue(row.exists, text)
+    XCTAssertTrue(row.waitForExistence(timeout: 5), text)
     return row
   }
 
@@ -86,7 +86,7 @@ final class PostRowsUITests: XCTestCase {
     var found: [CGFloat] = []
     for button in ["reply", "repost", "react", "zap", "share", "more"] where button != "zap" || zaps {
       let element = post.buttons["row.action.\(button)"]
-      XCTAssertTrue(element.exists, "\(what): \(button)")
+      XCTAssertTrue(element.waitForExistence(timeout: 5), "\(what): \(button)")
       found.append(element.frame.midX)
       XCTAssertEqual(element.frame.midX, places[button] ?? element.frame.midX, accuracy: 0.5, "\(what): \(button)")
       places[button] = element.frame.midX
@@ -104,8 +104,10 @@ final class PostRowsUITests: XCTestCase {
     row(app, Self.new).buttons["row.action.more"].tap()
     let mute = app.buttons["Mute @Haru Example"]
     XCTAssertTrue(mute.waitForExistence(timeout: 5))
-    for entry in ["Copy address", "Open in browser", "View details"] { XCTAssertTrue(app.buttons[entry].exists, entry) }
-    XCTAssertFalse(app.buttons["Delete post"].exists)
+    for entry in ["Copy address", "Open in browser", "View details"] {
+      XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), entry)
+    }
+    XCTAssertTrue(app.buttons["Delete post"].waitForNonExistence(timeout: 5))
     attach(app, "menu-theirs")
     app.buttons["View details"].tap()
     XCTAssertTrue(app.descendants(matching: .any)["post.opened"].waitForExistence(timeout: 5))
@@ -113,7 +115,7 @@ final class PostRowsUITests: XCTestCase {
 
     scroll(app, to: Self.own).buttons["row.action.more"].tap()
     XCTAssertTrue(app.buttons["Delete post"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.buttons["Copy address"].exists)
+    XCTAssertTrue(app.buttons["Copy address"].waitForExistence(timeout: 5))
     attach(app, "menu-own")
   }
 
@@ -126,7 +128,7 @@ final class PostRowsUITests: XCTestCase {
     heart.press(forDuration: 1)
     let other = app.buttons["React from Second Example"]
     XCTAssertTrue(other.waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["Copy text"].exists, "it is the whole post's menu")
+    XCTAssertTrue(app.buttons["Copy text"].waitForNonExistence(timeout: 5), "it is the whole post's menu")
     attach(app, "press-react")
     other.tap()
     XCTAssertTrue(other.waitForNonExistence(timeout: 5))
@@ -186,7 +188,7 @@ final class PostRowsUITests: XCTestCase {
   func testTheComposeButtonStandsAtTheSamePlaceEverywhere() {
     let app = launch()
     let home = app.buttons["home.compose"]
-    XCTAssertTrue(home.exists)
+    XCTAssertTrue(home.waitForExistence(timeout: 5))
     let place = home.frame
     let other = app.buttons["list.compose"]
     row(app, Self.new).buttons["row.name"].tap()

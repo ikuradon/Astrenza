@@ -50,7 +50,7 @@ final class LaunchCoverUITests: XCTestCase {
     XCTAssertTrue(app.buttons["home.compose"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.buttons["home.compose"].isHittable)
     // The tap opened nothing under it.
-    XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].exists)
+    XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 5))
     XCTContext.runActivity(named: "gone \(Date().timeIntervalSince(began)) s after the launch") { _ in }
   }
 
@@ -119,10 +119,10 @@ final class LaunchCoverUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["home.opening"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.descendants(matching: .any)["launch.cover"].waitForNonExistence(timeout: 5))
     XCTAssertTrue(app.buttons["home.compose"].isHittable)
-    XCTAssertTrue(app.staticTexts[words].exists)
+    XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 5))
     attach(app, "launch-home-\(name)")
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 15))
-    XCTAssertFalse(app.descendants(matching: .any)["home.opening"].exists)
+    XCTAssertTrue(app.descendants(matching: .any)["home.opening"].waitForNonExistence(timeout: 5))
     attach(app, "launch-posts-\(name)")
   }
 

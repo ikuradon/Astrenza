@@ -71,7 +71,7 @@ final class SignerUITests: XCTestCase {
     attach(app, "signer-mutes-asked")
     let item = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'surprise'")).firstMatch
     XCTAssertTrue(item.waitForExistence(timeout: 40))
-    XCTAssertFalse(waiting.exists)
+    XCTAssertTrue(waiting.waitForNonExistence(timeout: 5))
   }
 
   /// The same screens in the dark and with a very large text.
@@ -115,7 +115,7 @@ final class SignerUITests: XCTestCase {
     attach(app, "signer-composer-page")
     open.tap()
     app.closePage(bySwipe: true) {
-      XCTAssertFalse(keyboard.exists)
+      XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
       attach(app, "signer-composer-page-open")
     }
     XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the keyboard is not back")

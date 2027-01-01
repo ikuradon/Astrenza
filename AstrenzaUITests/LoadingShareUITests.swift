@@ -32,8 +32,10 @@ final class LoadingShareUITests: XCTestCase {
       let app = launch("account-pictures", ["-AstrenzaPlanet", kind])
       let boxes = app.buttons.matching(identifier: "row.media")
       XCTAssertTrue(boxes.firstMatch.waitForExistence(timeout: 10))
-      XCTAssertTrue(boxes.matching(NSPredicate(format: "value == %@", "Loading, 60%")).firstMatch.exists)
-      XCTAssertTrue(boxes.matching(NSPredicate(format: "value == %@", "Loading")).firstMatch.exists)
+      XCTAssertTrue(
+        boxes.matching(NSPredicate(format: "value == %@", "Loading, 60%")).firstMatch.waitForExistence(timeout: 5))
+      XCTAssertTrue(
+        boxes.matching(NSPredicate(format: "value == %@", "Loading")).firstMatch.waitForExistence(timeout: 5))
       attach("share-pictures-\(kind)")
       try PullFinger(app: app).pull(through: [PullFinger.Stop(open: 105, name: "lifted")]) { _ in }
       for part in 1...3 {
@@ -65,7 +67,7 @@ final class LoadingShareUITests: XCTestCase {
       attach("link-\(name)")
       let old = card(app, "海辺の喫茶店のマグカップ")
       for _ in 0..<4 where !old.waitForExistence(timeout: 1) { app.swipeUp(velocity: .slow) }
-      XCTAssertTrue(old.exists)
+      XCTAssertTrue(old.waitForExistence(timeout: 5))
       attach("link-\(name)-old-encoding")
       app.terminate()
     }

@@ -93,7 +93,7 @@ final class ComposerThreadUITests: XCTestCase {
     app.buttons["composer.post"].tap()
     XCTAssertTrue(text.waitForNonExistence(timeout: 5))
     XCTAssertTrue(row(app, "A thread begins").waitForExistence(timeout: 5))
-    XCTAssertTrue(row(app, "to its end").exists)
+    XCTAssertTrue(row(app, "to its end").waitForExistence(timeout: 5))
     attach(app, "thread-posted")
   }
 
@@ -199,7 +199,7 @@ final class ComposerThreadUITests: XCTestCase {
     // Without it the keyboard mostly comes back with the plus, and the button is gone from under the tap.
     let text = compose(app, fixture: "account-signer-messages", ["-AutomaticMinimizationEnabled", "NO"])
     text.typeText("One")
-    XCTAssertFalse(app.staticTexts["composer.signerNote"].exists)
+    XCTAssertTrue(app.staticTexts["composer.signerNote"].waitForNonExistence(timeout: 5))
     app.buttons["composer.addPost"].tap()
     text.typeText("Two")
     let note = app.staticTexts["composer.signerNote"]
@@ -339,7 +339,7 @@ extension ComposerThreadUITests {
       openMenu(app, with: another).tap()
       _ = XCTWaiter().wait(for: [expectation(description: "a while")], timeout: 1)
       XCTAssertEqual(text.value as? String, "A long text")
-      XCTAssertTrue(problem.exists)
+      XCTAssertTrue(problem.waitForExistence(timeout: 5))
       app.buttons["composer.cancel"].tap()
       let alert = app.alerts[title]
       XCTAssertTrue(alert.waitForExistence(timeout: 5))

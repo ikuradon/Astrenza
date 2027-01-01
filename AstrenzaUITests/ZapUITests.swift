@@ -51,7 +51,7 @@ final class ZapUITests: XCTestCase {
     app.buttons["zap.close"].tap()
     zap.tap()
     XCTAssertTrue(element(app, "zap.unknown").waitForExistence(timeout: 10))
-    XCTAssertFalse(send.exists, "a second zap is offered while the first may have been paid")
+    XCTAssertTrue(send.waitForNonExistence(timeout: 5), "a second zap is offered while the first may have been paid")
     app.buttons["zap.close"].tap()
 
     openWalletSettings(app)
@@ -74,8 +74,9 @@ final class ZapUITests: XCTestCase {
   func testWithoutAWalletTheInvoiceIsHandedOver() {
     let app = launch("account-writer")
     let reposted = row(app, "A reposted fixture note")
-    XCTAssertTrue(reposted.buttons["row.action.share"].exists)
-    XCTAssertFalse(reposted.buttons["row.action.zap"].exists, "somebody without an address can be zapped")
+    XCTAssertTrue(reposted.buttons["row.action.share"].waitForExistence(timeout: 5))
+    XCTAssertTrue(
+      reposted.buttons["row.action.zap"].waitForNonExistence(timeout: 5), "somebody without an address can be zapped")
     row(app, Self.note).buttons["row.action.zap"].tap()
     let send = app.buttons["zap.send"]
     XCTAssertTrue(send.waitForExistence(timeout: 10))
@@ -103,7 +104,7 @@ final class ZapUITests: XCTestCase {
     let zap = app.buttons["Example Zapper zapped you 21 sats"]
     XCTAssertTrue(app.buttons["row.activity.author"].firstMatch.waitForExistence(timeout: 10))
     for _ in 0..<6 where !zap.exists || !zap.isHittable { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(zap.exists)
+    XCTAssertTrue(zap.waitForExistence(timeout: 5))
     attach(app, "zaps-mentions")
   }
 
@@ -122,7 +123,7 @@ final class ZapUITests: XCTestCase {
     send.tap()
     let open = app.buttons["zap.openWallet"]
     for _ in 0..<4 where !open.waitForExistence(timeout: 3) { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(open.exists)
+    XCTAssertTrue(open.waitForExistence(timeout: 5))
     attach(app, "zaps-dark-invoice")
     app.buttons["zap.close"].tap()
     connect(app, attached: "zaps-dark")

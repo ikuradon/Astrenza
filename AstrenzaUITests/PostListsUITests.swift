@@ -193,7 +193,7 @@ final class PostListsUITests: XCTestCase {
         forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)),
         withVelocity: .slow, thenHoldForDuration: 0.3)
     }
-    XCTAssertTrue(row.exists, "no post with \(text)")
+    XCTAssertTrue(row.waitForExistence(timeout: 5), "no post with \(text)")
     return row
   }
 

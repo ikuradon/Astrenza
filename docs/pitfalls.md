@@ -249,6 +249,9 @@ The testing rule, verbatim:
   runs.
   With the Kana keyboard a typed return that ends a field leaves the keyboard standing without a field, over the tabs;
   a tap on the keyboard's own key does not. Which keyboard a simulator shows is left over from earlier runs.
+- **A UI test's wait looks at once** (`QuickWaits.swift`); XCTest's own gives the app a second first. So a name that is
+  on the screen being left as well is found there, and `exists` right behind it is asked too early: wait for what comes
+  and for what goes (`waitForExistence`, `waitForNonExistence`), and use `exists` for what must be there already.
 - **A UI test that waits a minute at every step** ("App animations complete notification not received"): XCTest counts
   UIKit's animations as they begin and end. Where the keyboard comes back under a sheet, iOS 27.3 now and then (about one
   opening of the composer in thirty) says that one begins which runs already or is over, and one too many is counted

@@ -18,11 +18,11 @@ final class MediaServerUITests: XCTestCase {
     attach(app, "media-server-none")
     connect(app)
     XCTAssertTrue(app.buttons["mediaServer.signIn"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.buttons["mediaServer.copyKey"].exists)
+    XCTAssertTrue(app.buttons["mediaServer.copyKey"].waitForExistence(timeout: 5))
     attach(app, "media-server-before")
     app.buttons["mediaServer.signIn"].tap()
     XCTAssertTrue(element(app, "mediaServer.until").waitForExistence(timeout: 10))
-    XCTAssertFalse(app.buttons["mediaServer.signIn"].exists)
+    XCTAssertTrue(app.buttons["mediaServer.signIn"].waitForNonExistence(timeout: 5))
     app.buttons["mediaServer.try"].tap()
     let weight = app.staticTexts["mediaServer.weight"]
     XCTAssertTrue(weight.waitForExistence(timeout: 10))
@@ -48,7 +48,7 @@ final class MediaServerUITests: XCTestCase {
       connect(app)
       let copy = app.buttons["mediaServer.copyKey"]
       XCTAssertTrue(copy.waitForExistence(timeout: 5))
-      XCTAssertFalse(app.buttons["mediaServer.signIn"].exists)
+      XCTAssertTrue(app.buttons["mediaServer.signIn"].waitForNonExistence(timeout: 5))
       attach(app, "media-server-not-on-the-list-\(look.name)")
     }
   }
@@ -88,7 +88,7 @@ final class MediaServerUITests: XCTestCase {
       attach(app, "media-server-links-\(look.name)")
       let old = card(app, "海辺の散歩道")
       for _ in 0..<4 where !old.exists { app.swipeUp(velocity: .slow) }
-      XCTAssertTrue(old.exists)
+      XCTAssertTrue(old.waitForExistence(timeout: 5))
       attach(app, "media-server-links-old-page-\(look.name)")
       let load = app.buttons["Load preview"].firstMatch
       for _ in 0..<4 where !(load.exists && load.isHittable) { app.swipeUp(velocity: .slow) }
@@ -96,7 +96,7 @@ final class MediaServerUITests: XCTestCase {
       XCTAssertEqual(app.buttons.matching(identifier: "Load preview").count, 1)
       load.tap()
       XCTAssertTrue(card(app, "A story from its own site").waitForExistence(timeout: 5))
-      XCTAssertFalse(load.exists)
+      XCTAssertTrue(load.waitForNonExistence(timeout: 5))
       attach(app, "media-server-links-read-here-\(look.name)")
 
       app.openSettings("mediaServer")
@@ -131,7 +131,7 @@ final class MediaServerUITests: XCTestCase {
       XCTAssertTrue(viewer.waitForNonExistence(timeout: 5))
       let card = card(app, "The harbour at night")
       for _ in 0..<4 where !(card.exists && card.isHittable) { app.swipeUp(velocity: .slow) }
-      XCTAssertTrue(card.exists)
+      XCTAssertTrue(card.waitForExistence(timeout: 5))
       attach(app, "media-server-facts-card-\(look.name)")
     }
   }

@@ -97,11 +97,11 @@ final class SettingsUITests: XCTestCase {
     let refusal = app.descendants(matching: .any)["settings.relayRefusal"]
     XCTAssertTrue(refusal.waitForExistence(timeout: 5))
     XCTAssertTrue(refusal.label.contains("https://relay.example.net is not a usable relay"), refusal.label)
-    XCTAssertFalse(relayRow(app, "https://relay.example.net").exists)
+    XCTAssertTrue(relayRow(app, "https://relay.example.net").waitForNonExistence(timeout: 5))
     // Save tries to add what is still in the field.
     save.tap()
     XCTAssertTrue(refusal.exists && save.isEnabled)
-    XCTAssertFalse(relayRow(app, "https://relay.example.net").exists)
+    XCTAssertTrue(relayRow(app, "https://relay.example.net").waitForNonExistence(timeout: 5))
     attach(app, "settings-\(name)-refused")
 
     let first = relayRow(app, "wss://yabu.me")
@@ -111,17 +111,17 @@ final class SettingsUITests: XCTestCase {
     let remove = app.buttons["Remove wss://yabu.me"]
     XCTAssertTrue(remove.isHittable)
     remove.tap()
-    XCTAssertFalse(relayRow(app, "wss://yabu.me").exists)
-    XCTAssertFalse(refusal.exists)
+    XCTAssertTrue(relayRow(app, "wss://yabu.me").waitForNonExistence(timeout: 5))
+    XCTAssertTrue(refusal.waitForNonExistence(timeout: 5))
     XCTAssertTrue(save.isEnabled)
     let restore = app.buttons["settings.restoreRelays"]
     scroll(app, to: restore)
     restore.tap()
     // The added relay's row was the one just above the field, so it would still be loaded here.
     XCTAssertTrue(relayRow(app, "wss://directory.yabu.me").waitForExistence(timeout: 5))
-    XCTAssertFalse(relayRow(app, "wss://relay.example.com").exists)
+    XCTAssertTrue(relayRow(app, "wss://relay.example.com").waitForNonExistence(timeout: 5))
     for _ in 0..<15 where !first.exists { app.swipeDown(velocity: .slow) }
-    XCTAssertTrue(first.exists)
+    XCTAssertTrue(first.waitForExistence(timeout: 5))
     attach(app, "settings-\(name)-restored")
     XCTAssertTrue(save.isEnabled)
     closeAndComeBack(app)
@@ -129,7 +129,7 @@ final class SettingsUITests: XCTestCase {
     app.buttons["settings.revert"].tap()
     let saved = relayRow(app, "wss://relay.example.com")
     for _ in 0..<15 where !saved.exists { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(saved.exists)
+    XCTAssertTrue(saved.waitForExistence(timeout: 5))
     XCTAssertFalse(save.isEnabled)
   }
   /// Left and closed without a word, and nothing is lost: the rows that lead there say that it is not saved.
