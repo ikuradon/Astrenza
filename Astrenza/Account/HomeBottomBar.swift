@@ -43,6 +43,7 @@ private struct RelayQuestionBanner: View {
   /// The next relay's question takes the place of an answered one: a second tap meant for the first must not answer it,
   /// nor reach the post behind the banner.
   @State private var takesTaps = false
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -50,9 +51,11 @@ private struct RelayQuestionBanner: View {
         .font(.callout)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("home.relayQuestion")
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 10) { answers }
+      // Not `ViewThatFits`: two buttons of one width cut the longer title off where both would just fit.
+      if dynamicTypeSize.isAccessibilitySize {
         VStack(spacing: 10) { answers }
+      } else {
+        HStack(spacing: 10) { answers }
       }
     }
     .bottomBannerStyle()

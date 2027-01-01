@@ -222,14 +222,17 @@ extension JapaneseUITests {
       XCTAssertEqual(question.label, "relay.example.comが、このアカウントでのログインを求めています")
       try check(app, at: "relay-question", look)
     }
+    // Side by side with this size 許可しない was cut to 許可…, beside 許可.
+    let (allow, deny) = (app.buttons["home.relayQuestion.allow"], app.buttons["home.relayQuestion.deny"])
+    XCTAssertEqual(allow.frame.minX, deny.frame.minX)
     // A question that has just come takes no tap.
     sleep(1)
-    app.buttons["home.relayQuestion.allow"].tap()
+    allow.tap()
     let next = app.descendants(matching: .any).matching(identifier: "home.relayQuestion")[
       "relay.example.orgが、このアカウントでのログインを求めています"]
     XCTAssertTrue(next.waitForExistence(timeout: 5))
     sleep(1)
-    app.buttons["home.relayQuestion.deny"].tap()
+    deny.tap()
     XCTAssertTrue(app.descendants(matching: .any)["home.relayQuestion"].waitForNonExistence(timeout: 5))
   }
 }
