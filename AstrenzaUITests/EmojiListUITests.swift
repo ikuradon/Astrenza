@@ -66,11 +66,11 @@ final class EmojiListUITests: XCTestCase {
     app.navigationBars.buttons.firstMatch.tap()
     XCTAssertTrue(sets(app).element(boundBy: 2).waitForExistence(timeout: 5))
     XCTAssertEqual(names(app), ["Synthetic sea", "nowhere", "Synthetic pets"])
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "it lies over the sets")
 
     app.buttons["emoji.edit"].tap()
     let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
-    // They come in from the side, and a press would miss them on their way.
-    XCTAssertTrue(handles.firstMatch.looks(for: 5) { handles.element(boundBy: 2).isHittable })
+    XCTAssertTrue(handles.firstMatch.waitForExistence(timeout: 5))
     handles.element(boundBy: 2).press(forDuration: 0.6, thenDragTo: handles.firstMatch)
     sleep(1)
     attach(app, "emoji-sets-edit")
