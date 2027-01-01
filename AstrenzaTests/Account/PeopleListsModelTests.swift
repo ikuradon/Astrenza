@@ -51,7 +51,6 @@ struct PeopleListsModelTests {
     await writer.lists.put(Self.person, on: list, true)
     #expect(writer.lists.problem == .listUnknown(silent: [silent]))
     #expect(await sync.published.isEmpty)
-    #expect(await writer.lists.delete(list) == false, "its timelines would go with it")
 
     await sync.setNewest(Self.address, .newest(Self.list([other], at: 1_700_000_000, title: "Good friends")))
     await writer.lists.put(Self.person, on: list, true)
@@ -95,14 +94,27 @@ struct PeopleListsModelTests {
     #expect(!writer.lists.isAsking && !writer.lists.isUnsure)
   }
 
-  /// The timelines of a deleted list go with it, whatever their conditions; the others stay.
-  @Test func aDeletedListTakesItsTimelinesAlong() {
+  /// The timelines of a deleted list go with it, whatever their conditions; the others stay. All stay while the list
+  /// could not be deleted.
+  @Test func aDeletedListTakesItsTimelinesAlong() async throws {
+    let stored = Self.list([Self.person], at: 1_600_000_000)
+    let writer = try await writer(holding: [stored])
+    let list = try #require(writer.lists.lists.first)
     let timelines = TimelinesModel(account: Self.signer.publicKey, store: backend.userTimelines)
     timelines.add(.own(.list(Self.address)))
     timelines.add(.own(.list(Self.address), HomeCondition(.media)))
     timelines.add(.own(.hashtag("nostr")))
     timelines.show(timelines.listed.first?.id)
-    timelines.deleteTimelines(of: Self.address)
+    let before = timelines.listed
+    await sync.setNewest(Self.address, .unknown(silent: [RelayURL("wss://silent.example.com")]))
+    #expect(await writer.lists.delete(list, with: timelines) == false)
+    #expect(await sync.published.isEmpty)
+    #expect(timelines.listed == before && timelines.shown != nil)
+
+    await sync.setNewest(Self.address, .newest(stored))
+    #expect(await writer.lists.delete(list, with: timelines))
+    let deletion = try #require(await sync.published.first)
+    #expect(deletion.kind == 5 && deletion.tags(named: "a").map(\.value) == [Self.address.description])
     #expect(timelines.listed.map(\.subject) == [.hashtag("nostr")] && timelines.shown == nil)
   }
 }

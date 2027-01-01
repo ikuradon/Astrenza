@@ -7,7 +7,7 @@ final class ListsUITests: XCTestCase {
   }
 
   /// Somebody goes on a list and on a new one from their profile's menu; the list shows them, and its timeline opens in
-  /// Home's place.
+  /// Home's place. Deleting the list asks first, and takes the timeline along.
   @MainActor
   func testAPersonGoesOnAListWhoseTimelineTakesHomesPlace() {
     let app = launch("account-writer")
@@ -60,6 +60,7 @@ final class ListsUITests: XCTestCase {
     XCTAssertTrue(post("Someone else's note 19", in: app).waitForExistence(timeout: 5))
     XCTAssertEqual(app.buttons["home.timeline"].value as? String, "Walkers")
     attach(app, "lists-timeline")
+    delete(walkers, in: app)
   }
 
   /// The newer name comes while the list is open: the field has that one, and offers no saving of the older.
@@ -77,6 +78,29 @@ final class ListsUITests: XCTestCase {
   }
 
   // MARK: Steps
+
+  /// The list whose timeline Home shows.
+  @MainActor
+  private func delete(_ list: XCUIElement, in app: XCUIApplication) {
+    openLists(app)
+    list.tap()
+    let delete = app.buttons["list.delete"]
+    for _ in 0..<8 where !(delete.exists && delete.isHittable) { app.swipeUp(velocity: .slow) }
+    delete.tap()
+    let confirm = app.buttons.matching(NSPredicate(format: "label == 'Delete list' AND identifier != 'list.delete'"))
+      .firstMatch
+    XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+    attach(app, "lists-delete")
+    confirm.tap()
+    XCTAssertTrue(app.navigationBars["Your lists"].waitForExistence(timeout: 5))
+    XCTAssertTrue(list.waitForNonExistence(timeout: 5))
+    back(app)
+    XCTAssertTrue(app.buttons["timelines.add"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.textFields["timelines.name"].waitForNonExistence(timeout: 5))
+    app.buttons["timelines.done"].tap()
+    XCTAssertTrue(app.buttons["timelines.done"].waitForNonExistence(timeout: 5))
+    XCTAssertEqual(app.buttons["home.timeline"].value as? String, "Home")
+  }
 
   @MainActor
   private func launch(_ fixture: String) -> XCUIApplication {

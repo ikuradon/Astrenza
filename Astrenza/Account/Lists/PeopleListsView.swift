@@ -147,11 +147,7 @@ private struct PeopleListView: View {
   }
 
   private func delete(_ list: PeopleList) {
-    Task {
-      guard await model.delete(list) else { return }
-      timelines.deleteTimelines(of: address)
-      dismiss()
-    }
+    Task { if await model.delete(list, with: timelines) { dismiss() } }
   }
 }
 
