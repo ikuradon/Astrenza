@@ -191,7 +191,7 @@ final class JapaneseUITests: XCTestCase {
     app.swipeUp()
     try check(app, at: "settings-below", look)
     let pages = [
-      "account", "signing", "ownRelays", "messageRelays", "reading", "mutes", "timelines", "mediaServer",
+      "account", "signing", "ownRelays", "messageRelays", "reading", "mutes", "timelines", "emoji", "mediaServer",
       "pictureServer", "zaps", "display", "tabs", "alerts", "appIcon", "writing", "storage", "dataUse", "advanced",
       "diagnostics", "about", "licences", "farSide", "farSide.loading", "farSide.pull", "farSide.heart",
       "farSideFound", "farSideStarts",

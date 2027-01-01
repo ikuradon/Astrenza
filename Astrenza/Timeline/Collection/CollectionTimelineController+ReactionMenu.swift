@@ -4,8 +4,8 @@ import TimelineSources
 import UIKit
 
 /// A long press on a chip under an opened post says who it was (docs/spec.md, "Post detail"): the first of them, each of
-/// which opens their profile, and the list of all. A menu, and not the list at once: only UIKit's own keeps the finger that
-/// lifts from being a tap on the chip, which would react.
+/// which opens their profile, and the list of all, and for a custom emoji leads to the set it is from. A menu, and not the
+/// list at once: only UIKit's own keeps the finger that lifts from being a tap on the chip, which would react.
 extension CollectionTimelineController {
   func reactionMenu(at point: CGPoint, of indexPath: IndexPath, in list: UICollectionView)
     -> UIContextMenuConfiguration?
@@ -25,10 +25,19 @@ extension CollectionTimelineController {
       title: String(localized: "Show all \(count)", comment: "Opens the list of the people who did it"),
       image: UIImage(systemName: "person.2")
     ) { _ in rows.perform(.conversation(.showPeople(part))) }
+    let set = rows.emojiSet(of: part).map { address, maker in
+      UIAction(
+        title: String(
+          localized: "Emoji set of \(NotSentSection.line(maker?.name ?? HomeKeyLabel.short(address.pubkey)))"),
+        image: UIImage(systemName: "face.smiling")
+      ) { _ in rows.perform(.conversation(.showEmojiSet(address))) }
+    }
     return UIContextMenuConfiguration(
       identifier: PartOfRow(frame: chip.convert(chip.bounds, to: cell)),
       actionProvider: { _ in
-        UIMenu(title: Self.title(part), children: names + [UIMenu(options: .displayInline, children: [all])])
+        UIMenu(
+          title: Self.title(part),
+          children: names + [UIMenu(options: .displayInline, children: [all, set].compactMap(\.self))])
       })
   }
 

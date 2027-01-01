@@ -157,6 +157,26 @@ final class PostReactionsUITests: XCTestCase {
     attach(app, "reactions-menu-one")
   }
 
+  /// A custom emoji leads to the set it is from, which this account does not have yet.
+  @MainActor
+  func testACustomEmojiLeadsToItsSet() {
+    let app = open()
+    chip(app, "1 person reacted with synthetic_cat").press(forDuration: 1.2)
+    let entry = app.buttons["Emoji set of Example Person 142"]
+    XCTAssertTrue(entry.waitForExistence(timeout: 5), "no way to the set")
+    sleep(1)
+    attach(app, "reactions-menu-set")
+    entry.tap()
+    let add = app.buttons["emojiSet.add"]
+    XCTAssertTrue(add.waitForExistence(timeout: 5))
+    sleep(1)
+    attach(app, "reactions-set")
+    add.tap()
+    XCTAssertTrue(app.buttons["emojiSet.remove"].waitForExistence(timeout: 5))
+    app.buttons["emojiSet.close"].tap()
+    XCTAssertTrue(chip(app, "1 person reacted with synthetic_cat").waitForExistence(timeout: 5), "the press reacted")
+  }
+
   /// A read-only account sees them and is told what is missing.
   @MainActor
   func testTheReactionsInTheDarkAndWithLargeText() {

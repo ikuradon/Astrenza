@@ -77,14 +77,7 @@ struct PersonCard: View {
             .background(Color(.secondarySystemGroupedBackground), in: .circle)
             .padding(.leading, -Self.ring)
           Spacer(minLength: 8)
-          if reading.value?.followsAccount == true {
-            Text("Follows you")
-              .font(.caption)
-              .foregroundStyle(.secondary)
-              .padding(.horizontal, 8)
-              .padding(.vertical, 3)
-              .background(Color(.tertiarySystemFill), in: .capsule)
-          }
+          if header?.followsReader == true { FollowsYouMark() }
         }
         .padding(.top, -side / 2)
         HomePersonLines(
@@ -99,8 +92,8 @@ struct PersonCard: View {
     .background(Color(.secondarySystemGroupedBackground))
     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .task { reading.begin() }
-    .task(id: header?.aboutEmoji) {
-      let emoji = (header?.aboutEmoji ?? [:]).values.filter(HomeTimelineSource.isLoadable)
+    .task(id: header?.bio.emoji) {
+      let emoji = (header?.bio.emoji ?? [:]).values.filter(HomeTimelineSource.isLoadable)
       pictures.load(emoji, as: .emoji, by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
     }
     .accessibilityElement(children: .combine)
@@ -108,11 +101,12 @@ struct PersonCard: View {
   }
 
   @ViewBuilder private var biography: some View {
-    let about = header.map { $0.about.trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
-    if keepsRoom || !about.isEmpty {
-      HomeRichText.text(
-        HomeEmojiText.runs(about, emoji: header?.aboutEmoji ?? [:]), style: .subheadline, size: dynamicTypeSize
-      ) { pictures.loaded[$0] ?? ResolverDisplay.shared.image($0, .emoji) }
+    let bio = header?.bio ?? ProfileBio()
+    if keepsRoom || bio.text.contains(where: { !$0.isWhitespace }) {
+      // Its links have their colour and open nothing: the whole card is the preview of a menu.
+      HomeRichText.text(bio.runs, names: bio.names, style: .subheadline, size: dynamicTypeSize) {
+        pictures.loaded[$0] ?? ResolverDisplay.shared.image($0, .emoji)
+      }
       .font(.subheadline)
       .lineLimit(Self.bioLines, reservesSpace: keepsRoom)
     }
@@ -222,13 +216,15 @@ struct PostGlanceCard: View {
 extension AccountWriter {
   /// What the store has of a person, and of what people did with a post.
   func glance(at person: PublicKey) -> CardReading<PersonGlance> {
-    CardReading { [self, account] in await read { try PersonGlance(of: person, for: account, in: $0) } }
+    CardReading { [self, account, petnames = petnames.names] in
+      await read { try PersonGlance(of: person, for: account, in: $0, petnames: petnames) }
+    }
   }
 
   func glance(_ subject: PostGlance.Subject, of post: EventID) -> CardReading<PostGlance> {
-    CardReading { [self, rules = mutes.rules] in
+    CardReading { [self, rules = mutes.rules, petnames = petnames.names] in
       await read { store in
-        try PostGlance(subject, of: post, in: store, mutes: rules) { HomeKeyLabel.short($0) }
+        try PostGlance(subject, of: post, in: store, mutes: rules, petnames: petnames) { HomeKeyLabel.short($0) }
       }
     }
   }

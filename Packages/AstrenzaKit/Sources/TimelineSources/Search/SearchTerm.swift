@@ -48,6 +48,12 @@ public enum SearchTerm: Hashable, Sendable {
     }
   }
 
+  /// The text in the field of a search that stays in one list: it names nothing there, all of it is words.
+  public init(wordsOf text: String) {
+    let term = Self(text)
+    self = term == .privateKey ? term : SearchWords(text).map(Self.words) ?? .empty
+  }
+
   /// The address of a list, of a live stream or of anything else no screen shows. It is no word anybody wrote.
   private static func isAddress(_ text: String) -> Bool {
     let code = text.lowercased()
@@ -73,9 +79,11 @@ public enum SearchTerm: Hashable, Sendable {
   }
 
   /// What a relay may be asked for when `text` is in the field; `nil` when it stays on this device: it is no words, or
-  /// could be a key, or is an address.
-  public static func askable(_ text: String) -> String? {
-    guard case .words(let words) = SearchTerm(text), !couldBeKey(text), !isAddress(words.text) else { return nil }
+  /// could be a key, or is an address. `inList`: all of it is words (`init(wordsOf:)`).
+  public static func askable(_ text: String, inList: Bool = false) -> String? {
+    guard case .words(let words) = inList ? SearchTerm(wordsOf: text) : SearchTerm(text), !couldBeKey(text),
+      !isAddress(words.text)
+    else { return nil }
     return words.text
   }
 

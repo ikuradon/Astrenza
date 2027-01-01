@@ -8,8 +8,9 @@ import TimelineRows
 /// timeline rule holds unchanged; what differs:
 /// - the header and the end row apply with the first tick; the header's resolves (its kind 0 and kind 3, its address's
 ///   check, its pictures) and the end row's states are content-only;
-/// - the bio's "more" and "less" are the header's one height change, declared and measured in the batch that applies
-///   it (`heightChanges[header] = nil`), never during a momentum;
+/// - the bio's "more" and "less" change the header's height, declared and measured in the batch that applies
+///   it (`heightChanges[header] = nil`), never during a momentum; so is the line more it has for somebody the user gave a
+///   name (`setPetnames(_:)`);
 /// - a post newer than every shown post lands between the header and the first post, a boundary between two shown
 ///   rows, so it is a late insert (R11) instead of a top insert (the bounded rule), and nothing counts as new or unread
 ///   (the screen's);
@@ -131,7 +132,7 @@ extension HomeTimelineSource {
     switch action {
     case .expandBio(let open): profile?.actions?(.expandBio(open))
     case .showTab(let tab): profile?.actions?(.showTab(tab))
-    case .showPins: profile?.actions?(.showPins)
+    case .showPage(let page): profile?.actions?(.showPage(page))
     case .showPeople(let post, let part): profile?.actions?(.showPeople(post, part))
     case .load, .revealPost, .revealQuote, .hide, .conversation: break
     }
@@ -225,9 +226,10 @@ extension HomeTimelineSource {
       profile = state
     }
     work.profileInsert = !state.shown
-    work.headerChanged = state.headerChanged
+    let isHeld = growthHold?.holdsStructure() ?? false
+    work.headerChanged = state.headerChanged && !(isHeld && state.row.map(resizesHeader) == true)
     work.endChanged = state.endChanged
-    if let change = state.bioRequest, mutant == .bioIgnoresHold || !(growthHold?.holdsStructure() ?? false) {
+    if let change = state.bioRequest, mutant == .bioIgnoresHold || !isHeld {
       work.bioChange = change
     }
   }
@@ -249,16 +251,11 @@ extension HomeTimelineSource {
       state.headerChanged = false
       state.endChanged = false
     }
-    if let change = work.bioChange, var row = state.row {
-      let open = change == .open
-      row.header.expanded = open
-      row.openedBio = open ? ProfileBio(text: row.header.about, emoji: row.header.aboutEmoji) : nil
-      state.row = row
-      state.bioRequest = nil
-      state.headerChanged = true
-      if mutant != .bioUndeclared { builder.heightChanges.updateValue(nil, forKey: ProfileListState.headerRowID) }
-    }
-    if state.headerChanged, let row = state.row, let model = modelsByID[ProfileListState.headerRowID] {
+    applyBio(work, &state, &builder)
+    if state.headerChanged, work.headerChanged || work.bioChange != nil, let row = state.row,
+      let model = modelsByID[ProfileListState.headerRowID]
+    {
+      if resizesHeader(row) { builder.heightChanges.updateValue(nil, forKey: ProfileListState.headerRowID) }
       model.resolve(.profileHeader(row))
       if mutant == .headerGrows { model.update { $0.extraHeight += 40 } }
       builder.updated.insert(ProfileListState.headerRowID)
@@ -271,6 +268,24 @@ extension HomeTimelineSource {
       state.endChanged = false
     }
     profile = state
+  }
+
+  private func applyBio(_ work: HomeTickWork, _ state: inout ProfileListState, _ builder: inout HomeBatchBuilder) {
+    guard let change = work.bioChange, var row = state.row else { return }
+    let open = change == .open
+    row.header.expanded = open
+    row.openedBio = open ? row.header.bio : nil
+    state.row = row
+    state.bioRequest = nil
+    state.headerChanged = true
+    if mutant != .bioUndeclared { builder.heightChanges.updateValue(nil, forKey: ProfileListState.headerRowID) }
+  }
+
+  /// Whether `row` has another height than the header shown, apart from its bio: the user gave the person a name or took it
+  /// back.
+  private func resizesHeader(_ row: ProfileHeaderRow) -> Bool {
+    guard case .profileHeader(let shown) = modelsByID[ProfileListState.headerRowID]?.content else { return false }
+    return shown.header.hasPetname != row.header.hasPetname
   }
 
   /// The header's jobs, when its row is in the resolvers' window: on screen (`visible`) or within a few screens.

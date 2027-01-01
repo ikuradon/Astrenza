@@ -40,8 +40,13 @@ final class AccountWriter {
   /// profile shows at once.
   @ObservationIgnored var changingPin: EventID?
   @ObservationIgnored var writtenPins: EventID?
+  /// The taps on bookmarks to carry out, and whether that is under way.
+  @ObservationIgnored var bookmarkTaps: [BookmarkTap] = []
+  @ObservationIgnored var isBookmarking = false
   /// The editor of the account's profile is open.
   var isEditingProfile = false
+  /// Whom the sheet is open for that gives somebody a name.
+  var naming: NamedPerson?
   /// What the zap sheet is open for.
   var zapping: ZapSubject?
   /// The model of the sheet that is open, until it has closed.
@@ -49,6 +54,8 @@ final class AccountWriter {
   /// The sheet with who reacted to a post, and the one with the emoji to react with.
   var reacting: ReactionSheet? { didSet { if reacting != nil { isReactionSheetOpen = true } } }
   var choosingEmoji: EmojiRequest? { didSet { if choosingEmoji != nil { isReactionSheetOpen = true } } }
+  /// The set of custom emoji that is open over the tabs.
+  var showingEmojiSet: EmojiSetAddress?
   /// Until it has closed.
   @ObservationIgnored private var isReactionSheetOpen = false
   /// Opens a list of a post; nil where nothing shows one (`AccountTabsModel`).
@@ -70,12 +77,15 @@ final class AccountWriter {
   @ObservationIgnored let deliveries = PostDeliveries()
   /// What the account mutes. Not written anywhere but on this device, so a read-only account mutes too.
   @ObservationIgnored let mutes: MuteModel
+  /// The names it gave people, on this device alone: a read-only account gives some too.
+  @ObservationIgnored let petnames: PetnamesModel
   /// The account's remote signer, when it has one.
   @ObservationIgnored let remote: RemoteSignerModel
   /// The account's wallet, and the payments it was asked for.
   @ObservationIgnored let wallet: WalletModel
   /// The account's custom emoji.
   @ObservationIgnored private(set) lazy var emoji = AccountEmoji(writer: self)
+  @ObservationIgnored private(set) lazy var emojiList = EmojiListModel(writer: self)
   /// The account's lists of people.
   @ObservationIgnored private(set) lazy var lists = PeopleListsModel(writer: self)
   @ObservationIgnored let backend: any AccountBackend
@@ -115,6 +125,7 @@ final class AccountWriter {
     let remote = RemoteSignerModel(account: account, backend: backend)
     self.remote = remote
     wallet = WalletModel(account: account, backend: backend)
+    petnames = PetnamesModel(of: account, backend: backend)
     mutes = MuteModel(
       account: account, source: AccountMutes(account: account, backend: backend, remote: remote), now: now)
     wallet.tells = { [weak self] payment, end in Task { await self?.zapEnded(payment, end) } }
@@ -236,7 +247,8 @@ final class AccountWriter {
   func tell(_ new: WriteProblem) {
     let isSheetOpen =
       composing != nil || sharing != nil || zapping != nil || zapSheet != nil || isReactionSheetOpen || isEditingProfile
-      || showingRelays != nil || showingEvent != nil || lists.choosing != nil
+      || showingRelays != nil || showingEvent != nil || lists.choosing != nil || naming != nil
+      || showingEmojiSet != nil
     if isSheetOpen { laterProblem = new } else { problem = new }
   }
 

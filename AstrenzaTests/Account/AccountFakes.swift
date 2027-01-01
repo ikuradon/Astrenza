@@ -54,6 +54,7 @@ actor FakeSync: AccountSync {
     if let publishFailure, takenBeforeFailure == 0 { throw publishFailure }
     takenBeforeFailure = max(0, takenBeforeFailure - 1)
     published.append(event)
+    isNewest(event)
   }
 
   /// `count`: how many are still taken before that.
@@ -67,9 +68,8 @@ actor FakeSync: AccountSync {
   var broadcasts: [[RelayURL]] = []
   var broadcastRefusal: PublishError?
 
-  /// What the relays say the account's newest profile, follow list and relay list are.
+  /// What the relays say the newest of the account's records is, and of its lists of people.
   var newestRecords: [AccountRecord: NewestRecord] = [:]
-  /// And its lists of people.
   var newestLists: [EventCoordinate: NewestRecord] = [:]
   var listQuestions = 0
 
@@ -165,8 +165,8 @@ actor FakeSync: AccountSync {
 
   /// What the next queries of posts (kind 1 asked) and of anything else (a profile's lists) answer, in order; none
   /// left: complete, nothing stored, the coverage unchanged.
-  var postAnswers: [QueryAnswer] = []
-  var otherAnswers: [QueryAnswer] = []
+  var (postAnswers, otherAnswers): ([QueryAnswer], [QueryAnswer]) = ([], [])
+  var relayHints: [PublicKey: RelayURL] = [:]
   /// What the relays asked find for a search, one after another.
   var searchFinds: [[Event]] = []
   /// What a relay holds: a posts query by tags brings what matches it of these, instead of the next answer.
@@ -235,7 +235,7 @@ actor FakeSync: AccountSync {
       store(answer.events)
     }
     if let coverage = answer.coverage { covered = coverage }
-    continuation.yield(.ended(answer.end))
+    report(answer, to: continuation)
   }
 
   func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) async -> [ClosedRange<Int64>] {

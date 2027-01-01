@@ -12,6 +12,8 @@ import TimelineSources
 /// The Search tab (docs/spec.md, "Search and hashtags"). What is typed is looked for on this device alone: people, then
 /// posts. Relays get the words when the reader asks for it, and a private key goes nowhere: it is taken out of the field
 /// as soon as it can be told. `run()` lives with the tabs, so the results stay while another tab shows.
+///
+/// A search in one list (`list`) is the same on a screen of its own: posts alone, and of that list.
 @MainActor @Observable
 final class SearchModel {
   /// What a text or a row opens on the tab's own stack.
@@ -43,6 +45,8 @@ final class SearchModel {
   /// still have the key in it.
   var keysTaken = 0
   let source: SearchSource
+  /// The list it stays in; `nil`: the Search tab.
+  let list: SearchedList?
   /// The account's sync runs, so relays can be asked.
   private(set) var isReady = false
   /// This device's store is read for the words, and more may show.
@@ -62,6 +66,8 @@ final class SearchModel {
   var below: TimelineCursor?
   /// The account's search list (kind 10007).
   private(set) var searchList: Event?
+  /// Where the person whose posts are searched writes.
+  private(set) var personsRelays: [RelayURL] = []
   @ObservationIgnored let session: AccountSession
   /// How long the typing rests before the store is read.
   @ObservationIgnored private let pause: Duration
@@ -87,20 +93,20 @@ final class SearchModel {
   /// What the domain of an address, or the relays, are asked now.
   @ObservationIgnored var question: Task<Void, Never>?
 
-  init(session: AccountSession, pause: Duration = .milliseconds(200)) {
-    self.session = session
-    self.pause = pause
+  init(session: AccountSession, in list: SearchedList? = nil, pause: Duration = .milliseconds(200)) {
+    (self.session, self.list, self.pause) = (session, list, pause)
     pulls = ListPulls(session.pullHost)
     source = SearchSource(links: session.links, mutes: session.mutes.rules) {
       ResolverDisplay.shared.image($0, $1) != nil
     }
     source.opensWarnings = { AppPreferences.shared.opensWarnings }
+    session.writer.petnames.follow(source)
   }
 
   // MARK: The field
 
   private func typed() {
-    let next = SearchTerm(text)
+    let next = list == nil ? SearchTerm(text) : SearchTerm(wordsOf: text)
     guard next != .privateKey else {
       text = ""
       keysTaken += 1
@@ -179,8 +185,9 @@ final class SearchModel {
     }
     let rules = session.mutes.rules
     source.setMutes(rules)
-    let feed = SearchFeed(store: inputs.store, mutes: rules)
+    let feed = SearchFeed(store: inputs.store, mutes: rules, scope: list?.scope)
     searchList = try? await feed.searchList(of: session.account)
+    personsRelays = (try? await feed.personsRelays()) ?? []
     let first = await HomeTimelineModel.firstState(inputs.sync)
     guard !Task.isCancelled else { return }
     (self.feed, sync, isReady, problem) = (feed, inputs.sync, true, nil)
@@ -254,7 +261,7 @@ final class SearchModel {
   /// whose posts were drawn. The others' are asked for once a run, when the tab shows, one piece after another, so the
   /// lookups of the rows on screen wait for one request at most. What comes shows as every batch does.
   private func lookUpFollows() async {
-    guard isOnScreen, !asksForFollows, let sync, let feed else { return }
+    guard list == nil, isOnScreen, !asksForFollows, let sync, let feed else { return }
     asksForFollows = true
     guard await Self.isLive(sync), let missing = try? await feed.unnamed(among: await sync.homeAuthors() ?? []) else {
       return

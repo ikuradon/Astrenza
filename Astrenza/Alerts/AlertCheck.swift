@@ -146,7 +146,7 @@ final class AlertCheck {
       of: account, folding: backend.settings(for: account).spamFolding, in: store)
     let question = NewsQuestion(
       book: book, seen: seen, now: now(), follows: await AccountSession.follows(of: account, in: store),
-      spam: spam)
+      spam: spam, petnames: await backend.petnames(of: account))
     return (try? await feed.news(question)) ?? []
   }
 

@@ -20,7 +20,8 @@ Every change that moves rows goes through the container's batches. The rules (de
   custom emoji is a fixed-size image, loaded or not, so it never rewraps the text, and a picture loading never resizes
   a box except as a declared layout change. Today the names of the people a text mentions (`HomeRowLayout.mentions`:
   text, not a fixed-size image as in the synthetic rows, which could not be a link; the short key stands in until the
-  profile is stored, and a newer profile's name waits for the next list), the link card (its page's preview, then its picture's size) and a single picture without `imeta
+  profile is stored, and a newer profile's name waits for the next list, but a name the user gives somebody shows at
+  once), the link card (its page's preview, then its picture's size) and a single picture without `imeta
   dim` (the first size learned of it: from the user's preview server ahead, else from the picture once loaded; kept with
   the account, never read from the picture cache) size to what resolves; a picture with `dim`, a video and a grid keep
   the size the event gives at the first measure, media under a

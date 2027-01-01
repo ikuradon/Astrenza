@@ -115,8 +115,11 @@ private struct ShownAccountSections: View {
     } footer: {
       Text("Only for this account, and only on this device.")
     }
-    // Not with those above: the account's lists are on that page too, and they are public.
-    Section { SettingsLink(.timelines, "Timelines", systemImage: "rectangle.stack") }
+    // Not with those above: the account's lists are on that page too, and they are public, as its emoji are.
+    Section {
+      SettingsLink(.timelines, "Timelines", systemImage: "rectangle.stack")
+      SettingsLink(.emoji, "Custom emoji", systemImage: "face.smiling")
+    }
     Section {
       MediaServerLink(model: model.session.mediaServer)
       if writer.canWrite {

@@ -25,7 +25,7 @@ struct PostMenu {
   /// The menu button's. What stands on a button of its own is not in it.
   var more: [[PostMenuItem]] {
     filled([
-      [hide], [relays], [translate], [copyAddress, browser], PostList.allCases.map(view) + [details],
+      [hide], [relays], [translate, bookmark], [copyAddress, browser], PostList.allCases.map(view) + [details],
       isOwn ? [pin, delete] : mutes, [event],
     ])
   }
@@ -34,7 +34,7 @@ struct PostMenu {
   var whole: [[PostMenuItem]] {
     filled([
       [reply, repost, quote, react, chooseEmoji, zap], links, [hide], [relays],
-      [translate, copyText, copyAddress, share, browser], PostList.allCases.map(view),
+      [translate, bookmark, copyText, copyAddress, share, browser], PostList.allCases.map(view),
       isOwn ? [pin, delete] : mutes, [event],
     ])
   }
@@ -64,7 +64,7 @@ struct PostMenu {
     case .repost:
       filled([[view(.quotes), view(.reposts)], otherAccounts.map(repost(from:)), [quote, repost]])
     case .react:
-      filled([[view(.reactions)], otherAccounts.map(react(from:)), [react, chooseEmoji]])
+      filled([[view(.reactions)], otherAccounts.map(react(from:)), [react, chooseEmoji, bookmark]])
     case .zap: zap == nil ? [] : filled([[view(.zaps)], ZapModel.amounts.map(zapping)])
     case .share: filled([[copyAddress, copyText, browser]])
     case .more: more
@@ -196,6 +196,16 @@ struct PostMenu {
     }
   }
 
+  /// For everybody to see, as other apps have them. Not one that no relay has yet.
+  private var bookmark: PostMenuItem? {
+    guard writer.unsent[id] == nil else { return nil }
+    let isSet = writer.isBookmarked(post)
+    return PostMenuItem(
+      title: isSet ? String(localized: "Remove bookmark") : String(localized: "Bookmark"),
+      symbol: isSet ? "bookmark.slash" : "bookmark"
+    ) { Task { await writer.setBookmarked(post, !isSet) } }
+  }
+
   private var copyText: PostMenuItem {
     PostMenuItem(title: String(localized: "Copy text"), symbol: "doc.on.doc") {
       Task { if let text = await writer.text(about: id) { UIPasteboard.general.string = text } }
@@ -307,7 +317,9 @@ struct PostMenuButtons: View {
   var body: some View {
     MenuItems {
       guard let writer, let drawn = post.drawn else { return [] }
-      return PostMenu(post: drawn, row: post.id, writer: writer, open: actions.openNote, perform: actions.perform).alone
+      return PostMenu(
+        post: drawn, row: post.id, writer: writer, open: { actions.openNote($0) }, perform: actions.perform
+      ).alone
     }
   }
 }

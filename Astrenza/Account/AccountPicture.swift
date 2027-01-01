@@ -1,5 +1,7 @@
+import AstrenzaCore
 import HTTPFetch
 import HomeTimeline
+import MediaServerCore
 import NostrKit
 import Observation
 import ResolverCore
@@ -24,26 +26,57 @@ final class AccountPictures {
   private(set) var ready = 0
   /// Accounts added while the app runs: their profile may still be on its way.
   @ObservationIgnored private var added: Set<PublicKey> = []
-  @ObservationIgnored private var loading: Set<String> = []
+  @ObservationIgnored private(set) var loading: Set<String> = []
+  /// What did not come, and where it was asked for. As in every list it is asked for there again after a while, or never
+  /// when it cannot come (`ResolveScheduler`): the rows of a list ask each time they come up.
+  private struct Missed {
+    let sources: [PictureLoading.Source]
+    /// Nil: never.
+    let until: ContinuousClock.Instant?
+  }
+
+  @ObservationIgnored private var missed: [String: Missed] = [:]
   /// The addresses in `loaded`, the first that came first.
   @ObservationIgnored private var order: [String] = []
   @ObservationIgnored private let most: Int
+  /// Nil: the app's.
+  @ObservationIgnored private let images: ImageCache?
+  @ObservationIgnored private let now: () -> ContinuousClock.Instant
 
   /// `most`: for a long list whose rows ask for their pictures each time they come up. The first that came go then.
-  init(atMost most: Int = .max) { self.most = most }
+  init(
+    atMost most: Int = .max, from images: ImageCache? = nil,
+    now: @escaping () -> ContinuousClock.Instant = { .now }
+  ) {
+    (self.most, self.images, self.now) = (most, images, now)
+  }
 
   /// Each on its own: a host that does not answer holds no other picture back. `route`: the one of the account whose
   /// screen shows them, or whose they are.
   func load(_ urls: [String], as use: ImageUse = .avatar, by route: PictureRoute?, mayDownload: Bool) {
-    let images = ResolverDisplay.shared.images ?? .app
-    for url in urls where loaded[url] == nil && loading.insert(url).inserted {
+    let images = images ?? ResolverDisplay.shared.images ?? .app
+    let sources = mayDownload ? route?.status.loading.byItself ?? [.site] : []
+    for url in urls where loaded[url] == nil && !waits(url, for: sources) && loading.insert(url).inserted {
       Task {
-        if await images.loadOutcome(url, use, by: route, mayDownload: mayDownload) == .ready {
+        switch await images.loadOutcome(url, use, by: route, mayDownload: mayDownload) {
+        case .ready:
+          missed[url] = nil
           keep(images.image(url, use), for: url)
+        case .failed: missed[url] = Missed(sources: sources, until: now() + Self.retryAfterFailure)
+        case .refused: missed[url] = Missed(sources: sources, until: nil)
+        case .notCached: break
         }
         loading.remove(url)
       }
     }
+  }
+
+  private static let retryAfterFailure = Duration.milliseconds(
+    ResolveScheduler.Config().retryAfterFailure.milliseconds)
+
+  private func waits(_ url: String, for sources: [PictureLoading.Source]) -> Bool {
+    guard let last = missed[url], last.sources == sources else { return false }
+    return last.until.map { now() < $0 } ?? true
   }
 
   private func keep(_ picture: DecodedImage?, for url: String) {

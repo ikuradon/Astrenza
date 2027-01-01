@@ -84,15 +84,19 @@ struct NewListField: View {
 extension View {
   /// Why a change was not written, and what the signer wants, over the bottom of a screen with lists.
   func saysWhatListsNeed(_ model: PeopleListsModel) -> some View {
+    saysProblem(model.problem, as: "lists.problem").modifier(SignerInset(remote: model.remote))
+  }
+
+  /// Why a change was not written, over the bottom of the screen it was made on.
+  func saysProblem(_ problem: WriteProblem?, as identifier: String) -> some View {
     safeAreaInset(edge: .bottom) {
-      if let problem = model.problem {
+      if let problem {
         BottomBanner(problem.message, systemImage: "exclamationmark.triangle")
           .padding(.horizontal, 12)
           .padding(.bottom, 8)
-          .accessibilityIdentifier("lists.problem")
+          .accessibilityIdentifier(identifier)
       }
     }
-    .modifier(SignerInset(remote: model.remote))
   }
 }
 

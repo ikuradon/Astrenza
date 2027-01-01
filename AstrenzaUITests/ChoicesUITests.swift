@@ -133,7 +133,7 @@ final class ChoicesUITests: XCTestCase {
     app.closeSettings()
 
     row(app, note).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1)
-    XCTAssertTrue(entry.waitForExistence(timeout: 5))
+    app.reachInMenu("Show event")
     attach(app, "event-menu")
     entry.tap()
     XCTAssertTrue(json(app).contains(#""kind": 1,"#) && json(app).contains(note), json(app))
@@ -142,7 +142,7 @@ final class ChoicesUITests: XCTestCase {
 
     row(app, note).buttons["row.name"].tap()
     app.buttons["profile.menu"].tap()
-    XCTAssertTrue(entry.waitForExistence(timeout: 5))
+    app.reachInMenu("Show event")
     entry.tap()
     XCTAssertTrue(json(app).contains(#""kind": 0,"#), json(app))
     attach(app, "event-person")

@@ -37,7 +37,7 @@ struct HomePostText: View {
       // The opened post: there is nothing to open but its links.
       shown
         .frame(maxWidth: .infinity, alignment: .leading)
-        .environment(\.openURL, OpenURLAction(handler: open))
+        .environment(\.openURL, actions.opensLinks)
     } else {
       opening
     }
@@ -54,11 +54,11 @@ struct HomePostText: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .environment(\.openURL, OpenURLAction(handler: open))
+    .environment(\.openURL, actions.opensLinks)
     // VoiceOver reads the text as one button, so its links are actions of that button.
     .accessibilityActions {
       ForEach(Array(links.enumerated()), id: \.offset) { _, link in
-        Button("Open \(link.label)") { follow(link.target) }
+        Button("Open \(link.label)") { actions.follow(link.target) }
       }
     }
   }
@@ -115,18 +115,24 @@ struct HomePostText: View {
     .font(font)
   }
 
-  private func open(_ url: URL) -> OpenURLAction.Result {
-    guard let link = HomeTextLink(url) else { return .discarded }
-    follow(link)
-    return .handled
-  }
+}
 
-  private func follow(_ link: HomeTextLink) {
+extension TimelineRowActions {
+  @MainActor func follow(_ link: HomeTextLink) {
     switch link {
     case .web(let page): WebLinks.open(page)
-    case .author(let key): actions.openAuthor(key)
-    case .note(let id): actions.openNote(.id(id))
-    case .hashtag(let hashtag): actions.openHashtag(hashtag)
+    case .author(let key): openAuthor(key)
+    case .note(let post, let hints): openNote(post, hints: hints)
+    case .hashtag(let hashtag): openHashtag(hashtag)
+    }
+  }
+
+  /// For a text of `HomeRichText`. An address that is none of `HomeTextLink` opens nothing.
+  @MainActor var opensLinks: OpenURLAction {
+    OpenURLAction { url in
+      guard let link = HomeTextLink(url) else { return .discarded }
+      follow(link)
+      return .handled
     }
   }
 }

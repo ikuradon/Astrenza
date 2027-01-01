@@ -73,10 +73,12 @@ final class PostDetailModel {
       ResolverDisplay.shared.image($0, $1) != nil
     }
     source.opensWarnings = { AppPreferences.shared.opensWarnings }
+    session.writer.petnames.follow(source)
     rows = PostThreadRows(source, host: .display(pulls: session.pullHost))
     rows.refreshAction = { [weak self] pull in await self?.refresh(until: pull) ?? false }
     rows.askAgain = { [weak self] in self?.askAgain() }
     rows.openReactions = { [weak self] in self?.openReactions(at: $0) }
+    rows.openEmojiSet = { [weak session] in session?.writer.showingEmojiSet = EmojiSetAddress(set: $0) }
   }
 
   convenience init(session: AccountSession, post: EventID, people: PostPeopleStart? = nil) {

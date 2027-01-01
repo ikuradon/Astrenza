@@ -45,7 +45,8 @@ public enum AlertText: Hashable, Sendable {
       case .emoji(let shortcode, _): ":\(shortcode):"
       case .link(let label, _): label
       case .mention(let person): "@\(name(person))"
-      case .note(let id): Self.short(.note(id))
+      case .note(.id(let id), _): Self.short(.note(id))
+      case .note(.address(let address), _): Self.short(.naddr(AddressPointer(coordinate: address)))
       }
     }
     self.init(words.joined())

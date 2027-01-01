@@ -96,6 +96,40 @@ struct ComposerPeopleTests {
     #expect(sent.map(Set.init) == [[own, ann, ben], [own, ben]])
   }
 
+  /// The name the user gave somebody finds them and stands in the line and over the answer. What is written and sent
+  /// holds the one everybody knows.
+  @Test func theNameTheUserGaveSomebodyIsNeverWritten() async throws {
+    let (writer, ann) = (try await writer(), Self.ann.publicKey)
+    await writer.petnames.load()
+    #expect(writer.petnames.give("Captain", to: ann))
+    let model = await open(.reply(to: Self.post.id), writer)
+    await model.readSurroundings()
+    #expect(model.name(of: ann) == "Captain")
+    guard case .post(let answered) = model.subject else {
+      Issue.record("the post is not shown")
+      return
+    }
+    #expect(answered.profile?.name == "Captain")
+    model.text = "thanks @cap"
+    let question = ComposerSuggestions.Question(model.word)
+    await model.author.suggestions.look(for: question)
+    guard case .people(let found)? = model.author.suggestions.found(for: question), let first = found.first else {
+      Issue.record("nobody is found by the name")
+      return
+    }
+    #expect(first.profile.name == "Captain")
+    model.pick(first)
+    #expect(model.text == "thanks @Ann " && model.draft.mentions.map(\.name) == ["Ann"])
+    await model.post()
+    let sent = try #require(await composer.sync.published.first)
+    #expect(Self.told(sent) == [ann.hex, Self.ben.publicKey.hex] && !sent.rawJSONString.contains("Captain"))
+
+    let card = PersonMenu.card(of: PressedPerson(key: ann, profile: first.profile), writer: writer) { _ in }
+    let mention = try #require(card.joined().first { $0.symbol == "at" })
+    mention.perform()
+    #expect(writer.composing?.person == ComposedPerson(key: ann, name: "Ann"))
+  }
+
   /// The line comes in the middle of a conversion: what is marked stays marked, and the line of the cursor where it is.
   @Test func theLineComesWithoutMovingWhatIsWritten() async throws {
     let model = ComposerModel(writer: try await writer(), place: .newPost)

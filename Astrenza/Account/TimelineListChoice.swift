@@ -44,14 +44,18 @@ struct TimelineListChoice: View {
     guard case .naddr(let pointer)? = NostrURI.entity(typed: text), PeopleList.isList(pointer.coordinate) else {
       return nil
     }
+    return .list(pointer.coordinate, hints: hints(of: pointer))
+  }
+
+  nonisolated static func hints(of pointer: AddressPointer) -> [RelayURL] {
     var hints: [RelayURL] = []
     for relay in pointer.relays.compactMap(RelayURL.init(normalizing:)).compactMap(PostFilter.usable)
     where hints.count < hintLimit && !hints.contains(relay) {
       hints.append(relay)
     }
-    return .list(pointer.coordinate, hints: hints)
+    return hints
   }
 
   /// Anybody can write any number of them into an address.
-  private static let hintLimit = 3
+  private nonisolated static let hintLimit = 3
 }

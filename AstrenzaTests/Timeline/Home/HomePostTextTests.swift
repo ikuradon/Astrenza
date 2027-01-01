@@ -59,7 +59,12 @@ struct HomePostTextTests {
     let web = try #require(URL(string: "HTTPS://example.com/page"))
     #expect(HomeTextLink(web) == .web(web))
     #expect(HomeTextLink.url(of: .mention(Self.friend)).flatMap(HomeTextLink.init) == .author(Self.friend))
-    #expect(HomeTextLink.url(of: .note(id)).flatMap(HomeTextLink.init) == .note(id))
+    let article = EventCoordinate(kind: PostKinds.article, pubkey: Self.friend, identifier: "on-boats")
+    let hints = NoteHints(explicit: ["wss://relay.example"], author: Self.friend)
+    for (post, hints) in [(PostName.id(id), NoteHints()), (.id(id), hints), (.address(article), hints)] {
+      let link = HomeTextLink.url(of: .note(post, hints: hints)).flatMap(HomeTextLink.init)
+      #expect(link == .note(post, hints), "with where it may be found")
+    }
     for (written, tag) in [("#Nostr", "nostr"), ("＃テスト", "テスト"), ("#50%", "50%")] {
       #expect(HomeTextLink.url(of: .hashtag(written)).flatMap(HomeTextLink.init) == .hashtag(tag))
     }

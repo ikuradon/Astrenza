@@ -17781,6 +17781,636 @@
           }
         }
       }
+    },
+    "Copy npub" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "npubをコピー"
+          }
+        }
+      }
+    },
+    "Bookmark" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブックマーク"
+          }
+        }
+      },
+      "comment" : "The menu entry that bookmarks a post"
+    },
+    "Remove bookmark" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブックマークを解除"
+          }
+        }
+      }
+    },
+    "Bookmarks" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブックマーク"
+          }
+        }
+      }
+    },
+    "No bookmarks found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブックマークが見つかりません"
+          }
+        }
+      }
+    },
+    "Bookmark a post in its menu to find it again here. Everybody can see your bookmarks." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿のメニューから「ブックマーク」を選ぶと、ここに表示されます。ブックマークは、誰でも見られます。"
+          }
+        }
+      }
+    },
+    "Everybody can see your bookmarks." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブックマークは、誰でも見られます。"
+          }
+        }
+      }
+    },
+    "Private bookmarks from other apps are not shown." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのアプリで追加した非公開のブックマークは、表示していません。"
+          }
+        }
+      }
+    },
+    "%lld posts are not shown: no relay had them, or Astrenza cannot draw them." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld post is not shown: no relay had it, or Astrenza cannot draw it."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld posts are not shown: no relay had them, or Astrenza cannot draw them."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件は表示していません。リレーに見つからないか、Astrenzaが対応していない投稿です。"
+          }
+        }
+      }
+    },
+    "Your relays did not say what your newest bookmarks are, so they were not changed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最新のブックマークをリレーで確認できなかったため、変更していません。"
+          }
+        }
+      }
+    },
+    "Search these posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここの投稿を検索"
+          }
+        }
+      },
+      "comment" : "In the menu of a profile and of Home's title: opens a search in the posts of that list alone. Also over the explanation on that screen"
+    },
+    "Posts by %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の投稿"
+          }
+        }
+      },
+      "comment" : "Title of the search in one person's posts"
+    },
+    "Posts in %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の投稿"
+          }
+        }
+      },
+      "comment" : "Title of the search in a timeline: Home, or the name of the user's own"
+    },
+    "Words in these posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿に含まれるキーワード"
+          }
+        }
+      },
+      "comment" : "Placeholder of the search field of one list"
+    },
+    "What you type is looked for on this device. Relays get it only when you tap \"Search on relays\" or the keyboard's search key." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力したキーワードで、このiPhone内を検索します。リレーに送るのは、「リレーで検索」かキーボードの検索キーをタップしたときだけです。"
+          }
+        }
+      }
+    },
+    "What you type is looked for on this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力したキーワードで、このiPhone内を検索します。"
+          }
+        }
+      }
+    },
+    "None of these posts on this device has these words." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここの投稿のうち、このiPhone内にキーワードを含むものはありません。"
+          }
+        }
+      }
+    },
+    "None of this timeline's relays is known to search." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このタイムラインのリレーの中に、検索できるリレーが見つかりません。"
+          }
+        }
+      }
+    },
+    "Your words go to %@, among the relays this person writes to." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力したキーワードを、このユーザの書き込み用リレーのうち%@に送ります。"
+          }
+        }
+      }
+    },
+    "Your words go to %@, among this timeline's relays." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力したキーワードを、このタイムラインのリレーのうち%@に送ります。"
+          }
+        }
+      }
+    },
+    "Give a name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネームを付ける"
+          }
+        }
+      },
+      "comment" : "In a person's menu: a name of one's own for them, which nobody else sees"
+    },
+    "Change the name you gave" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネームを変更"
+          }
+        }
+      },
+      "comment" : "In a person's menu: the user's own name for them"
+    },
+    "Only you see this name, in place of the one they chose. It stays on this device, is in no backup, and is gone once the account is removed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールの名前の代わりに表示されます。見えるのは自分だけです。このiPhoneだけに保存し、バックアップには含まれません。アカウントを削除すると消えます。"
+          }
+        }
+      }
+    },
+    "From your follow list, which everybody can read." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のフォローリストに書かれている名前です。フォローリストは、誰でも見られます。"
+          }
+        }
+      },
+      "comment" : "Under a field that begins with the name another app wrote there for somebody"
+    },
+    "The name could not be saved. Try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネームを保存できませんでした。もう一度試してください。"
+          }
+        }
+      }
+    },
+    "Remove the name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネームを削除"
+          }
+        }
+      },
+      "comment" : "Takes away the user's own name for somebody"
+    },
+    "No public name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "公開されている名前なし"
+          }
+        }
+      },
+      "comment" : "Under the user's own name for somebody whose profile has no name"
+    },
+    "petname.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Give a name"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネーム"
+          }
+        }
+      },
+      "comment" : "Title of the sheet to give somebody a name of one's own, or to change it: between two buttons",
+      "extractionState" : "extracted_with_value"
+    },
+    "Custom emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム絵文字"
+          }
+        }
+      },
+      "comment" : "A page of an account's settings: the sets of emoji it has and its single ones"
+    },
+    "Single emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セット以外の絵文字"
+          }
+        }
+      },
+      "comment" : "The custom emoji an account has that are in no set"
+    },
+    "%lld emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字%lld個"
+          }
+        }
+      },
+      "comment" : "How many a set has, or an account outside of its sets"
+    },
+    "Private emoji from other apps are not shown." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのアプリで追加した非公開の絵文字は、表示していません。"
+          }
+        }
+      }
+    },
+    "Sets" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セット"
+          }
+        }
+      },
+      "comment" : "The heading over an account's sets of custom emoji"
+    },
+    "Everybody can see which sets and emoji you have. Apps offer them in this order." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どのセットや絵文字を追加しているかは、誰でも見られます。絵文字を選ぶ画面には、この順番で並びます。"
+          }
+        }
+      }
+    },
+    "No custom emoji yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム絵文字はまだありません"
+          }
+        }
+      }
+    },
+    "Not every relay answered. A set may be missing here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一部のリレーから応答がありません。ここにないセットがあるかもしれません。"
+          }
+        }
+      }
+    },
+    "Add a set" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セットを追加"
+          }
+        }
+      },
+      "comment" : "The heading over the field for the address of a set of custom emoji"
+    },
+    "Address: naddr1…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アドレス: naddr1…"
+          }
+        }
+      }
+    },
+    "Address of an emoji set" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字セットのアドレス"
+          }
+        }
+      }
+    },
+    "This is not the address of an emoji set. One begins with “naddr1”." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「naddr1」で始まる、絵文字セットのアドレスを入力してください。"
+          }
+        }
+      }
+    },
+    "Made by" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作者"
+          }
+        }
+      },
+      "comment" : "The heading over the person who made a set of custom emoji"
+    },
+    "This set has no emoji that can be shown." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このセットには、表示できる絵文字がありません。"
+          }
+        }
+      }
+    },
+    "Add set" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セットを追加"
+          }
+        }
+      },
+      "comment" : "The button on the page of a set of custom emoji"
+    },
+    "Remove set" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セットを外す"
+          }
+        }
+      },
+      "comment" : "The button on the page of a set of custom emoji: the account does not have it any more"
+    },
+    "By %@, %lld emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作者: %1$@、絵文字%2$lld個"
+          }
+        }
+      },
+      "comment" : "Under the name of a set of custom emoji: who made it and how many it has"
+    },
+    "By %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作者: %@"
+          }
+        }
+      },
+      "comment" : "Under the name of a set of custom emoji: who made it"
+    },
+    "Set without a name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前のないセット"
+          }
+        }
+      }
+    },
+    "Not offered: only the first %lld sets are." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字を選ぶ画面には表示していません。表示するのは、先頭の%lld件のセットまでです。"
+          }
+        }
+      }
+    },
+    "Not offered: the sets before it have %lld emoji together, the most there can be." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字を選ぶ画面には表示していません。ここより上のセットだけで、上限の%lld個に達しています。"
+          }
+        }
+      }
+    },
+    "Only its first %lld are offered: with the sets before it that is %lld, the most there can be." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字を選ぶ画面には、先頭の%1$lld個だけを表示します。ここより上のセットと合わせて、上限の%2$lld個に達しています。"
+          }
+        }
+      }
+    },
+    "Its maker deleted this set." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作者がこのセットを削除しました。"
+          }
+        }
+      }
+    },
+    "Looking for this set…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このセットを検索中…"
+          }
+        }
+      }
+    },
+    "Not found on %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@では見つかりません。"
+          }
+        }
+      },
+      "comment" : "Of a set of custom emoji; the relays that were asked"
+    },
+    "Not found. Looked for on the relays of its maker and on %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "見つかりません。作者のリレーと%@を確認しました。"
+          }
+        }
+      },
+      "comment" : "Of a set of custom emoji; the other relays that were asked"
+    },
+    "Not found on any relay that was asked." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "問い合わせたリレーでは見つかりません。"
+          }
+        }
+      }
+    },
+    "Emoji set of this reaction" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このリアクションの絵文字セット"
+          }
+        }
+      },
+      "comment" : "Read out by VoiceOver: opens the set a reaction's custom emoji is from"
+    },
+    "Emoji set of %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の絵文字セット"
+          }
+        }
+      },
+      "comment" : "In the menu of a reaction: opens the set its custom emoji is from; who made the set"
+    },
+    "Your relays did not say what your newest list of custom emoji is, so it was not changed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム絵文字の最新のリストをリレーで確認できなかったため、変更していません。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -42,7 +42,8 @@ extension ComposerModel {
   func pick(_ person: SearchPerson) {
     ComposerTextEdit.endConversion()
     guard let word, word.kind == .person else { return }
-    let person = ComposedPerson(key: person.id, name: person.profile.name)
+    // What is sent holds the name everybody knows.
+    let person = ComposedPerson(key: person.id, name: person.profile.publicName)
     finish(word, as: "@" + draft.mention(person, shortKey: HomeKeyLabel.short(person.key)))
   }
 

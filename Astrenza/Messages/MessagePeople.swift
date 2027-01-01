@@ -3,6 +3,7 @@ import DirectMessages
 import HomeTimeline
 import NostrKit
 import Observation
+import Resolvers
 import StoreCore
 import TimelineSources
 
@@ -10,8 +11,12 @@ import TimelineSources
 /// nothing is stored of. Only for people a screen shows: anybody can write, and each would be a lookup.
 @MainActor @Observable
 final class MessagePeople {
-  private(set) var profiles: [PublicKey: HomeProfile] = [:]
-  let pictures = AccountPictures()
+  /// Far more than a screen shows, and about half of what the app's cache holds: somebody can follow thousands.
+  private static let mostPictures = 100
+
+  /// As they are published: what shows is `profile(of:)`.
+  private var profiles: [PublicKey: HomeProfile] = [:]
+  let pictures: AccountPictures
   @ObservationIgnored private let session: AccountSession
   @ObservationIgnored private var asked: Set<PublicKey> = []
   /// Those whose picture is loaded too.
@@ -23,11 +28,20 @@ final class MessagePeople {
   /// What asks for the profiles this device lacks, once it can.
   @ObservationIgnored private var sync: (any AccountSync)?
 
-  init(session: AccountSession) { self.session = session }
+  /// `images`: where the pictures come from; nil: the app's cache.
+  init(session: AccountSession, images: ImageCache? = nil) {
+    self.session = session
+    pictures = AccountPictures(atMost: Self.mostPictures, from: images)
+  }
+
+  /// What is known of them, with the name the user gave them.
+  func profile(of person: PublicKey) -> HomeProfile? {
+    session.writer.petnames.names.profile(profiles[person], of: person)
+  }
 
   /// A person's name on one line, else their short key.
   func name(of person: PublicKey) -> String {
-    profiles[person]?.name.map(NotSentSection.line) ?? HomeKeyLabel.short(person)
+    profile(of: person)?.name.map(NotSentSection.line) ?? HomeKeyLabel.short(person)
   }
 
   /// The name a group has, else everybody in it, or the first two of a larger group and how many more. Anybody in it can
@@ -47,9 +61,9 @@ final class MessagePeople {
   /// A screen shows these people. The rows of a list ask one after another: one lookup for all. `onlyNames`: they are
   /// named in a text, which anybody can write, so no picture of theirs is loaded: its server would learn of the reader.
   func show(_ people: [PublicKey], onlyNames: Bool = false) {
-    if !onlyNames, !pictured.isSuperset(of: people) {
+    if !onlyNames {
       pictured.formUnion(people)
-      loadPictures()
+      loadPictures(of: people)
     }
     let new = people.filter { asked.insert($0).inserted }
     guard !new.isEmpty else { return }
@@ -97,12 +111,13 @@ final class MessagePeople {
       ) { newest, _ in newest }
     }
     for (person, profile) in stored ?? [:] where profiles[person] != profile { profiles[person] = profile }
-    loadPictures()
+    loadPictures(of: people.filter(pictured.contains))
   }
 
-  private func loadPictures() {
+  /// Of these alone: each row asks for its own each time it comes up.
+  private func loadPictures(of people: [PublicKey]) {
     pictures.load(
-      pictured.compactMap { profiles[$0]?.picture }, by: session.mediaServer.route,
+      people.compactMap { profiles[$0]?.picture }, by: session.mediaServer.route,
       mayDownload: !session.state.picturesWait)
   }
 

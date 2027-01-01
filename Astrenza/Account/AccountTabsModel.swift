@@ -15,12 +15,14 @@ struct PushedRoute: Hashable {
     case messageRelays
     /// In lower case, as its tag is written (NIP-24).
     case hashtag(String)
-    /// The person's pinned posts behind the one on their profile.
-    case pins(PublicKey)
+    /// A list that the person's profile opens.
+    case page(ProfilePage, of: PublicKey)
     /// The posts that quote it.
     case quotes(EventID)
     /// Fewer posts of the timeline in the Home tab, for a moment.
     case narrowed
+    /// The search in that timeline.
+    case timelineSearch
     case diagnostics
     case unrouted(UnroutedPeople)
   }
@@ -32,7 +34,7 @@ struct PushedRoute: Hashable {
   var hasSignerBanner: Bool {
     switch target {
     case .conversation, .profile, .hashtag, .narrowed: true
-    case .post, .messageRequests, .messageRelays, .pins, .quotes, .diagnostics, .unrouted: false
+    case .post, .messageRequests, .messageRelays, .page, .quotes, .timelineSearch, .diagnostics, .unrouted: false
     }
   }
 }
@@ -47,7 +49,10 @@ enum PushedScreen {
   case messageRelays(OwnRelaysModel)
   case hashtag(ProfileTimelineModel, String)
   case pins(PinnedPostsModel)
+  case followed(FollowedPeople)
+  case collected(CollectedPostsModel)
   case quotes(PostQuotesModel)
+  case search(SearchModel)
   case narrowed(NarrowedTimeline)
   case diagnostics
   case unrouted(UnroutedPeople)
@@ -57,9 +62,11 @@ enum PushedScreen {
     case .profile(let model), .hashtag(let model, _): await model.run()
     case .post(let model): await model.run()
     case .pins(let model): await model.run()
+    case .collected(let model): await model.run()
     case .quotes(let model): await model.run()
+    case .search(let model): await model.run()
     case .narrowed(let narrowed): await narrowed.run()
-    case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: break
+    case .conversation, .messageRequests, .messageRelays, .followed, .diagnostics, .unrouted: break
     }
   }
 
@@ -68,10 +75,12 @@ enum PushedScreen {
     case .profile(let model), .hashtag(let model, _): model.setMutes(rules)
     case .post(let model): model.setMutes(rules)
     case .pins(let model): model.setMutes(rules)
+    case .collected(let model): model.setMutes(rules)
     case .quotes(let model): model.setMutes(rules)
+    case .search(let model): model.setMutes(rules)
     case .narrowed(let narrowed): narrowed.model.setMutes(rules)
     // The messages were read again without the people muted.
-    case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: break
+    case .conversation, .messageRequests, .messageRelays, .followed, .diagnostics, .unrouted: break
     }
   }
 }
@@ -144,7 +153,7 @@ final class AccountTabsModel {
     settings = SettingsModel(session: session)
     people = PostPeople(session: session)
     search.open = { [weak self] in self?.open($0) }
-    profile.openPins = { [weak self] in self?.open(pinsOf: session.account, on: .profile) }
+    profile.openPage = { [weak self] in self?.open($0, of: session.account, on: .profile) }
     timelines.changed = { [weak self] in self?.showChosenTimeline() }
     session.writer.openList = { [weak self] in self?.open($0, of: $1) }
   }
@@ -246,15 +255,22 @@ final class AccountTabsModel {
   /// Pushes `author`'s profile on `tab`'s stack, with a model of its own (another push of the same author gets another).
   func open(_ author: PublicKey, on tab: Tab) {
     let model = ProfileTimelineModel(session: session, author: author)
-    model.openPins = { [weak self] in self?.open(pinsOf: author, on: tab) }
+    model.openPage = { [weak self] in self?.open($0, of: author, on: tab) }
     push(.profile(author), .profile(model), on: tab)
   }
 
-  /// Pushes the pinned posts of `author` that their profile only counts. A second tap before the screen came does
-  /// nothing.
-  private func open(pinsOf author: PublicKey, on tab: Tab) {
-    guard top(of: tab) != .pins(author) else { return }
-    push(.pins(author), .pins(PinnedPostsModel(session: session, author: author)), on: tab)
+  /// Pushes a list that the profile of `author` opens. A second tap before the screen came does nothing.
+  private func open(_ page: ProfilePage, of author: PublicKey, on tab: Tab) {
+    let target = PushedRoute.Target.page(page, of: author)
+    guard top(of: tab) != target else { return }
+    switch page {
+    case .pins: push(target, .pins(PinnedPostsModel(session: session, author: author)), on: tab)
+    case .followed: push(target, .followed(FollowedPeople(of: author, writer: session.writer)), on: tab)
+    case .collected(let collection):
+      push(target, .collected(CollectedPostsModel(session: session, collection: collection)), on: tab)
+    case .search(let name):
+      push(target, .search(SearchModel(session: session, in: SearchedList(postsOf: author, named: name))), on: tab)
+    }
   }
 
   /// Pushes `post`'s detail on `tab`'s stack, with a model of its own. A second tap before the screen came does nothing.

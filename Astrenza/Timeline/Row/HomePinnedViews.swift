@@ -27,7 +27,7 @@ struct HomeMorePins: View {
 
   var body: some View {
     Button {
-      actions.perform(.showPins)
+      actions.perform(.showPage(.pins))
     } label: {
       HStack(spacing: 6) {
         Text("\(count) more pinned").lineLimit(1)

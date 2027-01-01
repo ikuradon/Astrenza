@@ -7,6 +7,8 @@ import TimelineSources
 /// The Search tab (docs/spec.md, "Search and hashtags"): the field, and under it what its text opens or finds. A SwiftUI
 /// list, not the timeline's container: what it lists only grows at its ends, and nothing is restored. Not a lazy stack
 /// either, which can lay out one tall post among short rows without end (docs/pitfalls.md).
+///
+/// Pushed over a profile or a timeline it searches that list alone (`SearchModel.list`), with the same rows.
 struct SearchView: View {
   @Bindable var model: SearchModel
   let timelines: TimelinesModel
@@ -41,7 +43,7 @@ struct SearchView: View {
     .onDisappear { model.disappeared() }
     .listedPostActions(source)
     .keepsSearch($kept, timelines: timelines)
-    .navigationTitle("Search")
+    .navigationTitle(model.list.map { Text(verbatim: $0.title) } ?? Text("Search"))
     .navigationBarTitleDisplayMode(.inline)
   }
 
@@ -69,8 +71,10 @@ struct SearchView: View {
     case .words:
       people
       storedPosts
-      SearchRelaySection(model: model, timelines: timelines) { kept = KeptSearch($0, before: timelines.listed) }
-      posts(source.found)
+      if model.isOnRelays {
+        SearchRelaySection(model: model, timelines: timelines) { kept = KeptSearch($0, before: timelines.listed) }
+        posts(source.found)
+      }
     }
   }
 
@@ -87,22 +91,35 @@ struct SearchView: View {
       .accessibilityIdentifier("search.keyRefused")
     } else {
       ContentUnavailableView {
-        Label("Search for people and posts", systemImage: "magnifyingglass")
+        Label(
+          model.list == nil ? "Search for people and posts" : "Search these posts", systemImage: "magnifyingglass")
       } description: {
         // Verbatim: read as Markdown, the example address is a link that opens Mail.
-        Text(
-          verbatim: String(
-            localized: """
-              What you type is looked for on this device. Relays get it only when you tap "Search on relays" or the \
-              keyboard's search key.
-
-              #word shows a hashtag's posts, name@example.com or an npub a profile, and a note address a post.
-              """))
+        Text(verbatim: explanation)
       }
       .frame(maxWidth: .infinity)
       .padding(.top, 40)
       .accessibilityIdentifier("search.hint")
     }
+  }
+
+  private var explanation: String {
+    if let list = model.list {
+      return list.scope.isOnRelays
+        ? String(
+          localized: """
+            What you type is looked for on this device. Relays get it only when you tap "Search on relays" or the \
+            keyboard's search key.
+            """)
+        : String(localized: "What you type is looked for on this device.")
+    }
+    return String(
+      localized: """
+        What you type is looked for on this device. Relays get it only when you tap "Search on relays" or the \
+        keyboard's search key.
+
+        #word shows a hashtag's posts, name@example.com or an npub a profile, and a note address a post.
+        """)
   }
 
   // MARK: Parts
@@ -149,7 +166,12 @@ struct SearchView: View {
     }
   }
 
-  private var noneStored: some View { SearchNotice(String(localized: "No post on this device has these words.")) }
+  private var noneStored: some View {
+    SearchNotice(
+      model.list == nil
+        ? String(localized: "No post on this device has these words.")
+        : String(localized: "None of these posts on this device has these words."))
+  }
 
   private func posts(_ ids: [EventID]) -> some View {
     ForEach(ids, id: \.self) { id in
@@ -162,19 +184,24 @@ struct SearchView: View {
 /// in, and that bar's cannot be replaced.
 private struct SearchField: View {
   @Bindable var model: SearchModel
+  @FocusState private var isFocused: Bool
 
   var body: some View {
     HStack(spacing: 8) {
       Image(systemName: "magnifyingglass")
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
-      TextField("Search", text: $model.text, prompt: Text("People, posts or #hashtag"))
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .submitLabel(.search)
-        .onSubmit { model.submit() }
-        .accessibilityIdentifier("search.field")
-        .id(model.keysTaken)
+      TextField(
+        "Search", text: $model.text,
+        prompt: model.list == nil ? Text("People, posts or #hashtag") : Text("Words in these posts")
+      )
+      .focused($isFocused)
+      .textInputAutocapitalization(.never)
+      .autocorrectionDisabled()
+      .submitLabel(.search)
+      .onSubmit { model.submit() }
+      .accessibilityIdentifier("search.field")
+      .id(model.keysTaken)
       if !model.text.isEmpty {
         Button {
           model.text = ""
@@ -193,5 +220,7 @@ private struct SearchField: View {
     .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 22))
     .padding(.horizontal, 16)
     .padding(.vertical, 8)
+    // Whoever opened the search of one list wants to type. Not again on the way back from a post it found.
+    .onAppear { isFocused = model.list != nil && model.text.isEmpty }
   }
 }

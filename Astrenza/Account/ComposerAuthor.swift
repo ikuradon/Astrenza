@@ -23,7 +23,7 @@ final class ComposerAuthor {
 
   init(_ home: AccountWriter) {
     (self.home, writer) = (home, home)
-    suggestions = ComposerSuggestions(writer: home)
+    suggestions = ComposerSuggestions(writer: home, petnames: home.petnames)
   }
 
   /// The accounts that can post it, in the order of the list; empty when there is no choice.
@@ -59,7 +59,7 @@ final class ComposerAuthor {
     borrowed?.giveBack()
     borrowed = new
     writer = new?.writer ?? home
-    suggestions = ComposerSuggestions(writer: writer)
+    suggestions = ComposerSuggestions(writer: writer, petnames: home.petnames)
     profile = nil
     return true
   }

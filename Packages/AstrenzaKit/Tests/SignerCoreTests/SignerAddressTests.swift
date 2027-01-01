@@ -111,6 +111,10 @@ struct SignerPermissionsTests {
       try EventDraft.deletion(of: [event(1)], by: me.publicKey, createdAt: 1),
       try #require(EventDraft.followList(nil, following: signer, true, createdAt: 1)),
       try #require(EventDraft.pinList(nil, pinning: event(1).id, true, createdAt: 1)),
+      try #require(EventDraft.bookmarkList(nil, [BookmarkChange(post: .id(event(1).id), isSet: true)], createdAt: 1)),
+      try #require(
+        EventDraft.emojiList(
+          nil, [.add(EventCoordinate(kind: 30_030, pubkey: signer, identifier: ""), relay: nil)], createdAt: 1)),
       try #require(try EventDraft.relayList(nil, edited: relays, from: [], createdAt: 1)),
       try EventDraft.zapRequest(ZapOrder(ZapTarget(signer), satoshis: 1), lnurl: "", relays: [], createdAt: 1),
       EventDraft.uploadAuthorization(sha256: "", host: "pictures.example.com", now: 100),

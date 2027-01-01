@@ -159,6 +159,9 @@ struct SearchRelaySection: View {
           SearchMoreRow("Forget this relay") { Task { await model.forgetRelay() } }
             .accessibilityIdentifier("search.forgetRelay")
         }
+      } else if model.list?.scope.seenOn.isEmpty == false {
+        SearchNotice(String(localized: "None of this timeline's relays is known to search."))
+          .accessibilityIdentifier("search.noRelay")
       } else {
         SearchRelayEntry(model: model)
       }
@@ -224,6 +227,8 @@ struct SearchRelaySection: View {
     case .list: String(localized: "Your words go to \(hosts), from your account's search relays.")
     case .device: String(localized: "Your words go to \(hosts), the relay you entered.")
     case .readRelays: String(localized: "Your words go to \(hosts), among the relays you read from.")
+    case .person: String(localized: "Your words go to \(hosts), among the relays this person writes to.")
+    case .timeline: String(localized: "Your words go to \(hosts), among this timeline's relays.")
     }
   }
 

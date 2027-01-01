@@ -21,8 +21,9 @@ extension CollectionTimelineController {
     guard let writer, let row = post(in: content), let post = row.drawn else { return nil }
     // The opened post of a detail is not opened again.
     let isOpened = if case .thread(let row) = content { row.isOpened } else { false }
-    return PostMenu(post: post, row: row.id, writer: writer, open: isOpened ? nil : openNote.handler) {
-      [weak self] in self?.source.perform($0)
+    let open: @MainActor (PostName) -> Void = { [openNote] in openNote.handler($0, nil) }
+    return PostMenu(post: post, row: row.id, writer: writer, open: isOpened ? nil : open) { [weak self] in
+      self?.source.perform($0)
     }
   }
 

@@ -95,6 +95,12 @@ public final class PostThreadSource: PostRowsSource {
     windowChanged()
   }
 
+  /// Also in the list of them and the menus.
+  override public func setPetnames(_ petnames: Petnames) {
+    super.setPetnames(petnames)
+    reactions.peopleCame()
+  }
+
   /// Profiles read for them.
   public func take(profiles: [Event]) {
     guard !profiles.isEmpty else { return }

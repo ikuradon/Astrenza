@@ -142,7 +142,8 @@ struct RemoteSignerAccountTests {
     signer.signs(with: TestSigner(label: "signer-other").accountKey)
     await #expect(throws: WriteProblem.signer(.otherAccount)) { try await writer.post("whose is this?") }
     #expect(await sync.published.isEmpty)
-    #expect(writer.remote.condition == .fails(.otherAccount))
+    // The connection says it a moment after it refused the signature.
+    await eventually { writer.remote.condition == .fails(.otherAccount) }
   }
 
   @Test func aPostNobodySignsIsSaidToWaitAndStaysADraftWhenGivenUp() async throws {

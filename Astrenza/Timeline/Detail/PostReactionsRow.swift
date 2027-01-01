@@ -32,6 +32,11 @@ struct PostReactionsRow: View {
         .accessibilityLabel("\(chip.count) people reacted with \(chip.emoji.spoken)")
         .accessibilityHint(chip.isOwn ? Text("Takes your reaction back") : Text(verbatim: ""))
         .accessibilityAction(named: "Who reacted") { show(part) }
+        .accessibilityActions {
+          if let set = chip.set {
+            Button("Emoji set of this reaction") { actions.perform(.conversation(.showEmojiSet(set))) }
+          }
+        }
         .accessibilityIdentifier("reaction.chip")
       }
       if reactions.others > 0, let first = reactions.chips.first {

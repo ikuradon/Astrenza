@@ -6,13 +6,13 @@ import NostrKit
 public enum HomeTextRun: Hashable, Sendable {
   case text(String)
   case emoji(shortcode: String, url: String)
-  /// A web link, shortened to its host and the start of its path; or an address no card shows, such as a list's, shortened
-  /// like a person's key, whose page on the web shows what it names.
+  /// A web link, shortened to its host and the start of its path; or the address of something the app has no page for, such
+  /// as a list's, shortened like a person's key, whose page on the web shows what it names.
   case link(label: String, url: String)
   /// A person: drawn as `@name` once their profile is stored (`HomePost.mentionNames`), else as a short key.
   case mention(PublicKey)
-  /// A referenced note that is not the quote card's.
-  case note(EventID)
+  /// A referenced post that is not the quote card's, or an article, and where it may be found.
+  case note(PostName, hints: NoteHints = NoteHints())
   /// As written, with its `#`.
   case hashtag(String)
 }
@@ -42,8 +42,8 @@ extension HomeTextRun {
   fileprivate static func runs(of parts: [DisplayPart]) -> [HomeTextRun] { runs(of: parts.map { ($0.kind, $0.text) }) }
 
   /// The runs of a text nothing is drawn beside, such as a message: its pictures' links and every reference stay in it.
-  public static func runs(of text: String) -> [HomeTextRun] {
-    let content = NoteContent(text)
+  public static func runs(of text: String, emoji: [String: String] = [:]) -> [HomeTextRun] {
+    let content = NoteContent(text, context: ContentContext(emoji: emoji))
     return runs(of: content.parts.map { ($0.kind, String(content.text[$0.range])) })
   }
 
@@ -55,19 +55,23 @@ extension HomeTextRun {
       case .emoji(let shortcode, let url): runs.append(.emoji(shortcode: shortcode, url: url))
       case .url(let link): runs.append(.link(label: linkLabel(link.url), url: link.url))
       case .hashtag: runs.append(.hashtag(text))
-      case .reference(let reference): runs.append(run(of: reference.entity, as: text))
+      case .reference(let reference): runs.append(run(of: reference, as: text))
       }
     }
     return runs
   }
 
-  private static func run(of entity: NIP19Entity, as text: String) -> HomeTextRun {
-    switch entity {
-    case .npub(let key): .mention(key)
-    case .nprofile(let pointer): .mention(pointer.pubkey)
-    case .note(let id): .note(id)
-    case .nevent(let pointer): .note(pointer.id)
-    case .naddr: .link(label: shortened(text), url: PostWebPage.address(of: text))
+  private static func run(of reference: NostrReference, as text: String) -> HomeTextRun {
+    switch reference.entity {
+    case .npub(let key): return .mention(key)
+    case .nprofile(let pointer): return .mention(pointer.pubkey)
+    case .note, .nevent, .naddr:
+      guard let post = reference.entity.post else {
+        return .link(label: shortened(text), url: PostWebPage.address(of: text))
+      }
+      // The entity's own relays, and those the event's tags add.
+      return .note(
+        post, hints: NoteHints(explicit: reference.relays, author: reference.entity.postHints.author))
     }
   }
 
@@ -124,8 +128,10 @@ extension HomeProfile {
   static let mentionLength = 30
 
   /// The name as a text shows it after an `@`: on one line, cut with an ellipsis; empty without a name.
-  var mentionName: String {
-    let line = (name ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    return line.count > Self.mentionLength ? "\(line.prefix(Self.mentionLength - 1))…" : line
+  var mentionName: String { Self.mentionName(name ?? "") }
+
+  static func mentionName(_ name: String) -> String {
+    let line = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    return line.count > mentionLength ? "\(line.prefix(mentionLength - 1))…" : line
   }
 }

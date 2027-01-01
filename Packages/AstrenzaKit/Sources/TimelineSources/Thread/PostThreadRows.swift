@@ -38,6 +38,7 @@ public final class PostThreadRows: TimelineSource {
   @ObservationIgnored public var askAgain: (@MainActor () -> Void)?
   /// The list of who did something with the post was asked for, or, without a part, the emoji to react with.
   @ObservationIgnored public var openReactions: (@MainActor (PostReactionsPart?) -> Void)?
+  @ObservationIgnored public var openEmojiSet: (@MainActor (EventCoordinate) -> Void)?
 
   /// Something the rows show changed since the last batch.
   @ObservationIgnored private var isStale = true { didSet { if isStale { rest.wake() } } }
@@ -276,6 +277,7 @@ public final class PostThreadRows: TimelineSource {
     case .conversation(.askAgain): askAgain?()
     case .conversation(.showPeople(let part)): openReactions?(part)
     case .conversation(.chooseReaction): openReactions?(nil)
+    case .conversation(.showEmojiSet(let set)): openEmojiSet?(set)
     default: source.perform(action)
     }
   }
@@ -344,6 +346,11 @@ extension PostThreadRows {
     guard let id = source.thread?.opened.id else { return ([], 0) }
     let people = source.reactions.people(of: part, on: id)
     return (people.prefix(PostReactions.namedOfEach).map { ($0, source.profile(of: $0)) }, people.count)
+  }
+
+  /// The set of emoji these reactions are from, when one of them says so, and its maker as far as they are known.
+  public func emojiSet(of part: PostReactionsPart) -> (address: EventCoordinate, maker: HomeProfile?)? {
+    source.reactions.set(of: part).map { ($0, source.profile(of: $0.pubkey)) }
   }
 
   /// The list keeps the row at its top edge by itself, which moves what is read in four cases. A parent that shows

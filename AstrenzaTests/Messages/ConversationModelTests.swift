@@ -193,6 +193,14 @@ struct ConversationModelTests {
     model.text = "bob"
     #expect(model.found.map(\.key) == [world.bob.publicKey] && !model.isAddress)
 
+    // By the name the user gave them too, wherever messages name them.
+    await world.session.writer.petnames.load()
+    #expect(world.session.writer.petnames.give("Aunt Ida", to: world.bob.publicKey))
+    await model.open()
+    model.text = "ida"
+    #expect(model.found.map(\.key) == [world.bob.publicKey] && model.found.first?.profile.publicName == "Example Bob")
+    #expect(world.model.people.name(of: world.bob.publicKey) == "Aunt Ida")
+
     let stranger = TestSigner(label: "messages-model-stranger").publicKey
     model.text = try NIP19Entity.npub(stranger).bech32()
     #expect(model.isAddress && model.found.isEmpty)

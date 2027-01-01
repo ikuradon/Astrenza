@@ -28,7 +28,7 @@ struct SearchModelTests {
 
   /// A model that runs over `stored`; one of the account's read relays searches when `searches`.
   func running(
-    _ stored: [Event], searches: Bool = true, account: PublicKey = FixtureData.account
+    _ stored: [Event], searches: Bool = true, account: PublicKey = FixtureData.account, in list: SearchedList? = nil
   ) async throws -> Running {
     let store = RecordingStore(stored)
     backend.timelineStore = store
@@ -39,7 +39,7 @@ struct SearchModelTests {
     await sync.finishDiscovery()
     let relay = searching
     if searches { await sync.publish { $0.relays[relay, default: RelayDiagnostics()].searches = true } }
-    let model = SearchModel(session: session, pause: .zero)
+    let model = SearchModel(session: session, in: list, pause: .zero)
     let task = Task { await model.run() }
     await eventually {
       model.isReady && (model.relays != nil) == searches && session.state.discovery.phase == .finished

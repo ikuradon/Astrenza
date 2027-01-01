@@ -24,8 +24,8 @@ struct PostDetailView: View {
     // Any post here opens its own detail; the one shown is open already.
     .environment(
       \.timelineOpenNote,
-      TimelineOpenNote { [source = model.source, openNote] name in
-        if !source.isOpened(name) { openNote.handler(name) }
+      TimelineOpenNote { [source = model.source, openNote] name, hints in
+        if !source.isOpened(name) { openNote.handler(name, hints) }
       }
     )
     .presentsReactions(of: model.source)

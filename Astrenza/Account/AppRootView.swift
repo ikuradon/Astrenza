@@ -142,6 +142,7 @@ struct AccountTabs: View {
     .environment(\.showSettings, ShowSettings { [tabs] in tabs.showSettings($0) })
     .environment(\.alerts, app.alerts)
     .presentsWriting(of: tabs.session.writer, isCovered: tabs.isShowingSettings) { tabs.showSettings($0) }
+    .presentsEmojiSets(of: tabs.session.writer, people: tabs.messages.people)
     .sheet(isPresented: $tabs.isShowingSettings) {
       SettingsView(app: app, tabs: tabs)
         .modifier(AppDialogs(app: app))
@@ -244,8 +245,7 @@ extension View {
           case .conversation, .messageRequests, .messageRelays: messageScreen(screen)
           case .hashtag(let model, let hashtag):
             HashtagView(model: model, hashtag: hashtag, timelines: tabs.timelines)
-          case .pins(let model): PinnedPostsView(model: model)
-          case .quotes(let model): PostQuotesView(model: model)
+          case .pins, .followed, .collected, .quotes, .search: listScreen(screen, tabs)
           case .narrowed(let narrowed): NarrowedTimelineView(tabs: tabs, narrowed: narrowed)
           case .diagnostics: DiagnosticsView(session: tabs.session, timeline: tabs.home) { tabs.open($0) }
           case .unrouted(let group):
@@ -256,6 +256,17 @@ extension View {
         .opensScreens(tabs, on: tab)
         .signerBanner(route.hasSignerBanner ? nil : tabs.session.writer.remote)
       }
+  }
+
+  @ViewBuilder private func listScreen(_ screen: PushedScreen?, _ tabs: AccountTabsModel) -> some View {
+    switch screen {
+    case .pins(let model): PinnedPostsView(model: model)
+    case .followed(let model): FollowedPeopleView(model: model, people: tabs.messages.people)
+    case .collected(let model): CollectedPostsView(model: model)
+    case .quotes(let model): PostQuotesView(model: model)
+    case .search(let model): SearchView(model: model, timelines: tabs.timelines)
+    default: EmptyView()
+    }
   }
 
   @ViewBuilder private func messageScreen(_ screen: PushedScreen?) -> some View {
@@ -269,7 +280,7 @@ extension View {
 
   private func opensScreens(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
     environment(\.timelineOpenAuthor, TimelineOpenAuthor { tabs.open($0, on: tab) })
-      .environment(\.timelineOpenNote, TimelineOpenNote { tabs.open(post: $0, on: tab) })
+      .environment(\.timelineOpenNote, TimelineOpenNote { tabs.open(post: $0, hints: $1, on: tab) })
       .environment(\.openConversation, OpenConversation { tabs.open($0, on: tab) })
       .environment(\.timelineOpenHashtag, TimelineOpenHashtag { tabs.open(hashtag: $0, on: tab) })
   }

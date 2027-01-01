@@ -96,7 +96,7 @@ final class OtherKindsUITests: XCTestCase {
       // Beside the names and the text, which take their own taps.
       let height = app.frame.height
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: (row.frame.maxY + 40) / height)).press(forDuration: 1)
-      XCTAssertTrue(entry.waitForExistence(timeout: 5), name)
+      app.reachInMenu("Show event")
       attach(app, "kinds-menu-\(name)")
       entry.tap()
       let json = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS '1068'")).firstMatch

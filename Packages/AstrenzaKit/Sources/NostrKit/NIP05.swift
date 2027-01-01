@@ -119,10 +119,12 @@ public struct ProfileMetadata: Hashable, Sendable {
   public var nip05: String?
   /// The profile's bio as written.
   public var about: String?
+  /// The profile's website as written (not validated here).
+  public var website: String?
 
   public init(
     name: String? = nil, displayName: String? = nil, picture: String? = nil, banner: String? = nil,
-    nip05: String? = nil, about: String? = nil
+    nip05: String? = nil, about: String? = nil, website: String? = nil
   ) {
     self.name = name
     self.displayName = displayName
@@ -130,6 +132,7 @@ public struct ProfileMetadata: Hashable, Sendable {
     self.banner = banner
     self.nip05 = nip05
     self.about = about
+    self.website = website
   }
 
   /// Nil when the event is not kind 0 or its content is not one JSON object.
@@ -147,6 +150,7 @@ public struct ProfileMetadata: Hashable, Sendable {
       case "banner": banner = text
       case "nip05": nip05 = text
       case "about": about = text
+      case "website": website = text
       default: continue
       }
     }

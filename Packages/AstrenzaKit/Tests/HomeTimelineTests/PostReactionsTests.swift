@@ -53,4 +53,22 @@ struct PostReactionsTests {
     let reactions = PostReactions(to: post.id, among: events + [own, another], leftOut: [key(3)])
     #expect(reactions.groups.map(\.people) == [[key(4), key(2)]])
   }
+
+  /// Not every app says which set an emoji is from: the first that does is believed, whatever name the picture has there.
+  @Test func anEmojiIsFromTheSetAReactionNames() throws {
+    let maker = Self.people[5].publicKey.hex
+    func cat(_ name: String, _ set: String?) -> NostrKit.Tag {
+      NostrKit.Tag(["emoji", name, "https://example.com/cat.png"] + [set].compactMap(\.self))
+    }
+    let reactions = PostReactions(
+      to: post.id,
+      among: [
+        reaction(1, 200, ":cat:", tags: [cat("cat", nil)]),
+        reaction(2, 201, ":cat:", tags: [cat("cat", "30023:\(maker):essay")]),
+        reaction(3, 202, ":neko:", tags: [cat("neko", "30030:\(maker):cats")]),
+        reaction(4, 203, ":cat:", tags: [cat("cat", "30030:\(maker):others")]), reaction(1, 204),
+      ])
+    #expect(reactions.groups.map(\.emoji.content) == [":cat:", "+"])
+    #expect(reactions.groups.map(\.set?.identifier) == ["cats", nil])
+  }
 }

@@ -330,10 +330,15 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - **The buttons stand at the same places on every post**, whoever wrote it: reply, repost, heart, zap, share and "…",
   even steps from the text's left edge to the right one, and under the opened post of a detail where they are under every
   other. The zap's place is empty for somebody who cannot be zapped and on the account's own posts.
-- **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Copy address, Open in
-  browser, View quotes, View reposts, View reactions, View zaps (for somebody who can be zapped), View details (not where
-  they are open already), and at its end Mute, or Pin to profile and Delete post on one's own. While a post is sent, a
-  ring around "…" shows how many relays took it (see "How a post went out").
+- **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Bookmark, Copy address,
+  Open in browser, View quotes, View reposts, View reactions, View zaps (for somebody who can be zapped), View details
+  (not where they are open already), and at its end Mute, or Pin to profile and Delete post on one's own. While a post is
+  sent, a ring around "…" shows how many relays took it (see "How a post went out").
+- **Bookmark** puts the post into the account's public list of bookmarks (NIP-51, kind 10003), the one other apps show
+  too, and "Remove bookmark" takes it out. It stands in the menu of the heart as well. The menus say at once what was
+  tapped. The list may be another app's: it is read from the relays before every change, without their answer nothing is
+  changed, and everything else in it stays, its private part too. An article goes in by its address, so that the
+  bookmark leads to its newest version. A post no relay has yet cannot be bookmarked.
 - **Translate** shows the text in the user's language, for a post in another one. The phone translates it by itself: the
   text goes to no server.
 - Text longer than 10 lines folds at 10 with "Read more". The words before and after a quote count together. A tap on
@@ -383,9 +388,9 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
 - Web links in the text are shortened. A tap opens the page where "Links" in the settings says, and so does one on the
   link card, whose link stays in the text. Media URLs and the post or article that became the quote card leave the text;
-  a further post shows as a short link that opens it. An address that names anything else (`naddr`: a list, a live
-  stream, a further article) shows as the same short link, and a tap opens its page on the web. A hashtag opens the list
-  of its posts.
+  a further post or article shows as a short link that opens it, and is looked for where its address says. An address
+  that names anything else (`naddr`: a list, a live stream) shows as the same short link, and a tap opens its page on the
+  web. A hashtag opens the list of its posts.
 
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
@@ -520,6 +525,8 @@ reaction under an opened post.
     has the version another app wrote, and how many sets were not found.
   - A long press on a chip says who it was, and a tap on a name opens the profile. A tap on the reposts or the zaps
     lists everybody, one on the quotes the posts that quote it.
+  - Where a custom emoji says which set it is from, the long press has "Emoji set of …" too, with the name of whoever
+    made the set: it opens the set, which can be added there ("Custom emoji").
   - The same lists open from the menus of the post's row in every list, over it: "View reposts", "View reactions" and
     "View zaps".
 - Below it, every reply, oldest first, with replies to replies under the one they answer. Lines lead from a post to the
@@ -577,7 +584,7 @@ opens and at a pull. A muted or deleted quote does not count.
 The search takes the English and Japanese names of emoji, the names of the account's custom ones, and any emoji typed
 there, flags and skin tones too. A Japanese name is found before it is converted where Unicode has it in kana, and by a
 part of it; emoji of just that name come first. Of the custom ones, those of just that name come first too, then those
-whose name begins with it. The app does not change the emoji list.
+whose name begins with it.
 
 Each time the sheet opens the account's relays are asked whether the list is a newer one ("Relays and data"), since
 another app may have changed it a moment ago. A newer list shows as soon as it is there, and the sets it names are asked
@@ -654,9 +661,10 @@ device never had a relay has to say which article it was of.
 
 ### Profile
 
-Header image, avatar, the two name lines of a post without the time, a bio of up to four lines with "more", and the
-follow count. Below it four lists: "Posts", "With replies", "Media", the person's own posts with a picture or a video,
-replies too, and "Reposts". Opened from any avatar or name, and as a tab for the account itself.
+Header image, avatar, the two name lines of a post without the time, a bio of up to four lines with "more", the website
+and the lightning address when the profile names them, and the follow count. Below it four lists: "Posts", "With
+replies", "Media", the person's own posts with a picture or a video, replies too, and "Reposts". Opened from any avatar
+or name, and as a tab for the account itself.
 
 - **The header image has no frame.** It goes from edge to edge and up under the bar to the top of the screen. A pull
   stretches it.
@@ -675,10 +683,29 @@ replies too, and "Reposts". Opened from any avatar or name, and as a tab for the
   profile is held back until they answered, 0.3 seconds after the tap at most, while the screen slides in. What comes
   later fades in where it stands, and only the parts that changed: the name, the address, the bio, the follow count and
   the pictures, each for itself. A picture stays until the newer one is there. Nothing changes its height.
+- **The bio is read as a post is.** Links, hashtags, people, posts and articles in it have the accent colour, and a tap
+  opens them as in a post. People show by name. On the card of a long press they have the colour too, and open nothing.
+- **The website** opens where "Links" in the settings says. A tap on somebody's lightning address opens the zap sheet.
+- **"Follows you"** stands beside the follow button of whoever follows the account, as far as their stored follow list
+  says: no relay is asked for it, and without a stored list nothing is said.
+- **The follow count opens the people they follow** in a list of their own, each with a button to follow or unfollow.
+- **"Give a name" in the menu gives somebody a name of one's own**, a read-only account too. It stands wherever the app
+  shows them in place of the one they chose: in every list and text, in the search, the composer's suggestions, messages
+  and notifications. On the profile the public name has a line under it, so that nobody passes for somebody else, and
+  beside a post the `@name` says what they call themselves. What is written or sent always has the public name.
+- **A name of one's own stays on this device**, for each account apart. Nobody else sees it, it is in no backup, and it
+  is gone once the account is removed. Emptied, or with "Remove the name", the public one is back.
+- The menu has "Copy npub" and "Share", on the own profile too, and "Search these posts" ("Search and hashtags").
 - When nothing is stored of somebody, the screen shows at once, with grey boxes in the places of the name, the address,
   the bio and the follow count, in their sizes, until something comes or the relays have answered.
 - The list of the pins is asked for with the person's profile, and a post the device lacks by its id, like a quoted one,
   once for each opening and pull.
+- **The account's own profile opens what it collected**, in two lists of their own: **"Bookmarks"**, the one added last
+  first, and **"Reactions"**, the posts it reacted to, by the time of the reaction. Nobody else's profile has them. What
+  the device knows of shows at once, then the relays are asked: for the newest list of bookmarks, and for reactions page
+  by page, older ones as the end comes near. A post the device lacks is looked for like a quoted one. A line under the
+  list says how many are not shown because nobody had them, that bookmarks are public, and when another app keeps
+  private ones in the list, which Astrenza does not show.
 - **A post of one's own is pinned from its menu**, "Pin to profile", and "Unpin" takes it down again. The list may be
   another app's: it is read from the relays before every change, and without their answer nothing is changed. The profile
   shows the change at once, and says so when no relay took it.
@@ -689,6 +716,33 @@ top of the screen, so that the time and the battery can be read on any image, an
 rows go under the bar, which covers them as in every other list. With Reduce Motion the avatar does not fly: it goes
 under the bar with the list, and a small one fades in in the bar. The avatar grows with the text size up to 104 points.
 Opened full screen, both fade in and out.
+
+The website and the lightning address have one line that is there for everybody, so nothing below moves when one comes;
+with the largest text sizes it is two lines. Only a web address counts as a website, and one written without `https://`
+gets it. Of a bio at most 20 people are looked up, by name only: no picture of theirs is loaded. An opened bio keeps the
+names it opened with until "less". A bio of more than 4,000 characters is cut there, before the word it would end in. A
+bare `npub1…` without `nostr:` stays text, as in a post.
+
+A name of one's own is one line of at most 100 characters and draws no custom emoji. It shows at once, in texts that name
+the person too: the user asked for it, so it does not wait for the next list as the name of a newer profile does, and the
+post being read stays where it is. Other apps write such names into the follow list, some without being asked and all for
+everybody to read. They stay there as they are, and Astrenza writes none. When somebody has one there and none here, it
+stands in the field of "Give a name", with a line that says where it is from, and counts only once it is saved. When the
+names cannot be read, none is saved over them. A notification has the name on a locked screen too.
+
+The list of followed people begins with whoever was followed last. It shows who they were when it was opened: somebody
+unfollowed there stays until the list is opened again. A picture that did not come is asked for again after five minutes
+at the earliest, when its row comes up, and not with every row that does; so it is in the lists of people and in
+messages. "Share" gives the address other apps open (`nostr:nprofile1…`), with a relay where the person is found;
+"Copy npub" the key alone.
+
+Bookmarks tapped quickly one after the other are written together, as one change, and go out like any other list; "Not
+sent" in Settings has one no relay took. The two lists grow by twenty posts at a time at their end. Each twenty waits up
+to four seconds for the posts the device lacks, so nothing goes in between rows being read: what comes later than that
+shows at the next pull. Until the reader moved the list, it goes in at its place. A bookmark or a reaction taken back
+stays where it is until the next pull, so that a slip can be put right. Posts of muted people and deleted posts are left
+out. A dislike ("-") is no reaction here. Of the reactions up to 1,000 are asked for at a time, 500 on mobile data, where
+older ones wait for a tap.
 
 A landscape has the colours of the planet, and its moons, its ring and its clouds in the sky. What covers the planet
 makes the ground: hills, peaks, mesas, columns, dunes, balls of cloud, the sea on one like the earth, and holes on a
@@ -809,9 +863,10 @@ as soon as a relay brings it.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - **The account's own lists are the newest there are.** Another app may have left a change on one relay alone. So at the
   start, at a pull and when a screen needs them, every relay the account writes to or reads from is asked for its mute
-  list, its emoji, its pinned posts, its lists of people and its relays for messages, searches and pictures. The newest
-  version counts, whoever sends it. What comes first shows first and changes when a newer one arrives: a silent relay
-  holds nothing up. The look in the background asks all of them for the profile, the follow list and the relay list.
+  list, its emoji, its pinned posts, its bookmarks, its lists of people and its relays for messages, searches and
+  pictures. The newest version counts, whoever sends it. What comes first shows first and changes when a newer one
+  arrives: a silent relay holds nothing up. The look in the background asks all of them for the profile, the follow list
+  and the relay list.
 - **Chosen here, for the account's own lists:** 20 relays are asked at most. One that answered the same question less
   than 15 seconds ago is not asked again, so a pull right after the start asks only those that said nothing. On mobile
   data those that are connected are asked, and never fewer than the two that any question about a person goes to; for
@@ -1005,9 +1060,9 @@ The first thing after the first release. An account opened with an npub stays re
 - The heart and the repost button show the tap at once. When it could not be carried out they go back, and the app says
   why.
 - A long press on a button offers: on reply, the conversation; on repost, View quotes and View reposts, then Quote and
-  Repost; on the heart, View reactions, then the reaction and the sheet with all emoji, which marks those one reacted
-  with; on the zap, View zaps, then the amounts, each of which opens the zap sheet with that amount; on share, Copy
-  address, Copy text and Open in browser.
+  Repost; on the heart, View reactions, then the reaction, the sheet with all emoji, which marks those one reacted
+  with, and Bookmark; on the zap, View zaps, then the amounts, each of which opens the zap sheet with that amount; on
+  share, Copy address, Copy text and Open in browser.
 - With another account on the device that can sign, the long presses on reply, repost and the heart have "Reply from …",
   "Repost from …" and "React from …" for each such account, above what the account shown can do. The account shown stays
   the shown one, and its buttons say nothing of it. It only adds: what the other account did is taken back on that
@@ -1486,7 +1541,8 @@ The first thing after the first release. An account opened with an npub stays re
 - **Home and every timeline can be narrowed for a moment.** The menu in the title has "Everything", which is ticked,
   "Only pictures and videos", "Only links" and "Only reposts". One of them opens a list of these posts over the
   timeline, at the post being read or at the next older one that fits. "Everything" in the same menu, or going back,
-  closes it, and the timeline stands behind it as it was left, at the same post. Nothing of it is kept.
+  closes it, and the timeline stands behind it as it was left, at the same post. Nothing of it is kept. "Search these
+  posts" in that menu looks for words in what the timeline shows ("Search and hashtags").
 - A timeline behaves like Home (H1 to H9): each comes back to its own place, follows at its own top, and has its own pill
   and gap markers. The pill counts only what the timeline shows.
 - Posts of its own load while the timeline is shown, beside Home, which stays up to date. They never get into Home. When
@@ -1634,6 +1690,42 @@ The first thing after the first release. An account opened with an npub stays re
   One deleted with another app shows until this device has that request too.
 - A list named "mute" of kind 30000, in which old apps kept muted people, is not offered.
 - A read-only account sees its lists and can make timelines of them, and changes none.
+
+## Custom emoji
+
+- "Custom emoji", on the account's page in Settings, has what every app offers the account when it reacts and writes: its
+  public emoji list (NIP-51, kind 10030).
+  - **The sets**, in the order of the list: the name, who made it, how many emoji it has and the first of them. A tap
+    opens the set, with all its emoji and their names.
+  - **"Single emoji"**, those the list names by themselves. Two of one name with different pictures are two.
+  - Above them how many there are and from which day the list is, as in the sheet to choose one.
+- **A set that was not found stands there too**, with the relays that were asked for it, and can be left like any other.
+  So does one that its maker deleted.
+- A set is left with a swipe or with "Edit", which drags the sets into another order as well, or with "Remove set" on its
+  page. Single emoji are removed the same way.
+- **A set is added by its address** (`naddr1…`), which opens it first: its emoji, who made it, and "Add set". From a
+  reaction it opens over the post ("Post detail").
+- **A change never overwrites what another app wrote.** It is made as with "Lists": only on the newest version, asked for
+  at that moment, and not at all when too few relays answer. Then what was changed stands there as before, and the page
+  says why. Tags the app does not know and the private part stay as they are, each in its place.
+- A set or an emoji the sheet does not offer says so: beyond 200 sets, or 10,000 emoji together ("Post detail").
+
+**Chosen here:**
+
+- Each change counts at once, without a Save, as with the lists of people. What is changed while "Edit" is on is one
+  change, made when it is turned off or the page is left; what is changed while another change is on its way goes with the
+  next one.
+- A new set comes last. The relay named with it in the list is one its maker writes to, never the one where it happened
+  to be found: everybody can read the list, and would learn from it what the phone asks.
+- A set of an address is looked for where its maker writes, then on the account's own read relays, and then on up to
+  three relays that the address names, unless "Ask relays named in posts" is off or only the account's own relays are
+  read. One that was not found is looked for again each time its page opens. "Add set" comes once the set is there.
+- The sets of several people are asked for together, and the app does not know then which relay was asked for which of
+  them. So the list names the account's own relays and says "the relays of its maker"; the set's page, which asks for that
+  one alone, names them all.
+- The menus of posts and profiles have no entry for emoji. Somebody who reacted is told nothing when their set is added.
+- A read-only account sees all of it and changes nothing.
+- Emoji another app put into the private part of the list are not shown, and a line says so.
 
 ## Mutes
 
@@ -1977,7 +2069,7 @@ The first thing after the first release. An account opened with an npub stays re
   - `#word` opens the hashtag's list;
   - anything else shows people first, then posts.
 - **People** are found at once and without a network, by name, display name and NIP-05 address among the profiles on this
-  device. Those the account follows come first; when the tab shows, the profiles of theirs that the device lacks are
+  device, and by the name the user gave them, whose profile need not be here. Those the account follows come first; when the tab shows, the profiles of theirs that the device lacks are
   fetched in the background, and a search takes them in as they come.
 - **Posts on this device** are those whose text has all the words, without regard to case, newest first.
 - **Relays** get the words only when the reader asks: with "Search on relays" or the keyboard's search key, never while
@@ -1989,6 +2081,10 @@ The first thing after the first release. An account opened with an npub stays re
   is there as long as the search is.
 - A private key, an encrypted one too, or a piece of one is refused: it leaves the field at once and is looked for
   nowhere.
+- **One list can be searched alone.** "Search these posts" in the menu of a profile looks through what that person wrote,
+  and in the menu of Home's title through what Home or the timeline in its place shows. It opens a screen over the list
+  that is named after it, with the field ready to type in and the same rows as in this tab: first what this device has,
+  then, on the same button or key, what relays find. All that is typed there is words, and no people are listed.
 - **A tap on a hashtag** in a post opens the list of the posts that have it, on the same tab. It is an ordinary list (see
   "Every other list") of what the account's own read relays have, by anyone. Up to 8 are asked, or 3 on mobile data.
 - What is muted is left out of both.
@@ -2016,6 +2112,14 @@ The first thing after the first release. An account opened with an npub stays re
   the account follows, whoever else took the name.
 - A relay entered on this device goes before the read relays that say they search. Up to three relays are asked, two on
   mobile data, each once for one answer. The private part of the search list is not read.
+- A search in somebody's posts asks the relays that person writes to, as far as they say that they search, and with "My
+  relays only" none of them. Without such a one, and for a timeline, the same relays are asked as in this tab, for the
+  people, hashtags or filter of that list, 500 people at a time. For a timeline of certain relays only those of them
+  that search are, since what another one has does not belong to it. The screen says which, as here.
+- What a search in a timeline finds is what that timeline shows: a repost counts as the post it is about, and its
+  conditions hold, also for what relays send. It is searched as it was when the search was opened, and its older posts
+  on this device too. In one of reposts alone no relay is asked: a repost has no words of its own. Somebody's reposts
+  are not searched with their posts.
 - 64 hexadecimal digits in a row may be a private key as well as a public one. They are looked for on this device and sent
   to no relay, whatever is typed around them: such a text is no hashtag and no address.
 - A relay that refuses a search, or wants to know who asks, is still read for everything else. Of a search it may send as
@@ -2145,8 +2249,8 @@ below the one for the whole app, since one looks for all of it in one place.
   drags them into the order in which Home's menu lists them too, and removes one.
 - **An account's page**: "Edit profile", "Private key or signer", "Your relays", "Message relays", "Reading and
   data" (where posts are read from, how many relays, mobile data mode, the bootstrap relays), "Mutes and spam",
-  "Timelines", "Preview server", "Upload server", "Wallet and zaps", and "Remove from this device". The page of an
-  account that is not shown has "Show this account" and the removal.
+  "Timelines", "Custom emoji", "Preview server", "Upload server", "Wallet and zaps", and "Remove from this device". The
+  page of an account that is not shown has "Show this account" and the removal.
 - **General**: "Display", "App icon", "Tabs", "Notifications" (with a page for each account, whether it is shown or not),
   "Writing posts" (the reminder to describe pictures), "Gestures and feedback", "Links", "Language", "Storage" and "Data
   use".
@@ -2156,7 +2260,7 @@ below the one for the whole app, since one looks for all of it in one place.
   of the upload server, wait for Save: "Reading and data", "Your relays", "Message relays" and "Upload server". Going
   back or closing the settings keeps it, and "Not saved" stands on the row that leads there and on the account's row,
   until it is saved or taken back. Save also adds the address of a relay that was typed and not added yet. "Your lists", under "Timelines", are the exception: each change there is published at
-  the tap, as everywhere else ("Lists"), and only a new name has its Save.
+  the tap, as everywhere else ("Lists"), and only a new name has its Save. So are those under "Custom emoji".
 - **What is wrong is said where one looks first**: a signer that does not answer, a preview server that fails, no relay
   list, on the account's row and on the row of the page that mends it.
 - Where the app says that something is missing, "Open Settings" opens the page where it is entered. Back leads from
@@ -2170,9 +2274,9 @@ below the one for the whole app, since one looks for all of it in one place.
 - The settings open on their first page, whatever page they were closed on. With two accounts of the same name the short
   key stands below it.
 - "Timelines" are on the account's page, since each account has its own, and with them "Your lists". The row stands apart
-  from those that are "only on this device": the lists are public. The same page opens from Home's menu. What is typed
-  into the form of a timeline or as the name of a list is dropped when one goes back without its Save, there as here:
-  these are no settings.
+  from those that are "only on this device": the lists are public. "Custom emoji" stands beside it for the same reason.
+  The page "Timelines" opens from Home's menu too. What is typed into the form of a timeline or as the name of a list is
+  dropped when one goes back without its Save, there as here: these are no settings.
 - Another account opened while something is not saved loses it, as closing the app does.
 
 ### Display

@@ -133,7 +133,10 @@ public struct HomeMaterializer: Sendable {
   var mutedPeople: Set<PublicKey> = []
   /// The posts read and left out for a mute.
   public internal(set) var hidden: [EventID: HomeHiddenPost] = [:]
+  /// As they are published: what rows draw is `profile(_:)`.
   var profiles: [PublicKey: (order: HomeOrder, profile: HomeProfile)] = [:]
+  /// The names the user gave people (`name(_:)`).
+  var petnames = Petnames.none
   /// Accepted posts by the note their card waits for (a quote, a repost's target, the quote of a repost's target), or
   /// the line that says what they answer.
   var waitingCards: [PostName: Set<EventID>] = [:]
@@ -185,8 +188,8 @@ public struct HomeMaterializer: Sendable {
     newestAccepted = ([order.first].compactMap { $0 } + lingering.values).min() ?? oldestAccepted
   }
 
-  /// The profile known for `author`.
-  public func profile(_ author: PublicKey) -> HomeProfile? { profiles[author]?.profile }
+  /// The profile known for `author`, with the name the user gave them.
+  public func profile(_ author: PublicKey) -> HomeProfile? { petnames.profile(profiles[author]?.profile, of: author) }
 
   /// The first page: `page` holds the stored page (newest first, as the store lists it) and `context` what showing it
   /// needs from the store (`ingest(_:context:)`). `cut`: the page reached its limit, so older posts exist in the store
@@ -310,28 +313,35 @@ public struct HomeMaterializer: Sendable {
     guard let metadata = ProfileMetadata(event: event) else { return }
     let profile = HomeProfile(metadata, of: event).following(profiles[event.pubkey]?.profile)
     profiles[event.pubkey] = (key, profile)
+    showProfile(of: event.pubkey, renamesTexts: false, &resolved)
+  }
+
+  /// Everything held that shows something of `person` shows `profile(_:)` from now on. `renamesTexts`: also a text that
+  /// names them already. Another name can wrap it anew, so the one of a newer profile, which nobody waits for, shows once
+  /// the post is listed again.
+  mutating func showProfile(of person: PublicKey, renamesTexts: Bool, _ resolved: inout Set<EventID>) {
+    let profile = profile(person)
     for id in posts.keys where !removed.contains(id) {
       guard var post = posts[id] else { continue }
       let changed = post.updatingShown { post in
-        if post.author == event.pubkey {
+        if post.author == person {
           post.profile = profile
           post = withKnownResults(post)
         }
-        // Another name could wrap a text on the screen anew: it shows once the post is listed again.
-        if post.mentions.contains(event.pubkey), post.mentionNames[event.pubkey] == nil {
-          post.mentionNames[event.pubkey] = profile.mentionName
+        if post.mentions.contains(person), renamesTexts || post.mentionNames[person] == nil {
+          post.mentionNames[person] = profile?.mentionName
         }
-        if var note = post.card?.note, note.author == event.pubkey {
+        if var note = post.card?.note, note.author == person {
           note.profile = profile
           post.card?.state = .note(note)
         }
-        if post.answered?.author == event.pubkey { post.answered?.profile = profile }
+        if post.answered?.author == person { post.answered?.profile = profile }
       }
       guard changed else { continue }
       posts[id] = post
       resolved.insert(id)
     }
-    for (id, note) in targets where note.author == event.pubkey { targets[id]?.profile = profile }
+    for (id, note) in targets where note.author == person { targets[id]?.profile = profile }
   }
 
   /// A stored note that accepted posts' cards wait for: they show it. A newer version of an article takes the place of

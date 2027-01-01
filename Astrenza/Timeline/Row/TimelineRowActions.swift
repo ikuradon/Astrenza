@@ -14,7 +14,7 @@ struct TimelineRowActions: Sendable {
   /// A tap on a media box: the full-screen viewer over the app (`MediaViewerOverlay`).
   let openMedia: @MainActor @Sendable (MediaViewerItem) -> Void
   /// A tap that opens a post's detail: a post's text, a link to a note, a quote card's note.
-  let openNote: @MainActor @Sendable (PostName) -> Void
+  private let opensNote: @MainActor @Sendable (PostName, NoteHints?) -> Void
   /// A tap on a hashtag, in lower case: the list of the posts that have it.
   let openHashtag: @MainActor @Sendable (String) -> Void
 
@@ -22,17 +22,20 @@ struct TimelineRowActions: Sendable {
     perform: @escaping @MainActor @Sendable (TimelineRowAction) -> Void,
     openAuthor: @escaping @MainActor @Sendable (PublicKey) -> Void,
     openMedia: @escaping @MainActor @Sendable (MediaViewerItem) -> Void = { _ in },
-    openNote: @escaping @MainActor @Sendable (PostName) -> Void = { _ in },
+    openNote: @escaping @MainActor @Sendable (PostName, NoteHints?) -> Void = { _, _ in },
     openHashtag: @escaping @MainActor @Sendable (String) -> Void = { _ in }
   ) {
     self.perform = perform
     self.openAuthor = openAuthor
     self.openMedia = openMedia
-    self.openNote = openNote
+    opensNote = openNote
     self.openHashtag = openHashtag
   }
 
   static let none = TimelineRowActions(perform: { _ in }, openAuthor: { _ in })
+
+  /// `hints`: where the address that was tapped says the post is.
+  @MainActor func openNote(_ post: PostName, hints: NoteHints? = nil) { opensNote(post, hints) }
 }
 
 /// How the screen around a list opens an author's profile (it owns the navigation stack); a list without one opens
@@ -45,9 +48,10 @@ struct TimelineOpenAuthor: Sendable {
 
 /// How the screen around a list opens a post's detail (it owns the navigation stack); a list without one opens nothing.
 struct TimelineOpenNote: Sendable {
-  let handler: @MainActor @Sendable (PostName) -> Void
+  /// With where the address that was tapped says the post is, if one was.
+  let handler: @MainActor @Sendable (PostName, NoteHints?) -> Void
 
-  static let none = TimelineOpenNote { _ in }
+  static let none = TimelineOpenNote { _, _ in }
 }
 
 /// How the screen around a list opens a hashtag's list (it owns the navigation stack); a list without one opens nothing.

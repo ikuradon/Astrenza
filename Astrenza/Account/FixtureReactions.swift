@@ -12,6 +12,14 @@
     }
 
     static let cat = CustomEmoji(tag: ["emoji", "synthetic_cat", "https://media.example.com/cat.png"])
+    /// The same picture from a set that the account does not have.
+    private static let petCat = CustomEmoji(
+      tag: ["emoji", "synthetic_cat", "https://media.example.com/cat.png", petSet])
+    private static let emojiMaker = 142
+    private static let petSet = emojiSet("pets")
+    private static func emojiSet(_ name: String) -> String {
+      "\(EmojiLists.setKind):\(FixtureData.key(emojiMaker).hex):\(name)"
+    }
     private static let bird = CustomEmoji(tag: ["emoji", "synthetic_bird", "https://media.example.com/bird.png"])
     private static let fish = CustomEmoji(tag: ["emoji", "synthetic_fish", "https://media.example.com/fish.png"])
 
@@ -29,13 +37,17 @@
       let quote = event(
         author: 143, at: start - 40, kind: 1, tags: [["e", reposted.id.hex, "", "mention"]],
         content: "A synthetic quote by an older client.")
-      return hearts + parties + [reaction(140, ":synthetic_cat:", cat), reaction(141, "\u{1F525}")] + reposts + [quote]
+      return hearts + parties + [reaction(140, ":synthetic_cat:", petCat), reaction(141, "\u{1F525}")] + reposts + [
+        quote
+      ]
     }()
 
-    /// The emoji list of an account, which names a set by somebody else and one that nobody has.
+    /// The emoji list of an account, which names a set by somebody else and one that nobody has, and another set of that
+    /// person, with two emoji of one name.
     static func emoji(of account: PublicKey) -> [Event] {
-      let maker = 142
-      let sets = ["sea", "nowhere"].map { ["a", "\(EmojiLists.setKind):\(FixtureData.key(maker).hex):\($0)"] as Tag }
+      let maker = emojiMaker
+      let sets = ["sea", "nowhere"].map { ["a", emojiSet($0)] as Tag }
+      let other: Tag = ["emoji", "synthetic_bird", "https://media.example.com/fish.png"]
       let list = event(
         author: maker, at: start + 1, kind: EmojiLists.listKind, tags: [bird?.tag].compactMap(\.self) + sets,
         content: "")
@@ -43,9 +55,14 @@
         Event(
           id: list.id, pubkey: account, createdAt: list.createdAt, kind: list.kind, tags: list.tags, content: "",
           sig: list.sig),
+        event(author: maker, at: start, kind: 0, tags: [], content: #"{"name":"Example Person \#(maker)"}"#),
         event(
           author: maker, at: start, kind: EmojiLists.setKind,
           tags: [["d", "sea"], ["title", "Synthetic sea"], fish?.tag, cat?.tag].compactMap(\.self), content: ""),
+        event(
+          author: maker, at: start, kind: EmojiLists.setKind,
+          tags: [["d", "pets"], ["title", "Synthetic pets"], cat?.tag, bird?.tag, other].compactMap(\.self),
+          content: ""),
       ]
     }
 

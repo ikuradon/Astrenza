@@ -12,6 +12,8 @@ public struct PostThreadReactions: Hashable, Sendable {
     /// What a tap changes: the post. Of an article that was changed while its page is open the newest version, or those
     /// the account reacted to with it.
     public let posts: [EventID]
+    /// The set of emoji it is from, when a reaction says so.
+    public var set: EventCoordinate?
 
     public var id: String { emoji.id }
   }
@@ -51,9 +53,10 @@ extension PostReactions {
   public static let namedOfEach = 8
   static let namedInAll = 80
 
-  /// The first to name of each emoji and of the reposts.
+  /// The first to name of each emoji and of the reposts, and the makers of the sets the emoji are from.
   var named: [PublicKey] {
-    Array((groups.map(\.people) + [reposters]).flatMap { $0.prefix(Self.namedOfEach) }.prefix(Self.namedInAll))
+    (groups.map(\.people) + [reposters]).flatMap { $0.prefix(Self.namedOfEach) }.prefix(Self.namedInAll)
+      + groups.prefix(PostThreadReactions.maximumChips).compactMap(\.set?.pubkey)
   }
 }
 

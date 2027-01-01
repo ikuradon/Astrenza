@@ -146,6 +146,19 @@ struct OwnActivityModelTests {
     #expect(!model.isReacted(post.id) && model.isReposted(post.id))
   }
 
+  /// A tap shows at once. The newest list, which another device may have changed meanwhile, says it once it is settled.
+  @Test func aBookmarkShowsFromTheTapOn() {
+    let model = OwnActivityModel(account: me)
+    let (one, two) = (Fix.event(me, 1, content: "one"), Fix.event(me, 2, content: "two"))
+    model.apply([Fix.event(me, 100, kind: 10_003, tags: [["e", one.id.hex]])])
+    model.expectBookmark(.id(two.id), true)
+    model.expectBookmark(.id(one.id), false)
+    #expect(model.bookmarks == [.id(two.id)])
+    model.apply([Fix.event(me, 200, kind: 10_003, tags: [["e", one.id.hex], ["e", two.id.hex]])])
+    model.settleBookmarks([.id(one.id), .id(two.id)])
+    #expect(model.bookmarks == [.id(one.id), .id(two.id)])
+  }
+
   /// Two taps on one post at a time, each shown until its own end.
   @Test func tapsOnTwoEmojiOfOnePostAreApart() throws {
     let hug = try #require(ReactionEmoji("\u{1F917}"))

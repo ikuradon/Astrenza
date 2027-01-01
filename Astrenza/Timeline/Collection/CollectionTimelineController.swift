@@ -306,7 +306,7 @@ final class CollectionTimelineController: UIViewController {
           perform: { [weak self] action in self?.source.perform(action) },
           openAuthor: { [weak self] author in self?.openAuthor.handler(author) },
           openMedia: { [weak self] item in self?.pictureTapped(item) },
-          openNote: { [weak self] id in self?.openNote.handler(id) },
+          openNote: { [weak self] post, hints in self?.openNote.handler(post, hints) },
           openHashtag: { [weak self] hashtag in self?.openHashtag.handler(hashtag) }),
         writer: writer, firstPosts: source.pulls?.first
       )

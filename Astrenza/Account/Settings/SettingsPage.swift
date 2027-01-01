@@ -12,6 +12,9 @@ enum SettingsPage: Hashable {
   case reading
   case mutes
   case timelines
+  case emoji
+  case ownEmoji
+  case emojiSet(EmojiSetAddress)
   case mediaServer
   case pictureServer
   case zaps
@@ -43,6 +46,7 @@ enum SettingsPage: Hashable {
     switch self {
     case .account: "settings.account"
     case .accountAlerts: "settings.accountAlerts"
+    case .emojiSet: "settings.emojiSet"
     case .farSideLook(let place): "settings.farSide.\(place)"
     default: "settings.\(self)"
     }
@@ -51,8 +55,10 @@ enum SettingsPage: Hashable {
   /// The pages on the way to it, itself last: Back leads through them.
   func path(on account: PublicKey) -> [SettingsPage] {
     switch self {
-    case .signing, .ownRelays, .messageRelays, .reading, .mutes, .timelines, .mediaServer, .pictureServer, .zaps:
+    case .signing, .ownRelays, .messageRelays, .reading, .mutes, .timelines, .emoji, .mediaServer, .pictureServer,
+      .zaps:
       [.account(account), self]
+    case .ownEmoji, .emojiSet: [.account(account), .emoji, self]
     case .diagnostics: [.advanced, self]
     case .unrouted: [.advanced, .diagnostics, self]
     case .licences, .farSide: [.about, self]
@@ -97,6 +103,12 @@ struct SettingsPageView: View {
     case .reading: ReadingSettingsView(model: model)
     case .mutes: MutesView(writer: writer, folding: model)
     case .timelines: TimelinesPage(timelines: tabs.timelines, people: tabs.messages.people)
+    case .emoji:
+      EmojiListView(writer: writer, people: tabs.messages.people) { set in
+        tabs.settingsPath.append(.emojiSet(set))
+      }
+    case .ownEmoji: OwnEmojiView(writer: writer)
+    case .emojiSet(let set): EmojiSetView(address: allowed(set), writer: writer, people: tabs.messages.people)
     case .mediaServer: MediaServerView(model: model.session.mediaServer)
     case .pictureServer: PictureServerView(model: model.pictureServer, keepsChanges: true)
     case .zaps: ZapSettingsView(writer: writer)
@@ -126,6 +138,11 @@ struct SettingsPageView: View {
     case .farSideFound: FoundView(farSide: .shared, account: model.session.account.hex)
     case .farSideStarts: StartTimesView(farSide: .shared)
     }
+  }
+
+  /// The relays an address names are asked only when "Ask relays named in posts" is on.
+  private func allowed(_ set: EmojiSetAddress) -> EmojiSetAddress {
+    model.session.settings.asksNamedRelays ? set : EmojiSetAddress(set: set.set)
   }
 
   /// On the tab under the settings, which close for it.

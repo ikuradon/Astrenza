@@ -83,6 +83,7 @@ final class GuestAccount {
     // Before the first tap: a post the account has reacted to is not reacted to again.
     await activity.follow(store: try backend.timelineStore(for: account), events: AsyncStream { $0.finish() })
     writer = AccountWriter(account: account, activity: activity, backend: backend)
+    await writer.petnames.load()
     await writer.attach(sync, opensWallet: false)
     tasks.append(await sync.follow(lifecycle: backend.lifecycle))
     let paths = backend.networkPaths()

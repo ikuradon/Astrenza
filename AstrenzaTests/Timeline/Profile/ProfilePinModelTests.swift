@@ -36,7 +36,7 @@ struct ProfilePinModelTests {
 
     let model = ProfileTimelineModel(session: session, author: alice.publicKey)
     var opened = 0
-    model.openPins = { opened += 1 }
+    model.openPage = { if $0 == .pins { opened += 1 } }
     let task = Task { await model.run() }
     defer { task.cancel() }
     await eventually { pinned(model)?.repostedPost?.id == old.id }
@@ -44,7 +44,7 @@ struct ProfilePinModelTests {
     #expect(await sync.noteLookups.map { Set($0.ids) } == [[.id(old.id), .id(nowhere.id)]])
     #expect(await sync.noteLookups.allSatisfy { !$0.tapped })
 
-    model.posts?.perform(.showPins)
+    model.posts?.perform(.showPage(.pins))
     #expect(opened == 1)
     let others = PinnedPostsModel(session: session, author: alice.publicKey)
     let reading = Task { await others.run() }
