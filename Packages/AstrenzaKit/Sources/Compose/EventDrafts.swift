@@ -111,6 +111,11 @@ extension EventDraft {
     EventDraft(kind: kind, content: content, tags: tags + [Event.protectionTag], createdAt: createdAt)
   }
 
+  /// Says which app it was written with (NIP-89), to everybody.
+  public func naming(client: String) -> EventDraft {
+    EventDraft(kind: kind, content: content, tags: tags + [["client", client]], createdAt: createdAt)
+  }
+
   /// Asks the relays to delete events of `account` (NIP-09, kind 5): a post, or the reactions or reposts taken back. It
   /// names the people those events were for, since that is how it finds the relays they went to. A protected one went to
   /// none of theirs, and they would learn of it only now.

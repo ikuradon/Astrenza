@@ -523,6 +523,7 @@ not react. What is open already, and a button that lifts without names, only clo
 ### Post detail
 
 - The opened post stands out: full text, nothing folded, its media, the exact date and time, and the action buttons.
+  Behind the date stands "via" and the name of the app it was written with, when the post itself says so. No list has it.
 - **One button at the top right loads the conversation again**, as a pull does. While relays are asked it is the small
   turning planet, the only one on the page.
 - **It has a card for everything its text names**, each once: every quote in its place, and under the pictures every web
@@ -579,6 +580,9 @@ straight line joins an answer to the post right above it. When parents collapse,
 every one that was on the screen, since the reader may be at it. One alone does not collapse. A deleted post keeps a
 place only when it is above the opened post or somebody answered it. A repost opens the post it reposts. When posts
 answer each other in a circle, each shows once.
+
+The app's name after "via" comes from the post's `client` tag (NIP-89), which anybody can fill: it is one line of at most
+40 characters, and a tap on it does nothing.
 
 Who reacted counts once for each emoji. "+", a red heart, words, and a custom emoji whose picture cannot be loaded are
 hearts; "-" is not counted. Reactions and reposts of muted people do not count, and the list of who zapped leaves them
@@ -1456,6 +1460,8 @@ The first thing after the first release. An account opened with an npub stays re
 - The camera takes photos, no videos. It is asked for at the first tap; once refused, the app says where to allow it.
 - "Remind me to describe pictures" in Settings, under "Writing posts", off at first: Post then asks when a picture has no
   description, and leads to it or posts all the same.
+- "Name Astrenza in my posts", in the same place and off at first: posts, replies and quotes then have a `client` tag with
+  the app's name, for everybody to see. Reactions, reposts, lists and messages never have one.
 - The longest side is 2,048 pixels at most and a file 5 MB. It is a JPEG, or a PNG when one can see through it. A moving
   picture (GIF) loses its movement: its first picture is posted, and "Still" stands on it in the composer, or a sign for
   it where the picture is narrow. Colours are those of sRGB.
@@ -2340,9 +2346,9 @@ below the one for the whole app, since one looks for all of it in one place.
   data" (where posts are read from, how many relays, mobile data mode, the bootstrap relays), "Mutes and spam",
   "Timelines", "Custom emoji", "Preview server", "Upload server", "Wallet and zaps", and "Remove from this device". The
   page of an account that is not shown has "Show this account" and the removal.
-- **General**: "Display", "App icon", "Tabs", "Notifications" (with a page for each account, whether it is shown or not),
-  "Writing posts" (the reminder to describe pictures), "Gestures and feedback", "Links", "Language", "Storage" and "Data
-  use".
+- **General**: "Display", "App icon", "Tabs", "Notifications" (with a page for each account, whether it is shown or
+  not), "Writing posts" (the reminder to describe pictures, the app's name in posts), "Gestures and feedback", "Links",
+  "Language", "Storage" and "Data use".
 - **About**: "Advanced" with the relay diagnostics and "Developer mode", and "About Astrenza" with the version, where
   the source is, the licences of the code by others in the app, and something to find ("The far side of the moon").
 - **What is chosen counts at once.** Only a change that connects the relays anew or publishes something, and the address

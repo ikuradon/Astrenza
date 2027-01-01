@@ -78,15 +78,39 @@ struct PostDetailOpenedPost: View {
   }
 
   @ViewBuilder private var foot: some View {
-    date
-      .font(.subheadline)
-      .foregroundStyle(.secondary)
-      .accessibilityIdentifier("post.date")
+    Group {
+      if let client = post.client {
+        // Beside the date where both fit, else below it.
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 6) {
+            shownDate.lineLimit(1)
+            via(client)
+          }
+          VStack(alignment: .leading, spacing: 2) {
+            shownDate
+            via(client)
+          }
+        }
+      } else {
+        shownDate
+      }
+    }
+    .font(.subheadline)
+    .foregroundStyle(.secondary)
     VStack(spacing: 4) {
       Divider()
       // A row's text, and with it the buttons, begin beside the picture.
       HomeActionBar(post: post, isOpened: true).padding(.leading, avatar + 10)
     }
+  }
+
+  private var shownDate: some View { date.accessibilityIdentifier("post.date") }
+
+  /// What the post says of the app it was written with.
+  private func via(_ client: String) -> some View {
+    Text("via \(client)", comment: "Under an opened post, behind its date: the app it was written with")
+      .lineLimit(1)
+      .accessibilityIdentifier("post.via")
   }
 
   private var date: Text {

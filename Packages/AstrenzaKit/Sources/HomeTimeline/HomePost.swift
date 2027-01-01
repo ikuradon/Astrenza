@@ -232,6 +232,8 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public var answered: HomeAnswered?
   /// What an article has beside a post's parts; `nil` for any other post.
   public internal(set) var article: HomeArticle?
+  /// The app it was written with, as it says itself; only an opened post has it (`opened(_:)`).
+  public internal(set) var client: String?
   /// The row of a profile's pinned post (`HomeMaterializer.pinRow`): how many more are pinned; `nil` for a post.
   public var morePins: Int?
   /// A row of Mentions with everybody who reacted to a post, or reposted it, in a row: the post is the newest of them,

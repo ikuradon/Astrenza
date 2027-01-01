@@ -16,6 +16,16 @@ struct WritingSettingsView: View {
           picture hears its description.
           """)
       }
+      Section {
+        Toggle("Name Astrenza in my posts", isOn: $preferences.namesApp)
+          .accessibilityIdentifier("settings.namesApp")
+      } footer: {
+        Text(
+          """
+          Your posts, replies and quotes then say which app they were written with. Everybody can see it, and other \
+          apps may show it.
+          """)
+      }
     }
     .navigationTitle("Writing posts")
     .navigationBarTitleDisplayMode(.inline)

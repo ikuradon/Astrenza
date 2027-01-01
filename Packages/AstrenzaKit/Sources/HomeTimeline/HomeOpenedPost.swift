@@ -28,13 +28,32 @@ extension HomePost {
   /// muted, measured and shown by a tap like that of any post, by itself.
   public static func opened(_ event: Event) -> [HomePost] {
     // An article's text is its author's description, which has no cards.
-    guard event.isDrawnAsPost, event.articleAddress == nil else { return HomePost(event: event).map { [$0] } ?? [] }
+    guard event.isDrawnAsPost, event.articleAddress == nil else {
+      guard var post = HomePost(event: event) else { return [] }
+      post.client = client(of: event)
+      return [post]
+    }
     let parsed = HomeText(event: event, limits: ContentLimits(cards: maximumOpenedCards))
     var post = HomePost(event, saying: parsed, hasCards: false)
     let rows = OpenedRows(event, saying: parsed)
     if !rows.cards.isEmpty { post.parts = rows.parts }
+    post.client = client(of: event)
     return [post] + rows.cards
   }
+
+  /// The name in the `client` tag (NIP-89), on one line. Anybody can write anything there: it is cut, and what would turn
+  /// the words around it or is not to be seen is left out.
+  static func client(of event: Event) -> String? {
+    guard let name = event.tags(named: "client").first?.value else { return nil }
+    let shown = name.unicodeScalars.prefix(maximumClientName * 8).filter {
+      ![.control, .format, .lineSeparator, .paragraphSeparator].contains($0.properties.generalCategory)
+        || $0.properties.isWhitespace
+    }
+    let words = String(String.UnicodeScalarView(shown)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    return words.isEmpty ? nil : String(words.prefix(maximumClientName))
+  }
+
+  static let maximumClientName = 40
 
   /// The rows it is now.
   public var shownParts: [HomePostPart] { parts.isEmpty || isCovered ? [.whole] : parts }

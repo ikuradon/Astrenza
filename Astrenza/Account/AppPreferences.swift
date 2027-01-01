@@ -16,6 +16,7 @@ final class AppPreferences {
     case tabOrder
     case absoluteTimes
     case remindsOfDescriptions
+    case namesApp
     case appearance
     case textSize
     case rowDensity
@@ -46,6 +47,10 @@ final class AppPreferences {
   /// The composer asks before pictures without a description are posted (`DescriptionReminder`).
   var remindsOfDescriptions: Bool {
     didSet { keep(remindsOfDescriptions, as: .remindsOfDescriptions) }
+  }
+  /// What the accounts post says that it was written with Astrenza (`FinishedPost.client`).
+  var namesApp: Bool {
+    didSet { keep(namesApp, as: .namesApp) }
   }
   var appearance: Appearance {
     didSet { keep(appearance.rawValue, as: .appearance) }
@@ -110,6 +115,7 @@ final class AppPreferences {
     tabs = TabOrder.complete(stored(.tabOrder) ?? [])
     absoluteTimes = stored(.absoluteTimes) ?? false
     remindsOfDescriptions = stored(.remindsOfDescriptions) ?? false
+    namesApp = stored(.namesApp) ?? false
     appearance = choice(.appearance) ?? .system
     textSize = stored(.textSize, as: String.self).flatMap {
       DynamicTypeSize(UIContentSizeCategory(rawValue: $0))

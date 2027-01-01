@@ -19049,6 +19049,37 @@
         }
       },
       "comment" : "The button at the top of an opened post, read out: asks the relays again"
+    },
+    "via %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@から投稿"
+          }
+        }
+      },
+      "comment" : "Under an opened post, behind its date: the app it was written with"
+    },
+    "Name Astrenza in my posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿にAstrenzaの名前を付ける"
+          }
+        }
+      }
+    },
+    "Your posts, replies and quotes then say which app they were written with. Everybody can see it, and other apps may show it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿、返信、引用に、どのアプリで書いたかが付きます。誰でも見ることができ、ほかのアプリに表示されることがあります。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
