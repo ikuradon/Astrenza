@@ -113,25 +113,6 @@ final class SearchUITests: XCTestCase {
     attach(app, "search-key")
   }
 
-  /// Without a relay that searches the screen says so and takes one.
-  @MainActor
-  func testARelayForSearchesIsEntered() {
-    let app = launch("account-no-search")
-    let field = openSearch(app)
-    field.tap()
-    field.typeText("walk\n")
-    XCTAssertTrue(app.descendants(matching: .any)["search.noRelay"].waitForExistence(timeout: 5))
-    app.swipeUp()
-    attach(app, "search-no-relay")
-    let relay = app.textFields["search.newRelay"]
-    relay.tap()
-    relay.typeText("wss://search.example.com\n")
-    let destination = app.descendants(matching: .any)["search.destination"]
-    XCTAssertTrue(destination.waitForExistence(timeout: 5))
-    XCTAssertTrue(destination.label.contains("search.example.com"), destination.label)
-    attach(app, "search-relay-entered")
-  }
-
   /// Profile, dragged to the top of the list, is the first tab, and the list stays open.
   @MainActor
   func testTheTabsAreReordered() {

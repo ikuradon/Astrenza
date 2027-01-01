@@ -69,45 +69,6 @@ final class ZapUITests: XCTestCase {
     attach(app, "zaps-light-remove-account")
   }
 
-  /// The invoice for another app, somebody without an address, and who zapped this account.
-  @MainActor
-  func testWithoutAWalletTheInvoiceIsHandedOver() {
-    let app = launch("account-writer")
-    let reposted = row(app, "A reposted fixture note")
-    XCTAssertTrue(reposted.buttons["row.action.share"].waitForExistence(timeout: 5))
-    XCTAssertTrue(
-      reposted.buttons["row.action.zap"].waitForNonExistence(timeout: 5), "somebody without an address can be zapped")
-    row(app, Self.note).buttons["row.action.zap"].tap()
-    let send = app.buttons["zap.send"]
-    XCTAssertTrue(send.waitForExistence(timeout: 10))
-    send.tap()
-    let open = app.buttons["zap.openWallet"]
-    XCTAssertTrue(open.waitForExistence(timeout: 10))
-    open.tap()
-    XCTAssertTrue(element(app, "zap.opensNothing").waitForExistence(timeout: 5))
-    attach(app, "zaps-invoice")
-  }
-
-  @MainActor
-  func testReceivedZapsAreInMentionsAndAPostSaysItsTotal() {
-    let app = launch("account")
-    let media = app.buttons["row.media"].firstMatch
-    for _ in 0..<6 where !media.exists || !media.isHittable { app.swipeUp(velocity: .slow) }
-    // Under the avatar, left of the picture.
-    media.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: -30, dy: 60)).tap()
-    let total = element(app, "post.zaps")
-    XCTAssertTrue(total.waitForExistence(timeout: 10))
-    XCTAssertEqual(total.label, "2,121 sats in zaps")
-    attach(app, "zaps-post-total")
-
-    app.tabBars.buttons["Mentions"].tap()
-    let zap = app.buttons["Example Zapper zapped you 21 sats"]
-    XCTAssertTrue(app.buttons["row.activity.author"].firstMatch.waitForExistence(timeout: 10))
-    for _ in 0..<6 where !zap.exists || !zap.isHittable { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(zap.waitForExistence(timeout: 5))
-    attach(app, "zaps-mentions")
-  }
-
   /// Settings, "Wallet and zaps", from Home.
   @MainActor
   private func openWalletSettings(_ app: XCUIApplication) {

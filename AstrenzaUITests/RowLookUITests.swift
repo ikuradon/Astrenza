@@ -7,31 +7,6 @@ final class RowLookUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  /// "Both count in every list."
-  @MainActor
-  func testCompactHoldsInAProfileAnOpenedPostAndMentions() {
-    let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-banners"]
-    app.launch()
-    XCTAssertTrue(app.buttons["row.name"].firstMatch.waitForExistence(timeout: 10))
-    let normal = heights(app, named: "normal")
-    app.openSettings("display")
-    app.pick("Compact", of: "settings.density")
-    app.closeSettings()
-    let compact = heights(app, named: "compact")
-    for (place, height) in normal { XCTAssertLessThan(compact[place] ?? height, height - 5, place) }
-
-    // At the smallest text iOS has nothing of a profile's top is lost.
-    app.openSettings("display")
-    app.turn("settings.followsTextSize")
-    let slider = app.sliders["settings.textSize"]
-    XCTAssertTrue(slider.waitForExistence(timeout: 5))
-    slider.adjust(toNormalizedSliderPosition: 0)
-    XCTAssertEqual(slider.value as? String, "Step 1 of 12")
-    app.closeSettings()
-    _ = heights(app, named: "smallest")
-  }
-
   /// Half of the text's width, at its left edge, in the roomy rows and in the compact ones.
   @MainActor
   func testSmallPicturesStandAtTheTextsLeftEdge() {

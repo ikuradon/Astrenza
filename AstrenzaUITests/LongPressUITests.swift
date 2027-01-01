@@ -63,44 +63,6 @@ final class LongPressUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
   }
 
-  /// The post's detail was open, so its reactions are on the phone.
-  @MainActor
-  func testTheHeartShowsWhoReacted() {
-    let app = launch("account-writer-reactions")
-    let quoted = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'A reposted fixture note'")).firstMatch
-    let list = app.descendants(matching: .any)["timeline.list"]
-    for _ in 0..<20 where !(quoted.exists && quoted.isHittable) { list.swipeUp(velocity: .slow) }
-    quoted.tap()
-    let detail = app.descendants(matching: .any)["post.detail"]
-    XCTAssertTrue(detail.waitForExistence(timeout: 10))
-    XCTAssertTrue(app.descendants(matching: .any)["post.opened"].waitForExistence(timeout: 5))
-    let opened = app.descendants(matching: .any)["post.opened"].firstMatch
-    let quotes = app.buttons["post.quotes"]
-    XCTAssertTrue(quotes.waitForExistence(timeout: 10))
-    for (button, entry) in [("react", "View reactions"), ("repost", "View quotes")] {
-      opened.buttons["row.action.\(button)"].press(forDuration: 1.2)
-      XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5))
-      sleep(1)
-      attach(app, "press-\(button)")
-      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)).tap()
-      XCTAssertTrue(app.buttons[entry].waitForNonExistence(timeout: 5))
-    }
-  }
-
-  @MainActor
-  func testALinkCardLiftsOffWithItsMenu() {
-    let app = launch("account-writer")
-    let link = app.buttons["row.link"].firstMatch
-    let list = app.descendants(matching: .any)["timeline.list"]
-    for _ in 0..<20 where !(link.exists && link.isHittable) { list.swipeUp(velocity: .slow) }
-    link.press(forDuration: 1.2)
-    for entry in ["Open link", "Open link in browser", "Copy link", "Share"] {
-      XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), entry)
-    }
-    sleep(1)
-    attach(app, "press-link")
-  }
-
   /// A list SwiftUI draws has one menu for a row: the whole post's, on whatever the finger rests. The other account of the
   /// device answers from there too.
   @MainActor

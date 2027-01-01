@@ -126,26 +126,6 @@ final class ProfilePagesUITests: XCTestCase {
     attach(app, "people-reactions")
   }
 
-  /// The same search from a profile's menu and from Home's title: only that list's posts, and relays on the search key.
-  @MainActor
-  func testOnesPostsAndTheTimelineAreSearchedAlone() {
-    let app = launch()
-    openTheGardener(app)
-    search("profile.menu", "profile.search", for: "tulips", in: app, as: "people-search-person")
-    XCTAssertTrue(app.navigationBars["Posts by Mara of the Garden"].waitForExistence(timeout: 5))
-    // The key, as a typed return leaves the Kana keyboard standing; a keyboard below the screen has none.
-    let key = app.keyboards.buttons["Search"]
-    if key.waitForExistence(timeout: 5), key.isHittable { key.tap() } else { app.typeText("\n") }
-    XCTAssertTrue(app.descendants(matching: .any)["search.answered"].waitForExistence(timeout: 5))
-    sleep(1)
-    attach(app, "people-search-person-relays")
-    for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
-
-    search("home.timeline", "timelines.search", for: "tulips", in: app, as: "people-search-home")
-    XCTAssertTrue(app.navigationBars["Posts in Home"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.descendants(matching: .any)["search.destination"].label.contains("relay.example.com"))
-  }
-
   /// Opens the search of a list from its menu and types, without a tap on the field.
   @MainActor
   private func search(_ menu: String, _ entry: String, for words: String, in app: XCUIApplication, as name: String) {

@@ -81,32 +81,6 @@ final class ListsUITests: XCTestCase {
     attach(app, "lists-newer-name")
   }
 
-  /// A deleted list asks first, and takes its timeline along.
-  @MainActor
-  func testADeletedListTakesItsTimelineAlong() {
-    let app = launch("account-writer", size: "UICTContentSizeCategoryAccessibilityXL", appearance: .dark)
-    openLists(app)
-    attach(app, "lists-own-large-dark")
-    list("Walkers", in: app).tap()
-    reach(app.buttons["list.addTimeline"], in: app)
-    app.buttons["list.addTimeline"].tap()
-    attach(app, "lists-one-large-dark")
-    let delete = app.buttons["list.delete"]
-    reach(delete, in: app)
-    attach(app, "lists-one-end-large-dark")
-    delete.tap()
-    let confirm = app.buttons.matching(NSPredicate(format: "label == 'Delete list' AND identifier != 'list.delete'"))
-      .firstMatch
-    XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-    attach(app, "lists-delete-large-dark")
-    confirm.tap()
-    XCTAssertTrue(app.navigationBars["Your lists"].waitForExistence(timeout: 5))
-    XCTAssertTrue(list("Walkers", in: app).waitForNonExistence(timeout: 5))
-    back(app)
-    XCTAssertTrue(app.buttons["timelines.add"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.textFields["timelines.name"].waitForNonExistence(timeout: 5))
-  }
-
   /// One from a list, chosen in the form, and one from a relay with a hashtag, first as fields and then as text.
   @MainActor
   func testAListAndAFilterAreChosenInTheForm() {

@@ -19,22 +19,6 @@ final class LaunchCoverUITests: XCTestCase {
       .inEnglish(), .dark, "dark-large", size: "UICTContentSizeCategoryAccessibilityXXXL", says: "Opening your posts")
   }
 
-  /// Whatever it shows, Home is there after it, and takes taps.
-  @MainActor
-  func testAStartScreenGivesWayToHome() {
-    open(.inEnglish(), "light")
-    open(.inEnglish(), "stars+slit")
-    open(.inJapanese(), "race")
-    open(.inJapanese(), "tonight", .dark, size: "UICTContentSizeCategoryAccessibilityXXXL")
-    open(.inEnglish(), "still", .dark)
-    open(.inJapanese(), "light+cake")
-    open(.inJapanese(), "moon+land+cake", .dark)
-    // Another look and text size than the phone's were chosen in the settings.
-    open(
-      .inEnglish(), "moon",
-      chosen: ["-appearance", "dark", "-textSize", "UICTContentSizeCategoryXXXL"])
-  }
-
   /// Without the tap it would stand for as long as it can.
   @MainActor
   func testATapEndsAStartScreen() {

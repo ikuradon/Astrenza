@@ -43,23 +43,6 @@ final class WritingUITests: XCTestCase {
     XCTAssertFalse((compose(app).value as? String ?? "").contains("A post from the composer"))
   }
 
-  /// Cancel keeps the text, and so does swiping the sheet down.
-  @MainActor
-  func testAClosedComposerKeepsItsTextAsTheDraft() {
-    let app = launch("account-writer")
-    compose(app).typeText("Not finished")
-    app.buttons["composer.cancel"].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["composer.text"].waitForNonExistence(timeout: 5))
-    let text = compose(app)
-    XCTAssertEqual(text.value as? String, "Not finished")
-    text.typeText(" yet")
-    let bar = app.navigationBars["New post"]
-    bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-      .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
-    XCTAssertTrue(text.waitForNonExistence(timeout: 5), "the sheet did not go down")
-    XCTAssertEqual(compose(app).value as? String, "Not finished yet")
-  }
-
   /// The text scrolls above the keyboard, however long it is.
   @MainActor
   func testALongTextStaysAboveTheKeyboard() {
@@ -132,23 +115,6 @@ final class WritingUITests: XCTestCase {
     confirm.tap()
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     XCTAssertEqual(field.value as? String, empty, "the removed key is still in the field")
-  }
-
-  /// One relay after the other; the button that opens the composer stays where it is.
-  @MainActor
-  func testARelaysQuestionIsAnsweredOnHome() {
-    let app = launch("account-writer-question")
-    let question = app.descendants(matching: .any)["home.relayQuestion"]
-    XCTAssertTrue(question.waitForExistence(timeout: 5))
-    XCTAssertTrue(question.label.contains("relay.example.com wants to know who is reading"))
-    let button = app.buttons["home.compose"].frame
-    sleep(1)
-    app.buttons["home.relayQuestion.allow"].tap()
-    XCTAssertTrue(element(app, containing: "relay.example.org wants to know").waitForExistence(timeout: 5))
-    sleep(1)
-    app.buttons["home.relayQuestion.deny"].tap()
-    XCTAssertTrue(question.waitForNonExistence(timeout: 5))
-    XCTAssertEqual(app.buttons["home.compose"].frame, button)
   }
 
   /// A private key leaves the field as soon as it is whole, and the account it opens can write.

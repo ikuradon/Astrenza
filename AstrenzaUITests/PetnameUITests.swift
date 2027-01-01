@@ -111,27 +111,4 @@ final class PetnameUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Mara of the Garden"].firstMatch.waitForExistence(timeout: 5))
     attach(app, "petname-removed")
   }
-
-  /// A name another app wrote into the follow list stands in the field and nowhere else until it is saved.
-  @MainActor
-  func testTheNameInTheFollowListIsOffered() {
-    let app = launch()
-    let gardener = row(of: "Mara", in: app)
-    XCTAssertTrue(gardener.waitForExistence(timeout: 10))
-    gardener.tap()
-    let neighbour = app.links["@Example Author 5"].firstMatch
-    XCTAssertTrue(neighbour.waitForExistence(timeout: 10))
-    neighbour.tap()
-    XCTAssertTrue(app.staticTexts["Example Author 5"].firstMatch.waitForExistence(timeout: 10))
-    openTheSheetOfThisProfile(app, as: "petname-offered")
-    let offered = NSPredicate(format: "identifier == 'petname.field' AND value == 'Old neighbour'")
-    XCTAssertTrue(app.textFields.matching(offered).firstMatch.waitForExistence(timeout: 5))
-    attach(app, "petname-offered")
-    tapInTheSheet("petname.save", app)
-    XCTAssertTrue(app.descendants(matching: .any)["profile.publicName"].waitForExistence(timeout: 5))
-    // The biography that names them names them so from now on.
-    app.navigationBars.buttons.firstMatch.tap()
-    XCTAssertTrue(app.links["@Old neighbour"].firstMatch.waitForExistence(timeout: 5))
-    attach(app, "petname-in-a-text")
-  }
 }

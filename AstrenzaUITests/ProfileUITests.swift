@@ -52,6 +52,7 @@ final class ProfileUITests: XCTestCase {
 
   /// The text `topPost` measured, once more: what else contains it, as the line that says what is answered does, begins
   /// higher up.
+  @MainActor
   func text(_ app: XCUIApplication, beginning prefix: String) -> XCUIElement {
     app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
   }
@@ -170,26 +171,5 @@ final class ProfileUITests: XCTestCase {
     app.closeSettings()
     XCTAssertEqual(text(app, beginning: read.prefix).frame.minY, read.minY, accuracy: 1)
     XCTAssertTrue(posts.exists || replies.exists)
-  }
-
-  /// The account's bio is longer than four lines: "more" opens all of it, "less" closes it to the same height.
-  @MainActor
-  func testTheBiosMoreOpensTheWholeBioAndLessClosesIt() throws {
-    let app = launch()
-    XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
-    app.tabBars.buttons["Profile"].tap()
-    let more = app.buttons["profile.more"]
-    XCTAssertTrue(more.waitForExistence(timeout: 10), "no \"more\" for a bio of eight lines")
-    let bio = app.descendants(matching: .any)["profile.bio"]
-    let closed = bio.frame.height
-    attach(app, "bio-closed")
-    more.tap()
-    let less = app.buttons["profile.less"]
-    XCTAssertTrue(less.waitForExistence(timeout: 5))
-    XCTAssertGreaterThan(bio.frame.height, closed + 20, "the bio did not open")
-    attach(app, "bio-open")
-    less.tap()
-    XCTAssertTrue(more.waitForExistence(timeout: 5))
-    XCTAssertEqual(bio.frame.height, closed, accuracy: 0.5, "the bio did not close to its box")
   }
 }

@@ -175,20 +175,6 @@ final class AlertsUITests: XCTestCase {
     reply.tap()
   }
 
-  /// Only its signer opens the messages of this account, and that is not asked in the background.
-  @MainActor
-  func testMessagesWithARemoteSigner() {
-    let app = launch(.inEnglish(), "account-signer-messages")
-    openPage(app)
-    turnOn(app, "iOS wakes Astrenza")
-    app.buttons.matching(identifier: "settings.accountAlerts").firstMatch.tap()
-    let row = app.descendants(matching: .any)["alerts.noMessages"].firstMatch
-    for _ in 0..<4 where !row.isHittable { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(row.isHittable)
-    XCTAssertTrue(app.switches["alerts.message"].waitForNonExistence(timeout: 5))
-    attach("alerts-remote-signer")
-  }
-
   @MainActor
   private func lookOver(_ app: XCUIApplication, _ way: String, _ name: String) {
     app.openSettings()

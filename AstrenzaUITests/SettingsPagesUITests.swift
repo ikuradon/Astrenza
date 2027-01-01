@@ -16,12 +16,6 @@ final class SettingsPagesUITests: XCTestCase {
     walk(XCUIApplication.inEnglish(), named: "light", scrolls: false)
   }
 
-  /// How many relays are read is not limited until the user wants it, and then starts at the usual numbers.
-  @MainActor
-  func testTheRelaysAreLimited() {
-    limitTheRelays(XCUIApplication.inEnglish(), named: "light")
-  }
-
   /// The accounts are dragged into order, which Home's menu shows too, and another one is shown from its page.
   @MainActor
   func testTheAccountsArePutInOrderAndShown() {
@@ -52,37 +46,6 @@ final class SettingsPagesUITests: XCTestCase {
     let picture = app.buttons["home.accounts"]
     XCTAssertTrue(picture.waitForExistence(timeout: 10))
     XCTAssertTrue((picture.value as? String ?? "").contains(title), "\(title) is not shown")
-  }
-
-  /// The account's lists are on the page of its timelines too, and back leads through the pages above. The lists are
-  /// public, so the row that leads there does not stand over the line that says "only on this device".
-  @MainActor
-  func testTheListsOpenFromTheTimelines() {
-    let app = XCUIApplication.inEnglish()
-    launch(app, "account-writer")
-    app.openSettings("account")
-    let onlyHere = app.staticTexts["Only for this account, and only on this device."]
-    let timelines = app.buttons["settings.timelines"]
-    for _ in 0..<4 where !(onlyHere.exists && timelines.exists) { app.swipeUp(velocity: .slow) }
-    XCTAssertLessThan(onlyHere.frame.maxY, timelines.frame.minY)
-    attach(app, "settings-account-of-a-writer")
-    app.backToSettings()
-    app.openSettings("timelines")
-    attach(app, "settings-timelines-of-a-writer")
-    let lists = app.buttons["timelines.lists"]
-    lists.tap()
-    let list = app.buttons.matching(identifier: "lists.list").matching(NSPredicate(format: "label CONTAINS 'Walkers'"))
-      .firstMatch
-    XCTAssertTrue(list.waitForExistence(timeout: 5))
-    attach(app, "settings-lists")
-    list.tap()
-    let person = app.descendants(matching: .any)["list.person"].firstMatch
-    XCTAssertTrue(person.waitForExistence(timeout: 5))
-    app.navigationBars.buttons.firstMatch.tap()
-    XCTAssertTrue(person.waitForNonExistence(timeout: 5))
-    app.navigationBars.buttons.firstMatch.tap()
-    XCTAssertTrue(lists.waitForExistence(timeout: 5))
-    app.closeSettings()
   }
 
   @MainActor

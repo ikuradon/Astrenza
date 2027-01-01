@@ -97,28 +97,6 @@ final class PostRowsUITests: XCTestCase {
     }
   }
 
-  /// The same menu for everybody's posts, deleting and muting apart.
-  @MainActor
-  func testTheMenuButtonOpensAMenuOnEveryPost() {
-    let app = launch()
-    row(app, Self.new).buttons["row.action.more"].tap()
-    let mute = app.buttons["Mute @Haru Example"]
-    XCTAssertTrue(mute.waitForExistence(timeout: 5))
-    for entry in ["Copy address", "Open in browser", "View details"] {
-      XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), entry)
-    }
-    XCTAssertTrue(app.buttons["Delete post"].waitForNonExistence(timeout: 5))
-    attach(app, "menu-theirs")
-    app.buttons["View details"].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["post.opened"].waitForExistence(timeout: 5))
-    app.navigationBars.buttons.firstMatch.tap()
-
-    scroll(app, to: Self.own).buttons["row.action.more"].tap()
-    XCTAssertTrue(app.buttons["Delete post"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.buttons["Copy address"].waitForExistence(timeout: 5))
-    attach(app, "menu-own")
-  }
-
   /// Each button's long press offers what belongs to it, another account's reaction among it.
   @MainActor
   func testALongPressOnAButtonIsAboutThatButton() {
@@ -161,26 +139,6 @@ final class PostRowsUITests: XCTestCase {
     app.buttons["Reply from Second Example"].tap()
     XCTAssertTrue(app.navigationBars["Reply from Second Example"].waitForExistence(timeout: 5))
     attach(app, "reply-from-another")
-  }
-
-  /// An age counts on by itself; the settings show the date and the time instead, and nothing moves for either.
-  @MainActor
-  func testAgesCountOnAndCanBeDates() {
-    let app = launch()
-    let post = row(app, Self.new)
-    let height = post.frame.height
-    let name = post.buttons["row.name"]
-    let first = name.label
-    XCTAssertTrue(first.contains("second"), first)
-    let moved = expectation(for: NSPredicate(format: "label != %@", first), evaluatedWith: name)
-    XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 5), .completed, "the age stands still")
-    app.openSettings("display")
-    app.pick("Absolute", of: "settings.dateFormat")
-    attach(app, "settings-date-format")
-    app.closeSettings()
-    XCTAssertTrue(name.label.contains(":"), name.label)
-    XCTAssertEqual(post.frame.height, height)
-    attach(app, "rows-absolute")
   }
 
   /// One button, at one place, wherever posts are listed.

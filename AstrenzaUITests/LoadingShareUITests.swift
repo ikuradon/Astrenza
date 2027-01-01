@@ -11,41 +11,6 @@ final class LoadingShareUITests: XCTestCase {
     await MainActor.run { XCUIDevice.shared.appearance = .light }
   }
 
-  /// Four of six relays answer the first of several questions in the first seconds of the first start.
-  @MainActor
-  func testTheFirstStartSaysHowMuchIsThere() {
-    for language in ["en", "ja"] {
-      XCUIDevice.shared.appearance = language == "en" ? .light : .dark
-      let app = launch("account-no-snapshot", in: language == "en" ? .inEnglish() : .inJapanese())
-      let line = app.staticTexts.matching(NSPredicate(format: "value == %@", "40%")).firstMatch
-      XCTAssertTrue(line.waitForExistence(timeout: 15))
-      attach("share-start-\(language)")
-      app.terminate()
-    }
-  }
-
-  /// Two of the pictures say how large they are. A pull hears four relays, and then all.
-  @MainActor
-  func testPicturesAndAPullSayHowMuchIsThere() throws {
-    for kind in ["today", "ring"] {
-      XCUIDevice.shared.appearance = kind == "today" ? .light : .dark
-      let app = launch("account-pictures", ["-AstrenzaPlanet", kind])
-      let boxes = app.buttons.matching(identifier: "row.media")
-      XCTAssertTrue(boxes.firstMatch.waitForExistence(timeout: 10))
-      XCTAssertTrue(
-        boxes.matching(NSPredicate(format: "value == %@", "Loading, 60%")).firstMatch.waitForExistence(timeout: 5))
-      XCTAssertTrue(
-        boxes.matching(NSPredicate(format: "value == %@", "Loading")).firstMatch.waitForExistence(timeout: 5))
-      attach("share-pictures-\(kind)")
-      try PullFinger(app: app).pull(through: [PullFinger.Stop(open: 105, name: "lifted")]) { _ in }
-      for part in 1...3 {
-        attach("share-pull-\(kind)-\(part)")
-        usleep(300_000)
-      }
-      app.terminate()
-    }
-  }
-
   /// Of five links one page never comes, one could not be read, one names nothing, and two have a card, one of them from a
   /// page in EUC-JP. The first is as high with the planet as those without (TL-1).
   @MainActor

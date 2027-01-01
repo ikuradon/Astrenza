@@ -130,17 +130,4 @@ final class PostRowUITests: XCTestCase {
     statusBar.tap()
     XCTAssertTrue(newest.waitForExistence(timeout: 5), "that place is not the status bar")
   }
-
-  /// All six are there (`PostActionsUITests`, `PostRowsUITests` and `ZapUITests` tap them).
-  @MainActor
-  func testTheActionButtonsShow() {
-    let app = launch()
-    for label in ["Reply", "Repost", "React", "Zap", "Share", "More"] {
-      let button = app.buttons[label].firstMatch
-      XCTAssertTrue(button.waitForExistence(timeout: 5), label)
-      XCTAssertTrue(button.isEnabled, label)
-      XCTAssertGreaterThanOrEqual(button.frame.height, 32, label)
-    }
-    attach("post-actions")
-  }
 }

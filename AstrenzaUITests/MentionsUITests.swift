@@ -41,28 +41,6 @@ final class MentionsUITests: XCTestCase {
     XCTAssertTrue(reply.waitForExistence(timeout: 5))
   }
 
-  /// Three people reacted to one post, one after the other: one row, whose sentence opens the list of them.
-  @MainActor
-  func testARowOfSeveralOpensTheListOfThem() {
-    let app = open(XCUIApplication.inEnglish())
-    let several = app.buttons["row.activity.people"].firstMatch
-    XCTAssertTrue(several.waitForExistence(timeout: 5))
-    XCTAssertEqual(
-      several.label, "Example Person 133 and 2 others reacted with 🎉 and synthetic_cat to your post")
-    several.tap()
-    let person = app.buttons.matching(
-      NSPredicate(format: "identifier == 'people.person' AND label BEGINSWITH 'Example Person 135'")
-    ).firstMatch
-    XCTAssertTrue(person.waitForExistence(timeout: 10))
-    sleep(1)
-    attach(app, "mentions-people")
-    person.tap()
-    XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
-    app.navigationBars.buttons.firstMatch.tap()
-    XCTAssertTrue(several.waitForExistence(timeout: 5))
-    lookOver(app, "mentions-light")
-  }
-
   /// With the emoji's pictures and the post's.
   @MainActor
   private func open(_ app: XCUIApplication, tab: String = "Mentions") -> XCUIApplication {

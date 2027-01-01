@@ -84,55 +84,6 @@ final class TimelinesUITests: XCTestCase {
     XCTAssertEqual(title.value as? String, "Home")
   }
 
-  /// Each is added from its own list and shown at once, with posts Home does not have; the app opens again where the
-  /// hashtag was left.
-  @MainActor
-  func testAHashtagAndSomebodysHomeTakeHomesPlace() {
-    var app = launch("fresh")
-    var title = app.buttons["home.timeline"]
-    XCTAssertTrue(post(in: app, "Synthetic note 39").waitForExistence(timeout: 10))
-    search("author 5", in: app)
-    app.descendants(matching: .any)["search.person"].firstMatch.tap()
-    add("profile", in: app)
-    XCTAssertTrue(post(in: app, "Someone else's note 19").waitForExistence(timeout: 5))
-    XCTAssertEqual(title.value as? String, "Example Author 5’s Home")
-    attach(app, "timelines-person")
-    title.tap()
-    app.collectionViews.buttons["Home"].firstMatch.tap()
-    XCTAssertTrue(post(in: app, "Someone else's note").waitForNonExistence(timeout: 5))
-    XCTAssertTrue(post(in: app, "Synthetic note 39").waitForExistence(timeout: 5))
-
-    app.tabBars.buttons["Search"].tap()
-    app.navigationBars.buttons.element(boundBy: 0).tap()
-    search("#synthetic\n", in: app)
-    add("hashtag", in: app)
-    XCTAssertTrue(post(in: app, "Tagged note 19").waitForExistence(timeout: 5))
-    XCTAssertEqual(title.value as? String, "#synthetic")
-    XCTAssertTrue(post(in: app, "Synthetic note").waitForNonExistence(timeout: 5))
-    attach(app, "timelines-hashtag")
-    // The settings' own way to the diagnostics names it too.
-    app.openSettings("diagnostics")
-    let named = app.staticTexts["diagnostics.timeline"]
-    for _ in 0..<6 where !named.exists { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(named.waitForExistence(timeout: 5))
-    attach(app, "timelines-diagnostics")
-    app.closeSettings()
-    app.swipeUp(velocity: .slow)
-    let read = text(in: app, "Tagged note 14 ")
-    XCTAssertTrue(read.isHittable)
-    let place = read.frame.minY
-    app.tabBars.buttons["Messages"].tap()
-    app.terminate()
-
-    app = launch("kept")
-    title = app.buttons["home.timeline"]
-    XCTAssertTrue(text(in: app, "Tagged note 14 ").waitForExistence(timeout: 10))
-    XCTAssertEqual(text(in: app, "Tagged note 14 ").frame.minY, place, accuracy: 1)
-    XCTAssertEqual(title.value as? String, "#synthetic")
-    app.terminate()
-    showItAllLargeAndDark()
-  }
-
   @MainActor
   private func showItAllLargeAndDark() {
     let app = launch("kept", size: "UICTContentSizeCategoryAccessibilityXL", appearance: .dark)

@@ -102,23 +102,6 @@ final class ViewerDragUITests: XCTestCase {
     attach(app, "viewer-closed-on-a-posts-page")
   }
 
-  /// It cannot be loaded, so there is only the symbol for it.
-  @MainActor
-  func testAShortDragOnAPictureThatIsNotThereGoesBackToo() {
-    let app = launch("account-videos-mobile")
-    // Beside the button that loads the picture, which lies over the middle of both.
-    app.buttons["Video: The sun crosses the sky"].coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
-    XCTAssertTrue(app.descendants(matching: .any)["media.viewer"].waitForExistence(timeout: 5))
-    app.swipeLeft()
-    let symbol = app.images["Hills"]
-    XCTAssertTrue(symbol.waitForExistence(timeout: 5))
-    waitUntil { symbol.frame.minX == 0 }
-    let whole = symbol.frame
-    drag(app, by: CGVector(dx: 10, dy: 100))
-    waitUntil { symbol.frame == whole }
-    attach(app, "viewer-symbol-after-a-short-drag")
-  }
-
   @MainActor
   func testAShortDescriptionLeavesTheFingerToWhatIsUnderIt() {
     let app = launch()

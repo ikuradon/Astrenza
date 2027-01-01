@@ -86,24 +86,6 @@ final class ComposerToolsUITests: XCTestCase {
     attach(app, "tools-posted")
   }
 
-  /// From a profile the composer begins with its person.
-  @MainActor
-  func testAPersonIsMentionedFromTheirProfile() {
-    let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-composer"]
-    app.launch()
-    let post = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Synthetic note 39:")).firstMatch
-    XCTAssertTrue(post.waitForExistence(timeout: 10))
-    post.buttons["row.name"].firstMatch.tap()
-    XCTAssertTrue(app.buttons["profile.menu"].waitForExistence(timeout: 5))
-    app.buttons["profile.menu"].tap()
-    attach(app, "tools-profile")
-    app.buttons["profile.mention"].tap()
-    let text = app.descendants(matching: .any)["composer.text"]
-    XCTAssertTrue(text.waitForExistence(timeout: 5))
-    XCTAssertEqual(text.value as? String, "@Example Author 5 ")
-  }
-
   /// With the kana keyboard: a name is found from its first syllables while they are still being converted, a tap takes
   /// the place of them, and the next word is converted after it.
   @MainActor

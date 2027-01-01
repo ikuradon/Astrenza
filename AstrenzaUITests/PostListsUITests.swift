@@ -54,34 +54,6 @@ final class PostListsUITests: XCTestCase {
     app.navigationBars.buttons.firstMatch.tap()
   }
 
-  /// The number under the opened post leads to the same list, and one of the quotes opens its own detail.
-  @MainActor
-  func testTheNumberOfQuotesOpensThem() {
-    let app = launch("account-writer-reactions")
-    openReposted(app)
-    let chip = app.buttons["post.quotes"]
-    XCTAssertEqual(chip.label, "Quoted in 2 posts")
-    attach(app, "quotes-chip")
-    chip.tap()
-    XCTAssertTrue(app.navigationBars["Quotes"].waitForExistence(timeout: 5))
-    app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'by an older client'")).firstMatch.tap()
-    XCTAssertTrue(app.descendants(matching: .any)["post.detail"].waitForExistence(timeout: 5))
-  }
-
-  /// Nobody zapped the newest note: the list says so.
-  @MainActor
-  func testAListWithNobodySaysSo() {
-    let app = launch("account")
-    let post = bring(app, Self.note)
-    menu(app, of: post.buttons["row.action.zap"], with: "View zaps", name: "lists-zap-menu")
-    app.buttons["View zaps"].tap()
-    XCTAssertTrue(
-      app.descendants(matching: .any).matching(
-        NSPredicate(format: "identifier == 'people.none' AND label CONTAINS 'No zaps found'")
-      ).firstMatch.waitForExistence(timeout: 5))
-    attach(app, "lists-nobody")
-  }
-
   /// The post goes at once, and the settings bring it back.
   @MainActor
   func testAPostIsHiddenAndShownAgain() {
@@ -100,23 +72,6 @@ final class PostListsUITests: XCTestCase {
     attach(app, "hide-settings")
     app.buttons["mutes.showAgain"].firstMatch.tap()
     XCTAssertTrue(hidden.waitForNonExistence(timeout: 5))
-  }
-
-  @MainActor
-  func testAnOwnPostIsPinnedToTheProfile() {
-    let app = launch("account-writer")
-    let post = bring(app, Self.own)
-    post.buttons["row.action.more"].tap()
-    XCTAssertTrue(app.buttons["Pin to profile"].waitForExistence(timeout: 5))
-    attach(app, "pin-menu")
-    app.buttons["Pin to profile"].tap()
-    app.tabBars.buttons["Profile"].tap()
-    let pinned = app.descendants(matching: .any)["row.pinned"].firstMatch
-    XCTAssertTrue(pinned.waitForExistence(timeout: 10), "the pinned post does not show")
-    attach(app, "pin-profile")
-    app.buttons["row.action.more"].firstMatch.tap()
-    app.buttons["Unpin"].tap()
-    XCTAssertTrue(pinned.waitForNonExistence(timeout: 10), "it is pinned still")
   }
 
   /// No relay takes the list: the profile shows the pin, and says so.

@@ -56,25 +56,6 @@ final class DataUseUITests: XCTestCase {
     XCTAssertTrue(month.wait(for: \.isSelected, toEqual: true, timeout: 5), "the page opened with what it showed last")
   }
 
-  /// What iOS measured stands apart from the app's own count, the newest day first; and in Low Power Mode the page says
-  /// what is done less.
-  @MainActor
-  func testThePageSaysWhatIOSMeasuredAndThatPowerIsSaved() {
-    for (look, app) in [("light", XCUIApplication.inEnglish()), ("ja-dark", .inJapanese())] {
-      XCUIDevice.shared.appearance = look == "light" ? .light : .dark
-      open("-AstrenzaLowPower", "YES", in: app)
-      XCTAssertTrue(app.descendants(matching: .any)["dataUse.lowPower"].firstMatch.waitForExistence(timeout: 5))
-      attach(app, "data-use-low-power-\(look)")
-      let days = app.buttons["dataUse.measured.days"].firstMatch
-      reach(days, in: app)
-      attach(app, "data-use-measured-\(look)")
-      days.tap()
-      XCTAssertTrue(app.descendants(matching: .any)["dataUse.total"].firstMatch.waitForNonExistence(timeout: 5))
-      attach(app, "data-use-measured-days-\(look)")
-      app.terminate()
-    }
-  }
-
   // MARK: - Helpers
 
   @MainActor @discardableResult

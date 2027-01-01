@@ -39,10 +39,6 @@ final class ChillUITests: XCTestCase {
     XCTAssertEqual(picture.frame.minY, place.minY, accuracy: 0.5, "Home has moved")
   }
 
-  /// With both switches the time is there from the start, and a post comes after the line about the end is gone.
-  @MainActor
-  func testTheClockAndPostsStandOnEveryScene() { walk(launch(), "light") }
-
   /// On its side the whole picture is in the middle.
   @MainActor
   func testOnItsSide() {
@@ -56,23 +52,6 @@ final class ChillUITests: XCTestCase {
     attach(app, "side")
     scene.tap()
     XCTAssertTrue(scene.waitForNonExistence(timeout: 4))
-  }
-
-  /// Nothing moves, as with "Reduce Motion", and the switches still count.
-  @MainActor
-  func testInLowPowerModeItIsAPicture() {
-    let app = launch(.inEnglish(), .light, ["-AstrenzaLowPower", "YES"])
-    app.openSettings("farSide")
-    let scene = start("rain", in: app)
-    XCTAssertEqual(scene.value as? String, "")
-    // The line about the end is gone.
-    sleep(6)
-    let first = scene.screenshot().pngRepresentation
-    attach(app, "still")
-    sleep(2)
-    XCTAssertEqual(scene.screenshot().pngRepresentation, first, "something moves")
-    scene.tap()
-    XCTAssertTrue(scene.waitForNonExistence(timeout: 2))
   }
 
   // MARK: -

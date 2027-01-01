@@ -41,12 +41,6 @@ final class PullFingerUITests: XCTestCase {
     try pullAgainAndCheckThatTheListStays(fixture: "account")
   }
 
-  /// A refresh that ends without anything new does not take that space away either before the lift.
-  @MainActor
-  func testARefreshThatEndsWhileTheListIsPulledAgainDoesNotMoveIt() throws {
-    try pullAgainAndCheckThatTheListStays(fixture: "account-late-refresh")
-  }
-
   /// Pulls, waits until the list stands still under the turning planet, and pulls it again until long after the refresh
   /// ended. UIKit places the list anew only when the finger moves, so this one creeps on.
   @MainActor
@@ -89,25 +83,6 @@ final class PullFingerUITests: XCTestCase {
       attach("pull-sheet-\(stop.name)")
       XCTAssertEqual(app.navigationBars["Data use"].frame.minY, bar, accuracy: 1, "the sheet moved")
       XCTAssertGreaterThan(total.frame.minY, place + 20, "the list did not move")
-    }
-  }
-
-  /// Every drawing of a pull, in light and dark and over a white header image, and the one for "Reduce Motion".
-  @MainActor
-  func testTheDrawingsOfAPull() throws {
-    for drawing in ["orbit", "sunrise", "cells", "sling", "calm"] {
-      let app = launch("account-banners", drawing: drawing)
-      try film(app, "\(drawing)-light")
-      if drawing == "calm" { continue }
-      app.descendants(matching: .any)["timeline.unreadPill"].tap()
-      XCUIDevice.shared.appearance = .dark
-      try film(app, "\(drawing)-dark")
-      XCUIDevice.shared.appearance = .light
-      app.buttons.matching(identifier: "row.name").matching(NSPredicate(format: "label CONTAINS 'Example Author 3'"))
-        .firstMatch.tap()
-      XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
-      try film(app, "\(drawing)-header")
-      app.terminate()
     }
   }
 

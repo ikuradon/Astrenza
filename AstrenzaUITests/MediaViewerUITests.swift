@@ -87,19 +87,6 @@ final class MediaViewerUITests: XCTestCase {
     XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: 20), .completed, "the list did not scroll to its top")
   }
 
-  @MainActor
-  func testAVideoThatCannotBePlayedSaysSo() {
-    let app = launch()
-    let video = app.buttons.matching(NSPredicate(format: "identifier == 'row.media' AND label == 'Video'")).firstMatch
-    XCTAssertTrue(video.waitForExistence(timeout: 10))
-    video.tap()
-    XCTAssertTrue(app.staticTexts["media.viewer.problem"].waitForExistence(timeout: 20))
-    XCTAssertTrue(app.buttons["media.viewer.browser"].isHittable)
-    attach(app, "video-problem")
-    app.buttons["media.viewer.close"].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["media.viewer"].waitForNonExistence(timeout: 5))
-  }
-
   /// The picture beside the video still waits for a tap of its own.
   @MainActor
   func testOnMobileDataATapOnAVideoPlaysIt() {

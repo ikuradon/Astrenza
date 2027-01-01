@@ -157,8 +157,9 @@ resistance and its bounce stay UIKit's:
   the refresh ends meanwhile (`ListPull.isHeld`). UIKit places a list under a finger by how far it stands beyond its
   inset, so either change would make it jump at the finger's next movement, by 30 to 60 points.
 - `refreshesOnPull()` looks for the collection view behind a SwiftUI list in the views around it. Where it finds none, the
-  list cannot be pulled; `PullUITests` pulls each of them. It also gives the list a `UIRefreshControl` that it takes out
-  of the view at once: a finger that draws a list down in a sheet moves the sheet, unless the list has one.
+  list cannot be pulled; `RefreshesOnPullTests` looks for it in Messages and in Search. It also gives the list a
+  `UIRefreshControl` that it takes out of the view at once: a finger that draws a list down in a sheet moves the
+  sheet, unless the list has one.
 
 While the finger pulls, nothing is an animation. A `PullDrawing` is a function of the distance, called for every new
 offset and drawn with Core Graphics into a view of 110 by 96 points in the same frame. It decides nothing, and one more

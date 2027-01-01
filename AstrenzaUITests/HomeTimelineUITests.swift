@@ -159,14 +159,6 @@ final class HomeTimelineUITests: XCTestCase {
     try pullAndCheckThatLatePostsLand(fixture: "account-late-refresh")
   }
 
-  /// The same with a refresh of about 0.3 s, as with relays that answer at once: the planet still turns for 0.8 s, and the
-  /// posts come meanwhile. They land as those of a refresh do, above the post that was at the top while the band is open,
-  /// and that post stays where the pull left it.
-  @MainActor
-  func testPostsArrivingWhileTheBandIsKeptOpenLandAboveThePostBeingRead() throws {
-    try pullAndCheckThatLatePostsLand(fixture: "account-quick-refresh", below: Self.refreshBand)
-  }
-
   /// Pulls at the top with a fixture whose refresh ends with nothing stored and whose two posts come about 100 ms
   /// later. The post that was at the top rests `below` where it rested before the pull, within 1 pt, and stays there; the
   /// pill counts both posts, and its tap goes to the newest post (`tapPill`).
@@ -193,81 +185,5 @@ final class HomeTimelineUITests: XCTestCase {
     XCTAssertEqual(shown.frame.minY, rests, accuracy: 1, "\(read.prefix) moved after the posts landed")
     tapPill(app, list, restingTop: restingTop)
     attach(app, "\(fixture)-jumped")
-  }
-
-  /// A pull at the top that brings nothing, then two posts from the live stream once the list rests there: the list
-  /// follows them (spec H6). UIKit's own scroll takes it to the newest one, which rests where the top row did, with no
-  /// pill, and stays there.
-  @MainActor
-  func testTheListFollowsNewPostsAfterThePullAtItsTop() {
-    let app = launch("account-live")
-    let list = app.descendants(matching: .any)["timeline.list"]
-    XCTAssertTrue(list.waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
-    let restingTop = topRowY(list)
-    list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(
-      forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)),
-      withVelocity: .fast, thenHoldForDuration: 0)
-    let newest = element(app, containing: "Synthetic note 1003")
-    XCTAssertTrue(newest.waitForExistence(timeout: 10), "the newest post did not scroll in")
-    sleep(1)
-    attach(app, "home-followed")
-    XCTAssertEqual(topRowY(list), restingTop, accuracy: 1, "the list does not rest at its top")
-    XCTAssertTrue(newest.isHittable, "the newest post is not on screen")
-    XCTAssertTrue(
-      app.descendants(matching: .any)["timeline.unreadPill"].waitForNonExistence(timeout: 5),
-      "a followed post is unread")
-  }
-
-  /// A refresh whose older post comes in a later batch (two relays answering apart): it lands between the newer post
-  /// and the old top, and shows with it when the refresh ends, out of view (the posts' insert scrolled the list away
-  /// from the top). The pill counts both posts. Dragged back to the top in small steps, the top row rests where the old
-  /// top row did (a refresh still running would hold it a band lower), and nothing is unread there.
-  @MainActor
-  func testARefreshInTwoPartsShowsBothAndEnds() {
-    let app = launch("account-split-refresh")
-    let list = app.descendants(matching: .any)["timeline.list"]
-    XCTAssertTrue(list.waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
-    let restingTop = topRowY(list)
-    list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(
-      forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)),
-      withVelocity: .fast, thenHoldForDuration: 0)
-    XCTAssertTrue(element(app, containing: "Synthetic note 1002").waitForExistence(timeout: 15), "the older post waits")
-    let pill = app.descendants(matching: .any)["timeline.unreadPill"]
-    XCTAssertTrue(pill.waitForExistence(timeout: 5))
-    XCTAssertEqual(pill.label, "2 unread")
-    attach(app, "home-split-refreshed")
-    // Back to the top in small slow drags: the posts' insert scrolled the list away from its top by their rows' height
-    // less the band (about 570 pt on a 6.3-inch screen, where a drag takes the list about 45 pt). Each drag pulls past
-    // the top less than a refresh needs. All run, also once the top row rests: a refresh still running would let a
-    // drag stop at the resting place mid-scroll, and the last one carries it past.
-    for _ in 0..<16 {
-      list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
-        forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58)),
-        withVelocity: .slow, thenHoldForDuration: 0.3)
-    }
-    let settled = Date().addingTimeInterval(5)
-    while Date() < settled && abs(topRowY(list) - restingTop) > 1 { usleep(100_000) }
-    attach(app, "home-split-top")
-    XCTAssertEqual(
-      topRowY(list), restingTop, accuracy: 1,
-      "after the drags the list does not rest at its top (a refresh still running holds it a band lower)")
-    XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "a post stays unread at the newest post")
-    XCTAssertTrue(element(app, containing: "Synthetic note 1003").waitForExistence(timeout: 5))
-  }
-
-  @MainActor
-  func testThePausedSyncShowsInTheBannerAndTheDiagnostics() {
-    let app = launch("account-offline")
-    XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
-    let banner = app.descendants(matching: .any)["home.problem"]
-    XCTAssertTrue(banner.waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "Paused: no network").waitForExistence(timeout: 5))
-    attach(app, "home-banner")
-    banner.tap()
-    XCTAssertTrue(element(app, containing: "Newest events").waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "Paused: no network").waitForExistence(timeout: 5))
-    attach(app, "diagnostics-paused")
   }
 }

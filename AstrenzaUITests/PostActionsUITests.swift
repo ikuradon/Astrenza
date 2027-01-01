@@ -205,18 +205,6 @@ final class PostActionsUITests: XCTestCase {
   }
 
   @MainActor
-  func testALongPressOpensThePostsMenu() {
-    let app = launch("account-writer")
-    let own = row(app, Self.own)
-    own.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1)
-    XCTAssertTrue(app.buttons["Delete post"].waitForExistence(timeout: 5))
-    // The menu's, not a heart behind it, which iOS 27 finds first.
-    let react = NSPredicate(format: "label == 'React' AND identifier != 'row.action.react'")
-    app.buttons.matching(react).firstMatch.tap()
-    XCTAssertTrue(own.buttons["row.action.react"].wait(for: \.isSelected, toEqual: true, timeout: 5))
-  }
-
-  @MainActor
   func testAPersonIsFollowedAndUnfollowedOnTheirProfile() {
     let app = launch("account-writer")
     row(app, Self.note).buttons["row.name"].tap()

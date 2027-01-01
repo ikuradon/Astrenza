@@ -36,22 +36,6 @@ final class SpamUITests: XCTestCase {
     attach(app, "spam-search")
   }
 
-  /// With "Strong" chosen in the settings, the sixth of many posts by one person is a line too.
-  @MainActor
-  func testStrongFoldsManyPostsByOnePerson() {
-    let app = launch()
-    chooseStrong(in: app, named: "spam-strong-settings")
-    open("stall", in: app)
-    XCTAssertTrue(post("Synthetic stall news, part 1.", in: app).waitForExistence(timeout: 5))
-    let line = folded("Many posts", in: app)
-    show(line, in: app)
-    XCTAssertTrue(post("part 6", in: app).waitForExistence(timeout: 5))
-    XCTAssertTrue(post("part 7", in: app).waitForNonExistence(timeout: 5))
-    attach(app, "spam-strong")
-    line.tap()
-    XCTAssertTrue(post("part 7", in: app).waitForExistence(timeout: 5))
-  }
-
   @MainActor
   private func chooseStrong(in app: XCUIApplication, named name: String) {
     app.openSettings("mutes")

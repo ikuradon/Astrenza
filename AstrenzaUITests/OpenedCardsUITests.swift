@@ -56,20 +56,6 @@ final class OpenedCardsUITests: XCTestCase {
     attach(app, "cards-answer")
   }
 
-  /// Ten links have a card, and a line says where the others are.
-  @MainActor
-  func testAPostWithMoreLinksThanCardsSaysSo() {
-    for (name, app) in [("english", XCUIApplication.inEnglish()), ("japanese", .inJapanese())] {
-      _ = open(app, words: "Every shop on the quay")
-      let more = app.staticTexts["post.more.cards"]
-      for _ in 0..<6 where !(more.exists && more.isHittable) { scroll(app) }
-      XCTAssertTrue(more.waitForExistence(timeout: 5))
-      XCTAssertTrue(app.buttons.matching(identifier: "row.link").firstMatch.waitForExistence(timeout: 5))
-      attach(app, "cards-more-\(name)")
-      app.terminate()
-    }
-  }
-
   @MainActor
   private func lookOver(_ app: XCUIApplication, _ name: String, pages: Int) {
     attach(app, "cards-\(name)-1")

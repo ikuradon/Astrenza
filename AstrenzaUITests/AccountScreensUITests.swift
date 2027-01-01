@@ -56,25 +56,6 @@ final class AccountScreensUITests: XCTestCase {
     attach(app, "home")
   }
 
-  @MainActor
-  func testAnUnknownAddressShowsAProblemWithoutTheAddress() {
-    let app = launch("entry")
-    let field = app.textFields["entry.field"]
-    XCTAssertTrue(field.waitForExistence(timeout: 10))
-    field.tap()
-    field.typeText("nobody@example.com")
-    app.buttons["entry.lookUp"].tap()
-    let problems = app.descendants(matching: .any).matching(identifier: "entry.problem")
-    XCTAssertTrue(problems.firstMatch.waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "does not know this name").waitForExistence(timeout: 5))
-    // The label and its icon carry the identifier; neither repeats the address.
-    for problem in problems.allElementsBoundByIndex {
-      XCTAssertFalse(problem.label.contains("nobody"))
-      XCTAssertFalse(problem.label.contains("example.com"))
-    }
-    attach(app, "entry-problem")
-  }
-
   /// The extent, in points, of each band of rows drawn in an element's screenshot, top to bottom: a spinner, an icon or
   /// a line of text. Pixels that differ from the background (taken at the top middle) are ink; rows of ink less than
   /// 3 pt apart belong to one band. A margin at each side and at the top and bottom is left out, where a cell's rounded

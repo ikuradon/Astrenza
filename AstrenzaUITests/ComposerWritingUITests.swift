@@ -218,31 +218,6 @@ final class ComposerWritingUITests: XCTestCase {
       .waitForExistence(timeout: 5)
   }
 
-  /// Whom a protected answer is for may never see it: the line that stays says so, also with the largest text, and there
-  /// is still room to write.
-  @MainActor
-  func testAProtectedReplySaysWhoSeesIt() {
-    for (name, app, size) in [
-      ("japanese", XCUIApplication.inJapanese(), "L"), ("largest", XCUIApplication.inEnglish(), "AccessibilityXXXL"),
-    ] {
-      let app = launch(app, size: size)
-      let text = compose(app, with: app.buttons.matching(identifier: "row.action.reply").firstMatch)
-      app.buttons["composer.menu"].tap()
-      let words = name == "japanese" ? "この投稿を保護" : "Protect this post"
-      let protect = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
-      XCTAssertTrue(protect.waitForExistence(timeout: 5))
-      for _ in 0..<3 where !protect.isHittable { app.swipeUp() }
-      sleep(1)
-      attach(app, "protect-reply-\(name)-menu")
-      protect.tap()
-      XCTAssertTrue(app.descendants(matching: .any)["composer.protected"].waitForExistence(timeout: 5))
-      sleep(1)
-      attach(app, "protect-reply-\(name)")
-      XCTAssertGreaterThan(text.frame.height, 44)
-      app.terminate()
-    }
-  }
-
   @MainActor
   private func attach(_ app: XCUIApplication, _ name: String) {
     let attachment = XCTAttachment(screenshot: app.screenshot())

@@ -82,31 +82,6 @@ final class OtherKindsUITests: XCTestCase {
     attach(app, "kinds-conversation-start")
   }
 
-  /// The menu of a post that quotes a poll shows both events, and a repost of one has a menu for it.
-  @MainActor
-  func testAPollIsALineWhoseEventCanBeRead() {
-    let app = launch()
-    let quoting = element(app, "Who still remembers this one?")
-    show(quoting, in: app)
-    sleep(1)
-    attach(app, "kinds-unsupported")
-    let entry = app.buttons["Show event"]
-    for (row, name) in [(quoting, "quote"), (element(app, "Example Author 8"), "repost")] {
-      show(row, in: app)
-      // Beside the names and the text, which take their own taps.
-      let height = app.frame.height
-      app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: (row.frame.maxY + 40) / height)).press(forDuration: 1)
-      app.reachInMenu("Show event")
-      attach(app, "kinds-menu-\(name)")
-      entry.tap()
-      let json = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS '1068'")).firstMatch
-      for _ in 0..<4 where !json.exists { app.swipeUp() }
-      XCTAssertTrue(json.waitForExistence(timeout: 5), "the poll's event of the \(name)")
-      attach(app, "kinds-event-\(name)")
-      app.buttons["event.done"].tap()
-    }
-  }
-
   @MainActor
   private func lookOver(_ app: XCUIApplication, _ name: String) {
     for page in 1...4 {

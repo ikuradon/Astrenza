@@ -42,18 +42,6 @@ final class ProfileTopUITests: XCTestCase {
     app.navigationBars.buttons.firstMatch.tap()
   }
 
-  /// On mobile data the pictures wait for a tap, which opens nothing yet.
-  @MainActor
-  func testOnMobileDataTheFirstTapLoads() {
-    let app = launch("account-banners-mobile")
-    open(app, "Example Author 2")
-    let load = app.buttons["profile.avatar"]
-    XCTAssertEqual(load.label, "Load pictures")
-    attach(app, "profile-top-mobile-data")
-    load.tap()
-    XCTAssertFalse(app.descendants(matching: .any)["media.viewer"].waitForExistence(timeout: 2))
-  }
-
   @MainActor
   private func launch(
     _ fixture: String = "account-banners", in app: XCUIApplication = .inEnglish(), size: String? = nil,

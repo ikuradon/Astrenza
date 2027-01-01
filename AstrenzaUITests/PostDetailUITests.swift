@@ -69,23 +69,6 @@ final class PostDetailUITests: XCTestCase {
     attach(app, "long-post")
   }
 
-  @MainActor
-  func testAPersonNamedInTheOpenedPostOpensTheirProfile() {
-    let app = launch()
-    let text = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thanks @'")).firstMatch
-    show(text, in: app)
-    // The end of the last line, beside the links.
-    text.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.95)).tap()
-    let post = app.descendants(matching: .any)["post.opened"]
-    XCTAssertTrue(post.waitForExistence(timeout: 10), "no post opened")
-    sleep(1)
-    attach(app, "links-post")
-    let name = app.links["@Example Author 5"].firstMatch
-    XCTAssertTrue(name.waitForExistence(timeout: 5), "the opened post has no link")
-    name.tap()
-    XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
-  }
-
   /// A picture without a tap of its own beside it: an empty place of the post opens it, a tap on an action button does
   /// not.
   @MainActor

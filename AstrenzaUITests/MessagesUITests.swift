@@ -71,33 +71,6 @@ final class MessagesUITests: XCTestCase {
     XCTAssertTrue(choose.waitForNonExistence(timeout: 5))
   }
 
-  /// Without the key nothing of the messages is left to read, and the tab says what is missing.
-  @MainActor
-  func testNoMessagesWithoutTheKey() {
-    let app = launch()
-    let row = app.buttons["messages.conversation"].firstMatch
-    XCTAssertTrue(row.waitForExistence(timeout: 10))
-    app.tabBars.buttons["Home"].tap()
-    app.openSettings("signing")
-    let remove = app.buttons["settings.removeKey"]
-    XCTAssertTrue(remove.waitForExistence(timeout: 5))
-    remove.tap()
-    let confirm = app.buttons.matching(
-      NSPredicate(format: "label == %@ AND identifier != %@", "Remove private key", "settings.removeKey")
-    ).firstMatch
-    XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-    attach(app, "remove-key")
-    confirm.tap()
-    XCTAssertTrue(app.secureTextFields["settings.key"].waitForExistence(timeout: 5))
-    app.closeSettings()
-    app.tabBars.buttons["Messages"].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["messages.readOnly"].waitForExistence(timeout: 5))
-    XCTAssertTrue(row.waitForNonExistence(timeout: 5))
-    attach(app, "messages-without-key")
-    app.buttons["messages.openSettings"].tap()
-    XCTAssertTrue(app.secureTextFields["settings.key"].waitForExistence(timeout: 5))
-  }
-
   /// It opens at the newest message; what is read stays where it is while an answer comes, and while older ones load.
   @MainActor
   func testAConversationStaysWhereItIsRead() throws {

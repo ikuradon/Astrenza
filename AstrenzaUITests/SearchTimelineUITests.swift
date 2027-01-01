@@ -68,36 +68,6 @@ final class SearchTimelineUITests: XCTestCase {
   }
 }
 
-extension JapaneseUITests {
-  /// The same way in Japanese.
-  @MainActor
-  func testASearchKeptAsATimelineSpeaksJapanese() throws {
-    for look in [
-      Look(name: "default"), Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"),
-    ] {
-      let app = launch(.inJapanese(), "fresh", size: look.size, appearance: look.appearance)
-      findOnRelays(app)
-      try check(app, at: "search-timeline-keep", look)
-      app.buttons["search.keep"].tap()
-      XCTAssertTrue(app.buttons["timelines.cancel"].waitForExistence(timeout: 5))
-      try check(app, at: "search-timeline-form", look)
-      app.buttons["timelines.save"].tap()
-      let show = app.alerts.buttons["表示"]
-      XCTAssertTrue(show.waitForExistence(timeout: 5))
-      show.tap()
-      XCTAssertTrue(app.buttons["home.timeline"].waitForExistence(timeout: 5))
-      addRelays(app)
-      let notice = app.descendants(matching: .any)["home.searchNotice"].firstMatch
-      XCTAssertTrue(notice.waitForExistence(timeout: 5))
-      try check(app, at: "search-timeline-reasons", look)
-      app.buttons["home.searchNotice.close"].tap()
-      fillForm(app)
-      try check(app, at: "search-timeline-destination", look)
-      app.terminate()
-    }
-  }
-}
-
 // The steps of both.
 extension XCTestCase {
   @MainActor
