@@ -33,7 +33,7 @@ struct HomeMediaView: View {
       let display = ResolverDisplay.shared
       let use = HomeMedia.use(count: media.count)
       let waiting = HomeMedia.waitingForTap(
-        media, ready: { isDrafted($0) || !display.waitsForTap($0, $1) }, loadable: HomeTimelineSource.isLoadable)
+        media, ready: { !waitsForTap($0, $1) }, loadable: HomeTimelineSource.isLoadable)
       let shown = Array(media.prefix(HomeMediaLayout.shownTiles))
       // Where the full-screen viewer's picture comes from and goes back to.
       let place = MediaPlace(row: row ?? post.id, post: post.id)
@@ -42,7 +42,8 @@ struct HomeMediaView: View {
           let more = index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0
           let tile = HomeMediaTile(
             item: item, use: use, picture: item.isVideo ? nil : picture(item.url, use),
-            isComing: !item.isVideo && !isDrafted(item.url) && display.isComing(item.url, use),
+            isComing: !item.isVideo && !isDrafted(item.url) && !waitsForTap(item.url, use)
+              && display.isComing(item.url, use),
             blurhash: post.blurhash(of: item),
             size: post.pictureSize(of: item), more: more,
             cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
@@ -86,15 +87,24 @@ struct HomeMediaView: View {
 
   private func isDrafted(_ url: String) -> Bool { drafted?.addresses.contains(url) == true }
 
+  private func waitsForTap(_ url: String, _ use: ImageUse) -> Bool {
+    let display = ResolverDisplay.shared
+    guard !isDrafted(url) else { return false }
+    return display.waitsForTap(url, use) || drafted?.typed.contains(url) == true && display.image(url, use) == nil
+  }
+
   private func picture(_ url: String, _ use: ImageUse) -> DecodedImage? {
     isDrafted(url) ? drafted?.images[url] : ResolverDisplay.shared.image(url, use)
   }
 }
 
-/// The pictures of posts that are still being written, which are on this device alone: nothing is asked for the
-/// addresses the posts have for them so far.
+/// The pictures of posts that are still being written. The attached ones are on this device alone: nothing is asked for
+/// the addresses the posts have for them so far.
 struct DraftPictureSet {
   var addresses: Set<String> = []
+  /// Those whose address stands in the text. Their sites would hear of a post that may never go out, so each waits for a
+  /// tap.
+  var typed: Set<String> = []
   /// By address; none for one whose file cannot be read.
   var images: [String: DecodedImage] = [:]
 }

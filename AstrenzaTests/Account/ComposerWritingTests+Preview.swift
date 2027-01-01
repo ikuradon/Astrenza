@@ -96,6 +96,25 @@ extension ComposerWritingTests {
     #expect(composer.backend.pictures.server.asked == 0 && model.pictures.items.first?.upload == nil)
   }
 
+  /// The address of a picture stands in the text: its site would hear of a post that may never go out.
+  @Test func aPictureOfAnAddressInTheTextLoadsOnlyAtATap() async throws {
+    let writer = try await writer()
+    let (face, typed) = ("https://media.example.com/me.png", "https://media.example.com/typed.png")
+    composer.backend.timelineStore = FixtureEventStore([
+      ComposerModelTests.signer.sign(createdAt: 1, kind: 0, content: #"{"picture":"\#(face)"}"#)
+    ])
+    let model = await composer.open(.newPost, writer)
+    model.text = "look \(typed)"
+    let sites = PictureSites()
+    let preview = try #require(await model.preview(from: sites.cache()))
+    preview.source.appeared(try #require(preview.source.drafts.first))
+    await eventually { sites.asked[face] != nil }
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(sites.asked.keys.sorted() == [face])
+    preview.source.perform(.load(.image(typed, .media)))
+    await eventually { sites.asked[typed] == 1 }
+  }
+
   /// The quoted post is on this device, and nothing is known of who wrote it: no relay is asked for them, so their planet
   /// is there at once.
   @Test func thePreviewShowsTheQuotedPost() async throws {

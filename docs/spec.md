@@ -906,7 +906,8 @@ as soon as a relay brings it.
   without a tap in every list opened after that. Through the user's own preview server both load without a tap there
   ("Preview server").
 - The preview of a post that is being written ("The composer") asks no relay and reads no linked page. Of its pictures
-  those of people, emoji and a quoted post load as in any list, and none of the post's own, which are here already.
+  those of people, emoji and a quoted post load as in any list, and none of the post's own by itself: an attached one is
+  here already, and one whose address stands in the text waits for a tap.
 - Tabs: Home, Mentions, Messages, Search, Profile, in the order the user gives them ("Tabs"). They are those of the
   account shown.
 - Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on
@@ -1189,8 +1190,9 @@ The first thing after the first release. An account opened with an npub stays re
 - **"Preview" in the menu shows the post as a list will show it**, a thread with all its posts: the emoji as pictures, the
   names as links, the pictures, the cover of a warning and the quoted post. It is made from what is on this device:
   nothing is uploaded, published or looked up. Only the pictures of people, emoji and a quoted post in it load, on mobile
-  data at a tap. "Show" and "Read more" work, its buttons and links do nothing, and "Done" leads back to the text. A text
-  that would be refused says so instead.
+  data at a tap. A picture whose address stands in the text always waits for a tap, as its server would hear of a post
+  that is not out. "Show" and "Read more" work, its buttons and links do nothing, and "Done" leads back to the text. A
+  text that would be refused says so instead.
 - **The app changes the text only at a tap**, and that can be undone like something typed. While the keyboard converts
   Japanese, the text is the keyboard's.
 

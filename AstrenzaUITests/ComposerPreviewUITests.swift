@@ -59,6 +59,12 @@ final class ComposerPreviewUITests: XCTestCase {
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the writing does not go on by itself")
     app.typeText(" and more")
     XCTAssertEqual(text.value as? String, ":synthetic_cat: and more")
+    // Nobody hears of a typed address before the post is out.
+    app.typeText(" https://media.example.com/typed.png")
+    emoji.tap()
+    XCTAssertTrue(post.buttons["Load"].waitForExistence(timeout: 5))
+    sleep(1)
+    attach(app, "preview-typed")
     app.terminate()
 
     XCUIDevice.shared.appearance = .dark

@@ -66,9 +66,10 @@ extension ComposerModel {
     let source = DraftRowsSource { ResolverDisplay.shared.image($0, $1) != nil }
     source.setPetnames(home.petnames.names)
     source.take(posts, context: await context(for: posts) + [named].compactMap(\.self), known: knownProfiles)
+    drafted.typed = source.pictures.subtracting(drafted.addresses)
     return ComposerPreview(
       posts, pictures: drafted, source: source,
-      feed: PreviewPictures(for: source, besides: drafted.addresses, by: route, from: images))
+      feed: PreviewPictures(for: source, drafted, by: route, from: images))
   }
 
   /// `second`: another one for each post, or two with the same words would be one event.
@@ -103,6 +104,18 @@ extension ComposerModel {
   }
 }
 
+extension DraftRowsSource {
+  /// The addresses of the pictures in the posts themselves, not in one they quote.
+  fileprivate var pictures: Set<String> {
+    var pictures: Set<String> = []
+    for draft in drafts {
+      guard case .media(let media) = post(draft)?.body else { continue }
+      for item in media where !item.isVideo { pictures.insert(item.url) }
+    }
+    return pictures
+  }
+}
+
 extension PostKind {
   /// The post it answers or quotes.
   fileprivate var event: Event? {
@@ -115,17 +128,18 @@ extension PostKind {
 }
 
 /// Loads the pictures of people, emoji and a quoted post, each once. Whatever else a list asks for (a linked page, a post
-/// that is missing, a profile, an address's check) is not asked, and a picture of the draft itself is here already.
+/// that is missing, a profile, an address's check) is not asked. Of the draft's own pictures the attached ones are here
+/// already, and one whose address was typed loads at a tap.
 @MainActor
 private final class PreviewPictures: HomeResolverFeed {
   private weak var source: DraftRowsSource?
-  private let drafted: Set<String>
+  private let drafted: DraftPictureSet
   private let route: PictureRoute?
   private let images: ImageCache?
   private var asked: Set<ResolveJob> = []
   private var loads: [Task<Void, Never>] = []
 
-  init(for source: DraftRowsSource, besides drafted: Set<String>, by route: PictureRoute?, from images: ImageCache?) {
+  init(for source: DraftRowsSource, _ drafted: DraftPictureSet, by route: PictureRoute?, from images: ImageCache?) {
     (self.source, self.drafted, self.route, self.images) = (source, drafted, route, images)
   }
 
@@ -141,8 +155,10 @@ private final class PreviewPictures: HomeResolverFeed {
   func send(_ input: ResolveScheduler.Input, noteHints: [PostName: NoteHints]) { send(input) }
 
   private func load(_ job: ResolveJob, tapped: Bool) {
-    guard let images, case .image(let url, let use) = job, !drafted.contains(url) else { return }
-    let mayDownload = tapped || !ResolverDisplay.shared.picturesWait
+    guard let images, case .image(let url, let use) = job, !drafted.addresses.contains(url) else { return }
+    // As somebody's avatar it loads like every other.
+    let isTyped = [.media, .mediaCell].contains(use) && drafted.typed.contains(url)
+    let mayDownload = tapped || !isTyped && !ResolverDisplay.shared.picturesWait
     loads.append(
       Task { [weak source, route] in
         let outcome = await images.loadOutcome(url, use, by: route, mayDownload: mayDownload, tapped: tapped)
