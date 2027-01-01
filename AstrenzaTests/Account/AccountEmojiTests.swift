@@ -218,7 +218,8 @@ struct AccountEmojiTests {
     let (sync, emoji, address) = (bed.sync, bed.writer.emoji, EmojiLists.address(of: Self.set("cats")))
     let (makers, own) = (RelayURL("wss://one.example.com"), RelayURL("wss://two.example.com"))
     let named = RelayURL("wss://three.example.com")
-    await sync.setOtherAnswers([.init(answered: [makers]), .init(), .init(answered: [own])])
+    // The set and its deletion are asked for at the same time: either may be the first.
+    await sync.setOtherAnswers([.init(answered: [makers]), .init(answered: [makers]), .init(answered: [own])])
     await emoji.look(for: address)
     #expect(await emoji.found(address) == .missing)
     #expect(emoji.remark(onMissing: address, isDeleted: false) == "Not found on one.example.com and two.example.com.")
