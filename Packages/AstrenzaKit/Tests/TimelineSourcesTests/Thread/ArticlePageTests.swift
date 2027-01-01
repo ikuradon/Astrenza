@@ -93,4 +93,87 @@ struct ArticlePageTests {
     source.take(try await feed.read(.address(Self.address)))
     #expect(source.thread?.opened.missing == .deleted)
   }
+
+  /// A link may name the article by the id of a version: the page takes the next one all the same.
+  @Test func openedByTheIdOfAVersionItTakesTheNextOne() async throws {
+    let versions = [article(100, "First"), article(300, "Changed")]
+    let store = PostThreadSourceTests.SharedStore([versions[0]])
+    let feed = PostThreadFeed(store: store)
+    let source = PostThreadSource()
+    source.take(try await feed.read(versions[0].postName))
+    let place = source.thread?.opened.id
+    #expect(title(source) == "First" && source.openedName == .address(Self.address))
+    #expect(source.touches([versions[1]]))
+    store.add([versions[1]])
+    source.take(try await feed.read(versions[0].postName))
+    #expect(title(source) == "Changed" && source.openedName == .address(Self.address))
+    #expect(source.thread?.opened.id == place && source.thread?.opened.missing == nil)
+  }
+
+  /// The article above an opened answer, which names one version of it: it stays there when its author changes it, and
+  /// shows when the store never had that version, once a relay sent it.
+  @Test func anArticleStaysAboveItsAnswer() async throws {
+    let versions = [article(100, "First"), article(300, "Changed")]
+    let answer = Self.reader.sign(
+      createdAt: 200, kind: 1, tags: [["e", versions[0].id.hex, "", "root"]], content: "an answer")
+    func above(_ source: PostThreadSource) -> [String?] {
+      source.thread?.parents.map { $0.missing.map { "\($0)" } ?? source.post($0.id)?.article?.title } ?? []
+    }
+    let store = PostThreadSourceTests.SharedStore([versions[0], answer])
+    let (feed, source) = (PostThreadFeed(store: store), PostThreadSource())
+    source.take(try await feed.read(answer.postName))
+    #expect(above(source) == ["First"])
+    #expect(source.touches([versions[1]]))
+    store.add([versions[1]])
+    source.take(try await feed.read(answer.postName))
+    #expect(above(source) == ["Changed"])
+    let deletion = Self.author.sign(createdAt: 400, kind: 5, tags: [["a", Self.address.description]], content: "")
+    #expect(source.touches([deletion]))
+    store.add([deletion])
+    source.take(try await feed.read(answer.postName))
+    #expect(above(source) == ["deleted"])
+
+    let (other, late) = (
+      PostThreadFeed(store: PostThreadSourceTests.SharedStore([versions[1], answer])), PostThreadSource()
+    )
+    late.take(try await other.read(answer.postName))
+    #expect(above(late) == ["loading"] && late.touches([versions[0]]))
+    await other.learn([versions[1], versions[0]])
+    late.lookupEnded(NoteLookupResult(found: [versions[0].postName]))
+    late.take(try await other.read(answer.postName))
+    #expect(above(late) == ["Changed"])
+  }
+
+  /// Once the page took a newer version, a tap on an emoji reacts to that one, as the heart does, and the chip says so.
+  /// A reaction to the version before is taken back there.
+  @Test func aReactionGoesToTheVersionThatShows() async throws {
+    let me = TestSigner(label: "article-page-me")
+    let versions = [article(100, "First"), article(300, "Changed")]
+    func reaction(by signer: TestSigner, to version: Event, _ emoji: String) -> Event {
+      signer.sign(createdAt: 400, kind: 7, tags: [["e", version.id.hex]], content: emoji)
+    }
+    let store = PostThreadSourceTests.SharedStore([versions[0], reaction(by: Self.reader, to: versions[0], "🎉")])
+    let (feed, own) = (PostThreadFeed(store: store), OwnActivityModel(account: me.publicKey))
+    let source = PostThreadSource(own: own)
+    func read() async throws {
+      source.take(try await feed.readReactions(to: .address(Self.address)))
+      source.take(try await feed.read(.address(Self.address)))
+    }
+    func chips() -> [PostThreadReactions.Chip] {
+      (source.thread?.opened.id).map { source.reactions.shown(on: $0).chips } ?? []
+    }
+    try await read()
+    own.apply([reaction(by: me, to: versions[0], "🔥")])
+    #expect(chips().map(\.posts) == [[versions[0].id], [versions[0].id]])
+    store.add([versions[1]])
+    try await read()
+    #expect(chips().map(\.isOwn) == [false, true])
+    #expect(chips().map(\.posts) == [[versions[1].id], [versions[0].id]])
+    own.apply([reaction(by: me, to: versions[1], "🎉")])
+    #expect(chips().map(\.isOwn) == [true, true] && chips().map(\.count) == [2, 1])
+    #expect(chips().first?.posts == [versions[1].id])
+    let party = try #require(chips().first?.emoji)
+    let people = try #require(source.thread.map { source.reactions.people(of: .reaction(party), on: $0.opened.id) })
+    #expect(people == [me.publicKey, Self.reader.publicKey])
+  }
 }

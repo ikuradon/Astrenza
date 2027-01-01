@@ -2406,7 +2406,10 @@ each a declared height change of the row ("Content-sized rows").
   address asks for the kind, the author and the `d` tag, on the relays a lookup by id would ask. Whatever comes counts
   for the address its own signature covers, so an event of another author or with another `d` fills no card. An id that
   a relay answers with an old version of an article counts as found, and the page learns from it which article the id
-  names (`PostThreadFeed.learn`), in memory only.
+  names (`PostThreadFeed.learn`), in memory only. A page remembers every version it read too, as the store drops it for
+  the next one: the old version keeps its place in the conversation, where its answers name it, and the newest shows
+  there (`PostThreadRead.articles`). What lasts longer than a page names an article by its address
+  (`Event.lastingName`): a hidden post does.
 - **The synthetic rows keep their card.** The spike's synthetic timeline keeps its fixed quote card
   (`TimelineLayoutPolicy.quoteCardHeight`).
 

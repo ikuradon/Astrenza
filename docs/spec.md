@@ -645,7 +645,12 @@ when the page opens and at every pull, whether the author took the article back 
 is stored.
 
 Reactions, reposts, quotes and answers are those of the version the page was opened with: other apps name a version by
-its id, and one page does not add up several. An article cannot be answered yet, as a comment cannot.
+its id, and one page does not add up several. What the account does on a page that took a newer version meanwhile goes
+to that one and shows among the others, and a second tap on an emoji takes it back from whichever version it was given
+to. An article cannot be answered yet, as a comment cannot.
+
+An answer that names a version shows the newest one above it, and keeps it there when that is changed. Of a version the
+device never had a relay has to say which article it was of.
 
 ### Profile
 

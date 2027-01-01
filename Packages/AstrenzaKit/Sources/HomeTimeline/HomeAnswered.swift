@@ -39,6 +39,9 @@ public struct HomeAnswered: Hashable, Sendable {
     return answered
   }
 
+  /// What opens the post answered: an article by its address once it is stored, as its card does.
+  public var opens: PostName { card.post?.name ?? .id(id) }
+
   /// Their name on one line, once their profile is stored and has one.
   public var name: String? { (profile?.mentionName).flatMap { $0.isEmpty ? nil : $0 } }
 

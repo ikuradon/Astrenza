@@ -85,6 +85,16 @@ struct ArticleCardTests {
     #expect(HomePost(event: repost)?.repostTarget == .address(address()))
   }
 
+  /// The line of an answer leads where the card leads, to the article: no relay may have the version of then any more.
+  @Test func theLineOfAnAnswerOpensTheArticle() {
+    let old = article(100)
+    let answer = post(200, "yes", tags: [["e", old.id.hex, "", "root"], ["p", bob.publicKey.hex]])
+    var home = home([answer])
+    #expect(home.post(answer.id)?.answered?.opens == .id(old.id))
+    _ = home.ingest([old])
+    #expect(home.post(answer.id)?.answered?.opens == .address(address()))
+  }
+
   /// A `d` tag or an author that is not the address's is another article.
   @Test func anotherArticleDoesNotFillTheCard() {
     let quoting = post(200, tags: [["q", address().description]])

@@ -30,7 +30,7 @@ struct ReplyingToLine: View {
   var body: some View {
     if let answered, place != .hidden {
       Button {
-        if place == .goesUp { actions.perform(.conversation(.showParent)) } else { actions.openNote(.id(answered.id)) }
+        if place == .goesUp { actions.perform(.conversation(.showParent)) } else { actions.openNote(answered.opens) }
       } label: {
         VStack(alignment: .leading, spacing: 0) {
           HStack(spacing: 0) {

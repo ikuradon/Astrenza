@@ -222,7 +222,7 @@ import TimelineSources
         store(for: account).add(FixtureTimeline.otherKinds)
         FixtureTimeline.keepHarbourPictures()
       }
-      if mode == "account-articles" || mode == "account-quotes" {
+      if mode.hasSuffix("-articles") || mode == "account-quotes" {
         store(for: account).add(mode == "account-quotes" ? FixtureTimeline.quotesInText : FixtureTimeline.articles)
         FixtureTimeline.keepHarbourPictures()
       }

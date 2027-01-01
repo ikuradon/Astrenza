@@ -49,11 +49,8 @@ public final class PostThreadSource: PostRowsSource {
     if id == PostThreadFeed.unread, let opened = read?.opened { opened } else { .id(id) }
   }
 
-  /// Of an opened article the newest version.
-  override public func post(_ id: EventID) -> HomePost? {
-    if let article = read?.article, id == thread?.opened.id { return super.post(article.id) }
-    return super.post(id)
-  }
+  /// Of an article the newest version.
+  override public func post(_ id: EventID) -> HomePost? { super.post(read?.articles[id]?.id ?? id) }
 
   /// The author of a listed note that is stored.
   public func author(of id: EventID) -> PublicKey? { read?.notes[id]?.pubkey }
@@ -134,7 +131,8 @@ public final class PostThreadSource: PostRowsSource {
     guard read.number > self.read?.number ?? 0 else { return }
     self.read = read
     materializer.alwaysShown = read.article?.id ?? read.thread.opened.id
-    let events = Array(read.notes.values) + [read.article].compactMap(\.self).filter { read.notes[$0.id] == nil }
+    if let article = read.article { reactions.shows(version: article.id) }
+    let events = Array(read.notes.values) + read.articles.values.filter { read.notes[$0.id] == nil }
     let drawn = materializer
     _ = materializer.judged(read.muted.ids, among: Set((events + read.context).map(\.id))) { drawn.post($0) }
     _ = materializer.ingest(events, context: read.context, muted: read.muted.ids)

@@ -35,6 +35,37 @@ final class ArticleUITests: XCTestCase {
     }
   }
 
+  /// The page took the newer version: a tap on an emoji reacts to that one, and a second tap takes it back. Hidden, the
+  /// article is hidden in the cards too.
+  @MainActor
+  func testAnArticleThatWasChangedIsReactedToAndHidden() {
+    let app = launch(fixture: "account-writer-articles")
+    title(app).tap()
+    XCTAssertTrue(element(app, "second edition").waitForExistence(timeout: 10))
+    let add = app.buttons["reaction.add"]
+    for _ in 0..<4 where !(add.exists && add.isHittable) { app.swipeUp(velocity: .slow) }
+    chip(app, "1 person reacted with 🎉").tap()
+    let own = chip(app, "2 people reacted with 🎉")
+    XCTAssertTrue(own.waitForExistence(timeout: 5))
+    XCTAssertTrue(own.isSelected)
+    sleep(1)
+    attach(app, "article-reacted")
+    own.tap()
+    XCTAssertTrue(chip(app, "1 person reacted with 🎉").waitForExistence(timeout: 5))
+    app.descendants(matching: .any)["post.opened"].buttons["row.action.more"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["Hide post"].waitForExistence(timeout: 5))
+    app.buttons["Hide post"].tap()
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(element(app, "Muted").waitForExistence(timeout: 10))
+    sleep(1)
+    attach(app, "article-hidden")
+    app.openSettings("mutes")
+    let hidden = app.descendants(matching: .any).matching(identifier: "mutes.hidden").firstMatch
+    XCTAssertTrue(hidden.waitForExistence(timeout: 5))
+    XCTAssertTrue(hidden.label.contains("second edition"), hidden.label)
+    attach(app, "article-hidden-settings")
+  }
+
   @MainActor
   func testInTheDarkInJapaneseAndWithLargeText() {
     XCUIDevice.shared.appearance = .dark
@@ -57,13 +88,20 @@ final class ArticleUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(_ app: XCUIApplication = .inEnglish(), size: String? = nil) -> XCUIApplication {
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-articles"]
+  private func launch(
+    _ app: XCUIApplication = .inEnglish(), fixture: String = "account-articles", size: String? = nil
+  ) -> XCUIApplication {
+    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"] }
     app.launch()
     XCTAssertTrue(title(app).waitForExistence(timeout: 20))
     sleep(1)
     return app
+  }
+
+  @MainActor
+  private func chip(_ app: XCUIApplication, _ label: String) -> XCUIElement {
+    app.buttons.matching(identifier: "reaction.chip").matching(NSPredicate(format: "label == %@", label)).firstMatch
   }
 
   @MainActor

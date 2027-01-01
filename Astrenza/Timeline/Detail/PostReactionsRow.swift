@@ -24,7 +24,7 @@ struct PostReactionsRow: View {
         let part = PostReactionsPart.reaction(chip.emoji)
         ReactionChip(part: part, isOwn: chip.isOwn, tint: .accentColor) {
           if writer?.canWrite == true { taps += 1 }
-          Task { [writer, post = reactions.post] in await writer?.toggleReaction(to: post, with: chip.emoji) }
+          for post in chip.posts { Task { [writer] in await writer?.toggleReaction(to: post, with: chip.emoji) } }
         } label: {
           ReactionGlyph(emoji: chip.emoji, picturesReady: reactions.picturesReady)
           count(chip.count, isCut: reactions.isCut)

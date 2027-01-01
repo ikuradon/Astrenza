@@ -15,8 +15,8 @@ public struct PostThreadRead: Sendable {
   public let notes: [EventID: Event]
   /// The post asked for, by the name its relays are asked for it: an article's address, also when it was named by an id.
   public let opened: PostName
-  /// The newest version of an opened article, which the page shows.
-  public let article: Event?
+  /// The newest version of each article among them, which shows in the place of the one the conversation names.
+  let articles: [EventID: Event]
   /// The deletions naming them, their authors' profiles and the notes their cards show.
   public let context: [Event]
   /// The muted ones among both.
@@ -24,6 +24,9 @@ public struct PostThreadRead: Sendable {
   /// Every note read, also those with no place yet, and the start: a new note that names one may belong here.
   let known: Set<EventID>
   let authors: Set<PublicKey>
+
+  /// The version an opened article shows.
+  var article: Event? { articles[thread.opened.id] }
 }
 
 /// A post detail's store reads, off the main actor like Home's (`HomeFeed`). Every read reads the whole conversation:
@@ -38,8 +41,9 @@ public actor PostThreadFeed {
   /// The opened article: the first version this page showed, whose id the answers to it and its place on the page go by,
   /// and the newest, which shows. So an article that is changed while somebody looks at it changes its words only.
   private var article: OpenedArticle?
-  /// Which article an id is an old version of, as a relay said (`learn`).
-  private var versions: [EventID: EventCoordinate] = [:]
+  /// The versions of articles that were read or that a relay sent (`learn`). The store keeps the newest alone, and only
+  /// these say which article the id of another one names.
+  private var versions: [EventID: Event] = [:]
 
   /// Stands in the conversation for an opened article of which no version is stored.
   public static let unread: EventID = {
@@ -69,7 +73,6 @@ public actor PostThreadFeed {
     dispatchPrecondition(condition: .notOnQueue(.main))
     kept = anew ? [] : try HomeStoreReads.held(kept.map(\.id), in: store)
     let (openedName, opened) = try opened(by: name)
-    let article = opened == self.article?.first.id ? self.article?.newest : nil
     var notes = ConversationNotes()
     try readParents(of: opened, into: &notes)
     let start = PostThread(opened: opened, notes: notes).start
@@ -81,12 +84,13 @@ public actor PostThreadFeed {
       let gaps = PostThread(opened: opened, notes: notes, limit: limit).replies.filter { $0.missing == .loading }
       try readReplies(to: gaps.map(\.id), opened: opened, most: most, into: &notes)
     }
-    let thread = PostThread(opened: opened, notes: notes, deleted: try deleted(among: notes, article), limit: limit)
+    let articles = try newest(among: notes)
+    let thread = PostThread(opened: opened, notes: notes, deleted: try deleted(among: notes, articles), limit: limit)
 
     let listed = (thread.parents + [thread.opened] + thread.replies).compactMap { notes[$0.id] }
     let rows = Set(listed.map(\.id))
-    // The notes its cards show: those that ended meanwhile are found by no read.
-    let cards = kept.filter { !rows.contains($0.id) } + [article].compactMap(\.self).filter { !rows.contains($0.id) }
+    // The notes its cards show, as those that ended meanwhile are found by no read, and the versions that show.
+    let cards = (kept + articles.values).filter { !rows.contains($0.id) }
     let found = try HomeStoreReads.context(
       for: (listed + cards).sorted(by: Event.listedBefore), opened: opened, in: store
     ) { _ in false }
@@ -94,7 +98,7 @@ public actor PostThreadFeed {
     kept = (listed + context).filter { $0.endsAt != nil }
     return PostThreadRead(
       number: nextRead(), thread: thread, notes: Dictionary(uniqueKeysWithValues: listed.map { ($0.id, $0) }),
-      opened: openedName, article: article, context: context, muted: mutes.verdict(on: listed + context),
+      opened: openedName, articles: articles, context: context, muted: mutes.verdict(on: listed + context),
       known: Set(notes.events.keys).union([opened, start].compactMap(\.self)),
       authors: Set(notes.events.values.map(\.pubkey)))
   }
@@ -106,10 +110,9 @@ public actor PostThreadFeed {
     // A repost, then what it reposts.
     for _ in 0..<2 {
       guard case .id(let id) = name else { break }
-      let event = try store.event(id: id)
-      let next =
-        event.flatMap(HomePost.init(event:))?.repostTarget
-        ?? (event?.articleAddress ?? versions[id]).map(PostName.address)
+      let event = try store.event(id: id) ?? versions[id]
+      if let event { learn([event]) }
+      let next = event.flatMap(HomePost.init(event:))?.repostTarget ?? event?.articleAddress.map(PostName.address)
       guard let next else { return (name, id) }
       name = next
     }
@@ -121,9 +124,28 @@ public actor PostThreadFeed {
     return (name, article?.address == address ? article?.first.id ?? Self.unread : Self.unread)
   }
 
-  /// What a relay sent of an article that the store holds a newer version of says which article its id names.
+  /// Remembers the versions of articles among `events`: a relay may send one that the store holds a newer one of.
   public func learn(_ events: [Event]) {
-    for event in events { if let address = event.articleAddress { versions[event.id] = address } }
+    for event in events where event.articleAddress != nil { versions[event.id] = event }
+  }
+
+  /// The version of an article that `id` names, when the store holds another one of it. It keeps its place for what
+  /// answers it, and the other one shows there.
+  private func replaced(_ id: EventID) throws -> Event? {
+    guard let version = versions[id], try store.post(named: version.lastingName) != nil else { return nil }
+    return version
+  }
+
+  /// The newest version of each article among `notes`, by the id of the one that has its place.
+  private func newest(among notes: ConversationNotes) throws -> [EventID: Event] {
+    var newest: [EventID: Event] = [:]
+    for event in notes.events.values {
+      guard let address = event.articleAddress else { continue }
+      learn([event])
+      newest[event.id] =
+        try address == article?.address ? article?.newest : store.post(named: .address(address)) ?? event
+    }
+    return newest
   }
 
   /// The stored events, and what is kept of those that ended.
@@ -151,17 +173,14 @@ public actor PostThreadFeed {
   }
 
   /// NIP-09: only its author takes a note back, and an article by its address or by the id of the version shown.
-  private func deleted(among notes: ConversationNotes, _ article: Event?) throws -> Set<EventID> {
+  private func deleted(among notes: ConversationNotes, _ articles: [EventID: Event]) throws -> Set<EventID> {
     let deletions = try store.deletions(
-      of: Set(notes.events.keys).union([article?.id].compactMap(\.self)),
-      and: Set([article?.articleAddress].compactMap(\.self)))
-    var deleted: Set<EventID> = []
-    if let article, deletions.contains(where: { $0.deletes(article) }), let place = self.article?.first.id {
-      deleted.insert(place)
-    }
+      of: Set(notes.events.keys).union(articles.values.map(\.id)),
+      and: Set(articles.values.compactMap(\.articleAddress)))
+    var deleted = Set(articles.filter { article in deletions.contains { $0.deletes(article.value) } }.keys)
     for deletion in deletions {
       for case let id? in deletion.tags.lazy.filter({ $0.name == "e" }).map({ $0.value.flatMap(EventID.init(hex:)) })
-      where notes[id]?.pubkey == deletion.pubkey { deleted.insert(id) }
+      where notes[id]?.pubkey == deletion.pubkey && articles[id] == nil { deleted.insert(id) }
     }
     return deleted
   }
@@ -174,6 +193,7 @@ public actor PostThreadFeed {
       let version = id == article?.first.id ? article?.first : nil
       let event =
         try version ?? (id == opened ? store.event(id: id) : events(matching: Filter(ids: [id], limit: 1)).first)
+        ?? replaced(id)
       guard notes[id] == nil, let event else { continue }
       notes.insert(event)
       guard let place = notes.places[id] else { continue }

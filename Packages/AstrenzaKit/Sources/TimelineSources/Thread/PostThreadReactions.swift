@@ -9,11 +9,14 @@ public struct PostThreadReactions: Hashable, Sendable {
     public let count: Int
     /// The account is one of them.
     public let isOwn: Bool
+    /// What a tap changes: the post. Of an article that was changed while its page is open the newest version, or those
+    /// the account reacted to with it.
+    public let posts: [EventID]
 
     public var id: String { emoji.id }
   }
 
-  /// The post they are about, which a tap reacts to.
+  /// The post they are about, an article as the page was opened with it.
   public let post: EventID
   public var chips: [Chip] = []
   /// Emoji there is no room for: the list of who reacted has them all.
