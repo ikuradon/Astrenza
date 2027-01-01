@@ -1106,6 +1106,8 @@ The first thing after the first release. An account opened with an npub stays re
 - The emoji in the keyboard's place are as high as the keyboard was last, and those of the account that posts. The ones
   used last are those the account reacted with, as in the sheet. They stay in their order while they are open. They go
   when the writing goes on elsewhere, as in the line for the reason. VoiceOver has them as an action of the button.
+- With the Japanese kana keyboard the composer sinks a little when the keys come back for the first time, and stays
+  there: the keyboard comes back without its empty row for candidates.
 - The styles are letters of their own in Unicode, so every app shows them. There are only those a muted word and the
   search still find, and none for Japanese. Links, picked names, hashtags, custom emoji, addresses and keys in the
   selection stay as they are. The text stays selected, to try another style.
