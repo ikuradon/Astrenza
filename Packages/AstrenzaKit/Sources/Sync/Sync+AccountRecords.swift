@@ -1,3 +1,4 @@
+import AstrenzaCore
 import NostrCrypto
 import NostrKit
 import RelayCore
@@ -21,16 +22,22 @@ extension Sync {
   /// How many of the account's write relays are asked first, and how far ahead of this device's clock an event may be
   /// dated, in seconds.
   static let recordRelays = 5
-  static let recordLead: Int64 = 365 * 24 * 3600
+  static let recordLead = QuerySpec.ownListLead
+  /// How long the account's other relays are waited for before a change: long enough to connect and answer. Their word
+  /// is not needed, and one of them that never answers must not hold up every follow.
+  static let otherRelaysWait = Interval.seconds(4)
   /// Of further relays, so many are asked at once: beside a full home plan there are no more sockets.
   static let recordsAtOnce = 4
 
   /// The account's newest event of the kind, for a change to it: asked now from the relays it writes to and from the
   /// index relays, which is where a changed one goes; without a known write relay, from every bootstrap relay, where
-  /// discovery looks for a relay list. Never from those the reading mode or the home plan would choose: their empty
-  /// answers would say nothing about it. At least half of the write relays asked first must answer (a relay list has
+  /// discovery looks for a relay list. At least half of the write relays asked first must answer (a relay list has
   /// another way, `relayListElsewhere`); to say that there is none, every write relay and every index relay. A silent
   /// relay takes the query layer's time limit.
+  ///
+  /// All other relays the account writes to or reads from are asked beside them, on mobile data too: another app may have
+  /// left the newest one there alone, and a change of an older one would replace it everywhere. What they send counts,
+  /// but not that they have none, nor that they are silent.
   ///
   /// "My relays only" changes nothing here: this look belongs to writing. The change goes to the index relays with a
   /// newer date, so whatever another app told them or the write relays has to be in it.
@@ -38,18 +45,19 @@ extension Sync {
     let own = writeRelays()
     let first = own.isEmpty ? BootstrapRelays.fallback(settings.bootstrap) : Array(own.prefix(Self.recordRelays))
     guard machine != nil, !stopped, !first.isEmpty else { return .unknown(silent: []) }
-    let further = own.isEmpty ? first + indexRelays : Array(own.dropFirst(Self.recordRelays))
     let asked = first + indexRelays.filter { !first.contains($0) }
-    var silent: [RelayURL] = []
+    let spec = recordSpec(record)
+    guard let (unheard, others) = await silentOwnRelays(among: own.isEmpty ? Self.groups(asked) : [asked], for: spec)
+    else { return .unknown(silent: []) }
+    var silent = unheard
     var newest: Event?
-    for (number, group) in ((own.isEmpty ? [] : [asked]) + Self.groups(further)).enumerated() {
-      // The further write relays only have a word in whether there is none.
-      if number > 0, !own.isEmpty, newest != nil || !silent.isEmpty { break }
-      guard let unanswered = await silentRelays(among: group, for: recordSpec(record)) else {
-        return .unknown(silent: [])
-      }
+    // A store that cannot be read is no word that there is none.
+    do { newest = try stored(record) } catch { return .unknown(silent: []) }
+    // The further write relays only have a word in whether there is none: those that did not say so yet.
+    for group in Self.groups(own.dropFirst(Self.recordRelays).filter { others[$0] != true }) {
+      guard newest == nil, silent.isEmpty else { break }
+      guard let unanswered = await silentRelays(among: group, for: spec) else { return .unknown(silent: []) }
       silent += unanswered
-      // A store that cannot be read is no word that there is none.
       do { newest = try stored(record) } catch { return .unknown(silent: []) }
     }
     guard Self.isAnswered(by: first, silent: silent) else {
@@ -106,6 +114,39 @@ extension Sync {
     QuerySpec(authors: [account], kinds: [record.rawValue], until: unixNow + Self.recordLead, recordsCoverage: false)
   }
 
+  /// The relays to ask for the account's own lists where no change waits for them: as the planner picks them
+  /// (`QuerySpec.ownLists`), so fewer on mobile data.
+  func ownListRelays() -> [RelayURL] {
+    machine?.queryRelays(.ownLists([], of: account), lists: storedLists(of: [account])) ?? []
+  }
+
+  /// Asks each of `groups` in turn, for a change, and beside them all other relays the account writes to or reads from,
+  /// without those that fail. Returns the relays of the groups that did not answer, and whether each of the others did;
+  /// nil as `silentRelays`.
+  func silentOwnRelays(
+    among groups: [[RelayURL]], for spec: QuerySpec
+  ) async -> (silent: [RelayURL], others: [RelayURL: Bool])? {
+    let failing = machine.map { $0.unavailable.union($0.cannotServe.keys) } ?? []
+    let known = QueryPlanner.everyOwnRelay(
+      of: account, lists: storedLists(of: [account], legacy: false), unavailable: failing)
+    let others = known.filter { relay in !groups.contains { $0.contains(relay) } }
+    async let unheard = silentOthers(others, for: spec)
+    var silent: [RelayURL] = []
+    for group in groups {
+      guard let unanswered = await silentRelays(among: group, for: spec) else { return nil }
+      silent += unanswered
+    }
+    guard let unheard = await unheard else { return nil }
+    return (silent, Dictionary(uniqueKeysWithValues: others.map { ($0, !unheard.contains($0)) }))
+  }
+
+  private func silentOthers(_ relays: [RelayURL], for spec: QuerySpec) async -> [RelayURL]? {
+    guard !relays.isEmpty else { return [] }
+    var spec = spec
+    spec.timeLimit = Self.otherRelaysWait
+    return await silentRelays(among: relays, for: spec)
+  }
+
   /// Asks these relays. Returns those that did not answer, one that may not be asked for this among them; nil when
   /// nothing was asked, or when an answer could not be stored: the event this device would go on from is not the newest
   /// then.
@@ -119,8 +160,13 @@ extension Sync {
       end = value
       break
     }
-    guard let end else { return nil }
-    var silent = refused
+    guard let end, let silent = Self.silent(in: end) else { return nil }
+    return relays.filter { refused.contains($0) || silent.contains($0) }
+  }
+
+  /// The relays that did not answer a question; nil when nothing was asked, or an answer was not stored.
+  static func silent(in end: QueryEnd) -> Set<RelayURL>? {
+    var silent: Set<RelayURL> = []
     let reasons = if case .partial(let reasons) = end { reasons } else { [QueryPartialReason]() }
     for reason in reasons {
       switch reason {
@@ -129,7 +175,7 @@ extension Sync {
       case .noRelay, .paused, .unstored: return nil
       }
     }
-    return relays.filter(silent.contains)
+    return silent
   }
 
   /// The account changed its follow list or its relay list, or discarded one no relay took: Home and Mentions move to

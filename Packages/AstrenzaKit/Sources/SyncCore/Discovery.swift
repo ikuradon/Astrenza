@@ -6,7 +6,8 @@ import StoreCore
 /// The short-lived discovery plan of a read-only account (decision 0002, R10; it does not count toward the outbox
 /// budget): one-shot fetches on the bootstrap relays, in phases.
 ///
-/// 1. The account's kinds 0, 3 and 10002 on every bootstrap relay.
+/// 1. The account's kinds 0, 3 and 10002 on every bootstrap relay, and on `accountRelays`, which may be the only ones
+///    with the newest versions.
 /// 2. The followees' kind 10002.
 /// 3. For followees without usable kind 10002 write relays, their kind 3 (the legacy relay map).
 /// 4. For followees still without a route, their kind 0 (the shell reads the NIP-05 address there), then
@@ -107,6 +108,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
   /// The list whose people are looked for in place of the account's follows, and its newest version.
   let list: EventCoordinate?
   private let listHints: [RelayURL]
+  private let accountRelays: [RelayURL]
   private(set) var listEvent: Event?
   /// The relays asked for it so far.
   var listAsked: Set<RelayURL> = []
@@ -121,14 +123,15 @@ public struct DiscoveryMachine: Hashable, Sendable {
   /// `mode`: with `ownRelays`, only the read relays of the account's own relay list are asked, by the known one first.
   /// `listRelays`: those to ask then in place of them, when `account` is not who reads; no other is asked.
   /// `list`: a list `account` owns, whose people are looked for, and `listHints` relays that may have it.
+  /// `accountRelays`: those the account writes to or reads from, as far as they are known, to ask for its own lists too.
   public init(
     account: PublicKey, bootstrap: [RelayURL] = BootstrapRelays.defaults, nip05Timeout: Interval = .seconds(10),
     chunkSize: Int = 100, maxFilters: Int = 16, known: [Event] = [], requestBase: Int = 0,
     mode: ReadMode = .outbox, listRelays: [RelayURL]? = nil, followLimit: Int? = nil,
-    list: EventCoordinate? = nil, listHints: [RelayURL] = []
+    list: EventCoordinate? = nil, listHints: [RelayURL] = [], accountRelays: [RelayURL] = []
   ) {
     self.account = account
-    (self.list, self.listHints) = (list, listHints)
+    (self.list, self.listHints, self.accountRelays) = (list, listHints, accountRelays)
     ownAsked = mode == .ownRelays ? [] : nil
     self.listRelays = listRelays
     requestNumber = max(0, requestBase)
@@ -175,7 +178,8 @@ public struct DiscoveryMachine: Hashable, Sendable {
     phase = .account
     guard ownAsked != nil else {
       if list != nil { return fetchList(on: relays + listHints) }
-      return fetch(authors: [account], kinds: [0, 3, RelayLists.relayListKind], on: relays)
+      let asked = RouteDiscovery.unique(relays + accountRelays)
+      return fetch(authors: [account], kinds: [0, 3, RelayLists.relayListKind], on: asked)
     }
     let elsewhere = listRelays == nil ? relays : []
     let commands = askOwnRelays() ?? fetch(authors: [account], kinds: [RelayLists.relayListKind], on: elsewhere)
@@ -227,11 +231,14 @@ public struct DiscoveryMachine: Hashable, Sendable {
     }
   }
 
-  /// "My relays only": asks the own read relays not asked yet for the account's lists; nil when there is none. A newer
-  /// relay list found there may name others, which are asked in their turn.
+  /// "My relays only": asks the own relays not asked yet for the account's lists; nil when there is none. A newer relay
+  /// list found there may name others to read from, which are asked in their turn.
   private mutating func askOwnRelays() -> [Command]? {
     guard let asked = ownAsked else { return nil }
-    let next = (listRelays ?? ownReadRelays).filter { !asked.contains($0) }
+    let read = ownReadRelays
+    // Without one to read from, the bootstrap relays are asked for the relay list.
+    let next = (listRelays ?? (read.isEmpty ? [] : RouteDiscovery.unique(read + accountRelays)))
+      .filter { !asked.contains($0) }
     guard !next.isEmpty else { return nil }
     // The relays asked before were only asked where these are.
     if asked.isEmpty { (hasAnswer, hasSilence) = (false, false) }

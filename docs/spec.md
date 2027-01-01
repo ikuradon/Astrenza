@@ -493,7 +493,9 @@ reaction under an opened post.
   as pictures (NIP-30), one's own marked, and beside them the reposts, the quotes and what it got in zaps.
   - A tap on an emoji reacts with the same one; a second tap takes back only that one.
   - A plus opens a sheet with the emoji used last, common ones, the account's own custom ones (its emoji list, NIP-51
-    kind 10030, and the sets that names, kind 30030) and a search.
+    kind 10030, and the sets that names, kind 30030) and a search. Over the account's own it says how many sets and emoji
+    there are and from which day the list is ("2 sets, 40 emoji, list of 12/30/2026"), which tells whether this phone
+    has the version another app wrote, and how many sets were not found.
   - A long press on a chip says who it was, and a tap on a name opens the profile. A tap on the reposts or the zaps
     lists everybody, one on the quotes the posts that quote it.
   - The same lists open from the menus of the post's row in every list, over it: "View reposts", "View reactions" and
@@ -545,8 +547,23 @@ opens and at a pull. A muted or deleted quote does not count.
 
 The search takes the English and Japanese names of emoji, the names of the account's custom ones, and any emoji typed
 there, flags and skin tones too. A Japanese name is found before it is converted where Unicode has it in kana, and by a
-part of it; emoji of just that name come first. The sets are asked from the relays of whoever made them, when the sheet opens; one its maker deleted
-is left out. The app does not change the emoji list.
+part of it; emoji of just that name come first. Of the custom ones, those of just that name come first too, then those
+whose name begins with it. The app does not change the emoji list.
+
+Each time the sheet opens the account's relays are asked whether the list is a newer one ("Relays and data"), since
+another app may have changed it a moment ago. A newer list shows as soon as it is there, and the sets it names are asked
+for at once. The sets are asked for when the sheet opens too, from the relays of whoever made them; those the account
+made from all of its relays, as its lists. Those that are missing then are asked for from the account's own read relays
+as well, eight at most and three on mobile data: another app that subscribed to a set found it there. With "My relays
+only" these are the only ones asked for the sets of others. The questions go on when the sheet closes. A set is asked
+for again after 24 hours, whether it was found or not, so that what its maker added comes: also after a new start of the
+app, and on Wi-Fi when it was looked for on mobile data. One that nobody answered about is asked for when the sheet
+opens again. Meanwhile what was there before shows: a relay that does not answer takes no set away. A set its maker
+deleted is left out, and does not count as not found.
+
+Up to 200 sets are read, 1,000 emoji in each and 10,000 together, in the order of the list. A picture that is in several
+sets shows in each of them and counts in each. Other apps can show more or less: this one leaves out deleted sets,
+pictures without an https address and names with other signs than NIP-30 allows.
 
 Replies are asked for by the opened post, by the start of the conversation, and then by every reply found, until nothing
 new comes, or at 1,000 posts, 30 questions or 200 missing posts looked for by their id; from there the row under the
@@ -728,6 +745,18 @@ as soon as a relay brings it.
 - When more than half of the relays cannot be reached for five seconds, a line in Home says so. It goes as soon as most
   of them are connected, also when some stay silent.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
+- **The account's own lists are the newest there are.** Another app may have left a change on one relay alone. So at the
+  start, at a pull and when a screen needs them, every relay the account writes to or reads from is asked for its mute
+  list, its emoji, its pinned posts, its lists of people and its relays for messages, searches and pictures. The newest
+  version counts, whoever sends it. What comes first shows first and changes when a newer one arrives: a silent relay
+  holds nothing up. The look in the background asks all of them for the profile, the follow list and the relay list.
+- **Chosen here, for the account's own lists:** 20 relays are asked at most. One that answered the same question less
+  than 15 seconds ago is not asked again, so a pull right after the start asks only those that said nothing. On mobile
+  data those that are connected are asked, and never fewer than the two that any question about a person goes to; for
+  the lists of people the first five the account writes to as well, as before a change. A version dated up to a year
+  ahead counts: the clock of another device may be wrong. When a relay has an older version than the newest one, the app
+  does nothing about it. The first look at an account that was just entered asks the bootstrap relays alone, so that
+  nobody waits longer for it; the next one, in the background, asks its own as well.
 - **A post can have an end** (NIP-40), such as "live for the next hour". After it the post does not come in, and nothing
   lists, counts, quotes or finds it any more. One that is on the screen when its end passes stays there until the list is
   loaded again, so nothing moves; in an open conversation that is until a pull, and the post the page is of stays. A mute
@@ -757,6 +786,8 @@ as soon as a relay brings it.
   - **Writing is not reading**: a post goes to the account's write relays, and a reply, a reaction or a message also to
     where its receiver reads. Nobody would see it otherwise. The account's own lists are looked for before they are
     written, as below.
+  - The account's own lists and the sets of emoji it made are asked of the relays it writes to as well: these are its
+    own too, and another app leaves a change there.
 - With it, people who never publish to those relays are missing. The setting says so before it is saved, with the number
   of followed people of whom nothing from the last 30 days was found there, and "Relay diagnostics" lists them. A post
   that cannot be found says in its place that only the account's own relays were asked.
@@ -771,11 +802,10 @@ as soon as a relay brings it.
   says why. A zap goes to the address in the profile that this device has or those relays send; without one the sheet
   says that only they were asked.
 - Before the account's profile, its follow list or one of its relay lists changes, its newest version is looked for as
-  without this setting: on the account's write relays and the index relays, and a relay list whose relays are gone also
-  on the bootstrap relays. This belongs to writing: what changed goes to the index relays with a newer date, and what
-  another app changed would be lost. The same is asked when Messages open and this device does not know where the account
-  takes them. The account's list of picture servers is asked of its write relays before a picture is sent, and its own
-  lists of people are asked of them whenever they are needed ("Lists").
+  without this setting: on the account's relays and the index relays, and a relay list whose relays are gone also on the
+  bootstrap relays. This belongs to writing: what changed goes to the index relays with a newer date, and what another
+  app changed would be lost. The same is asked when Messages open and this device does not know where the account takes
+  them. The account's list of picture servers is asked of its write relays before a picture is sent.
 - Nothing else is asked of a bootstrap or an index relay: other people's lists are asked of the account's read relays
   instead.
 - How many of the own read relays are asked: Home asks each of them for everybody, within the relay budget (20, 8 on
@@ -946,10 +976,12 @@ The first thing after the first release. An account opened with an npub stays re
   author. Without a text it is not posted: that is a repost.
 - A follow list is changed only when at least half of the account's write relays (the first five are asked, also in
   "My relays only") said what the newest one is; a first list is written only when every write relay and every index
-  relay answered that there is none. When it is not changed, the app names the relays that did not answer. Names, other
-  tags and the content that other apps keep in it stay. It goes to the account's write relays and to the index relays.
-  Home shows the new person's posts, or leaves out the old one's, once their relays are found: after some seconds, up to
-  a minute.
+  relay answered that there is none. When it is not changed, the app names the relays that did not answer. All other
+  relays the account writes to or reads from are asked at the same time, on mobile data too: a newer list that only one
+  of them has is the one that is changed. For their word nobody waits longer than four seconds, and their silence stops
+  nothing. Names, other tags and the content that other apps keep in the list stay. It goes to the account's write
+  relays and to the index relays. Home shows the new person's posts, or leaves out the old one's, once their relays are
+  found: after some seconds, up to a minute.
 - Unfollowing asks first. The button on a profile says "Follow" until the account's list is known.
 - A swipe that would repost asks, as the button does. One that is too short does nothing, and the sign beside the row
   shows what lifting the finger will do. In lists only, not in a post's detail; on a pushed screen a swipe to the right
@@ -1039,8 +1071,8 @@ The first thing after the first release. An account opened with an npub stays re
   another.
 - A `:name:` that is typed and not picked is a custom emoji when it is one of the account's own. When two picked ones have
   the same name, the second gets a number: a post has one picture for each name.
-- The account's list of emoji and the sets it names are asked for once while the app runs, when the sheet opens or the
-  first ":name" is written. The relays learn nothing of the word.
+- The sets the account's list of emoji names are asked for once a day while the app runs, and the list itself each time,
+  when the sheet opens or the first ":name" is written ("Post detail" says where). The relays learn nothing of the word.
 - People come from the profiles on this device, by name and by NIP-05 address, twenty at most. The account's last 500
   posts say whom it wrote to and which hashtags it used. Their pictures load as in every other list of people.
 - The warning and its reason are kept with the draft. A warning without a reason is not kept when there is neither text
@@ -1453,8 +1485,9 @@ The first thing after the first release. An account opened with an npub stays re
 - "Your lists", at the end of "Edit timelines" and of "Timelines" in Settings, has all of them: how many people each
   names, and on its page its name, the people, "Add to timelines", and "Delete list". People are taken off there too.
 - **A change never overwrites what another app wrote.** A list is replaced as a whole, so it is changed as the follow list
-  is ("Writing"): only on its newest version, asked for from the account's write relays at that moment, and not at all
-  when fewer than half of them answer. Everything the app does not know in a list stays, its private part included.
+  is ("Writing"): only on its newest version, asked for from the account's relays at that moment, and not at all when
+  fewer than half of the first five it writes to answer. Everything the app does not know in a list stays, its private
+  part included.
 - The timeline of a list takes a change over at once, or opens with it. That of a deleted list goes with it, which the
   question says.
 
@@ -1465,8 +1498,10 @@ The first thing after the first release. An account opened with an npub stays re
   the screens say so.
 - Whoever is new on a list is read where this device knows that they write, else on the bootstrap relays, until it was
   looked up.
-- The lists are asked for when a screen that shows them opens. When not every relay answered, it says that a list may be
-  missing. The index relays are not asked then, and are sent no list.
+- The lists are asked for when a screen that shows them opens, from every relay of the account ("Relays and data"). What
+  one of them has shows while another one is waited for. When not every relay answered, the screen says that a list may
+  be missing; so it does on mobile data when one was not asked. The index relays are not asked then, and are sent no
+  list.
 - A list is deleted by a request to the relays (NIP-09), by its address. One that a relay goes on sending stays away here.
   One deleted with another app shows until this device has that request too.
 - A list named "mute" of kind 30000, in which old apps kept muted people, is not offered.
@@ -2028,13 +2063,15 @@ its width.
 
 - A web link opens **in Astrenza**, over what is on the screen, with the page iOS lends the app; or, when that is chosen,
   **in the default browser**. It is the same for a link in a post, in a message and on a card.
+- **A swipe from the left edge goes back a page**, and at the first page it closes them, with what lies below in sight on
+  the way. The button at the top closes at once from any page. A signer's page is the same.
 - **"Open links in their apps"**, off by default, gives a link to the app on this iPhone it belongs to first.
 - **A long press on a post** offers to open its link the other way, and "Copy link". With several links each of the two
   asks which. The menu of a message has them too. One on a link's card is about that link ("Long press").
 
 **Chosen here:** closing the page leaves everything as it was: a post that was uncovered stays so, what a search found is
-still there, and nothing has moved. The page is a sheet: beside its button a pull down closes it, at its bar or once it
-is scrolled to its top, and a signer's page too. With the default browser there is no switch for the apps, since iOS
+still there, a text being written goes on where it was with its keyboard, and nothing has moved. A swipe given up half
+way leaves the page. A pull down does not close it. With the default browser there is no switch for the apps, since iOS
 gives them their links by itself then. The menu names 20 links at most and none of a covered text. A post's own page
 ("Open in browser"), the page of a signer and a video that cannot be played are no links in a text and open as they did.
 
@@ -2241,7 +2278,7 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
   were counted in full.
   Pictures, link pages and the preview server are counted as the system measured them, videos as the player says.
 - The pictures of a post count with the pictures as they are uploaded, whatever the server. The composer's suggestions
-  cost only the pictures of the people and emoji in them, and the account's lists of emoji, once while the app runs.
+  cost only the pictures of the people and emoji in them, and the account's sets of emoji, once a day while the app runs.
 - The page opens with "This month", whatever it showed the last time. "Preview server" and "NIP-05 and lightning addresses" have a row once there is
   something to say.
 - New is what the account's store did not have. An event that comes for two accounts of this device is new for both. A

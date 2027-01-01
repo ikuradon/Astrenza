@@ -71,8 +71,7 @@ final class ComposerSuggestions {
       await book.readLists()
       Task { await book.open() }
     }
-    let own = book.lists.sections.flatMap(\.emoji)
-    return EmojiPicker.found(name, among: own, most: Self.maximumEmoji, namesOthers: name.count > 1)
+    return EmojiPicker.found(name, among: book.lists, most: Self.maximumEmoji, namesOthers: name.count > 1)
   }
 
   private func opened() -> WritingSuggestions? {

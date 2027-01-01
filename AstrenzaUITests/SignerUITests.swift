@@ -88,10 +88,41 @@ final class SignerUITests: XCTestCase {
     // The first half second takes no taps.
     Thread.sleep(forTimeInterval: 1)
     app.buttons["signer.page.open"].tap()
-    app.closePage(byPull: true) { attach(app, "signer-dark-page-open") }
+    app.closePage(bySwipe: true) { attach(app, "signer-dark-page-open") }
     app.openSettings("signing")
     XCTAssertTrue(element(app, "settings.signer").waitForExistence(timeout: 5))
     attach(app, "signer-dark-settings")
+  }
+
+  /// The page opens over the composer too, and the text and its keyboard are there again afterwards.
+  @MainActor
+  func testAPageOfTheSignerLeavesTheComposerAsItWas() {
+    let app = launch(["-AutomaticMinimizationEnabled", "NO"])
+    connect(app, attached: "signer-composer")
+    app.buttons["row.action.react"].firstMatch.tap()
+    XCTAssertTrue(element(app, "signer.page").waitForExistence(timeout: 5))
+    app.buttons["home.compose"].tap()
+    let text = app.textViews["composer.text"]
+    XCTAssertTrue(text.waitForExistence(timeout: 5))
+    text.typeText("Written before")
+    // Typing can hide the keyboard of a simulator all the same, and a touch brings it back.
+    text.tap()
+    let keyboard = app.keyboards.firstMatch
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+    let open = app.buttons["signer.page.open"].firstMatch
+    XCTAssertTrue(open.waitForExistence(timeout: 5))
+    Thread.sleep(forTimeInterval: 1)
+    attach(app, "signer-composer-page")
+    open.tap()
+    app.closePage(bySwipe: true) {
+      XCTAssertFalse(keyboard.exists)
+      attach(app, "signer-composer-page-open")
+    }
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the keyboard is not back")
+    Thread.sleep(forTimeInterval: 1)
+    attach(app, "signer-composer-page-closed")
+    app.typeText(" and after")
+    XCTAssertEqual(text.value as? String, "Written before and after")
   }
 
   /// The address of a signer on this iPhone, while its app does not run.

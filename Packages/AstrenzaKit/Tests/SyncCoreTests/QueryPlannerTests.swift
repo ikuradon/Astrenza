@@ -171,4 +171,41 @@ struct QueryPlannerTests {
     input.recipients = [Self.alice.publicKey]
     #expect(QueryPlanner.plan(input).map(\.relay) == Array(input.ownReadRelays.prefix(2)))
   }
+
+  /// A second look for what somebody wrote, where the account reads: as many of its relays as a hashtag is asked from,
+  /// and nobody in "own relays" mode, where the first look was there.
+  @Test func aSecondLookReadsTheOwnReadRelaysInPlaceOfTheAuthors() {
+    let list = Self.relayList(Self.alice, write: [Self.relayA.string])
+    var input = Self.input([Self.alice, Self.bob], lists: [list], unavailable: [Self.own])
+    input.ownReadRelays = [Self.own] + (0..<10).map { RelayURL("wss://relay.example.com/\($0)") }
+    input.asksOwnRelays = true
+    let plan = QueryPlanner.plan(input)
+    #expect(plan.map(\.relay) == Array(input.ownReadRelays.dropFirst().prefix(8)))
+    #expect(plan.allSatisfy { $0.authors == [Self.alice.publicKey, Self.bob.publicKey] })
+    input.mobileData = true
+    #expect(QueryPlanner.plan(input).count == 3)
+    input.mode = .ownRelays
+    #expect(QueryPlanner.plan(input).isEmpty)
+  }
+  /// The account's own lists: every relay it writes to or reads from, each once, whatever the mode. On mobile data those
+  /// that are open, and at least as many as for any other question about the account.
+  @Test func ownListsAreAskedOfEveryRelayOfTheAccount() {
+    let relays = (0..<13).map { RelayURL("wss://relay.example.com/\($0)") }
+    let tags: [NostrKit.Tag] = relays.enumerated().map { number, relay in
+      number < 3 ? ["r", relay.string] : ["r", relay.string, number < 8 ? "write" : "read"]
+    }
+    let list = Self.alice.sign(createdAt: 1_000, kind: 10_002, tags: tags + [["r", Self.index.string]], content: "")
+    var input = Self.input([Self.alice], lists: [list], open: [relays[9], relays[5]], unavailable: [relays[1]])
+    input.asksEveryOwnRelay = true
+    let usable = Set(relays).subtracting([relays[1]])
+    let asked = { QueryPlanner.plan(input).map(\.relay) }
+    #expect(asked().count == 12 && Set(asked()) == usable)
+    input.mode = .ownRelays
+    #expect(asked().count == 13 && Set(asked()) == usable.union([Self.own]))
+    input.mode = .outbox
+    input.mobileData = true
+    #expect(asked() == [relays[5], relays[0], relays[9]])
+    input.open = []
+    #expect(asked() == [relays[0], relays[2]])
+  }
 }

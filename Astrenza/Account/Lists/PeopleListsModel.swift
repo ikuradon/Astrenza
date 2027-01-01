@@ -17,7 +17,8 @@ final class PeopleListsModel {
   private(set) var lists: [PeopleList] = []
   /// The relays are being asked.
   private(set) var isAsking = false
-  /// Not every relay answered when they were asked last: a list may be missing, or have changed.
+  /// Not every relay answered when they were asked last, or one was left out on mobile data: a list may be missing, or
+  /// have changed.
   private(set) var isUnsure = false
   /// The lists being changed: the relays are asked for the newest version first, which takes a moment.
   private(set) var changing: Set<EventCoordinate> = []
@@ -40,7 +41,9 @@ final class PeopleListsModel {
     await read()
     guard !isAsking, let sync = writer?.sync else { return }
     isAsking = true
-    isUnsure = await sync.refreshPeopleLists()?.isEmpty != true
+    // What one relay has shows while another one is silent.
+    let silent = await sync.refreshPeopleLists { [weak self] in await self?.read() }
+    isUnsure = silent?.isEmpty != true
     isAsking = false
     await read()
   }

@@ -1,5 +1,4 @@
 import Foundation
-import SafariServices
 import UIKit
 
 /// Where a page opens.
@@ -36,30 +35,16 @@ struct WebLinks {
     }
   }
 
-  private static var topScreen: UIViewController? {
-    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    let window = (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.keyWindow
-    var top = window?.rootViewController
-    while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
-    return top
-  }
-
   /// Closes the page open over the app.
-  static func closePage() {
-    if let page = topScreen as? SFSafariViewController { page.dismiss(animated: true) }
-  }
+  static func closePage() { PageWindow.shown?.close() }
 
-  /// Over whatever is on the screen, a sheet too. Presented here and not by a view: a cell of the timeline has none of
+  /// Over whatever is on the screen, a sheet too. Opened here and not by a view: a cell of the timeline has none of
   /// SwiftUI's environment, and a menu of UIKit's no view at all.
   private static func showPage(_ url: URL) {
-    let top = topScreen
-    // A second tap while the page comes in opens no second one.
-    guard let top, !(top is SFSafariViewController) else { return }
-    let page = SFSafariViewController(url: url)
-    // A pull down closes a sheet. Its own style, `fullScreen`, has a swipe from the edge for that, but takes the screen
-    // below out of the window: SwiftUI ends the tasks of the account's tabs, and Home is built anew when the page closes,
-    // with what was uncovered covered again and the posts moved. In any other style the page ignores the swipe.
-    page.modalPresentationStyle = .pageSheet
-    top.present(page, animated: true)
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    guard let window = (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.keyWindow else {
+      return
+    }
+    PageWindow.show(url, over: window)
   }
 }

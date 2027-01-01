@@ -70,7 +70,7 @@
       return stored.map { .newest($0.event) } ?? .none
     }
 
-    func refreshPeopleLists() async -> [RelayURL]? {
+    func refreshPeopleLists(_ came: @Sendable () async -> Void) async -> [RelayURL]? {
       let newer = store.takeKeptBack()
       // Time to open a list before its newer version is there: leaving the page that asks ends the wait.
       try? await Task.sleep(for: .seconds(newer.isEmpty ? 1 : 16))

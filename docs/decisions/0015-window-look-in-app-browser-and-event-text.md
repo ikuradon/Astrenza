@@ -26,13 +26,28 @@ are placed, compensated or held changed for it.
 
 ## Links open in `SFSafariViewController`
 
-`WebLinks` presents it over the topmost view controller. SwiftUI's `openURL(_:prefersInApp:)` does much the same, but a
-cell of the timeline and a menu of UIKit's have no environment to ask, and the settings' choice has to be one place for
-all. The style is `pageSheet`, which iOS closes with a pull down, and not the page's own `fullScreen`: that one takes the
-screen below out of the window, SwiftUI ends the tasks of the account's tabs, and when the page closes Home is built
-anew, with every uncovered post covered again and the posts below it moved. `overFullScreen` leaves Home alone too, but
-only the button closes it: the page has its swipe from the left edge in `fullScreen` alone. A signer's page opens the
-same way.
+`WebLinks` opens it. SwiftUI's `openURL(_:prefersInApp:)` does much the same, but a cell of the timeline and a menu of
+UIKit's have no environment to ask, and the settings' choice has to be one place for all. A signer's page opens the same
+way.
+
+The page goes back with a swipe from the left edge while there is a page to go back to, and closes with one at its first
+page, but only in its own style, `fullScreen`. That style takes the screen below out of its window: SwiftUI ends the tasks
+of the account's tabs, and when the page closes Home is built anew, with every uncovered post covered again and the posts
+below it moved. So **the page has a window of its own** (`PageWindow`), above the app's and clear. What `fullScreen`
+takes out of that window is an empty view controller, and the app's window stays whole below and shows while the page is
+drawn away.
+
+- The empty view controller appears once before the page and once after it, whatever closed the page, and not when a swipe
+  is given up half way. That second time the window goes, and the app's is the key window again: what was first responder
+  there still is, and its keyboard comes back.
+- The look chosen for the app stands on the app's window alone (above), so the page's window copies it when it opens.
+  Nobody can change it while a page is open.
+- VoiceOver would go through both windows. The page's is modal for it, answers the two-finger scrub, and hands VoiceOver
+  back to where it was.
+
+Without a window of its own the page can only be `pageSheet`, which a pull down closes, or `overFullScreen`, which only
+the button does: both ignore the swipe. A browser of our own on `WKWebView` would have neither the user's content
+blockers nor the reader, and the app could see what somebody does on a page.
 
 The page runs outside the app's process and shares nothing with it. "Open links in their apps" asks iOS with
 `universalLinksOnly` first, which opens an app or nothing. Only `http` and `https` get there (`HomeTextLink`).

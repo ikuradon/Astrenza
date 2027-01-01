@@ -31,10 +31,36 @@ struct EmojiListsTests {
     ]
     let lists = EmojiLists(list: list, sets: sets)
     #expect(lists.sections.map(\.title) == [nil, "Many cats", "plain"])
-    #expect(lists.sections.map { $0.emoji.map(\.content) } == [[":wave:"], [":cat:"], [":dot:"]])
+    #expect(lists.sections.map { $0.emoji.map(\.content) } == [[":wave:"], [":cat:", ":wave:"], [":dot:"]])
+    #expect(lists.emojiCount == 4 && lists.setCount == 2)
     // Whoever reads the reaction finds the set by it.
     #expect(
       lists.sections[1].emoji[0].custom?.tag == ["emoji", "cat", "https://example.com/cat.png", Self.address("cats")])
+  }
+
+  /// No set of a long list goes missing, up to where a search would get slow, and one of anybody's takes no more than its
+  /// part of the room.
+  @Test func manySetsWithManyEmojiAllShow() {
+    let sizes = [400, 1_200] + Array(repeating: 100, count: 60)
+    let sets = sizes.enumerated().map { number, size in
+      Self.set("set-\(number)", 100, (0..<size).map { "e\(number)_\($0)" })
+    }
+    let names = sizes.indices.map { ["a", Self.address("set-\($0)")] as NostrKit.Tag }
+    let lists = EmojiLists(list: Self.me.sign(createdAt: 100, kind: 10_030, tags: names, content: ""), sets: sets)
+    #expect(lists.setCount == 62 && lists.emojiCount == 400 + 1_000 + 6_000)
+    #expect(lists.sections[1].emoji.count == 1_000)
+    #expect(lists.matching("e61_99", most: 5).map(\.content) == [":e61_99:"])
+  }
+
+  /// Among many whose names contain the word, the emoji that is called just that comes first.
+  @Test func theOwnEmojiAreFoundByTheirNames() {
+    let list = Self.me.sign(
+      createdAt: 100, kind: EmojiLists.listKind,
+      tags: ["happy_cat", "Cat_wave", "dog", "CAT", "cats"].map(Self.emoji), content: "")
+    let lists = EmojiLists(list: list, sets: [])
+    #expect(lists.matching("cat", most: 5).map(\.content) == [":CAT:", ":Cat_wave:", ":cats:", ":happy_cat:"])
+    #expect(lists.matching("Cat", most: 2).map(\.content) == [":CAT:", ":Cat_wave:"])
+    #expect(lists.matching("猫", most: 5).isEmpty && lists.matching("", most: 5).isEmpty)
   }
 
   @Test func anEmojiIsFoundByTheWordsOfItsName() {

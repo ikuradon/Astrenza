@@ -1,3 +1,4 @@
+import HomeTimeline
 import NostrKit
 import RelayCore
 import Store
@@ -66,12 +67,36 @@ extension FakeSync {
     }
   }
 
-  func setMuteListAnswer(_ answer: @escaping @Sendable () -> Void) { muteListAnswer = answer }
+  /// `updates`: what the question says then; without its end, a relay is still waited for.
+  func setMuteListAnswer(telling updates: [QueryUpdate] = [.ended(.complete)], _ store: @escaping @Sendable () -> Void)
+  {
+    muteListAnswer = {
+      store()
+      return updates
+    }
+  }
 
-  func answerMuteList(_ spec: QuerySpec) -> AsyncStream<QueryUpdate> {
-    muteListQueries.append(spec)
-    muteListAnswer?()
-    return AsyncStream { $0.yield(.ended(.complete)) }
+  /// What a relay has when the emoji list is asked for alone, as the sheet does.
+  func setNewerEmojiList(_ list: Event) { newerEmojiList = list }
+
+  /// nil: not the list of mutes, which the session asks for with the others, and not that of emoji.
+  func ownListAnswer(_ spec: QuerySpec) -> AsyncStream<QueryUpdate>? {
+    var updates: [QueryUpdate] = [.ended(.complete)]
+    if spec.kinds.contains(MuteItem.listKind) {
+      muteListQueries.append(spec)
+      updates = muteListAnswer?() ?? updates
+    } else if spec.kinds == [EmojiLists.listKind] {
+      if let list = newerEmojiList {
+        answerStore?.add([list])
+        updates.insert(.stored([list]), at: 0)
+      }
+      newerEmojiList = nil
+    } else {
+      return nil
+    }
+    return AsyncStream { continuation in
+      for update in updates { continuation.yield(update) }
+    }
   }
 
   func homeAuthors() -> [PublicKey]? { authors }
@@ -177,7 +202,7 @@ extension FakeSync {
   func setNewest(_ list: EventCoordinate, _ answer: NewestRecord) { newestLists[list] = answer }
 
   /// All relays answer after a moment. As the sync's, a question that is cut off has no answer.
-  func refreshPeopleLists() async -> [RelayURL]? {
+  func refreshPeopleLists(_ came: @Sendable () async -> Void) async -> [RelayURL]? {
     listQuestions += 1
     do { try await Task.sleep(for: .milliseconds(100)) } catch { return nil }
     return []

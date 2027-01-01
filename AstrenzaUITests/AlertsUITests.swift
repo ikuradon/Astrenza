@@ -110,7 +110,7 @@ final class AlertsUITests: XCTestCase {
   }
 
   /// A name typed in the profile editor outlives a tap for the other account, whose post comes once the editor is left.
-  /// A sheet nothing is written in makes way at once.
+  /// A sheet nothing is written in makes way at once, and so does a web page.
   @MainActor
   func testATapWaitsForWhatIsWrittenAndClosesOtherSheets() {
     let app = launch(.inEnglish())
@@ -154,6 +154,18 @@ final class AlertsUITests: XCTestCase {
     XCTAssertTrue(post.waitForExistence(timeout: 5))
     XCTAssertTrue(app.tabBars.buttons["Mentions"].isSelected)
     attach("alerts-sheet-made-way")
+
+    // So does a web page, which is no sheet of the app's.
+    app.tabBars.buttons["Home"].tap()
+    let link = app.links.matching(NSPredicate(format: "label BEGINSWITH 'news.example.com/'")).firstMatch
+    for _ in 0..<15 where !link.exists || !link.isHittable { app.swipeUp(velocity: .slow) }
+    link.tap()
+    let page = app.descendants(matching: .any)["TopBrowserBar"].firstMatch
+    XCTAssertTrue(page.waitForExistence(timeout: 10))
+    tapTheReply()
+    XCTAssertTrue(page.waitForNonExistence(timeout: 10))
+    XCTAssertTrue(post.waitForExistence(timeout: 5))
+    attach("alerts-web-page-made-way")
   }
 
   /// Leaves the app and taps what comes for the first account.

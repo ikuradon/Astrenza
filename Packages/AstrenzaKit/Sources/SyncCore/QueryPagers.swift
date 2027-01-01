@@ -1,3 +1,4 @@
+import AstrenzaCore
 import NostrKit
 import RelayCore
 
@@ -62,6 +63,8 @@ public struct QueryPagers: Hashable, Sendable {
   /// Relays queries read before the home sync started, with the floor their coverage gave (`storedCoverage` until
   /// then): the start keeps them loaded, since the store the start reads may already hold those queries' claims.
   var readBeforeStart: Set<RelayURL> = []
+  /// When each relay answered a question for the account's own lists (`SyncMachine.withoutRested`).
+  var ownListAnswers: [QuerySpec: [RelayURL: Instant]] = [:]
 
   /// Ranges page or wait for retention.
   public var isEmpty: Bool { ranges.isEmpty && held.isEmpty }

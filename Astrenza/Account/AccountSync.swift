@@ -90,9 +90,9 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   func newest(_ record: AccountRecord) async -> NewestRecord
   /// The same for one of its lists of people.
   func newest(_ list: EventCoordinate) async -> NewestRecord
-  /// Asks the account's relays for all its lists of people, which the store then has. The relays that said nothing; nil:
-  /// none could be asked.
-  func refreshPeopleLists() async -> [RelayURL]?
+  /// Asks the account's relays for all its lists of people, which the store then has. `came`: some are there, while other
+  /// relays are still waited for. The relays that said nothing or were left out; nil: none could be asked.
+  func refreshPeopleLists(_ came: @Sendable () async -> Void) async -> [RelayURL]?
   /// The follows of whom the account's own read relays have nothing of the last 30 days; nil when that is not known.
   func unseenFollows() async -> [PublicKey]?
   /// What is known of relays without asking them, for the advice on the account's own list.
@@ -208,7 +208,7 @@ extension AccountSync {
   func storedEventsCountingMarks(seenOn: Set<RelayURL>) async -> StoredEvents { await storedEventsCountingMarks() }
   func newest(_ record: AccountRecord) async -> NewestRecord { .unknown(silent: []) }
   func newest(_ list: EventCoordinate) async -> NewestRecord { .unknown(silent: []) }
-  func refreshPeopleLists() async -> [RelayURL]? { nil }
+  func refreshPeopleLists(_ came: @Sendable () async -> Void) async -> [RelayURL]? { nil }
   func unseenFollows() async -> [PublicKey]? { nil }
   func relayRecord() async -> RelayRecord { RelayRecord() }
   func setSigner(_ signer: (any EventSigner)?) async {}

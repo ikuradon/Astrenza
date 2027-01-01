@@ -94,6 +94,27 @@ extension RemoteSignerAccountTests {
     await session.stop()
   }
 
+  /// The list that a pull brings is read as soon as one relay sent it. Its user said no to that, and is not asked again
+  /// when the last relay answered.
+  @Test func aSignerThatRefusedTheListAPullBroughtIsNotAskedAgainByThatPull() async throws {
+    func list(_ word: String, at time: Int64) throws -> Event {
+      let content = try FixtureData.writerKey.encryptNIP44(#"[["word","\#(word)"]]"#, to: Self.account)
+      return try FixtureData.writerKey.sign(EventDraft(kind: 10_000, content: content, tags: [], createdAt: time))
+    }
+    let (store, newer) = (FixtureEventStore([try list("old", at: 100)]), try list("newer", at: 200))
+    backend.timelineStore = store
+    try Self.connect(in: backend)
+    signer.reads(.refuses("no"))
+    let session = try AccountSession(account: Self.account, backend: backend)
+    await session.start()
+    await eventually { session.mutes.isPrivatePartUnread }
+    let sync = try #require(session.writer.sync as? FakeSync)
+    await sync.setMuteListAnswer(telling: [.stored([newer]), .ended(.complete)]) { store.add([newer]) }
+    await session.askForOwnLists(isPull: true).value
+    #expect(signer.asked.filter { $0 == "nip44_decrypt" }.count == 2)
+    await session.stop()
+  }
+
   /// A look for notifications never asks the signer, and must not tell of somebody muted there. Nor is the signer asked
   /// for the same list at every launch.
   @Test func whatTheSignerReadOfTheMuteListIsKept() async throws {

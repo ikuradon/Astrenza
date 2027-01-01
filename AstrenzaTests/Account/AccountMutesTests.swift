@@ -74,6 +74,18 @@ struct AccountMutesTests {
     #expect(await sync.muteListQueries.count == 2)
   }
 
+  /// What one relay sent counts while another one is silent.
+  @Test func theListCountsBeforeEveryRelayAnswered() async throws {
+    let store = FixtureEventStore([])
+    backend.timelineStore = store
+    let (session, sync) = try await session()
+    let list = try muteList(at: 50, tags: [["p", Self.alice.publicKey.hex]])
+    await sync.setMuteListAnswer(telling: [.stored([list])]) { store.add([list]) }
+    await sync.finishDiscovery(account: Self.me.publicKey)
+    await session.startHome()
+    await eventually { session.mutes.isMuted(Self.alice.publicKey) }
+  }
+
   /// A remote signer asks its user, who must not find a question for each time the app came to the front. A list that
   /// arrives meanwhile is asked about next, and what comes for the older one is not used.
   @Test func thePrivatePartIsOneQuestionAtATime() async throws {

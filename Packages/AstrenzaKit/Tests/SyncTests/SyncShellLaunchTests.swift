@@ -99,13 +99,13 @@ struct SyncShellLaunchTests {
   }
 
   /// A newer contact list drops author 3: the home sync moves to the new follows, the timeline is told (the follows
-  /// changed), and the snapshot holds them.
-  @Test func differentFollowsMoveTheHomeSync() async throws {
+  /// changed), and the snapshot holds them. Also when it is on no bootstrap relay but on one of the account's own.
+  @Test(arguments: [Fix.bootA, Fix.own]) func differentFollowsMoveTheHomeSync(holder: RelayURL) async throws {
     let (store, _) = try await Self.firstRun()
     let kept = Array(Fix.authors.prefix(3))
     let newer = Fix.account.sign(
       createdAt: Fix.now - 100, kind: 3, tags: kept.map { ["p", $0.publicKey.hex] }, content: "")
-    let bed = try await Self.launched(store) { $0.network.store([newer], on: Fix.bootA) }
+    let bed = try await Self.launched(store) { $0.network.store([newer], on: holder) }
     let state = await bed.state
     #expect(state.discovery.changes == 1)
     #expect(state.discovery.followsChanges == 1)
