@@ -49,20 +49,4 @@ public final class PostQuotesSource: PostRowsSource {
   }
 
   override func leaves(_ id: EventID) { quotes.removeAll { $0 == id } }
-
-  /// The page was read under other mutes than those now: what it brought is judged again (`muteRequest`).
-  public func isOutdated(_ page: HomeStorePage) -> Bool { page.muted.version != mutes.version }
-
-  /// What of a batch the store inserted says something about a post that shows: a profile, a deletion, or a note that a
-  /// card waits for.
-  public func concerns(_ batch: [Event]) -> [Event] {
-    guard !quotes.isEmpty else { return [] }
-    return batch.filter { [0, 5].contains($0.kind) || materializer.waitsForCard($0) }
-  }
-
-  /// Those, with their context (`PostQuotesFeed.judged`).
-  public func receive(_ page: HomeStorePage) {
-    let update = materializer.ingest([], context: page.context, muted: page.muted.ids)
-    if !update.resolved.isEmpty { windowChanged() }
-  }
 }

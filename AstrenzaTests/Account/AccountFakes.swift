@@ -54,6 +54,7 @@ actor FakeSync: AccountSync {
     if let publishFailure, takenBeforeFailure == 0 { throw publishFailure }
     takenBeforeFailure = max(0, takenBeforeFailure - 1)
     published.append(event)
+    isNewest(event)
   }
 
   /// `count`: how many are still taken before that.
@@ -67,9 +68,8 @@ actor FakeSync: AccountSync {
   var broadcasts: [[RelayURL]] = []
   var broadcastRefusal: PublishError?
 
-  /// What the relays say the account's newest profile, follow list and relay list are.
+  /// What the relays say the newest of the account's records is, and of its lists of people.
   var newestRecords: [AccountRecord: NewestRecord] = [:]
-  /// And its lists of people.
   var newestLists: [EventCoordinate: NewestRecord] = [:]
   var listQuestions = 0
 

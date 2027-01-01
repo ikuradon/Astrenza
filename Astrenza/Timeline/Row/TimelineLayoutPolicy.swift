@@ -71,6 +71,7 @@ enum TimelineLayoutPolicy {
   static let profileBioLines = 4
   static let profileFactLineHeight: CGFloat = 28
   static let profileMoreLineHeight: CGFloat = 28
+  static let profileEntryHeight: CGFloat = 44
   static let profileTabBarHeight: CGFloat = 40
   /// Lines of a long text body before "show more".
   static let collapsedLineLimit = 6

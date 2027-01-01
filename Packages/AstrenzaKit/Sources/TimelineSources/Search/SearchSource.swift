@@ -57,24 +57,6 @@ public final class SearchSource: PostRowsSource {
     return page.events.map(\.id).filter { materializer.post($0) != nil && listed.insert($0).inserted }
   }
 
-  /// The page was read under other mutes than those now: what it brought is judged again (`muteRequest`).
-  public func isOutdated(_ page: HomeStorePage) -> Bool { page.muted.version != mutes.version }
-
-  // MARK: The store
-
-  /// What of a batch the store inserted says something about a post that shows: a profile, a deletion, or a note that a
-  /// card waits for. New posts do not come into the results.
-  public func concerns(_ batch: [Event]) -> [Event] {
-    guard !drawn.isEmpty else { return [] }
-    return batch.filter { [0, 5].contains($0.kind) || materializer.waitsForCard($0) }
-  }
-
-  /// Those, with their context (`SearchFeed.judged`).
-  public func receive(_ page: HomeStorePage) {
-    let update = materializer.ingest([], context: page.context, muted: page.muted.ids)
-    if !update.resolved.isEmpty { windowChanged() }
-  }
-
   // MARK: People
 
   public func appeared(_ person: PublicKey) {

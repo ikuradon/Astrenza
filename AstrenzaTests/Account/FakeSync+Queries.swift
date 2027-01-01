@@ -200,6 +200,12 @@ extension FakeSync {
 
   func setNewest(_ record: AccountRecord, _ answer: NewestRecord) { newestRecords[record] = answer }
 
+  /// As the sync, which reads its store besides what the relays say: what the app wrote is the newest from now on.
+  func isNewest(_ event: Event) {
+    guard let record = AccountRecord(rawValue: event.kind), newestRecords[record] != nil else { return }
+    newestRecords[record] = .newest(event)
+  }
+
   func newest(_ list: EventCoordinate) -> NewestRecord { newestLists[list] ?? .unknown(silent: []) }
 
   func setNewest(_ list: EventCoordinate, _ answer: NewestRecord) { newestLists[list] = answer }

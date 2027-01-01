@@ -84,6 +84,24 @@ public class PostRowsSource {
     if !materializer.settleMutes().changed.isEmpty { windowChanged() }
   }
 
+  // MARK: The store
+
+  /// The page was read under other mutes than those now: what it brought is judged again (`muteRequest`).
+  public func isOutdated(_ page: HomeStorePage) -> Bool { page.muted.version != mutes.version }
+
+  /// What of a batch the store inserted says something about a post that shows: a profile, a deletion, or a note that a
+  /// card waits for. A new post does not come in this way.
+  public func concerns(_ batch: [Event]) -> [Event] {
+    guard !drawn.isEmpty else { return [] }
+    return batch.filter { [0, 5].contains($0.kind) || materializer.waitsForCard($0) }
+  }
+
+  /// Those, with their context, as the list's feed judged them.
+  public func receive(_ page: HomeStorePage) {
+    let update = materializer.ingest([], context: page.context, muted: page.muted.ids)
+    if !update.resolved.isEmpty { windowChanged() }
+  }
+
   // MARK: Rows
 
   /// A row's tap that changes the screen itself; a load goes to its resolvers.

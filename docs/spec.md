@@ -330,10 +330,15 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - **The buttons stand at the same places on every post**, whoever wrote it: reply, repost, heart, zap, share and "…",
   even steps from the text's left edge to the right one, and under the opened post of a detail where they are under every
   other. The zap's place is empty for somebody who cannot be zapped and on the account's own posts.
-- **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Copy address, Open in
-  browser, View quotes, View reposts, View reactions, View zaps (for somebody who can be zapped), View details (not where
+- **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Bookmark, Copy address,
+  Open in browser, View quotes, View reposts, View reactions, View zaps (for somebody who can be zapped), View details (not where
   they are open already), and at its end Mute, or Pin to profile and Delete post on one's own. While a post is sent, a
   ring around "…" shows how many relays took it (see "How a post went out").
+- **Bookmark** puts the post into the account's public list of bookmarks (NIP-51, kind 10003), the one other apps show
+  too, and "Remove bookmark" takes it out. It stands in the menu of the heart as well. The menus say at once what was
+  tapped. The list may be another app's: it is read from the relays before every change, without their answer nothing is
+  changed, and everything else in it stays, its private part too. An article goes in by its address, so that the
+  bookmark leads to its newest version. A post no relay has yet cannot be bookmarked.
 - **Translate** shows the text in the user's language, for a post in another one. The phone translates it by itself: the
   text goes to no server.
 - Text longer than 10 lines folds at 10 with "Read more". The words before and after a quote count together. A tap on
@@ -655,8 +660,9 @@ device never had a relay has to say which article it was of.
 ### Profile
 
 Header image, avatar, the two name lines of a post without the time, a bio of up to four lines with "more", the website
-and the lightning address when the profile names them, and the follow count. Below it four lists: "Posts", "With replies", "Media", the person's own posts with a picture or a video,
-replies too, and "Reposts". Opened from any avatar or name, and as a tab for the account itself.
+and the lightning address when the profile names them, and the follow count. Below it four lists: "Posts", "With
+replies", "Media", the person's own posts with a picture or a video, replies too, and "Reposts". Opened from any avatar
+or name, and as a tab for the account itself.
 
 - **The header image has no frame.** It goes from edge to edge and up under the bar to the top of the screen. A pull
   stretches it.
@@ -686,6 +692,12 @@ replies too, and "Reposts". Opened from any avatar or name, and as a tab for the
   the bio and the follow count, in their sizes, until something comes or the relays have answered.
 - The list of the pins is asked for with the person's profile, and a post the device lacks by its id, like a quoted one,
   once for each opening and pull.
+- **The account's own profile opens what it collected**, in two lists of their own: **"Bookmarks"**, the one added last
+  first, and **"Reactions"**, the posts it reacted to, by the time of the reaction. Nobody else's profile has them. What
+  the device knows of shows at once, then the relays are asked: for the newest list of bookmarks, and for reactions page
+  by page, older ones as the end comes near. A post the device lacks is looked for like a quoted one. A line under the
+  list says how many are not shown because nobody had them, that bookmarks are public, and when another app keeps
+  private ones in the list, which Astrenza does not show.
 - **A post of one's own is pinned from its menu**, "Pin to profile", and "Unpin" takes it down again. The list may be
   another app's: it is read from the relays before every change, and without their answer nothing is changed. The profile
   shows the change at once, and says so when no relay took it.
@@ -706,6 +718,14 @@ bare `npub1…` without `nostr:` stays text, as in a post.
 The list of followed people begins with whoever was followed last. It shows who they were when it was opened: somebody
 unfollowed there stays until the list is opened again. "Share" gives the address other apps open (`nostr:nprofile1…`),
 with a relay where the person is found; "Copy npub" the key alone.
+
+Bookmarks tapped quickly one after the other are written together, as one change, and go out like any other list; "Not
+sent" in Settings has one no relay took. The two lists grow by twenty posts at a time at their end. Each twenty waits up
+to four seconds for the posts the device lacks, so nothing goes in between rows being read: what comes later than that
+shows at the next pull. Until the reader moved the list, it goes in at its place. A bookmark or a reaction taken back
+stays where it is until the next pull, so that a slip can be put right. Posts of muted people and deleted posts are left
+out. A dislike ("-") is no reaction here. Of the reactions up to 1,000 are asked for at a time, 500 on mobile data, where
+older ones wait for a tap.
 
 A landscape has the colours of the planet, and its moons, its ring and its clouds in the sky. What covers the planet
 makes the ground: hills, peaks, mesas, columns, dunes, balls of cloud, the sea on one like the earth, and holes on a
@@ -826,9 +846,10 @@ as soon as a relay brings it.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - **The account's own lists are the newest there are.** Another app may have left a change on one relay alone. So at the
   start, at a pull and when a screen needs them, every relay the account writes to or reads from is asked for its mute
-  list, its emoji, its pinned posts, its lists of people and its relays for messages, searches and pictures. The newest
-  version counts, whoever sends it. What comes first shows first and changes when a newer one arrives: a silent relay
-  holds nothing up. The look in the background asks all of them for the profile, the follow list and the relay list.
+  list, its emoji, its pinned posts, its bookmarks, its lists of people and its relays for messages, searches and
+  pictures. The newest version counts, whoever sends it. What comes first shows first and changes when a newer one
+  arrives: a silent relay holds nothing up. The look in the background asks all of them for the profile, the follow list
+  and the relay list.
 - **Chosen here, for the account's own lists:** 20 relays are asked at most. One that answered the same question less
   than 15 seconds ago is not asked again, so a pull right after the start asks only those that said nothing. On mobile
   data those that are connected are asked, and never fewer than the two that any question about a person goes to; for
@@ -1022,8 +1043,8 @@ The first thing after the first release. An account opened with an npub stays re
 - The heart and the repost button show the tap at once. When it could not be carried out they go back, and the app says
   why.
 - A long press on a button offers: on reply, the conversation; on repost, View quotes and View reposts, then Quote and
-  Repost; on the heart, View reactions, then the reaction and the sheet with all emoji, which marks those one reacted
-  with; on the zap, View zaps, then the amounts, each of which opens the zap sheet with that amount; on share, Copy
+  Repost; on the heart, View reactions, then the reaction, the sheet with all emoji, which marks those one reacted
+  with, and Bookmark; on the zap, View zaps, then the amounts, each of which opens the zap sheet with that amount; on share, Copy
   address, Copy text and Open in browser.
 - With another account on the device that can sign, the long presses on reply, repost and the heart have "Reply from …",
   "Repost from …" and "React from …" for each such account, above what the account shown can do. The account shown stays

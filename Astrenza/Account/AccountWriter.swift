@@ -40,6 +40,9 @@ final class AccountWriter {
   /// profile shows at once.
   @ObservationIgnored var changingPin: EventID?
   @ObservationIgnored var writtenPins: EventID?
+  /// The taps on bookmarks to carry out, and whether that is under way.
+  @ObservationIgnored var bookmarkTaps: [BookmarkTap] = []
+  @ObservationIgnored var isBookmarking = false
   /// The editor of the account's profile is open.
   var isEditingProfile = false
   /// What the zap sheet is open for.

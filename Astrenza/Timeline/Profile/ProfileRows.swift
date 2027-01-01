@@ -7,7 +7,7 @@ import TimelineSpikeKit
 /// A profile list's header (decision 0002, "Profiles"), every box reserved from its first frame (TL-1 a): the room of the
 /// banner's lower end and of the avatar (`ProfileTopRoom`), the name line, the line of the address, the bio's four
 /// lines whatever the bio holds (`lineLimit(_:reservesSpace:)`), the line of the website and the lightning address
-/// (`ProfileFacts`), the line of "more" and the follow count, the tab bar.
+/// (`ProfileFacts`), the line of "more" and the follow count, the entries of one's own (`CollectedEntries`), the tab bar.
 /// The profile, the address's check, the follow count and the pictures arriving change what the boxes draw, never their
 /// size, and what comes later than the header fades in alone (`Later`). A box of which nothing is stored is grey while it
 /// may still come. Only the user's "more" and "less" change the height, which the list declares
@@ -47,6 +47,7 @@ struct ProfileHeaderRowContent: View {
         bio
         ProfileFacts(header: header)
         moreLine
+        if header.isOwn { CollectedEntries() }
         ProfileTabBar(shown: row.tab, height: tabsHeight)
       }
       .padding(.horizontal, ProfileTopPlaces.margin)

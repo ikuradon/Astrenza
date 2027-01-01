@@ -48,6 +48,7 @@ enum PushedScreen {
   case hashtag(ProfileTimelineModel, String)
   case pins(PinnedPostsModel)
   case followed(FollowedPeople)
+  case collected(CollectedPostsModel)
   case quotes(PostQuotesModel)
   case narrowed(NarrowedTimeline)
   case diagnostics
@@ -58,6 +59,7 @@ enum PushedScreen {
     case .profile(let model), .hashtag(let model, _): await model.run()
     case .post(let model): await model.run()
     case .pins(let model): await model.run()
+    case .collected(let model): await model.run()
     case .quotes(let model): await model.run()
     case .narrowed(let narrowed): await narrowed.run()
     case .conversation, .messageRequests, .messageRelays, .followed, .diagnostics, .unrouted: break
@@ -69,6 +71,7 @@ enum PushedScreen {
     case .profile(let model), .hashtag(let model, _): model.setMutes(rules)
     case .post(let model): model.setMutes(rules)
     case .pins(let model): model.setMutes(rules)
+    case .collected(let model): model.setMutes(rules)
     case .quotes(let model): model.setMutes(rules)
     case .narrowed(let narrowed): narrowed.model.setMutes(rules)
     // The messages were read again without the people muted.
@@ -258,6 +261,8 @@ final class AccountTabsModel {
     switch page {
     case .pins: push(target, .pins(PinnedPostsModel(session: session, author: author)), on: tab)
     case .followed: push(target, .followed(FollowedPeople(of: author, writer: session.writer)), on: tab)
+    case .collected(let collection):
+      push(target, .collected(CollectedPostsModel(session: session, collection: collection)), on: tab)
     }
   }
 

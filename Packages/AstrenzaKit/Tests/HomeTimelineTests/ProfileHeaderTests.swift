@@ -55,7 +55,7 @@ struct ProfileHeaderTests {
     var words = ProfileHeader(author: alice.publicKey)
     let text = String(repeating: "a", count: cap - 20) + " https://example.com/a/long/path"
     _ = words.ingest([profile(100, #"{"about":"\#(text)"}"#)])
-    #expect(words.bio.runs == [.text(String(repeating: "a", count: cap - 20) + " ")])
+    #expect(words.bio.runs == [.text(String(repeating: "a", count: cap - 20))])
   }
 
   /// Its links, hashtags and `nostr:` addresses are those of a post; the people it names are looked up by name only.

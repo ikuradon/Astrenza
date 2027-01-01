@@ -3,11 +3,12 @@ import NostrKit
 import StoreCore
 
 /// What the account did, from its own stored events: the posts it reacted to and reposted, with the events that say so,
-/// which a deletion names to take them back, the people it follows and the posts it pinned. Pure: the caller feeds stored events in any order, as
-/// often as they come; only the account's own count.
+/// which a deletion names to take them back, the people it follows and the posts it pinned and bookmarked. Pure: the
+/// caller feeds stored events in any order, as often as they come; only the account's own count.
 public struct OwnActivity: Sendable {
-  /// The kinds it reads: the follow list, deletions, reposts (kinds 6 and 16), reactions and the list of pinned posts.
-  public static let kinds = [RelayLists.contactListKind, 5, 6, 7, 16, PinList.kind]
+  /// The kinds it reads: the follow list, deletions, reposts (kinds 6 and 16), reactions and the lists of pinned posts
+  /// and of bookmarks.
+  public static let kinds = [RelayLists.contactListKind, 5, 6, 7, 16, PinList.kind, BookmarkList.kind]
 
   public let account: PublicKey
 
@@ -29,15 +30,19 @@ public struct OwnActivity: Sendable {
   private var actsByPost: [EventID: [EventID]] = [:]
   /// Everything the account asked to delete, its other events included: a deletion may be stored before what it names.
   private var takenBack: Set<EventID> = []
-  /// The newest follow list, and the newest list of pinned posts.
+  /// The newest follow list, and the newest lists of pinned posts and of bookmarks.
   private var followList: Event?
   private var pinList: Event?
+  private var bookmarkList: Event?
 
   /// The people of the newest follow list.
   public var follows: [PublicKey] { followList.map(RelayLists.follows(contactList:)) ?? [] }
 
   /// The posts of the newest list of pinned ones.
   public var pins: Set<EventID> { Set(pinList.map(PinList.pins(in:))?.map(\.id) ?? []) }
+
+  /// The posts of the newest list of bookmarks.
+  public var bookmarks: Set<PostName> { Set(bookmarkList.map(BookmarkList.entries(in:))?.map(\.name) ?? []) }
 
   public init(account: PublicKey) {
     self.account = account
@@ -84,11 +89,14 @@ public struct OwnActivity: Sendable {
           if let act = acts[id] { changed.insert(act.post) }
           // The one no relay took was discarded: the one before it counts as soon as a relay brings it again.
           if pinList?.id == id { pinList = nil }
+          if bookmarkList?.id == id { bookmarkList = nil }
         }
       } else if event.kind == RelayLists.contactListKind {
         keep(event, in: \.followList)
       } else if event.kind == PinList.kind {
         keep(event, in: \.pinList)
+      } else if event.kind == BookmarkList.kind {
+        keep(event, in: \.bookmarkList)
       } else if let act = Self.act(of: event) {
         record(act, as: event.id)
         changed.insert(act.post)
@@ -102,6 +110,7 @@ public struct OwnActivity: Sendable {
     takenBack.formUnion(other.takenBack)
     if let list = other.followList { keep(list, in: \.followList) }
     if let list = other.pinList { keep(list, in: \.pinList) }
+    if let list = other.bookmarkList { keep(list, in: \.bookmarkList) }
     for (id, act) in other.acts { record(act, as: id) }
   }
 

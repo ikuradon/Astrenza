@@ -109,4 +109,71 @@ final class ProfilePagesUITests: XCTestCase {
     XCTAssertTrue(app.buttons["npubをコピー"].waitForExistence(timeout: 5))
     attach(app, "people-profile-menu-ja")
   }
+
+  /// A post is bookmarked from its menu, and stands first among the bookmarks on the account's own profile.
+  @MainActor
+  func testBookmarksAndReactionsAreOnTheOwnProfile() {
+    let app = launch()
+    let more = app.buttons.matching(identifier: "row.action.more").firstMatch
+    XCTAssertTrue(more.waitForExistence(timeout: 10))
+    more.tap()
+    let bookmark = app.buttons["Bookmark"]
+    XCTAssertTrue(bookmark.waitForExistence(timeout: 5))
+    sleep(1)
+    attach(app, "people-menu-bookmark")
+    bookmark.tap()
+    XCTAssertTrue(bookmark.waitForNonExistence(timeout: 5))
+    app.buttons.matching(identifier: "row.action.react").firstMatch.press(forDuration: 1.2)
+    let remove = app.buttons["Remove bookmark"]
+    XCTAssertTrue(remove.waitForExistence(timeout: 5))
+    sleep(1)
+    attach(app, "people-heart-bookmark")
+    app.closeMenu(with: "Remove bookmark")
+
+    open("profile.bookmarks", in: app)
+    let first = app.descendants(matching: .any).matching(identifier: "bookmarks.post").firstMatch
+    XCTAssertTrue(first.waitForExistence(timeout: 10))
+    let newest = NSPredicate(format: "label CONTAINS 'tulips are out' OR value CONTAINS 'tulips are out'")
+    XCTAssertTrue(first.descendants(matching: .any).matching(newest).firstMatch.exists)
+    sleep(1)
+    attach(app, "people-bookmarks")
+    for _ in 0..<4 { app.swipeUp() }
+    attach(app, "people-bookmarks-end")
+    app.navigationBars.buttons.firstMatch.tap()
+    let reactions = app.buttons["profile.reactions"]
+    XCTAssertTrue(reactions.waitForExistence(timeout: 5))
+    reactions.tap()
+    XCTAssertTrue(
+      app.descendants(matching: .any).matching(identifier: "reactions.post").firstMatch.waitForExistence(timeout: 10))
+    sleep(1)
+    attach(app, "people-reactions")
+  }
+
+  @MainActor
+  func testBookmarksInTheDarkAtALargeTextSizeAndInJapanese() {
+    for look in ["large", "ja"] {
+      let app =
+        look == "ja" ? launch(.inJapanese()) : launch(size: "AccessibilityL", appearance: .dark)
+      open("profile.bookmarks", in: app, as: "people-own-profile-\(look)")
+      let first = app.descendants(matching: .any).matching(identifier: "bookmarks.post").firstMatch
+      XCTAssertTrue(first.waitForExistence(timeout: 10))
+      sleep(1)
+      attach(app, "people-bookmarks-\(look)")
+      for _ in 0..<(look == "ja" ? 4 : 9) { app.swipeUp() }
+      attach(app, "people-bookmarks-end-\(look)")
+      app.terminate()
+    }
+  }
+
+  /// A list on the account's own profile, its last tab.
+  @MainActor
+  private func open(_ entry: String, in app: XCUIApplication, as name: String = "people-own-profile") {
+    app.tabBars.buttons.element(boundBy: 4).tap()
+    let button = app.buttons[entry]
+    XCTAssertTrue(button.waitForExistence(timeout: 10))
+    sleep(1)
+    attach(app, name)
+    for _ in 0..<4 where !button.isHittable { app.swipeUp(velocity: .slow) }
+    button.tap()
+  }
 }

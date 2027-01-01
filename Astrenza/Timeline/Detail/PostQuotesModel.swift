@@ -165,7 +165,7 @@ final class PostQuotesModel {
       await withTaskGroup(of: (PostQuotesFeed.Tag, QueryEnd?, Bool).self) { group in
         for (tag, spec) in specs {
           group.addTask {
-            let (end, isAnswered) = await self.ended(spec, on: sync, until: pull)
+            let (end, isAnswered) = await self.pulls.ended(spec, on: sync, until: pull)
             return (tag, end, isAnswered)
           }
         }
@@ -178,7 +178,7 @@ final class PostQuotesModel {
       guard !Task.isCancelled, self.sync === sync else { return }
       failure = Self.failure(Array(ends.values), hasAnswer: hasAnswer)
       // What brought no whole answer is asked for again.
-      if failure == nil { older = ends.compactMapValues(Self.cut) }
+      if failure == nil { older = ends.compactMapValues(\.cut) }
       // The end may be heard before the batches it stored.
       await readNewest()
       if below == nil, source.last != nil { await readOn() }
@@ -189,29 +189,6 @@ final class PostQuotesModel {
       settleEnd()
     }
     settleEnd()
-  }
-
-  /// Runs `spec` and returns how it ended, and whether a relay answered it.
-  private func ended(_ spec: QuerySpec, on sync: any AccountSync, until pull: PullRound?) async -> (QueryEnd?, Bool) {
-    var isAnswered = false
-    for await update in await sync.query(spec, readsLocal: false) {
-      switch update {
-      case .answered(let answers):
-        isAnswered = true
-        // The other tag may still be asked for.
-        pull?.hear(answers.goingOn)
-        if pull == nil { pulls.first.hear(answers.goingOn) }
-      case .ended(let end): return (end, isAnswered || end == .complete)
-      case .local, .stored, .found: break
-      }
-    }
-    return (nil, isAnswered)
-  }
-
-  /// The newest second from which on a relay has more.
-  private static func cut(_ end: QueryEnd) -> Int64? {
-    guard case .partial(let reasons) = end else { return nil }
-    return reasons.compactMap { if case .cut(_, let second) = $0 { second } else { nil } }.max()
   }
 
   private static func failure(_ ends: [QueryEnd], hasAnswer: Bool) -> String? {

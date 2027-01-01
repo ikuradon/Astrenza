@@ -17791,6 +17791,115 @@
           }
         }
       }
+    },
+    "Bookmark" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブックマーク"
+          }
+        }
+      },
+      "comment" : "The menu entry that bookmarks a post"
+    },
+    "Remove bookmark" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブックマークを解除"
+          }
+        }
+      }
+    },
+    "Bookmarks" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブックマーク"
+          }
+        }
+      }
+    },
+    "No bookmarks found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブックマークが見つかりません"
+          }
+        }
+      }
+    },
+    "Bookmark a post in its menu to find it again here. Everybody can see your bookmarks." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿のメニューから「ブックマーク」を選ぶと、ここに表示されます。ブックマークは、誰でも見られます。"
+          }
+        }
+      }
+    },
+    "Everybody can see your bookmarks." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブックマークは、誰でも見られます。"
+          }
+        }
+      }
+    },
+    "Private bookmarks from other apps are not shown." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのアプリで追加した非公開のブックマークは、表示していません。"
+          }
+        }
+      }
+    },
+    "%lld posts are not shown: no relay had them, or Astrenza cannot draw them." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld post is not shown: no relay had it, or Astrenza cannot draw it."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld posts are not shown: no relay had them, or Astrenza cannot draw them."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件は表示していません。リレーに見つからないか、Astrenzaが対応していない投稿です。"
+          }
+        }
+      }
+    },
+    "Your relays did not say what your newest bookmarks are, so they were not changed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最新のブックマークをリレーで確認できなかったため、変更していません。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

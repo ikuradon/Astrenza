@@ -7,10 +7,11 @@ import SyncCore
 /// The account's own lists, which another app may have changed (docs/spec.md, "Relays and data").
 extension AccountSession {
   /// Nothing else asks for the mute list (NIP-51, kind 10000), the relays the account searches on (kind 10007), the relays
-  /// for messages (kind 10050), the picture servers (kind 10063), its emoji (kind 10030) and its pinned posts (kind 10001).
+  /// for messages (kind 10050), the picture servers (kind 10063), its emoji (kind 10030), its pinned posts (kind 10001) and
+  /// its bookmarks (kind 10003).
   private static let ownListKinds = [
     MuteItem.listKind, RelayLists.searchListKind, RelayLists.messageRelayKind, PictureServer.listKind,
-    EmojiLists.listKind, PinList.kind,
+    EmojiLists.listKind, PinList.kind, BookmarkList.kind,
   ]
 
   /// Asks every relay of the account for them. The store keeps the newest of each, whatever a relay sends. A question

@@ -47,7 +47,7 @@ struct PostMenuTests {
     let theirs = titles(menu(try post(by: alice)).more)
     let own = titles(menu(try post(by: HomeFixtures.key(9))).more)
     let views = ["View quotes", "View reposts", "View reactions"]
-    let both = [["Relays"], ["Copy address", "Open in browser"], views + ["View details"]]
+    let both = [["Relays"], ["Bookmark"], ["Copy address", "Open in browser"], views + ["View details"]]
     #expect(theirs == [["Hide post"]] + both + [["Mute @Alice"]])
     #expect(own == both + [["Pin to profile", "Delete post"]])
     #expect(titles(menu(try post(by: alice), opens: false).more)?.contains(views) == true)
@@ -99,7 +99,7 @@ struct PostMenuTests {
     others.accounts = [AccountListEntry(account: HomeFixtures.key(8), name: "Bob", canWrite: true)]
     #expect(
       titles(menu(post, others: others).groups(at: .react))
-        == [["View reactions"], ["React from Bob"], ["React", "Choose an emoji"]])
+        == [["View reactions"], ["React from Bob"], ["React", "Choose an emoji", "Bookmark"]])
     let reply = try #require(menu(post, others: others).groups(at: .reply))
     #expect(titles(reply) == [["Reply from Bob"], ["Open conversation"]])
     reply.first?.first?.perform()

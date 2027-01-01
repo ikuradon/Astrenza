@@ -36,6 +36,9 @@ public final class OwnActivityModel {
   public private(set) var follows: Set<PublicKey> = []
   /// The posts it pinned, by the newest stored list of them.
   public private(set) var pins: Set<EventID> = []
+  /// The posts it bookmarked, by the newest stored list of them, and what taps ask for.
+  public private(set) var bookmarks: Set<PostName> = []
+  @ObservationIgnored private var expectedBookmarks: [PostName: Bool] = [:]
 
   public init(account: PublicKey) {
     activity = OwnActivity(account: account)
@@ -71,10 +74,23 @@ public final class OwnActivityModel {
     refresh([post])
   }
 
+  /// The menus say at once what the tap on a bookmark asked for, until `settleBookmarks`.
+  public func expectBookmark(_ post: PostName, _ isSet: Bool) {
+    expectedBookmarks[post] = isSet
+    refreshLists()
+  }
+
+  /// The taps were carried out or failed: the menus say what the newest list holds again.
+  public func settleBookmarks(_ posts: some Sequence<PostName>) {
+    for post in posts { expectedBookmarks[post] = nil }
+    refreshLists()
+  }
+
   /// Applies events of the account that are stored, or about to be; the same event may come again from the store.
   public func apply(_ events: [Event]) {
     refresh(activity.apply(events))
-    if events.contains(where: { [RelayLists.contactListKind, PinList.kind, 5].contains($0.kind) }) { refreshLists() }
+    let lists = [RelayLists.contactListKind, PinList.kind, BookmarkList.kind, 5]
+    if events.contains(where: { lists.contains($0.kind) }) { refreshLists() }
   }
 
   /// Reads the account's own events from the store, then follows `events`, the batches stored from now on, until the
@@ -128,6 +144,9 @@ public final class OwnActivityModel {
     let (people, posts) = (Set(activity.follows), activity.pins)
     if people != follows { follows = people }
     if posts != pins { pins = posts }
+    var kept = activity.bookmarks
+    for (post, isSet) in expectedBookmarks { if isSet { kept.insert(post) } else { kept.remove(post) } }
+    if kept != bookmarks { bookmarks = kept }
   }
 
   /// Sets only what changed: setting an equal value would draw the row again.

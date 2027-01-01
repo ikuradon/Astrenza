@@ -7,6 +7,8 @@ public enum ProfilePage: Hashable, Sendable {
   case pins
   /// The people they follow.
   case followed
+  /// On the account's own profile: the posts it bookmarked or reacted to.
+  case collected(PostCollection)
 }
 
 /// A tap inside a row that its list's source handles.

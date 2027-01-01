@@ -32,8 +32,10 @@ public struct ProfileHeader: Hashable, Sendable {
   /// The user opened the whole bio ("more"): the one change of the header's height, declared by the list.
   public var expanded = false
 
-  /// Whoever looks at it.
+  /// Whoever looks at it, unless it is their own.
   private let reader: PublicKey?
+  /// The reader's own, which has entries nobody else's has.
+  public let isOwn: Bool
   private var profileOrder: HomeOrder?
   private var contactsOrder: HomeOrder?
   /// The newest stored name of each of the people the bio names.
@@ -53,7 +55,8 @@ public struct ProfileHeader: Hashable, Sendable {
 
   public init(author: PublicKey, reader: PublicKey? = nil) {
     self.author = author
-    self.reader = reader == author ? nil : reader
+    isOwn = reader == author
+    self.reader = isOwn ? nil : reader
   }
 
   /// Takes the author's kind 0 and kind 3 among `events` (any kinds and authors, in any order), and the kind 0 of the
