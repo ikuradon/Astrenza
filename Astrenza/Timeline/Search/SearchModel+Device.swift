@@ -67,7 +67,7 @@ extension SearchModel {
     guard list == nil else { return [] }
     var follows = Set(await sync?.homeAuthors() ?? [])
     follows.remove(session.account)
-    return try await feed.people(words, follows: follows)
+    return try await feed.people(words, follows: follows, petnames: session.writer.petnames.names)
   }
 
   /// Profiles came: the people listed for the words are read again. The posts stay as they are.

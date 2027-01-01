@@ -123,7 +123,7 @@ final class ResolverDisplay {
   /// Whether somebody's planet stands for a picture that is not there: they have none, or it did not come. Not while it
   /// or their profile (`nil`) may still arrive.
   func standsIn(for person: PublicKey, _ profile: HomeProfile?) -> Bool {
-    guard let profile else { return unknown.contains(person) }
+    guard let profile, profile.isStored else { return unknown.contains(person) }
     guard let picture = profile.picture, HomeTimelineSource.isLoadable(picture) else { return true }
     return failed.contains(Picture(url: picture, use: .avatar)) || (picturesWait && held.contains(picture))
   }
@@ -131,7 +131,7 @@ final class ResolverDisplay {
   /// Whether the landscape on their planet stands for somebody's header image, as `standsIn(for:_:)` says it of the
   /// planet. Not while it waits for a tap: they have one.
   func landscapeStandsIn(for person: PublicKey, _ profile: HomeProfile?) -> Bool {
-    guard let profile else { return unknown.contains(person) }
+    guard let profile, profile.isStored else { return unknown.contains(person) }
     guard let banner = profile.banner, HomeTimelineSource.isLoadable(banner) else { return true }
     let use = ProfileHeader.bannerUse
     return failed.contains(Picture(url: banner, use: use)) && !waitsForTap(banner, use)

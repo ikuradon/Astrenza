@@ -687,6 +687,12 @@ or name, and as a tab for the account itself.
 - **"Follows you"** stands beside the follow button of whoever follows the account, as far as their stored follow list
   says: no relay is asked for it, and without a stored list nothing is said.
 - **The follow count opens the people they follow** in a list of their own, each with a button to follow or unfollow.
+- **"Give a name" in the menu gives somebody a name of one's own**, a read-only account too. It stands wherever the app
+  shows them in place of the one they chose: in every list and text, in the search, the composer's suggestions, messages
+  and notifications. On the profile the public name has a line under it, so that nobody passes for somebody else, and
+  beside a post the `@name` says what they call themselves. What is written or sent always has the public name.
+- **A name of one's own stays on this device**, for each account apart. Nobody else sees it, it is in no backup, and it
+  is gone once the account is removed. Emptied, or with "Remove the name", the public one is back.
 - The menu has "Copy npub" and "Share", on the own profile too, and "Search these posts" ("Search and hashtags").
 - When nothing is stored of somebody, the screen shows at once, with grey boxes in the places of the name, the address,
   the bio and the follow count, in their sizes, until something comes or the relays have answered.
@@ -714,6 +720,13 @@ with the largest text sizes it is two lines. Only a web address counts as a webs
 gets it. Of a bio at most 20 people are looked up, by name only: no picture of theirs is loaded. An opened bio keeps the
 names it opened with until "less". A bio of more than 4,000 characters is cut there, before the word it would end in. A
 bare `npub1…` without `nostr:` stays text, as in a post.
+
+A name of one's own is one line of at most 100 characters and draws no custom emoji. It shows at once, in texts that name
+the person too: the user asked for it, so it does not wait for the next list as the name of a newer profile does, and the
+post being read stays where it is. Other apps write such names into the follow list, some without being asked and all for
+everybody to read. They stay there as they are, and Astrenza writes none. When somebody has one there and none here, it
+stands in the field of "Give a name", with a line that says where it is from, and counts only once it is saved. When the
+names cannot be read, none is saved over them. A notification has the name on a locked screen too.
 
 The list of followed people begins with whoever was followed last. It shows who they were when it was opened: somebody
 unfollowed there stays until the list is opened again. "Share" gives the address other apps open (`nostr:nprofile1…`),
@@ -2016,7 +2029,7 @@ The first thing after the first release. An account opened with an npub stays re
   - `#word` opens the hashtag's list;
   - anything else shows people first, then posts.
 - **People** are found at once and without a network, by name, display name and NIP-05 address among the profiles on this
-  device. Those the account follows come first; when the tab shows, the profiles of theirs that the device lacks are
+  device, and by the name the user gave them, whose profile need not be here. Those the account follows come first; when the tab shows, the profiles of theirs that the device lacks are
   fetched in the background, and a search takes them in as they come.
 - **Posts on this device** are those whose text has all the words, without regard to case, newest first.
 - **Relays** get the words only when the reader asks: with "Search on relays" or the keyboard's search key, never while

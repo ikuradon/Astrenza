@@ -227,7 +227,7 @@ extension MuteRefusal {
 }
 
 extension AccountWriter {
-  /// The names of the people whose profile is stored, each on one line.
+  /// The names of those who have one here: of their stored profile, or from the user. Each on one line.
   func names(of people: Set<PublicKey>) async -> [PublicKey: String] {
     guard !people.isEmpty else { return [:] }
     let profiles = await read { store in try store.events(matching: Filter(authors: Array(people), kinds: [0])) }
@@ -236,6 +236,7 @@ extension AccountWriter {
     for event in (profiles ?? []).reversed() {
       names[event.pubkey] = ProfileMetadata(event: event).flatMap { HomeProfile($0).name }.map(NotSentSection.line)
     }
+    for person in people { petnames.names[person].map { names[person] = $0 } }
     return names
   }
 }

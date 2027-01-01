@@ -163,7 +163,7 @@ struct ListedPersonRow: View {
   @ScaledMetric(relativeTo: .body) private var size = 40.0
 
   var body: some View {
-    let profile = people.profiles[person]
+    let profile = people.profile(of: person)
     HStack(spacing: 12) {
       HomeAvatarCircle(author: person, profile: profile, picturesReady: 0, size: size, pictures: people.pictures)
       HomePersonLines(person: person, profile: profile, picturesReady: 0, verdict: nil)

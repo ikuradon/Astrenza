@@ -98,7 +98,7 @@ struct ProfileView: View {
     let isTimeline = timelines.shows(.home(of: author))
     if writer.canWrite {
       Button("Mention", systemImage: "at") {
-        writer.compose(at: .newPost, mentioning: ComposedPerson(key: author, name: model.shownProfile?.name))
+        writer.compose(at: .newPost, mentioning: ComposedPerson(key: author, name: model.shownProfile?.publicName))
       }
       .accessibilityIdentifier("profile.mention")
     }
@@ -120,6 +120,10 @@ struct ProfileView: View {
       }
       .accessibilityIdentifier("profile.addToList")
     }
+    Button(writer.petnames.names[author] == nil ? "Give a name" : "Change the name you gave", systemImage: "pencil") {
+      writer.naming = NamedPerson(id: author, profile: model.shownProfile)
+    }
+    .accessibilityIdentifier("profile.name")
     if let alerts {
       PostBellButton(alerts: alerts, person: author, account: writer.account, problem: $bellProblem)
     }

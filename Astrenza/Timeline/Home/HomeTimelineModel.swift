@@ -298,6 +298,7 @@ final class HomeTimelineModel {
     if timeline?.condition != nil || timeline?.subject?.asked != nil { source.narrows(to: timeline?.condition?.title) }
     if let subject = timeline?.subject { source.isAbout(subject) }
     source.links = session.links
+    session.writer.petnames.follow(source)
     source.mutes.judge = { [weak self] in try? await feed.judge($0, spam: await self?.spamRules()) }
     source.mutes.atPull = { [session] in session.refreshMutes() }
     source.mutes.current = { [session] in session.mutes.rules }

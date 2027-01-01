@@ -45,6 +45,8 @@ final class AccountWriter {
   @ObservationIgnored var isBookmarking = false
   /// The editor of the account's profile is open.
   var isEditingProfile = false
+  /// Whom the sheet is open for that gives somebody a name.
+  var naming: NamedPerson?
   /// What the zap sheet is open for.
   var zapping: ZapSubject?
   /// The model of the sheet that is open, until it has closed.
@@ -73,6 +75,8 @@ final class AccountWriter {
   @ObservationIgnored let deliveries = PostDeliveries()
   /// What the account mutes. Not written anywhere but on this device, so a read-only account mutes too.
   @ObservationIgnored let mutes: MuteModel
+  /// The names it gave people, on this device alone: a read-only account gives some too.
+  @ObservationIgnored let petnames: PetnamesModel
   /// The account's remote signer, when it has one.
   @ObservationIgnored let remote: RemoteSignerModel
   /// The account's wallet, and the payments it was asked for.
@@ -118,6 +122,7 @@ final class AccountWriter {
     let remote = RemoteSignerModel(account: account, backend: backend)
     self.remote = remote
     wallet = WalletModel(account: account, backend: backend)
+    petnames = PetnamesModel(of: account, backend: backend)
     mutes = MuteModel(
       account: account, source: AccountMutes(account: account, backend: backend, remote: remote), now: now)
     wallet.tells = { [weak self] payment, end in Task { await self?.zapEnded(payment, end) } }
@@ -239,7 +244,7 @@ final class AccountWriter {
   func tell(_ new: WriteProblem) {
     let isSheetOpen =
       composing != nil || sharing != nil || zapping != nil || zapSheet != nil || isReactionSheetOpen || isEditingProfile
-      || showingRelays != nil || showingEvent != nil || lists.choosing != nil
+      || showingRelays != nil || showingEvent != nil || lists.choosing != nil || naming != nil
     if isSheetOpen { laterProblem = new } else { problem = new }
   }
 

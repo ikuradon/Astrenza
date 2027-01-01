@@ -18004,6 +18004,99 @@
           }
         }
       }
+    },
+    "Give a name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネームを付ける"
+          }
+        }
+      },
+      "comment" : "In a person's menu: a name of one's own for them, which nobody else sees"
+    },
+    "Change the name you gave" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネームを変更"
+          }
+        }
+      },
+      "comment" : "In a person's menu: the user's own name for them"
+    },
+    "Only you see this name, in place of the one they chose. It stays on this device, is in no backup, and is gone once the account is removed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールの名前の代わりに表示されます。見えるのは自分だけです。このiPhoneだけに保存し、バックアップには含まれません。アカウントを削除すると消えます。"
+          }
+        }
+      }
+    },
+    "From your follow list, which everybody can read." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のフォローリストに書かれている名前です。フォローリストは、誰でも見られます。"
+          }
+        }
+      },
+      "comment" : "Under a field that begins with the name another app wrote there for somebody"
+    },
+    "The name could not be saved. Try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネームを保存できませんでした。もう一度試してください。"
+          }
+        }
+      }
+    },
+    "Remove the name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネームを削除"
+          }
+        }
+      },
+      "comment" : "Takes away the user's own name for somebody"
+    },
+    "No public name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "公開されている名前なし"
+          }
+        }
+      },
+      "comment" : "Under the user's own name for somebody whose profile has no name"
+    },
+    "petname.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Give a name"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネーム"
+          }
+        }
+      },
+      "comment" : "Title of the sheet to give somebody a name of one's own, or to change it: between two buttons",
+      "extractionState" : "extracted_with_value"
     }
   },
   "version" : "1.0"

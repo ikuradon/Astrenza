@@ -84,7 +84,7 @@ final class AccountSession {
   /// `snapshot`, starts from the stored discovery snapshot when there is a usable one (the account screen).
   func start(snapshot: Bool = false) async {
     let sync = sync
-    Task { [mutes] in await mutes.load() }
+    Task { await readOwnRules() }
     let states = await sync.states()
     guard isCurrent(sync) else { return }
     await writer.attach(sync)
@@ -119,8 +119,8 @@ final class AccountSession {
 
   /// What the Home timeline reads for the home sync running now: the sync, its authors, the store, and the events the
   /// store inserts from now on (subscribed before anything is read, so nothing stored in between is missed). `nil` when
-  /// the session stopped or a restart replaced the sync meanwhile. The mutes and what was kept of links are read by then
-  /// (`mutes.rules`, `links`).
+  /// the session stopped or a restart replaced the sync meanwhile. The mutes, the names the user gave
+  /// people and what was kept of links are read by then (`mutes.rules`, `writer.petnames`, `links`).
   /// `timeline`: the user's own one in Home's place, which has its own reading position; `own`: the sync of its posts,
   /// when they are not Home's.
   func timelineInputs(
@@ -129,7 +129,7 @@ final class AccountSession {
     let sync = sync
     let stored = await sync.storedEventsCountingMarks(seenOn: timeline?.subject?.seenOn ?? [])
     let authors = if let own { await own.authors() } else { await sync.homeAuthors() }
-    await mutes.load()
+    await readOwnRules()
     await keptLinks.opened()
     guard isCurrent(sync), authors != nil || timeline?.subject?.asked != nil else { return nil }
     return HomeTimelineInputs(
@@ -160,17 +160,23 @@ final class AccountSession {
 
   /// What a profile or a post's detail reads for the sync running now (decision 0002, "Profiles"): the sync, the
   /// store, the events the store inserts from now on (subscribed before anything is read) and resolvers of its own.
-  /// `nil` when the session stopped or a restart replaced the sync meanwhile. The mutes and what was kept of links are
-  /// read by then (`mutes.rules`, `links`).
+  /// `nil` when the session stopped or a restart replaced the sync meanwhile. The mutes, the names the user gave
+  /// people and what was kept of links are read by then.
   func profileInputs() async throws -> ProfileTimelineInputs? {
     let sync = sync
     let stored = await sync.storedEventsCountingMarks()
-    await mutes.load()
+    await readOwnRules()
     await keptLinks.opened()
     guard isCurrent(sync) else { return nil }
     return ProfileTimelineInputs(
       sync: sync, events: stored.events, store: try backend.timelineStore(for: account),
       resolvers: backend.makeResolvers(for: sync, pictures: mediaServer.route))
+  }
+
+  /// What the account set for itself and every row is drawn by.
+  private func readOwnRules() async {
+    await mutes.load()
+    await writer.petnames.load()
   }
 
   /// A pull to refresh in any list: mutes that ended by now end at once, and the account's list from other apps is asked
@@ -340,7 +346,7 @@ extension AccountSession {
   }
 
   func makeTimelines() -> TimelinesModel {
-    TimelinesModel(
+    let timelines = TimelinesModel(
       account: account, store: try? backend.timelines(for: account), events: try? backend.timelineStore(for: account),
       lists: writer.lists, readsOwnRelaysOnly: { [weak self] in self?.settings.mode == .ownRelays },
       searchRelays: { [weak self] in self?.searchRelays(list: $0) },
@@ -348,6 +354,8 @@ extension AccountSession {
         guard let self else { throw .unrecognised }
         return try await lookUp(address: address)
       })
+    writer.petnames.follow(timelines)
+    return timelines
   }
 
   /// Whom a NIP-05 address names, asked from its domain.

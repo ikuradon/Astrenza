@@ -20,13 +20,16 @@ struct ZapSubject: Identifiable, Hashable {
 /// What the store knows of whom a zap is for.
 struct ZapPerson {
   var profile: ProfileMetadata?
+  /// The name the user gave them.
+  var petname: String?
   var address: LightningAddress?
   /// The post, while it is stored.
   var post: Event?
 
   /// On one line, without what would reorder the text around it.
   @MainActor func name(of person: PublicKey) -> String {
-    HomeProfile(name: profile?.shownName, picture: nil).name.map(NotSentSection.line) ?? HomeKeyLabel.short(person)
+    (petname ?? HomeProfile(name: profile?.shownName, picture: nil).name).map(NotSentSection.line)
+      ?? HomeKeyLabel.short(person)
   }
 }
 
@@ -57,6 +60,7 @@ extension AccountWriter {
 
   func zapPerson(_ subject: ZapSubject) async -> ZapPerson {
     var person = ZapPerson()
+    person.petname = petnames.names[subject.person]
     let filter = Filter(authors: [subject.person], kinds: [0], limit: 1)
     if let stored = await read({ try $0.events(matching: filter).first }) {
       person.profile = ProfileMetadata(event: stored)

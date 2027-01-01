@@ -216,13 +216,15 @@ struct PostGlanceCard: View {
 extension AccountWriter {
   /// What the store has of a person, and of what people did with a post.
   func glance(at person: PublicKey) -> CardReading<PersonGlance> {
-    CardReading { [self, account] in await read { try PersonGlance(of: person, for: account, in: $0) } }
+    CardReading { [self, account, petnames = petnames.names] in
+      await read { try PersonGlance(of: person, for: account, in: $0, petnames: petnames) }
+    }
   }
 
   func glance(_ subject: PostGlance.Subject, of post: EventID) -> CardReading<PostGlance> {
-    CardReading { [self, rules = mutes.rules] in
+    CardReading { [self, rules = mutes.rules, petnames = petnames.names] in
       await read { store in
-        try PostGlance(subject, of: post, in: store, mutes: rules) { HomeKeyLabel.short($0) }
+        try PostGlance(subject, of: post, in: store, mutes: rules, petnames: petnames) { HomeKeyLabel.short($0) }
       }
     }
   }

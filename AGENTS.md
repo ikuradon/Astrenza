@@ -83,8 +83,10 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   whole app, with `WindowLook` for the appearance and the text size (decision 0015); `Account/Events/`: "Show event";
   `Account/Reactions/`: who reacted to a post (`PostPeople` opens that list from a row), the sheet to choose an emoji,
   with the file of their Japanese names, and the account's custom ones; `Account/Lists/`: the account's lists of people
-  (`PeopleListsModel`), each changed on top of its newest version; `Account/Zaps/`: the zap sheet, the account's wallet
-  and the payments it was asked for (`WalletModel`, the only caller of a payment), "Wallet and zaps"; the full-screen
+  (`PeopleListsModel`), each changed on top of its newest version; `PetnameView`, the names it gives people on this
+  device alone (`Petnames` in `HomeTimeline` says which name is shown, and what is written takes
+  `HomeProfile.publicName`); `Account/Zaps/`: the zap sheet, the account's wallet and the payments it was asked for
+  (`WalletModel`, the only caller of a payment), "Wallet and zaps"; the full-screen
   viewer (`MediaViewer`), which enlarges pictures and plays videos (`VideoPlayback`); the preview server's settings and
   quiet line (`MediaServerModel`; `PictureServerView` is the one for uploads); `Account/Storage/`: the storage page and
   the clean-up of posts and pictures by age (`StorageModel`); `Account/DataUse/`: what went over the network and through

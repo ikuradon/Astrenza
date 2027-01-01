@@ -4,7 +4,7 @@
   import SyncCore
 
   /// In the fixture `account-writer-people`: somebody who says much of themselves and follows the account, who wrote the
-  /// newest post, and what the account collected.
+  /// newest post, what the account collected, and whom it follows.
   extension FixtureTimeline {
     static let gardener = 107
 
@@ -42,7 +42,10 @@
           kind: 7, content: $1.1, tags: [["e", $1.0.id.hex], ["p", $1.0.pubkey.hex]],
           createdAt: start + 40 * 600 + Int64($0))
       }
-      return ([bookmarks] + reactions).compactMap { try? FixtureData.writerKey.sign($0) }
+      // With a name another app wrote into it.
+      let follows = EventDraft(
+        kind: 3, content: "", tags: [["p", FixtureData.key(5).hex, "", "Old neighbour"]], createdAt: start)
+      return ([bookmarks, follows] + reactions).compactMap { try? FixtureData.writerKey.sign($0) }
     }()
 
     private static func address(_ entity: NIP19Entity) -> String { (try? NostrURI.uri(for: entity)) ?? "" }

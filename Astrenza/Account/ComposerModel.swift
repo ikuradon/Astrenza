@@ -392,7 +392,8 @@ extension ComposerModel {
     guard let id = subjectID else { return }
     // A post of the thread is in the store of who posted it.
     let reader = thread.after == nil ? home : writer
-    let post = await reader.read { try Self.post(id, in: $0) } ?? reader.lent[id]?.post
+    let petnames = home.petnames.names
+    let post = await reader.read { try Self.post(id, in: $0, petnames: petnames) } ?? reader.lent[id]?.post
     guard !Task.isCancelled else { return }
     subject = post.map(Subject.post) ?? .missing
   }

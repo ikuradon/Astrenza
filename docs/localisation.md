@@ -103,6 +103,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | diagnostics | 診断 | |
 | address (web, relay) | アドレス | NIP-05: 「NIP-05アドレス」 |
 | person, people | ユーザ, 人 | 「ユーザ」 in headings and labels, 「人」 in sentences |
+| a name of one's own for somebody, "Give a name" | ニックネーム, ニックネームを付ける | 「名前」 is the one they chose, which everybody sees |
 | custom emoji | カスタム絵文字 | |
 | hashtag | ハッシュタグ | |
 | mention (a person in a post) | メンション | the tab "Mentions" is 通知 |

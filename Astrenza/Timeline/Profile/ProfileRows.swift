@@ -10,13 +10,15 @@ import TimelineSpikeKit
 /// (`ProfileFacts`), the line of "more" and the follow count, the entries of one's own (`CollectedEntries`), the tab bar.
 /// The profile, the address's check, the follow count and the pictures arriving change what the boxes draw, never their
 /// size, and what comes later than the header fades in alone (`Later`). A box of which nothing is stored is grey while it
-/// may still come. Only the user's "more" and "less" change the height, which the list declares
-/// (`HomeTimelineSource+Profile`); an open bio keeps the text it opened with (`ProfileHeaderRow.openedBio`).
+/// may still come. Only the user changes the height, which the list declares (`HomeTimelineSource+Profile`): with "more"
+/// and "less", where an open bio keeps the text it opened with (`ProfileHeaderRow.openedBio`), and by giving the person a
+/// name or taking it back: the one they chose has a line under it.
 struct ProfileHeaderRowContent: View {
   let row: ProfileHeaderRow
   @Environment(\.timelineRowActions) private var actions
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @ScaledMetric(relativeTo: .title3) private var nameHeight = TimelineLayoutPolicy.profileNameLineHeight
+  @ScaledMetric(relativeTo: .subheadline) private var publicNameHeight = TimelineLayoutPolicy.nameLineHeight
   @ScaledMetric(relativeTo: .subheadline) private var moreHeight = TimelineLayoutPolicy.profileMoreLineHeight
   @ScaledMetric(relativeTo: .subheadline) private var tabsHeight = TimelineLayoutPolicy.profileTabBarHeight
   /// The whole bio's height and the closed box's, to show "more" only for a bio that needs it (a fixed line either
@@ -27,7 +29,7 @@ struct ProfileHeaderRowContent: View {
   private var header: ProfileHeader { row.header }
   /// Nothing is stored of the person, and it may still come.
   private var awaitsProfile: Bool {
-    header.isAwaited && header.profile == nil && !ResolverDisplay.shared.hasNoProfile(header.author)
+    header.isAwaited && header.profile?.isStored != true && !ResolverDisplay.shared.hasNoProfile(header.author)
   }
 
   /// The top goes from edge to edge, so the row leaves the margins to the header.
@@ -42,6 +44,7 @@ struct ProfileHeaderRowContent: View {
       VStack(alignment: .leading, spacing: 8) {
         VStack(alignment: .leading, spacing: 2) {
           nameLine
+          if header.hasPetname { publicNameLine }
           addressLine
         }
         bio
@@ -60,13 +63,31 @@ struct ProfileHeaderRowContent: View {
   private var nameLine: some View {
     let profile = header.profile
     return Later([profile?.name, profile?.handle, profile?.emoji, awaitsProfile]) {
-      if awaitsProfile {
+      if awaitsProfile, !header.hasPetname {
         GreyBox(width: 160).accessibilityElement().accessibilityLabel("Loading")
       } else {
-        NameAndHandle(name: name.font(.title3.weight(.bold)), handle: profile?.handle, handleFont: .subheadline)
+        NameAndHandle(
+          name: name.font(.title3.weight(.bold)), handle: header.hasPetname ? nil : profile?.handle,
+          handleFont: .subheadline)
       }
     }
     .frame(height: nameHeight)
+  }
+
+  /// Under the name the user gave them, so that nobody passes for somebody else.
+  private var publicNameLine: some View {
+    let profile = header.profile
+    return Later([profile?.publicName, profile?.publicHandle, profile?.publicEmoji, awaitsProfile]) {
+      if awaitsProfile {
+        GreyBox(width: 130).accessibilityElement().accessibilityLabel("Loading")
+      } else {
+        PublicNameLine(person: header.author, profile: profile)
+          .foregroundStyle(.secondary)
+          .accessibilityElement(children: .combine)
+          .accessibilityIdentifier("profile.publicName")
+      }
+    }
+    .frame(height: publicNameHeight)
   }
 
   /// The mark beside the address comes from its server, after the address itself.

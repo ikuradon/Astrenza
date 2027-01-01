@@ -124,6 +124,25 @@ struct ProfileLayoutTests {
     }
   }
 
+  /// The name the user gives somebody brings a line under it, at once and whatever comes of their profile.
+  @Test(arguments: sizes)
+  func aNameOfOnesOwnIsOneLineMore(size: DynamicTypeSize) {
+    var petnames = Petnames()
+    petnames.give("Captain of the harbour", to: Self.author)
+    var row = ProfileHeaderRow(header: ProfileHeader(author: Self.author, reader: Self.reader), tab: .posts)
+    row.header.isAwaited = true
+    let before = Self.height(row, width: 375, size: size)
+    _ = row.header.name(petnames)
+    let named = Self.height(row, width: 375, size: size)
+    #expect(named > before)
+    _ = row.header.ingest([Self.profile()])
+    #expect(Self.height(row, width: 375, size: size) == named)
+    row.header.isAwaited = false
+    #expect(Self.height(row, width: 375, size: size) == named)
+    _ = row.header.name(.none)
+    #expect(Self.height(row, width: 375, size: size) == before)
+  }
+
   /// "more" opens the whole bio (taller); a newer profile while it is open changes nothing; "less" restores the
   /// height the header had.
   @Test(arguments: sizes, widths)

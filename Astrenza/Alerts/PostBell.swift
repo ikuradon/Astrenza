@@ -43,10 +43,11 @@ extension Alerts {
     return hasBell(person, for: account) ? nil : .off
   }
 
-  /// What this device has of these people.
+  /// What this device has of these people, with the names the account gave them.
   func profiles(of people: [PublicKey], storedFor account: PublicKey) async -> [PublicKey: HomeProfile] {
     guard !people.isEmpty, let store = try? backend.timelineStore(for: account) else { return [:] }
-    return await Self.profiles(of: people, in: store)
+    let (stored, petnames) = (await Self.profiles(of: people, in: store), await backend.petnames(of: account))
+    return people.reduce(into: [:]) { $0[$1] = petnames.profile(stored[$1], of: $1) }
   }
 
   @concurrent

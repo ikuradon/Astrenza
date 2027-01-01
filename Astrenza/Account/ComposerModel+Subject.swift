@@ -27,10 +27,14 @@ extension ComposerModel {
     return post
   }
 
-  nonisolated static func post(_ id: EventID, in store: any EventStore) throws -> HomePost? {
+  nonisolated static func post(
+    _ id: EventID, in store: any EventStore, petnames: Petnames = .none
+  ) throws -> HomePost? {
     guard var post = try store.event(id: id).flatMap(HomePost.init(event:)) else { return nil }
-    post.profile = try profile(of: post.author, in: store)
-    for person in post.mentions { post.mentionNames[person] = try profile(of: person, in: store)?.name }
+    post.profile = petnames.profile(try profile(of: post.author, in: store), of: post.author)
+    for person in post.mentions {
+      post.mentionNames[person] = petnames.profile(try profile(of: person, in: store), of: person)?.name
+    }
     return post
   }
 

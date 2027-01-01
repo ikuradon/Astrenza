@@ -2,7 +2,6 @@ import Foundation
 import HomeTimeline
 import NostrKit
 import NostrTestSupport
-import Synchronization
 import Testing
 import TimelineRows
 
@@ -11,23 +10,19 @@ import TimelineRows
 /// The names an account gives people (docs/spec.md, "Profile").
 @MainActor @Suite(.hangCap)
 struct PetnamesModelTests {
-  private struct Broken: Error {}
-
   private let bob = TestSigner(label: "petnames-model-bob").publicKey
   private let header = ProfileListState.headerRowID
 
   /// They would be lost for good: what is stored is not written over as long as it cannot be read.
   @Test func namesThatCouldNotBeReadAreNotSavedOver() async throws {
-    let stored = Mutex<Result<Data?, any Error>>(.failure(Broken()))
     let kept = Kept()
-    let names = PetnamesModel(read: { try stored.withLock { try $0.get() } }, save: { kept.saved.append($0) })
+    let names = PetnamesModel(read: { try kept.stored.get() }, save: { kept.saved.append($0) })
     await names.load()
     #expect(!names.give("Uncle Bob", to: bob) && kept.saved.isEmpty && names.names == .none)
 
     var before = Petnames()
     before.give("Aunt Alice", to: TestSigner(label: "petnames-model-alice").publicKey)
-    let data = try before.storedForm()
-    stored.withLock { $0 = .success(data) }
+    kept.stored = .success(try before.storedForm())
     await names.load()
     #expect(names.names == before && names.give("Uncle Bob", to: bob))
     #expect(try Petnames(stored: #require(kept.saved.last)).people == before.people.union([bob]))
@@ -68,5 +63,8 @@ struct PetnamesModelTests {
 
 @MainActor
 private final class Kept {
+  struct Broken: Error {}
+
+  var stored: Result<Data?, any Error> = .failure(Broken())
   var saved: [Data] = []
 }

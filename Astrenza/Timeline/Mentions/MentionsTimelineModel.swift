@@ -150,6 +150,7 @@ final class MentionsTimelineModel {
   private func makeList(_ page: HomeStorePage, feed: MentionsFeed, mutes rules: MuteRules) -> HomeTimelineSource {
     let list = HomeTimelineSource(mentionsOf: session.account, mutes: rules, host: .display(pulls: session.pullHost))
     list.links = session.links
+    session.writer.petnames.follow(list)
     // The first ones may come from several relays one after another: until the first look ended, the newest shows.
     list.opensAtNewest = true
     list.mutes.judge = { try? await feed.judge($0) }

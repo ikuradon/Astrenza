@@ -29,6 +29,6 @@ struct MessageAvatar: View {
 
   private func picture(of person: PublicKey, size: CGFloat) -> some View {
     HomeAvatarCircle(
-      author: person, profile: people.profiles[person], picturesReady: 0, size: size, pictures: people.pictures)
+      author: person, profile: people.profile(of: person), picturesReady: 0, size: size, pictures: people.pictures)
   }
 }

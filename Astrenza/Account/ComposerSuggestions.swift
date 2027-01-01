@@ -29,11 +29,13 @@ final class ComposerSuggestions {
 
   private var last: Found?
   @ObservationIgnored private let writer: AccountWriter
+  /// Of the account the composer was opened for, whoever posts.
+  @ObservationIgnored private let petnames: PetnamesModel
   @ObservationIgnored private var source: WritingSuggestions?
   /// The account's emoji were asked for. No word that is written goes with that.
   @ObservationIgnored private var hasOpenedEmoji = false
 
-  init(writer: AccountWriter) { self.writer = writer }
+  init(writer: AccountWriter, petnames: PetnamesModel) { (self.writer, self.petnames) = (writer, petnames) }
 
   /// What was found last for a word of this kind: it stays while the next letter is looked for.
   func found(for question: Question?) -> Found? {
@@ -51,7 +53,7 @@ final class ComposerSuggestions {
     let new: Found?
     switch question.kind {
     case .person:
-      let people = (try? await source.people(question.query)) ?? []
+      let people = (try? await source.people(question.query, petnames: petnames.names)) ?? []
       new = people.isEmpty ? nil : .people(people)
     case .hashtag:
       let hashtags = (try? await source.hashtags(question.query)) ?? []

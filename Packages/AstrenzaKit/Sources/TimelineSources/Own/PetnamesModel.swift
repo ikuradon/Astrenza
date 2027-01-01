@@ -16,7 +16,7 @@ public protocol NamesPeople: AnyObject {
 public final class PetnamesModel {
   public private(set) var names = Petnames.none
 
-  @ObservationIgnored private let read: @Sendable () throws -> Data?
+  @ObservationIgnored private let read: () async throws -> Data?
   @ObservationIgnored private let save: (Data) throws -> Void
   /// They were read: before, a new one would be saved over the others.
   @ObservationIgnored private var isRead = false
@@ -28,7 +28,7 @@ public final class PetnamesModel {
   }
 
   /// `read`: what `save` was given last; nil when that was never.
-  public init(read: @escaping @Sendable () throws -> Data?, save: @escaping (Data) throws -> Void) {
+  public init(read: @escaping () async throws -> Data?, save: @escaping (Data) throws -> Void) {
     (self.read, self.save) = (read, save)
   }
 
@@ -41,9 +41,7 @@ public final class PetnamesModel {
   }
 
   private func readNames() async {
-    let read = read
-    let stored = try? await Task.detached { try read().map { try Petnames(stored: $0) } ?? Petnames.none }.value
-    guard let stored else { return }
+    guard let stored = try? await read().map({ try Petnames(stored: $0) }) ?? Petnames.none else { return }
     isRead = true
     show(stored)
   }

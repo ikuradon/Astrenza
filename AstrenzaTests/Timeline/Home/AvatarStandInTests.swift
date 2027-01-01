@@ -20,6 +20,9 @@ struct AvatarStandInTests {
     let named = HomeProfile(name: "Example", picture: url)
     #expect(!display.standsIn(for: person, nil), "the profile is on its way")
     #expect(!display.standsIn(for: person, named), "the picture is on its way")
+    var petnames = Petnames()
+    petnames.give("Captain", to: person)
+    #expect(!display.standsIn(for: person, petnames.profile(nil, of: person)), "the user's name for them is no profile")
     #expect(display.standsIn(for: person, HomeProfile(name: "Example", picture: nil)))
     #expect(display.standsIn(for: person, HomeProfile(name: "Example", picture: "not a url")))
 

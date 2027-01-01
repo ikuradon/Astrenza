@@ -13,8 +13,8 @@ import TimelineSources
 final class ComposerPeople {
   /// The post the first one answers or quotes; nil until it was read, and when it is not on this device any more.
   fileprivate(set) var subject: Event?
-  /// Of whom something was read; an empty one when there is none.
-  fileprivate(set) var profiles: [PublicKey: HomeProfile] = [:]
+  /// Of whom something was read; an empty one when there is none. What shows is `ComposerModel.profile(of:)`.
+  fileprivate var profiles: [PublicKey: HomeProfile] = [:]
 
   private struct Read {
     let text: String
@@ -67,9 +67,14 @@ extension ComposerModel {
     if isTold { draft.notTold.remove(person) } else { draft.notTold.insert(person) }
   }
 
+  /// With the name the user gave them: it is for their eyes, and goes nowhere with the post. Nil until it was looked for.
+  func profile(of person: PublicKey) -> HomeProfile? {
+    home.petnames.names.profile(people.profiles[person], of: person)
+  }
+
   /// Nil until it was looked for; then somebody without a name has the start of their key.
   func name(of person: PublicKey) -> String? {
-    let profile = people.profiles[person]
+    let profile = profile(of: person)
     let name = profile?.name ?? draft.mentions.first { $0.key == person }?.name
     return name.map(NotSentSection.line) ?? profile.map { _ in HomeKeyLabel.short(person) }
   }
@@ -222,7 +227,7 @@ private struct ComposerPeopleFaces: View {
   var body: some View {
     HStack(spacing: -7) {
       ForEach(people, id: \.self) { person in
-        SheetAvatar(author: person, profile: model.people.profiles[person], size: 22)
+        SheetAvatar(author: person, profile: model.profile(of: person), size: 22)
           .padding(1.5)
           .background(Color(.systemBackground), in: .circle)
           .zIndex(-Double(people.firstIndex(of: person) ?? 0))
@@ -318,7 +323,7 @@ private struct ComposerPeopleView: View {
   }
 
   private func row(_ person: PublicKey, isTold: Bool) -> some View {
-    let profile = model.people.profiles[person]
+    let profile = model.profile(of: person)
     return Button {
       model.tell(person, !isTold)
     } label: {

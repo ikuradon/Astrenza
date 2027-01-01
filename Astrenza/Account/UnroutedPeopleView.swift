@@ -90,7 +90,7 @@ private struct UnroutedPersonRow: View {
   var body: some View {
     HStack(spacing: 12) {
       HomeAvatarCircle(
-        author: person.key, profile: people.profiles[person.key], picturesReady: 0, size: size,
+        author: person.key, profile: people.profile(of: person.key), picturesReady: 0, size: size,
         pictures: people.pictures)
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: people.name(of: person.key)).font(.headline).lineLimit(2)

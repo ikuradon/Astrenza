@@ -281,6 +281,7 @@ final class ProfileTimelineModel {
       list.opensAtNewest = true
     }
     list.links = session.links
+    session.writer.petnames.follow(list)
     list.mutes.judge = { [weak self] in try? await feed.judge($0, spam: await self?.spamRules()) }
     list.mutes.atPull = { [session] in session.refreshMutes() }
     list.mutes.current = { [session] in session.mutes.rules }

@@ -20,7 +20,7 @@ extension AccountWriter {
     (composing, isEditingProfile, zapping, lists.choosing) = (nil, false, nil, nil)
     (showingRelays, showingEvent, choosingEmoji, reacting) = (nil, nil, nil, nil)
     (sharing, translating, reposting, deleting, discarding, mutes.notice) = (nil, nil, nil, nil, nil, nil)
-    unfollowing = nil
+    (unfollowing, naming) = (nil, nil)
   }
 }
 
@@ -49,6 +49,7 @@ private struct WritingPresentation: ViewModifier {
       .sheet(item: Bindable(writer.lists).choosing, onDismiss: writer.sheetClosed) { person in
         AddToListView(model: writer.lists, person: person)
       }
+      .sheet(item: $writer.naming, onDismiss: writer.sheetClosed) { PetnameView(person: $0, writer: writer) }
       .sheet(item: $writer.zapping, onDismiss: writer.zapSheetClosed) { ZapView(writer: writer, subject: $0) }
       .onChange(of: scenePhase) { _, phase in
         if phase == .active { Task { await writer.appBecameActive() } }

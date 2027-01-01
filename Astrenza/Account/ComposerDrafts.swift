@@ -60,7 +60,10 @@ final class ComposerDraftList {
   }
 
   private func person(of place: DraftPlace) async -> String? {
-    guard let id = place.post, let post = await writer.read({ try ComposerModel.post(id, in: $0) }) else { return nil }
+    let petnames = writer.petnames.names
+    guard let id = place.post,
+      let post = await writer.read({ try ComposerModel.post(id, in: $0, petnames: petnames) })
+    else { return nil }
     return post.profile?.name ?? HomeKeyLabel.short(post.author)
   }
 

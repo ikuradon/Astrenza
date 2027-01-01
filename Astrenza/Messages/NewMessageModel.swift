@@ -6,8 +6,8 @@ import Observation
 import StoreCore
 import Sync
 
-/// Finds the person a new message is for: by the name of somebody the account follows or has messages with, or by an
-/// npub, an nprofile or a NIP-05 address.
+/// Finds the person a new message is for: by a name of somebody the account follows or has messages with, the one the
+/// user gave them among them, or by an npub, an nprofile or a NIP-05 address.
 @MainActor @Observable
 final class NewMessageModel {
   struct Person: Identifiable, Hashable, Sendable {
@@ -44,13 +44,16 @@ final class NewMessageModel {
 
   func open() async {
     let wanted = Array(session.ownActivity.follows.union(known))
+    let petnames = session.writer.petnames.names
     let found = await session.writer.read { store in
-      try store.events(matching: Filter(authors: wanted, kinds: [0])).compactMap { event -> Person? in
-        guard let profile = ProfileMetadata(event: event).map({ HomeProfile($0) }), let name = profile.name else {
-          return nil
-        }
-        let words = [name, profile.handle, profile.nip05?.description].compactMap(\.self).joined(separator: "\n")
-        return Person(key: event.pubkey, profile: profile, words: words)
+      let stored = try store.events(matching: Filter(authors: wanted, kinds: [0])).compactMap { event in
+        ProfileMetadata(event: event).map { (event.pubkey, HomeProfile($0)) }
+      }
+      let profiles = Dictionary(stored) { newest, _ in newest }
+      return wanted.compactMap { person -> Person? in
+        guard let profile = petnames.profile(profiles[person], of: person), profile.name != nil else { return nil }
+        let words = [profile.petname, profile.publicName, profile.publicHandle, profile.nip05?.description]
+        return Person(key: person, profile: profile, words: words.compactMap(\.self).joined(separator: "\n"))
       }
     }
     people = (found ?? []).sorted {

@@ -30,7 +30,7 @@ enum PersonMenu {
     let mutes = mutes(of: key, as: .named(name), writer: writer)
     guard writer.canWrite else { return [mutes + [profile, share]] }
     let mention = PostMenuItem(title: String(localized: "Mention"), symbol: "at") {
-      writer.compose(at: .newPost, mentioning: ComposedPerson(key: key, name: person.profile?.name))
+      writer.compose(at: .newPost, mentioning: ComposedPerson(key: key, name: person.profile?.publicName))
     }
     let list = PostMenuItem(title: String(localized: "Add to a list"), symbol: "text.badge.plus") {
       writer.lists.choosing = ListedPerson(id: key, name: name)

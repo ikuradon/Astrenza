@@ -10,7 +10,8 @@ import TimelineSources
 /// nothing is stored of. Only for people a screen shows: anybody can write, and each would be a lookup.
 @MainActor @Observable
 final class MessagePeople {
-  private(set) var profiles: [PublicKey: HomeProfile] = [:]
+  /// As they are published: what shows is `profile(of:)`.
+  private var profiles: [PublicKey: HomeProfile] = [:]
   let pictures = AccountPictures()
   @ObservationIgnored private let session: AccountSession
   @ObservationIgnored private var asked: Set<PublicKey> = []
@@ -25,9 +26,14 @@ final class MessagePeople {
 
   init(session: AccountSession) { self.session = session }
 
+  /// What is known of them, with the name the user gave them.
+  func profile(of person: PublicKey) -> HomeProfile? {
+    session.writer.petnames.names.profile(profiles[person], of: person)
+  }
+
   /// A person's name on one line, else their short key.
   func name(of person: PublicKey) -> String {
-    profiles[person]?.name.map(NotSentSection.line) ?? HomeKeyLabel.short(person)
+    profile(of: person)?.name.map(NotSentSection.line) ?? HomeKeyLabel.short(person)
   }
 
   /// The name a group has, else everybody in it, or the first two of a larger group and how many more. Anybody in it can
