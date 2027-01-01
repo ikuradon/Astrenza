@@ -50,6 +50,21 @@ struct SearchFeedTests {
     #expect(try await found("example.com").isEmpty)
   }
 
+  /// By the name the user gave them too, and then also somebody nothing is stored of.
+  @Test func peopleAreFoundByTheNameTheUserGaveThem() async throws {
+    let feed = SearchFeed(store: Store([Self.profile(100, #"{"name":"bob"}"#, by: Self.bob)]))
+    var petnames = Petnames()
+    petnames.give("Harbour master", to: Self.bob.publicKey)
+    petnames.give("Harbour cat", to: Self.carol.publicKey)
+    let source = SearchSource()
+    source.setPetnames(petnames)
+    source.show(people: try await feed.people(Self.words("harbour"), follows: [], petnames: petnames))
+    #expect(source.people.map { $0.profile.name } == ["Harbour cat", "Harbour master"])
+    #expect(try await feed.people(Self.words("bob"), follows: [], petnames: petnames).count == 1)
+    source.setPetnames(.none)
+    #expect(source.people.map { $0.profile.name } == ["bob"])
+  }
+
   // MARK: Posts
 
   /// Posts that hold every word, newest first, page by page over the steps the store is read in, each once.

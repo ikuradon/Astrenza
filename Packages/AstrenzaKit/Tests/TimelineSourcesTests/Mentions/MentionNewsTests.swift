@@ -37,12 +37,13 @@ struct MentionNewsTests {
   }
 
   private func news(
-    _ events: [Event], book: AlertBook? = nil, seen: Event? = nil, mutes: MuteRules = .none
+    _ events: [Event], book: AlertBook? = nil, seen: Event? = nil, mutes: MuteRules = .none,
+    petnames: Petnames = .none
   ) async throws -> [Alert] {
     let rules = SpamRules(known: [Self.me.publicKey, Self.alice.publicKey])
     let question = NewsQuestion(
       book: book ?? self.book(), seen: seen.map { TimelineCursor($0) }, now: 5_000, follows: [Self.alice.publicKey],
-      spam: rules)
+      spam: rules, petnames: petnames)
     return try await World.feed([Self.mine] + events, mutes: mutes).news(question)
   }
 
@@ -132,6 +133,11 @@ struct MentionNewsTests {
     let followed = try await news(events, book: book(from: .follows))
     #expect(followed.map(\.kind) == [.reply, .reaction])
     #expect(followed.map(\.name) == ["Alice", "Alice"])
+    var petnames = Petnames()
+    petnames.give("Captain", to: Self.alice.publicKey)
+    petnames.give("Harbour master", to: Self.bob.publicKey)
+    let named = try await news(events, petnames: petnames)
+    #expect(named.map(\.name) == ["Captain", "Harbour master", "Captain", "Harbour master"])
     var off = book()
     var choices = off.choices
     choices.isOn = false

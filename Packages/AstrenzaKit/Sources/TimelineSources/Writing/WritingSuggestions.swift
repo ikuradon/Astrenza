@@ -29,16 +29,17 @@ public actor WritingSuggestions {
     feed = SearchFeed(store: store)
   }
 
-  /// Those whose name or address holds what was typed, the followed ones first; before anything was typed those the
-  /// account wrote to last.
-  public func people(_ typed: String) async throws -> [SearchPerson] {
+  /// Those whose name or address, or the name the user gave them, holds what was typed, the followed ones first; before
+  /// anything was typed those the account wrote to last.
+  public func people(_ typed: String, petnames: Petnames = .none) async throws -> [SearchPerson] {
     let written = try read()
     guard !typed.isEmpty else {
-      return Array(try await feed.people(written.people, follows: written.follows).prefix(Self.limit))
+      let last = try await feed.people(written.people, follows: written.follows, petnames: petnames)
+      return Array(last.prefix(Self.limit))
     }
     var found: [SearchPerson] = []
     for words in Self.spellings(typed).compactMap(SearchWords.init) {
-      found += try await feed.people(words, follows: written.follows).filter { person in
+      found += try await feed.people(words, follows: written.follows, petnames: petnames).filter { person in
         !found.contains { $0.id == person.id }
       }
     }

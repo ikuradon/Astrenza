@@ -55,16 +55,18 @@ public actor SearchFeed {
 
   // MARK: People
 
-  /// The people whose name, display name or NIP-05 address holds the words: those the account follows first, then those
-  /// whose name begins with them.
-  public func people(_ words: SearchWords, follows: Set<PublicKey>) throws -> [SearchPerson] {
+  /// The people whose name, display name, NIP-05 address or petname holds the words: those the account follows first, then
+  /// those whose name begins with them. By a petname also somebody nothing is stored of.
+  public func people(
+    _ words: SearchWords, follows: Set<PublicKey>, petnames: Petnames = .none
+  ) throws -> [SearchPerson] {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let words = words.asName
-    let found = try known().filter { words.areIn($0.value.texts) }.map { key, known in
-      (
-        person: SearchPerson(id: key, profile: known.profile, isFollowed: follows.contains(key)),
-        begins: words.begin(known.texts)
-      )
+    let known = try known()
+    let found = petnames.people.union(known.keys).compactMap { key -> (person: SearchPerson, begins: Bool)? in
+      let texts = (known[key]?.texts ?? []) + (petnames[key].map { [FoldedText($0)] } ?? [])
+      guard words.areIn(texts), let person = Self.person(key, known, follows, petnames) else { return nil }
+      return (person, words.begin(texts))
     }
     return found.sorted { lhs, rhs in
       if lhs.person.isFollowed != rhs.person.isFollowed { return lhs.person.isFollowed }
@@ -74,12 +76,20 @@ public actor SearchFeed {
     }.prefix(Self.peopleLimit).map(\.person)
   }
 
-  /// These, in their order, without those whose profile is not stored.
-  func people(_ people: [PublicKey], follows: Set<PublicKey>) throws -> [SearchPerson] {
+  /// These, in their order, without those who have neither a stored profile nor a petname.
+  func people(
+    _ people: [PublicKey], follows: Set<PublicKey>, petnames: Petnames = .none
+  ) throws -> [SearchPerson] {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let known = try known()
-    return people.compactMap { key in
-      known[key].map { SearchPerson(id: key, profile: $0.profile, isFollowed: follows.contains(key)) }
+    return people.compactMap { Self.person($0, known, follows, petnames) }
+  }
+
+  private static func person(
+    _ key: PublicKey, _ known: [PublicKey: Known], _ follows: Set<PublicKey>, _ petnames: Petnames
+  ) -> SearchPerson? {
+    petnames.profile(known[key]?.profile, of: key).map {
+      SearchPerson(id: key, profile: $0, isFollowed: follows.contains(key))
     }
   }
 

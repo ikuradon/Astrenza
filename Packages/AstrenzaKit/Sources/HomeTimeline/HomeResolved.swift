@@ -181,7 +181,7 @@ extension HomePost {
 
   /// The author's profile, else the check of its address (when the row draws one), avatar and name emoji.
   func profileJobs(_ wanted: (String, ImageUse) -> ResolveJob?, address drawsAddress: Bool) -> [ResolveJob] {
-    guard let profile else { return [.profile(author)] }
+    guard let profile, profile.isStored else { return [.profile(author)] }
     var jobs: [ResolveJob] = []
     if drawsAddress, let address = profile.nip05, resolved.nip05 == nil {
       jobs.append(.nip05(author, address: address))

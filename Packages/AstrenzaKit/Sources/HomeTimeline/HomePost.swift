@@ -21,23 +21,29 @@ public struct HomeOrder: Hashable, Comparable, Sendable {
 /// What a home row shows of its author's stored profile (kind 0): the name and the NIP-30 emoji it uses, the avatar,
 /// the NIP-05 address, and whether the author can be zapped. The banner is kept for the profile screen. Every part has
 /// a reserved box in the row (decision 0002, "Resolvers"): the avatar, the two name lines, emoji the size of a line.
+///
+/// The name, the handle and the emoji that are shown are worked out in `Petnames.swift`, for every screen alike.
 public struct HomeProfile: Hashable, Sendable {
-  public let name: String?
+  /// What the person calls themselves. Whatever is written or sent names them so, never by `name`.
+  public let publicName: String?
+  /// What the user calls them, which is for nobody else to see (`Petnames`).
+  public internal(set) var petname: String?
+  /// False: nothing is stored of them, there is only the petname, and their profile is looked up as if there were none.
+  public internal(set) var isStored = true
   /// The avatar URL as written.
   public let picture: String?
   public let banner: String?
-  /// The kind 0's `name` when it shows a `display_name` too (a row draws it as `@handle` beside the name), cut like the
-  /// name; `nil` when it has none, or one that says the same as the name shown but for upper and lower case. Its custom
-  /// emoji are not drawn.
-  public let handle: String?
+  /// The kind 0's `name` when it shows a `display_name` too, cut like the name; `nil` when it has none, or one that says
+  /// the same as the public name but for upper and lower case. Its custom emoji are not drawn.
+  public let publicHandle: String?
   /// The NIP-05 address, when it parses (`NIP05Address`); whether its server names this author is the resolvers' to
   /// say.
   public let nip05: NIP05Address?
   /// The profile names a lightning address (NIP-57): only then a row has a zap button.
   public let takesZaps: Bool
-  /// The kind 0's custom emoji (NIP-30) that the name draws, by shortcode (`HomeEmojiText.drawn`): an event can tag
-  /// thousands, and every picture that becomes ready is matched against them.
-  public let emoji: [String: String]
+  /// The kind 0's custom emoji (NIP-30) that the public name draws, by shortcode (`HomeEmojiText.drawn`): an event can
+  /// tag thousands, and every picture that becomes ready is matched against them.
+  public let publicEmoji: [String: String]
   /// The pictures of the profile this one took the place of: each stands until the new one is there.
   public private(set) var formerPicture: String?
   public private(set) var formerBanner: String?
@@ -48,13 +54,13 @@ public struct HomeProfile: Hashable, Sendable {
   ) {
     // A name whose first character is past the cap leaves nothing: the short key shows, never a blank name.
     let name = Self.cut(name)
-    self.name = name
-    self.handle = Self.cut(handle).flatMap { $0.lowercased() == name?.lowercased() ? nil : $0 }
+    publicName = name
+    publicHandle = Self.cut(handle).flatMap { $0.lowercased() == name?.lowercased() ? nil : $0 }
     self.picture = picture
     self.banner = banner
     self.nip05 = nip05
     self.takesZaps = takesZaps
-    self.emoji = HomeEmojiText.drawn(in: name ?? "", emoji: emoji)
+    publicEmoji = HomeEmojiText.drawn(in: name ?? "", emoji: emoji)
   }
 
   /// This profile in the place of `older`.

@@ -32,6 +32,17 @@ public final class SearchSource: PostRowsSource {
     windowChanged()
   }
 
+  /// Somebody found by a name that was taken back, and of whom nothing is stored, goes.
+  override public func setPetnames(_ petnames: Petnames) {
+    super.setPetnames(petnames)
+    let named = people.compactMap { person in
+      petnames.profile(person.profile, of: person.id).map {
+        SearchPerson(id: person.id, profile: $0, isFollowed: person.isFollowed)
+      }
+    }
+    if named != people { people = named }
+  }
+
   public func append(stored page: HomeStorePage) {
     stored += take(page)
   }

@@ -1,3 +1,4 @@
+import HomeTimeline
 import NostrKit
 import NostrTestSupport
 import RelayCore
@@ -38,6 +39,11 @@ struct WritingSuggestionsTests {
     #expect(try await found("") == [Self.hanako.publicKey, Self.alice.publicKey])
     #expect(try await found("はな") == [Self.hanako.publicKey], "it is not converted yet")
     #expect(try await found("nobody").isEmpty)
+    // By the name the user gave them, and what goes into the text is the public one.
+    var petnames = Petnames()
+    petnames.give("Uncle Bob", to: Self.bob.publicKey)
+    let uncle = try await suggestions.people("uncle", petnames: petnames)
+    #expect(uncle.map { $0.profile.name } == ["Uncle Bob"] && uncle.map { $0.profile.publicName } == ["not alice"])
   }
 
   /// Each letter ends the search for the one before, which reads many profiles: it goes on, and somebody is found before

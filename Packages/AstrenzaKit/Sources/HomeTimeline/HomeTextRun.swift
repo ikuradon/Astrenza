@@ -128,8 +128,10 @@ extension HomeProfile {
   static let mentionLength = 30
 
   /// The name as a text shows it after an `@`: on one line, cut with an ellipsis; empty without a name.
-  var mentionName: String {
-    let line = (name ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    return line.count > Self.mentionLength ? "\(line.prefix(Self.mentionLength - 1))…" : line
+  var mentionName: String { Self.mentionName(name ?? "") }
+
+  static func mentionName(_ name: String) -> String {
+    let line = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    return line.count > mentionLength ? "\(line.prefix(mentionLength - 1))…" : line
   }
 }

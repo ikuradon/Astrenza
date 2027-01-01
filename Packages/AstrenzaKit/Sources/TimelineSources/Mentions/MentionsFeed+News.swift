@@ -14,15 +14,18 @@ public struct NewsQuestion: Sendable {
   public var follows: Set<PublicKey>?
   /// What a list of anybody's posts folds. Mentions shows it, and no notification tells of it.
   public var spam: SpamRules?
+  public var petnames: Petnames
 
   public init(
-    book: AlertBook, seen: TimelineCursor?, now: Int64, follows: Set<PublicKey>? = nil, spam: SpamRules? = nil
+    book: AlertBook, seen: TimelineCursor?, now: Int64, follows: Set<PublicKey>? = nil, spam: SpamRules? = nil,
+    petnames: Petnames = .none
   ) {
     self.book = book
     self.seen = seen
     self.now = now
     self.follows = follows
     self.spam = spam
+    self.petnames = petnames
   }
 }
 
@@ -53,7 +56,7 @@ extension MentionsFeed {
     guard !news.isEmpty else { return [] }
     let named = AlertReader.postsNamed(by: news)
     let posts = named.isEmpty ? [] : try store.events(matching: Filter(ids: named.sorted()))
-    let reader = AlertReader(account: account, posts: posts, names: try names(in: news + posts))
+    let reader = AlertReader(account: account, posts: posts, names: try names(in: news + posts, question.petnames))
     return news.compactMap(reader.alert(for:)).filter { alert in
       book.choices.kinds.contains(alert.kind)
         && (book.choices.from == .everyone || question.follows?.contains(alert.person) == true)
@@ -75,15 +78,17 @@ extension MentionsFeed {
     let context = try HomeStoreReads.context(for: posts, in: store) { _ in true }
     let muted = mutes.muted(among: posts + context)
     let news = posts.filter { !muted.contains($0.id) && !HomeStoreReads.isDeleted($0, by: context) }
-    let reader = AlertReader(account: account, posts: [], names: try names(in: news))
+    let reader = AlertReader(account: account, posts: [], names: try names(in: news, question.petnames))
     return news.compactMap(reader.alert(forPost:))
   }
 
-  private func names(in events: [Event]) throws -> [PublicKey: String] {
-    let profiles = try store.events(matching: Filter(authors: AlertReader.people(in: events).sorted(), kinds: [0]))
+  private func names(in events: [Event], _ petnames: Petnames) throws -> [PublicKey: String] {
+    let people = AlertReader.people(in: events).sorted()
+    let profiles = try store.events(matching: Filter(authors: people, kinds: [0]))
+    let given = people.compactMap { person in petnames[person].map { (person, $0) } }
     let names = profiles.compactMap { event in
       ProfileMetadata(event: event)?.shownName.map { (event.pubkey, $0) }
     }
-    return Dictionary(names) { first, _ in first }
+    return Dictionary(given + names) { first, _ in first }
   }
 }

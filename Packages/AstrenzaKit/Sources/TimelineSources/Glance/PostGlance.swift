@@ -39,7 +39,7 @@ public struct PostGlance: Hashable, Sendable {
   /// `named`: what stands for somebody without a name.
   public init(
     _ subject: Subject, of post: EventID, in store: any EventStore, mutes: MuteRules = .none,
-    named shortKey: (PublicKey) -> String
+    petnames: Petnames = .none, named shortKey: (PublicKey) -> String
   ) throws {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let kinds = subject == .reactions ? [7] : Repost.kinds.sorted()
@@ -76,7 +76,8 @@ public struct PostGlance: Hashable, Sendable {
     }
     lines = shown.map { line in
       Line(
-        sign: line.sign, count: line.count, names: line.named.map { names[$0] ?? shortKey($0) }, others: line.others)
+        sign: line.sign, count: line.count,
+        names: line.named.map { petnames[$0] ?? names[$0] ?? shortKey($0) }, others: line.others)
     }
     others = all.count - shown.count
   }

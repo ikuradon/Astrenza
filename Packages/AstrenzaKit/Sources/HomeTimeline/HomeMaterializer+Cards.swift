@@ -96,7 +96,7 @@ extension HomeMaterializer {
 
   private func withProfile(_ note: HomeRepostedNote) -> HomeRepostedNote {
     var note = note
-    note.profile = profiles[note.author]?.profile
+    note.profile = profile(note.author)
     return note
   }
 }

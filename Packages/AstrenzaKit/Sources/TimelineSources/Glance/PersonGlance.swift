@@ -13,11 +13,14 @@ public struct PersonGlance: Hashable, Sendable {
 
   public static let mostPosts = 1_000
 
-  public init(of person: PublicKey, for account: PublicKey, in store: any EventStore) throws {
+  public init(
+    of person: PublicKey, for account: PublicKey, in store: any EventStore, petnames: Petnames = .none
+  ) throws {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let records = try store.events(matching: Filter(authors: [person], kinds: [0, RelayLists.contactListKind]))
     var header = ProfileHeader(author: person, reader: account)
     _ = header.ingest(records + (try ProfileBio.named(in: records, by: person, store)))
+    _ = header.name(petnames)
     self.header = header
     posts = try store.timelineCount(
       matching: Filter(authors: [person], kinds: PostKinds.drawn.sorted()), between: TimelineRange(), newerThan: nil,

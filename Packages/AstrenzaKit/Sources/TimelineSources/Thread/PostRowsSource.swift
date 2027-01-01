@@ -7,7 +7,7 @@ import ResolverCore
 /// resolvers brought (`HomeMaterializer`, the rules Home's rows have). It tells its own resolvers which rows are on
 /// screen. What is listed, and in which order, is its subclass's to say.
 @MainActor @Observable
-public class PostRowsSource {
+public class PostRowsSource: NamesPeople {
   var materializer = HomeMaterializer(authors: nil, rowCap: .max)
   /// Whether the posts show what their content warning covers: asked now, and whenever the list starts over.
   @ObservationIgnored public var opensWarnings: @MainActor () -> Bool = { false } {
@@ -15,6 +15,7 @@ public class PostRowsSource {
   }
   /// The rules the next read is judged by.
   @ObservationIgnored public private(set) var mutes: MuteRules
+  @ObservationIgnored private var petnames = Petnames.none
   @ObservationIgnored private let links: HomeLinkMemory?
   @ObservationIgnored let pictureReady: (String, ImageUse) -> Bool
   /// Where the rows' needs go; `nil`: rows show stored profiles only.
@@ -42,6 +43,7 @@ public class PostRowsSource {
   func startOver() {
     var fresh = HomeMaterializer(authors: nil, rowCap: .max)
     _ = fresh.mute(mutes.people)
+    _ = fresh.name(petnames)
     fresh.opensWarnings = opensWarnings()
     prepare(&fresh)
     if let links { _ = fresh.apply(links.known) }
@@ -64,6 +66,12 @@ public class PostRowsSource {
   public func setMutes(_ rules: MuteRules) {
     mutes = rules
     if !materializer.mute(rules.people).isEmpty { windowChanged() }
+  }
+
+  /// The names the user gave people, from now on.
+  public func setPetnames(_ petnames: Petnames) {
+    self.petnames = petnames
+    if !materializer.name(petnames).isEmpty { windowChanged() }
   }
 
   /// What the rules now are asked about: every note that shows.

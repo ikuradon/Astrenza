@@ -159,7 +159,7 @@ extension HomeMaterializer {
   private func namingWhom(_ post: HomePost) -> HomePost {
     var post = post
     let muted = post.answered?.id == alwaysShown ? [] : mutedPeople
-    post.answered = post.answered?.known({ profiles[$0]?.profile }, muted: muted)
+    post.answered = post.answered?.known(profile, muted: muted)
     return post
   }
 

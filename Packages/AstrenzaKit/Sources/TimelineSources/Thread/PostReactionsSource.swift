@@ -193,7 +193,9 @@ public final class PostReactionsSource {
   /// The pictures of the emoji, those of the people the open list shows, and the profiles of these and of the people a
   /// menu names.
   func jobs(on post: EventID, profile: (PublicKey) -> HomeProfile?, ready: (String, ImageUse) -> Bool) -> [ResolveJob] {
-    let shown = peopleOnScreen.sorted().flatMap { profile($0)?.pictureJobs ?? [.profile($0)] }
+    let shown = peopleOnScreen.sorted().flatMap { person in
+      profile(person).flatMap { $0.isStored ? $0.pictureJobs : nil } ?? [.profile(person)]
+    }
     let unknown = named.subtracting(peopleOnScreen).sorted().filter { profile($0) == nil }
     return (emojiJobs(on: post) + shown + unknown.map(ResolveJob.profile)).filter { job in
       guard case .image(let url, let use) = job else { return true }

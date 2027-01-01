@@ -9,8 +9,11 @@ import ZapCore
 /// only the user's "more" and "less" set.
 public struct ProfileHeader: Hashable, Sendable {
   public let author: PublicKey
-  /// The newest stored kind 0 that is a profile; `nil` until one is stored (the header shows the short key).
-  public private(set) var profile: HomeProfile?
+  /// The newest stored kind 0 that is a profile, with the name the user gave them; `nil` until one is stored (the header
+  /// shows the short key), and without that name.
+  public var profile: HomeProfile? { petnames.profile(stored, of: author) }
+  private var stored: HomeProfile?
+  private var petnames = Petnames.none
   public private(set) var bio = ProfileBio()
   /// The bio's text (empty without one).
   public var about: String { bio.text }
@@ -70,8 +73,8 @@ public struct ProfileHeader: Hashable, Sendable {
       case 0:
         guard profileOrder.map({ order < $0 }) ?? true, let metadata = ProfileMetadata(event: event) else { continue }
         profileOrder = order
-        let profile = HomeProfile(metadata, of: event).following(self.profile)
-        self.profile = profile
+        let profile = HomeProfile(metadata, of: event).following(stored)
+        stored = profile
         bio = ProfileBio(metadata.about ?? "", emoji: event.customEmojiByShortcode.mapValues(\.imageURL))
         website = HomeTextRun.website(metadata.website)
         lightning = profile.takesZaps ? LightningAddress(profile: event.content)?.named : nil
@@ -90,6 +93,17 @@ public struct ProfileHeader: Hashable, Sendable {
     return self != before
   }
 
+  /// The names the user gave people from now on. Returns whether anything shown changed.
+  public mutating func name(_ petnames: Petnames) -> Bool {
+    let (profile, names) = (self.profile, bio.names)
+    self.petnames = petnames
+    nameMentions([])
+    return self.profile != profile || bio.names != names
+  }
+
+  /// The user gave the person a name: the header has a line more then, with what they call themselves.
+  public var hasPetname: Bool { petnames[author] != nil }
+
   private mutating func nameMentions(_ events: [Event]) {
     guard !bio.mentions.isEmpty else { return }
     for event in events where event.kind == 0 && bio.mentions.contains(event.pubkey) {
@@ -99,7 +113,9 @@ public struct ProfileHeader: Hashable, Sendable {
       }
       named[event.pubkey] = Named(order: order, name: HomeProfile(metadata).mentionName)
     }
-    for person in bio.mentions { bio.names[person] = named[person]?.name }
+    for person in bio.mentions {
+      bio.names[person] = petnames[person].map(HomeProfile.mentionName) ?? named[person]?.name
+    }
   }
 
   /// What resolvers brought: the verdict on the author's current address, and the header's pictures that became
@@ -125,7 +141,7 @@ public struct ProfileHeader: Hashable, Sendable {
   /// the profiles of the people the bio names, the banner, the avatar, and the emoji of the name and the bio. `ready`
   /// says whether a picture is in the image cache's memory; `loadable` whether a URL may be asked for at all.
   public func resolveJobs(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
-    guard let profile else { return [.profile(author)] }
+    guard let profile, profile.isStored else { return [.profile(author)] }
     var jobs: [ResolveJob] = []
     if let address = profile.nip05, nip05 == nil { jobs.append(.nip05(author, address: address)) }
     jobs += bio.mentions.filter { bio.names[$0] == nil }.map(ResolveJob.profile)
