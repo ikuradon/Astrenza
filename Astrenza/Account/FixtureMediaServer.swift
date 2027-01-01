@@ -12,8 +12,8 @@
   import Synchronization
 
   /// A made-up preview server at `pictures.example.com`, for the fixture accounts and the tests: no network. Its copies
-  /// are drawn (`FixturePictures`) and always weigh 312 KB, and it knows the pages of `FixtureTimeline.linked`. Their own
-  /// sites answer too, but for a server that fails, which then stands for a phone that reaches nobody.
+  /// are drawn (`FixturePictures`) and always weigh 312 KB; it cannot read a page, and knows no picture beforehand.
+  /// Their own sites answer too, but for a server that fails, which then stands for a phone that reaches nobody.
   final class FixtureMediaServer: Sendable {
     enum Kind: Sendable {
       /// Lets everybody in.
@@ -27,8 +27,6 @@
       /// Knows everybody and hands over nothing until midnight: the day's amount is used up.
       case usedUp
       case silent
-      /// Knows what its pictures look like, and hands over none of them.
-      case slow
     }
 
     static let address = "pictures.example.com"
@@ -60,13 +58,7 @@
       MediaServerParts(
         signIns: signIns,
         environment: MediaServerEnvironment(
-          ask: { request, _ throws(HTTPSLoadError) in
-            if self.kind.withLock({ $0 == .slow }), request.url.lastPathComponent == "picture" {
-              try? await Task.sleep(for: .seconds(3_600))
-              throw .timedOut
-            }
-            return try self.answer(request)
-          },
+          ask: { request, _ throws(HTTPSLoadError) in try self.answer(request) },
           unixNow: { Int64(Date.now.timeIntervalSince1970) },
           now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) }),
         patience: patience)
@@ -97,15 +89,10 @@
       if call == "usage" { return Self.json(kind == .own ? Self.ownersUsage : Self.usage) }
       guard kind != .usedUp else { return Self.refusal(429, "limit", ["retry-after": "40000"]) }
       switch call {
-      case "preview": return Self.json(Self.page(address))
-      // Only what it was asked for is read of it.
-      case "facts": return Self.json(FixtureTimeline.pictureFacts)
+      case "preview": return Self.json(#"{"status":"failed","reason":"refused","keep":21600}"#)
+      case "facts": return Self.json(#"{"pictures":{}}"#)
       default: return Self.copy(of: address)
       }
-    }
-
-    private static func page(_ address: String) -> String {
-      FixtureTimeline.linkedPages[address] ?? #"{"status":"failed","reason":"refused","keep":21600}"#
     }
 
     private static func copy(of address: String) -> HTTPSResource {
@@ -177,7 +164,7 @@
           images: images,
           previews: LinkPreviewLoader(ended: LinkPreviewLoader.tellDisplay) { url throws(HTTPSLoadError) in
             guard isReached else { throw .network }
-            return try await FixtureTimeline.page(at: url)
+            return FixtureTimeline.page(at: url)
           },
           memory: ResolverMemory(), now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) },
           pictures: route))
@@ -187,42 +174,20 @@
   /// The fixture accounts with a preview server.
   struct FixtureMediaMode {
     let server: FixtureMediaServer
-    /// The account uses it already.
-    var isConnected = false
-    var isOnMobileData = false
     var posts = FixtureTimeline.waitingPictures + FixtureTimeline.picturedAuthors
 
-    /// `account-writer-media-server`: the server lets the account in once it signed in; `account-media-server`: one that
-    /// only reads, on a server that does not know its phone; `account-media-server-mobile`: on mobile data, with a server
-    /// that lets everybody in; `account-media-server-links`: there too, with the account's own server and posts with
-    /// links; `account-media-server-facts`: pictures nothing was said of, still on their way from a server that knows
-    /// what they look like; `account-media-server-fails`: on mobile data with one that does not answer;
-    /// `account-late-pictures`: none, and a list of pictures that take a moment; `account-late-links`: none, and links to
-    /// pages of which one takes for ever; `account-cards`: none, and a post with many quotes and links;
+    /// `account-writer-media-server`: the server lets the account in once it signed in; `account-late-pictures`: none,
+    /// and a list of pictures that take a moment; `account-cards`: none, and a post with many quotes and links;
     /// `account-writer-rows`: none, but the address servers answer.
     init?(_ mode: String) {
       switch mode {
       case "account-writer-media-server": self.init(server: FixtureMediaServer(.accounts))
-      case "account-media-server": self.init(server: FixtureMediaServer(.list))
-      case "account-media-server-mobile":
-        self.init(server: FixtureMediaServer(.open), isConnected: true, isOnMobileData: true)
-      case "account-media-server-links":
-        self.init(server: FixtureMediaServer(.own), isConnected: true, isOnMobileData: true)
-        posts = FixtureTimeline.linked + FixtureTimeline.picturedAuthors
-      case "account-media-server-facts":
-        self.init(server: FixtureMediaServer(.slow), isConnected: true)
-        posts = FixtureTimeline.unsaidPictures
-      case "account-media-server-fails":
-        self.init(
-          server: FixtureMediaServer(.silent, patience: .seconds(1)), isConnected: true, isOnMobileData: true)
       case "account-late-pictures":
         self.init(server: FixtureMediaServer(.open, pictureTakes: .seconds(3)))
         posts = FixtureTimeline.latePictures
-      case "account-late-links", "account-cards":
+      case "account-cards":
         self.init(server: FixtureMediaServer(.open))
-        posts =
-          mode == "account-cards"
-          ? FixtureTimeline.manyCards : FixtureTimeline.lateLinks + FixtureTimeline.picturedAuthors
+        posts = FixtureTimeline.manyCards
       case "account-writer-rows":
         self.init(server: FixtureMediaServer(.silent))
         posts = FixtureTimeline.rows(now: Int64(Date.now.timeIntervalSince1970))
@@ -230,9 +195,7 @@
       }
     }
 
-    private init(server: FixtureMediaServer, isConnected: Bool = false, isOnMobileData: Bool = false) {
-      (self.server, self.isConnected, self.isOnMobileData) = (server, isConnected, isOnMobileData)
-    }
+    private init(server: FixtureMediaServer) { self.server = server }
   }
 
   extension FixtureTimeline {

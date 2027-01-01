@@ -1,8 +1,8 @@
 #if DEBUG
   import NostrKit
 
-  /// Pictures that never load, of the fixtures `account-pictures` and `account-pictures-mobile`: newer than every other
-  /// post. Their blurhashes were made from drawn scenes (hills, the sea, leaves, a lamp, snow), no photos.
+  /// Pictures that never load, of the fixture `account-writer-media-server`: newer than every other post. Their
+  /// blurhashes were made from drawn scenes (hills, the sea, leaves, a lamp, snow), no photos.
   extension FixtureTimeline {
     private static let sky = "LkHm.r$iWWNbXqNbj@so1PWVj@jt"
     private static let sea = "LsCIq1eqfjf7?df%fQfjozfjfQfQ"
@@ -44,14 +44,6 @@
       ]
     }()
 
-    /// Posts that say nothing of their pictures, and a link whose card has one.
-    static let unsaidPictures: [Event] = [
-      media(author: 2, minutes: 73, "Hills at dusk.", [Item("hills.jpg")]),
-      media(author: 3, minutes: 72, "The sea, and leaves.", [Item("sea.jpg"), Item("leaves.jpg")]),
-      media(author: 4, minutes: 71, "A link.\nhttps://news.example.com/harbour", []),
-      media(author: 5, minutes: 70, "A lamp.", [Item("lamp.jpg")]),
-    ]
-
     /// Posts whose pictures take a moment each, in turn: one, three, a link, two, one nothing is said of, and four.
     static let latePictures: [Event] = (0..<42).map { number in
       func item(_ index: Int, dim: String? = "1600x1200", _ blurhash: String? = nil) -> Item {
@@ -69,17 +61,6 @@
       }
       return media(author: author, minutes: minutes, text, items)
     }
-
-    /// What a made-up preview server knows of them.
-    static let pictureFacts = {
-      let facts = [
-        ("hills", 1_600, 900, sky), ("sea", 1_600, 1_200, sea), ("leaves", 900, 1_200, leaves),
-        ("harbour", 1_600, 1_200, sea), ("lamp", 900, 1_200, lamp),
-      ].map { name, width, height, blurhash in
-        #""https://media.example.com/\#(name).jpg":{"width":\#(width),"height":\#(height),"blurhash":"\#(blurhash)"}"#
-      }
-      return #"{"pictures":{\#(facts.joined(separator: ","))}}"#
-    }()
 
     private static func media(
       author: Int, minutes: Int64, _ text: String, _ media: [Item],

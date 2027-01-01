@@ -2,9 +2,9 @@
   import NostrKit
   import SyncCore
 
-  /// In the fixtures `account-articles` and `account-writer-articles`: articles (NIP-23) that posts quote, answer and
-  /// repost, one with everything that can describe one and one with nothing but its text. Newer than every other post.
-  /// The first was changed since, which only the relays know (`FixtureSync.bringNewerArticle`).
+  /// In the fixture `account-articles`: articles (NIP-23) that posts quote, answer and repost, one with everything that
+  /// can describe one and one with nothing but its text. Newer than every other post. The first was changed since,
+  /// which only the relays know (`FixtureSync.bringNewerArticle`).
   extension FixtureTimeline {
     static let articles: [Event] = {
       let writer = event(author: 143, at: start, kind: 0, tags: [], content: #"{"name":"Quay Almanac"}"#)

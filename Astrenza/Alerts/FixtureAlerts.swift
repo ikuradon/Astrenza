@@ -10,7 +10,7 @@
   extension FixtureAccountBackend {
     /// `-AstrenzaAccountFixture account-alerts`: two accounts, as in `account-two`, which know the relays they read on. The
     /// simulator has no scheduler for background work, so a look for news comes as soon as the app was left, and each
-    /// brings both accounts a reply that was written just then, and a new post of the first person they chose.
+    /// brings both accounts a reply that was written just then.
     nonisolated static let looksWhenLeft = ProcessInfo.processInfo.arguments.contains("account-alerts")
   }
 
@@ -49,24 +49,14 @@
           content: "A synthetic reply that came while the app was away. Look \(time).")
       ]
     }
-
-    fileprivate static func newPost(by people: [PublicKey], at time: Int64) -> [Event] {
-      people.prefix(1).compactMap { Int($0.hex.suffix(8), radix: 16) }.map { number in
-        event(
-          author: number, at: time, kind: 1, tags: [], content: "A synthetic post that came while the app was away.")
-      }
-    }
   }
 
   extension FixtureSync {
     /// Only a look for news asks a sync that was never launched.
     func bringNews(for spec: QuerySpec) {
       guard FixtureAccountBackend.looksWhenLeft, state.discovery.phase == .idle, let time = spec.until else { return }
-      if spec.tags["p"] == [account.hex], spec.kinds.contains(1) {
-        stored(FixtureTimeline.news(for: account, at: time))
-      } else if spec.kinds == [1] {
-        stored(FixtureTimeline.newPost(by: spec.authors, at: time))
-      }
+      guard spec.tags["p"] == [account.hex], spec.kinds.contains(1) else { return }
+      stored(FixtureTimeline.news(for: account, at: time))
     }
 
     /// Its store has them already.
