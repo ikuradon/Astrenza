@@ -187,4 +187,25 @@ struct QueryPlannerTests {
     input.mode = .ownRelays
     #expect(QueryPlanner.plan(input).isEmpty)
   }
+  /// The account's own lists: every relay it writes to or reads from, each once, whatever the mode. On mobile data those
+  /// that are open, and at least as many as for any other question about the account.
+  @Test func ownListsAreAskedOfEveryRelayOfTheAccount() {
+    let relays = (0..<13).map { RelayURL("wss://relay.example.com/\($0)") }
+    let tags: [NostrKit.Tag] = relays.enumerated().map { number, relay in
+      number < 3 ? ["r", relay.string] : ["r", relay.string, number < 8 ? "write" : "read"]
+    }
+    let list = Self.alice.sign(createdAt: 1_000, kind: 10_002, tags: tags + [["r", Self.index.string]], content: "")
+    var input = Self.input([Self.alice], lists: [list], open: [relays[9], relays[5]], unavailable: [relays[1]])
+    input.asksEveryOwnRelay = true
+    let usable = Set(relays).subtracting([relays[1]])
+    let asked = { QueryPlanner.plan(input).map(\.relay) }
+    #expect(asked().count == 12 && Set(asked()) == usable)
+    input.mode = .ownRelays
+    #expect(asked().count == 13 && Set(asked()) == usable.union([Self.own]))
+    input.mode = .outbox
+    input.mobileData = true
+    #expect(asked() == [relays[5], relays[0], relays[9]])
+    input.open = []
+    #expect(asked() == [relays[0], relays[2]])
+  }
 }

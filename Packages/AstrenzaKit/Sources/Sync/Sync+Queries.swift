@@ -149,7 +149,8 @@ extension Sync {
     }
     let id = queryStreams.start(spec, stream: number)
     let lists = storedLists(of: spec.authors + spec.recipients) + storedLists(of: spec.others, legacy: false)
-    let coverage = loadShapeCoverage(machine.queryRelays(spec, lists: lists))
+    // One that records none reads none.
+    let coverage = loadShapeCoverage(spec.recordsCoverage ? machine.queryRelays(spec, lists: lists) : [])
     await feedSync(.query(.start(id, spec, lists: lists, coverage: coverage)))
   }
 

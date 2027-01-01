@@ -199,9 +199,9 @@ actor FakeSync: AccountSync {
     heldQueries.removeFirst(min(count, heldQueries.count))
   }
 
-  /// The questions for the account's own lists, apart from the other queries, and what the store holds once one ended.
+  /// The questions for the account's own lists, apart from the other queries, and what stores the answer and tells it.
   var muteListQueries: [QuerySpec] = []
-  var muteListAnswer: (@Sendable () -> Void)?
+  var muteListAnswer: (@Sendable () -> QueryUpdate)?
 
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
     if spec.kinds.contains(MuteItem.listKind) { return answerMuteList(spec) }

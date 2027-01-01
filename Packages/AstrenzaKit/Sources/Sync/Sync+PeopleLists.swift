@@ -7,25 +7,32 @@ import SyncCore
 // it knows to be the newest.
 extension Sync {
   /// The newest version of a list of the account, for a change to it: asked now from the relays it writes to, at least
-  /// half of which must answer, as for `newest(_:)` of a record. The index relays have no part in it: nobody looks for
-  /// lists there, and this app sends them none. `none`: no relay that answered has it, or it was deleted.
+  /// half of which must answer, and from its other relays, as for `newest(_:)` of a record. The index relays have no part
+  /// in it: nobody looks for lists there, and this app sends them none. `none`: no relay that answered has it, or it was
+  /// deleted.
   public func newest(_ list: EventCoordinate) async -> NewestRecord {
     let asked = listRelays(for: list.pubkey)
     guard !asked.isEmpty else { return .unknown(silent: []) }
     let spec = listSpec(kinds: [list.kind], identifier: list.identifier)
-    guard let silent = await silentRelays(among: asked, for: spec) else { return .unknown(silent: []) }
+    guard let silent = await silentOwnRelays(among: [asked], for: spec)?.silent else { return .unknown(silent: []) }
     guard Self.isAnswered(by: asked, silent: silent), let lists = try? store.peopleLists(of: account) else {
       return .unknown(silent: silent)
     }
     return lists.first { $0.address == list }.map { .newest($0.event) } ?? .none
   }
 
-  /// Asks the relays the account writes to for all its lists, which the store then has. The relays that said nothing;
-  /// nil: none could be asked, or an answer could not be stored.
-  public func refreshPeopleLists() async -> [RelayURL]? {
-    let asked = listRelays(for: account)
-    guard !asked.isEmpty else { return nil }
-    return await silentRelays(among: asked, for: listSpec(kinds: PeopleList.kinds))
+  /// Asks the relays the account writes to or reads from for all its lists, which the store then has. `came`: some of them
+  /// are there, while other relays are still waited for. The relays that said nothing; nil: none could be asked, or an
+  /// answer could not be stored.
+  public func refreshPeopleLists(_ came: @Sendable () async -> Void) async -> [RelayURL]? {
+    for await update in await query(.ownLists(PeopleList.kinds, of: account, pages: 2), readsLocal: false) {
+      switch update {
+      case .stored: await came()
+      case .ended(let end): return Self.silent(in: end)?.sorted()
+      case .local, .found, .answered: continue
+      }
+    }
+    return nil
   }
 
   private func listRelays(for owner: PublicKey) -> [RelayURL] {
@@ -33,7 +40,7 @@ extension Sync {
     return Array(writeRelays().prefix(Self.recordRelays))
   }
 
-  private func listSpec(kinds: [Int], identifier: String = "") -> QuerySpec {
+  private func listSpec(kinds: [Int], identifier: String) -> QuerySpec {
     QuerySpec(
       authors: [account], kinds: kinds, tags: identifier.isEmpty ? [:] : ["d": [identifier]],
       until: unixNow + Self.recordLead, recordsCoverage: false)

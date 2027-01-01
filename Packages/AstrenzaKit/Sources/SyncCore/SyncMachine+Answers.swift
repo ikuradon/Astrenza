@@ -42,6 +42,7 @@ extension SyncMachine {
     guard let range = queries.ranges[rangeID] else { return }
     let (query, relay, place) = (range.query, range.relay, output.count)
     var answers = queries.queries[query]?.answers ?? RelayAnswers()
+    let spec = queries.queries[query]?.spec
     takeQueryPage(rangeID, piece: piece, events, outcome, &output)
     guard outcome.allEOSE else { return }
     let goesOn =
@@ -50,6 +51,7 @@ extension SyncMachine {
     if !goesOn {
       answers.join(RelayAnswers(answered: [relay]))
       queries.queries[query]?.answers = answers
+      noteOwnListAnswer(of: relay, to: spec)
     }
     // Before what the page led to: the end of the query may be among it.
     output.insert(.report(.queryAnswered(query, answers)), at: place)

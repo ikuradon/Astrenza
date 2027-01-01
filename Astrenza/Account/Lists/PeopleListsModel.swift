@@ -40,7 +40,9 @@ final class PeopleListsModel {
     await read()
     guard !isAsking, let sync = writer?.sync else { return }
     isAsking = true
-    isUnsure = await sync.refreshPeopleLists()?.isEmpty != true
+    // What one relay has shows while another one is silent.
+    let silent = await sync.refreshPeopleLists { [weak self] in await self?.read() }
+    isUnsure = silent?.isEmpty != true
     isAsking = false
     await read()
   }

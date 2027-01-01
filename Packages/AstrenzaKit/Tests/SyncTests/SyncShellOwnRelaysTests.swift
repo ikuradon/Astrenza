@@ -211,8 +211,8 @@ struct SyncShellOwnRelaysTests {
     #expect(!asked.isEmpty && asked.allSatisfy { $0.kinds == [10_002] && $0.authors == [Fix.account.publicKey] })
   }
 
-  /// A follow made here: written to the write relays and the index relay, which nothing is read from, and the person is
-  /// read from the own relays.
+  /// A follow made here: written to the write relays and the index relay, and the person is read from the own read relays.
+  /// The write relays are asked for the account's own lists alone, the index relay for nothing.
   @Test func aNewFollowIsReadFromTheOwnRelays() async throws {
     let note = Fix.notes(Self.stranger, count: 1)
     let bed = try Self.world(own: note)
@@ -224,7 +224,13 @@ struct SyncShellOwnRelaysTests {
     await bed.settle()
     #expect(Outbox.holds(Fix.relayB, follows, in: bed) && Outbox.holds(Outbox.index, follows, in: bed))
     #expect(try bed.store.event(id: note[0].id) == note[0])
-    #expect(Set(Self.requests(bed).keys) == Self.readRelays)
+    let requests = Self.requests(bed)
+    #expect(Set(requests.keys) == Self.readRelays.union([Fix.relayB]))
+    #expect(requests[Fix.relayB]?.allSatisfy(Self.isForOwnLists) == true)
+  }
+
+  static func isForOwnLists(_ filter: Filter) -> Bool {
+    filter.authors == [Fix.account.publicKey] && filter.kinds.map { Set($0).isSubset(of: [0, 3, 10_002]) } == true
   }
 
   /// Where somebody reads is asked of the own relays. Unknown there, a reply goes to the own write relays alone, whatever
@@ -283,7 +289,8 @@ struct SyncShellOwnRelaysTests {
     await Self.start(second)
     #expect(try Self.followNotes.allSatisfy { try store.event(id: $0.id) != nil })
     #expect(await second.state.gaps.isEmpty)
-    #expect(Self.opened(second).isSubset(of: Self.readRelays))
+    #expect(Self.opened(second) == Self.readRelays.union([Fix.relayB]))
+    #expect(Self.requests(second)[Fix.relayB]?.allSatisfy(Self.isForOwnLists) == true)
   }
 
   // MARK: - Who is missing

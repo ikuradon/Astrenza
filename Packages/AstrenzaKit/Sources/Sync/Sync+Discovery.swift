@@ -43,14 +43,19 @@ extension Sync {
     if let phase = discovery?.phase, phase != .idle, phase != .done { return }
     discoveryPerson = person
     let list = person == nil ? nil : sideList
+    // With a home sync on a result, that result stays until this one finished: the home sync goes on reading it. Nobody
+    // waits for this one then, and it can ask relays that may be silent.
+    let runsBehind = discoveryResult != nil && homeRuns
+    let isOwnList = list?.address.pubkey == account
     discovery = DiscoveryMachine(
       account: person ?? account, bootstrap: settings.bootstrap,
       known: list.map { knownLists(for: $0.address) } ?? knownLists(of: person),
       requestBase: discoveryRequests, mode: readRule.mode,
       // The account's own lists are where it writes them.
-      listRelays: person == nil ? nil : listRelays + (list?.address.pubkey == account ? writeRelays() : []),
+      listRelays: person == nil ? nil : listRelays + (isOwnList ? writeRelays() : []),
       followLimit: person == nil ? nil : TimelineSubject.followLimit, list: list?.address,
-      listHints: settings.asksNamedRelays ? list?.hints ?? [] : [])
+      listHints: isOwnList ? ownListRelays() : settings.asksNamedRelays ? list?.hints ?? [] : [],
+      accountRelays: person == nil && runsBehind ? ownListRelays() : [])
     discoveryCutShort = false
     guard person == nil else {
       side?.discoveryPending = false
@@ -58,8 +63,7 @@ extension Sync {
       return await feedDiscovery(.start)
     }
     backgroundDiscoveryPending = false
-    // With a home sync on a result, that result stays until this one finished: the home sync goes on reading it.
-    discoveryInBackground = discoveryResult != nil && homeRuns
+    discoveryInBackground = runsBehind
     if discoveryInBackground {
       state.discovery.background = .idle
     } else {

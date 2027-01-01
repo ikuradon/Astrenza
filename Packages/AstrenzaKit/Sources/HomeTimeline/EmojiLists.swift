@@ -27,6 +27,9 @@ public struct EmojiLists: Hashable, Sendable {
   /// How many the sections show together, and how many of those are sets.
   public let emojiCount: Int
   public let setCount: Int
+  /// When the account's emoji list was written; nil without one. Another app that shows other emoji may have another
+  /// version of it.
+  public let listedAt: Int64?
 
   /// An emoji by its name in small letters, as a search looks for it.
   private struct Named: Hashable {
@@ -78,6 +81,7 @@ public struct EmojiLists: Hashable, Sendable {
     self.sections = sections.filter { !$0.emoji.isEmpty }
     emojiCount = Self.maximumEmoji - room
     setCount = self.sections.count { !$0.id.isEmpty }
+    listedAt = list?.createdAt
     var seen: Set<Named> = []
     named = self.sections.flatMap(\.emoji).compactMap { emoji in
       guard let name = emoji.custom?.shortcode.lowercased() else { return nil }

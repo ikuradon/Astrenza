@@ -66,12 +66,18 @@ extension FakeSync {
     }
   }
 
-  func setMuteListAnswer(_ answer: @escaping @Sendable () -> Void) { muteListAnswer = answer }
+  /// `update`: what the question says then; with another one than its end, a relay is still waited for.
+  func setMuteListAnswer(telling update: QueryUpdate = .ended(.complete), _ store: @escaping @Sendable () -> Void) {
+    muteListAnswer = {
+      store()
+      return update
+    }
+  }
 
   func answerMuteList(_ spec: QuerySpec) -> AsyncStream<QueryUpdate> {
     muteListQueries.append(spec)
-    muteListAnswer?()
-    return AsyncStream { $0.yield(.ended(.complete)) }
+    let update = muteListAnswer?() ?? .ended(.complete)
+    return AsyncStream { $0.yield(update) }
   }
 
   func homeAuthors() -> [PublicKey]? { authors }
@@ -177,7 +183,7 @@ extension FakeSync {
   func setNewest(_ list: EventCoordinate, _ answer: NewestRecord) { newestLists[list] = answer }
 
   /// All relays answer after a moment. As the sync's, a question that is cut off has no answer.
-  func refreshPeopleLists() async -> [RelayURL]? {
+  func refreshPeopleLists(_ came: @Sendable () async -> Void) async -> [RelayURL]? {
     listQuestions += 1
     do { try await Task.sleep(for: .milliseconds(100)) } catch { return nil }
     return []

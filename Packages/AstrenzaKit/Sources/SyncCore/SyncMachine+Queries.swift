@@ -43,7 +43,7 @@ extension SyncMachine {
     if planned.isEmpty || spec.authors.contains(where: { !routed.contains($0) }) { query.reasons.append(.noRelay) }
     query.starting = true
     queries.queries[id] = query
-    let asked = planned + extras.map { ($0, []) }
+    let asked = withoutRested(planned, spec) + extras.map { ($0, []) }
     // One that claims nothing leaves the stored coverage as it is, to be loaded when it is needed.
     if recordsCoverage(spec) { for (relay, _) in asked { loadStoredFloor(relay, from: coverage) } }
     let ranges = asked.flatMap { relay, authors in
@@ -80,7 +80,7 @@ extension SyncMachine {
       mode: config.mode, mobileData: mobileData, open: Set(statuses.filter { $0.value.link == .open }.keys),
       unavailable: Set(cannotServe.keys).union(unavailable), asksOwnRelays: spec.asksOwnRelays)
     (input.recipients, input.others, input.hints) = (spec.recipients, spec.others, spec.hints)
-    return input
+    return forOwnLists(input, spec)
   }
 
   /// A relay the home sync has not loaded yet counts as loaded from the coverage the query was given, which the store
@@ -129,7 +129,7 @@ extension SyncMachine {
   ) -> [QueryRangePlan] {
     let records = recordsCoverage(spec)
     // Nothing is claimed above now. A lookup claims nothing: its version may come from a device whose clock is ahead.
-    let upper = records ? min(spec.until ?? unixNow, unixNow) : spec.until ?? unixNow
+    let upper = records ? min(spec.until ?? unixNow, unixNow) : spec.until ?? spec.newestSecond(at: unixNow)
     guard spec.since <= upper else { return [] }
     let coverage = records && !spec.asksAgain ? coverage : ShapeCoverage()
     var byTop: [Int64: [PublicKey]] = [:]
@@ -190,7 +190,7 @@ extension SyncMachine {
     }
     yieldSlotsToPages(relay, &output)
     queries.ranges[range.id]?.timed = true
-    output.append(.scheduleTimer(.query(range.id), at: now + config.queryTimeLimit))
+    output.append(.scheduleTimer(.query(range.id), at: now + timeLimit(of: plan.query)))
     runQuery(range.id, feeding: .start, &output)
   }
 

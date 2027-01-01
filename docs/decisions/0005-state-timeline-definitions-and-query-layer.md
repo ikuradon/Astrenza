@@ -141,9 +141,16 @@ details, meets the requirements below, and records its rules in decision 0002:
   relays, and what is not there stays "not found" (owner decision 9). In mobile data mode it keeps the mode's smaller
   budget. What the write relays of its authors lack can be asked for a second time, from the account's own read relays
   (`QuerySpec.asksOwnRelays`, for sets of emoji): the planner picks those too, and nobody in "own relays" mode.
-  Replaceable kinds (kind 0, 3, 10002, 10000) are refreshed when their last check on that relay is older than a
-  freshness rule, never in mobile data mode. A lookup of one replaceable event returns fewer events than its limit,
-  so it never completes a coverage range; its check time is a record of its own (section 1), not coverage.
+  **The account's own lists** are replaced as a whole and can be newest on any one of its relays, where another app
+  wrote them. Three relays that all hold an old version make that the app's, and a mute, a set of emoji or a person
+  added elsewhere is missing for good. `QuerySpec.ownLists` therefore asks every relay the account writes to or reads
+  from, in both modes: one question for all kinds, once per relay (`QueryPlanner.ownListRelays`; decision 0002, "Query
+  layer"). The store keeps the newest version, so nobody compares, and nobody waits for the last relay: each batch is
+  there when it is stored. Not chosen: asking more relays only where the first ones disagree, because three relays that
+  agree on an old version look the same as three that are right. Replaceable kinds (kind 0, 3, 10002, 10000) are
+  refreshed when their last check on that relay is older than a freshness rule, never in mobile data mode. A lookup of
+  one replaceable event returns fewer events than its limit, so it never completes a coverage range; its check time is a
+  record of its own (section 1), not coverage.
 - **Route resolution is one step for every author set.** `keys` routes each key by the outbox rules (decision 0002)
   from its stored relay lists. `follows(of: p)` first needs p's kind 3 and its follows' relay lists (kind 10002, the
   kind 3 relay map): what the store lacks is fetched as a bounded query the way discovery fetches the account's today

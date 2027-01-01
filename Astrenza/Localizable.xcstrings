@@ -17265,17 +17265,6 @@
       },
       "comment" : "A hint, in about three words, at a small surprise that was not found yet"
     },
-    "%lld emoji" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "絵文字%lld個"
-          }
-        }
-      },
-      "comment" : "In the sheet to choose an emoji: how many custom ones the account has"
-    },
     "%lld sets were not found" : {
       "localizations" : {
         "en" : {
@@ -17305,13 +17294,19 @@
       },
       "comment" : "In the sheet to choose an emoji, below how many custom ones the account has: sets of them it subscribes to that no relay has"
     },
-    "%lld sets, %lld emoji" : {
-      "comment" : "In the sheet to choose an emoji: how many sets of custom ones the account subscribes to, and how many emoji it has with those of its own list",
+    "%lld sets, %lld emoji, list of %@" : {
+      "comment" : "In the sheet to choose an emoji: how many sets of custom ones the account subscribes to, how many emoji it has with those of its own list, and the day that list was written, as in 12/30/2026",
       "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セット%1$lld件、絵文字%2$lld個、%3$@のリスト"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%#@sets@, %2$lld emoji"
+            "value" : "%#@sets@, %2$lld emoji, list of %3$@"
           },
           "substitutions" : {
             "sets" : {
@@ -17335,11 +17330,27 @@
               }
             }
           }
-        },
+        }
+      }
+    },
+    "%lld emoji, list of %@" : {
+      "comment" : "In the sheet to choose an emoji: how many custom ones the account has, and the day its list was written",
+      "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "セット%1$lld件、絵文字%2$lld個"
+            "value" : "絵文字%1$lld個、%2$@のリスト"
+          }
+        }
+      }
+    },
+    "List of %@" : {
+      "comment" : "In the sheet to choose an emoji: the day the account's list of custom ones was written, when no emoji of it was found",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のリスト"
           }
         }
       }

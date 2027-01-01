@@ -1,3 +1,4 @@
+import AstrenzaCore
 import NostrKit
 import RelayCore
 
@@ -43,6 +44,11 @@ public struct QuerySpec: Hashable, Sendable {
   /// Asks the account's own read relays about these authors, and none that they write to: for what the same query without
   /// this did not find. In "own relays" mode that one asked them already, and this one asks nobody.
   public var asksOwnRelays = false
+  /// For lists of the account's own (`ownLists`): asks every relay it writes to or reads from, in every mode, since any
+  /// one of them may be the only one with the newest version.
+  public var asksEveryOwnRelay = false
+  /// How long a relay may take; `nil`: `SyncConfig.queryTimeLimit`.
+  public var timeLimit: Interval?
 
   public init(
     authors: [PublicKey], kinds: [Int], tags: [String: [String]] = [:], search: String? = nil, until: Int64? = nil,
@@ -78,7 +84,8 @@ public struct QuerySpec: Hashable, Sendable {
       && lhs.search.map { Array($0.utf8) } == rhs.search.map { Array($0.utf8) } && lhs.until == rhs.until
       && lhs.since == rhs.since && lhs.pages == rhs.pages && lhs.pageSize == rhs.pageSize
       && lhs.recordsCoverage == rhs.recordsCoverage && lhs.asksAgain == rhs.asksAgain && lhs.relays == rhs.relays
-      && lhs.asksOwnRelays == rhs.asksOwnRelays
+      && lhs.asksOwnRelays == rhs.asksOwnRelays && lhs.asksEveryOwnRelay == rhs.asksEveryOwnRelay
+      && lhs.timeLimit == rhs.timeLimit
   }
 
   public func hash(into hasher: inout Hasher) {
@@ -97,6 +104,8 @@ public struct QuerySpec: Hashable, Sendable {
     hasher.combine(asksAgain)
     hasher.combine(relays)
     hasher.combine(asksOwnRelays)
+    hasher.combine(asksEveryOwnRelay)
+    hasher.combine(timeLimit)
   }
 }
 
@@ -108,8 +117,9 @@ public struct QuerySpec: Hashable, Sendable {
 /// relay, a relay that cannot serve the account or a degraded one; at most `relayLimit` per person (fewer in mobile
 /// data mode), relays with an open session first, then in their list's order; `ownRelayLimit` of the own read relays
 /// where only they are asked: for a query that names nobody (a hashtag's), for one that wants them
-/// (`QuerySpec.asksOwnRelays`), and for every one in "own relays" mode. A few more relays may be asked beside these
-/// (`extras`). Relay lists are untrusted: every URL passed the relay URL and public-host rules when the route was read (`RouteDiscovery`).
+/// (`QuerySpec.asksOwnRelays`), and for every one in "own relays" mode. The account's own lists have a rule of their own
+/// (`ownListRelays`). A few more relays may be asked beside these (`extras`). Relay lists are untrusted: every URL passed
+/// the relay URL and public-host rules when the route was read (`RouteDiscovery`).
 public enum QueryPlanner {
   public static let relayLimit = 3
   public static let mobileDataRelayLimit = 2
@@ -141,6 +151,8 @@ public enum QueryPlanner {
     public var unavailable: Set<RelayURL>
     /// `QuerySpec.asksOwnRelays`.
     public var asksOwnRelays: Bool
+    /// `QuerySpec.asksEveryOwnRelay`.
+    public var asksEveryOwnRelay = false
 
     public init(
       authors: [PublicKey], lists: [Event] = [], homeRelays: [PublicKey: [RelayURL]] = [:],
@@ -161,6 +173,9 @@ public enum QueryPlanner {
 
   /// The relays and the authors each is asked for, in the order the relays were first chosen.
   public static func plan(_ input: Input) -> [(relay: RelayURL, authors: [PublicKey])] {
+    if input.asksEveryOwnRelay, let account = input.authors.first {
+      return ownListRelays(of: account, input).map { ($0, input.authors) }
+    }
     if input.asksOwnRelays {
       var own = input
       own.authors = []

@@ -7,8 +7,8 @@ import SyncCore
 import TimelineSources
 
 /// The account's own custom emoji (NIP-51): its emoji list, which comes with its other lists, and the sets that names.
-/// Those are asked from the relays of whoever made them when a sheet to choose an emoji opens, and what is missing then
-/// from the account's own read relays, where whoever subscribed to a set in another app saw it.
+/// Those are asked from the relays of whoever made them when a sheet to choose an emoji opens, its own from all of its
+/// relays, and what is missing then from its read relays, where whoever subscribed to a set in another app saw it.
 @MainActor @Observable
 final class AccountEmoji {
   private(set) var lists = EmojiLists(list: nil, sets: [])
@@ -27,12 +27,14 @@ final class AccountEmoji {
   /// Those that were looked for on mobile data, where fewer relays are asked.
   @ObservationIgnored private var askedOfFew: Set<EventCoordinate> = []
   @ObservationIgnored private var look: Task<Void, Never>?
+  @ObservationIgnored private var hasLooked = false
 
   init(writer: AccountWriter) { self.writer = writer }
 
   /// Returns when the relays had their say. The look goes on when the sheet that asked for it closes before: a silent
   /// relay takes longer than choosing an emoji, and who is asked after it would never be.
   func open(at now: Date = .now) async {
+    hasLooked = true
     if look == nil {
       look = Task {
         await lookForSets(at: now)
@@ -44,6 +46,15 @@ final class AccountEmoji {
 
   /// Asks nobody.
   func readLists() async { await read() }
+
+  /// A relay sent a newer list. A sheet that is open shows it, with the sets it names now; nobody else needs it yet.
+  func listChanged() {
+    guard hasLooked else { return }
+    Task {
+      await look?.value
+      await open()
+    }
+  }
 
   // MARK: The relays
 
@@ -65,31 +76,44 @@ final class AccountEmoji {
 
   /// Asks for these sets, and returns those that somebody answered about.
   private func answered(_ sets: [EventCoordinate]) async -> [EventCoordinate] {
-    guard let sync = writer?.sync else { return [] }
-    async let makers = isAnswered(Self.question(for: sets), by: sync)
+    let account = writer?.account
+    async let own = answered(sets.filter { $0.pubkey == account }, areOwn: true)
+    async let others = answered(sets.filter { $0.pubkey != account }, areOwn: false)
+    return await own + others
+  }
+
+  /// `areOwn`: the account made them. The newest version may be on any one of its relays, as that of its lists, so all of
+  /// them are asked, and nobody is left to be asked for what is missing then.
+  private func answered(_ sets: [EventCoordinate], areOwn: Bool) async -> [EventCoordinate] {
+    guard let sync = writer?.sync, !sets.isEmpty else { return [] }
+    async let makers = isAnswered(Self.question(for: sets, areOwn: areOwn), by: sync)
     // A relay may go on sending a set its maker deleted.
-    async let deletions = isAnswered(Self.question(forDeletionsOf: sets), by: sync)
+    async let deletions = isAnswered(Self.question(forDeletionsOf: sets, areOwn: areOwn), by: sync)
     let isKnown = await (makers, deletions) == (true, true)
+    if areOwn { return isKnown ? sets : [] }
     let missing = await read().missing.filter(sets.contains)
     let found = isKnown ? sets.filter { !missing.contains($0) } : []
     guard !missing.isEmpty else { return found }
-    var question = Self.question(for: missing)
+    var question = Self.question(for: missing, areOwn: false)
     question.asksOwnRelays = true
     return await isAnswered(question, by: sync) ? found + missing : found
   }
 
-  private static func question(for sets: [EventCoordinate]) -> QuerySpec {
-    question(to: sets, kind: EmojiLists.setKind, tags: ["d": Set(sets.map(\.identifier)).sorted()])
+  private static func question(for sets: [EventCoordinate], areOwn: Bool) -> QuerySpec {
+    question(to: sets, kind: EmojiLists.setKind, tags: ["d": Set(sets.map(\.identifier)).sorted()], areOwn: areOwn)
   }
 
-  private static func question(forDeletionsOf sets: [EventCoordinate]) -> QuerySpec {
-    question(to: sets, kind: 5, tags: ["a": sets.map(\.description).sorted()])
+  private static func question(forDeletionsOf sets: [EventCoordinate], areOwn: Bool) -> QuerySpec {
+    question(to: sets, kind: 5, tags: ["a": sets.map(\.description).sorted()], areOwn: areOwn)
   }
 
-  private static func question(to sets: [EventCoordinate], kind: Int, tags: [String: [String]]) -> QuerySpec {
+  private static func question(
+    to sets: [EventCoordinate], kind: Int, tags: [String: [String]], areOwn: Bool
+  ) -> QuerySpec {
     var spec = QuerySpec(
       authors: Set(sets.map(\.pubkey)).sorted(), kinds: [kind], tags: tags, pages: 1, recordsCoverage: false)
     spec.pageSize = pageSize
+    spec.asksEveryOwnRelay = areOwn
     return spec
   }
 

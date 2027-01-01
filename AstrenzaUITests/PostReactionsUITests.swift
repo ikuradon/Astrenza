@@ -82,7 +82,7 @@ final class PostReactionsUITests: XCTestCase {
     // Three pictures and one of the two sets of its list: nobody has the other.
     let count = app.staticTexts["emoji.count"]
     for _ in 0..<4 where !(count.exists && count.isHittable) { sheet.swipeUp(velocity: .slow) }
-    XCTAssertEqual(count.label, "1 set, 3 emoji")
+    XCTAssertTrue(count.label.hasPrefix("1 set, 3 emoji, list of "), count.label)
     XCTAssertEqual(app.staticTexts["emoji.notFound"].label, "1 set was not found")
     attach(app, "reactions-count")
     for _ in 0..<4 where !(fish.exists && fish.isHittable) { sheet.swipeUp() }

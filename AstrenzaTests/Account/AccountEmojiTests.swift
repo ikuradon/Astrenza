@@ -67,8 +67,8 @@ struct AccountEmojiTests {
     #expect(writer.emoji.lists.sections.map(\.title) == [nil, "Cats"])
   }
 
-  private static func set(_ name: String) -> Event {
-    maker.sign(
+  private static func set(_ name: String, by signer: TestSigner = maker) -> Event {
+    signer.sign(
       createdAt: 100, kind: EmojiLists.setKind,
       tags: [["d", name], ["emoji", name, "https://example.com/\(name).png"]], content: "")
   }
@@ -117,6 +117,25 @@ struct AccountEmojiTests {
     #expect(await sync.queries.count == 3)
     await emoji.open(at: Date.now + 25 * 3600)
     #expect(await sync.queries.count == 5)
+  }
+
+  /// A relay that answers late has a newer list than the one the open sheet shows. A set the account made may be on any
+  /// of its relays.
+  @Test func aNewerListShowsInTheOpenSheet() async {
+    let bed = await Bed(naming: ["cats"], holding: [Self.set("cats")])
+    let (sync, emoji) = (bed.sync, bed.writer.emoji)
+    await emoji.open()
+    #expect(emoji.lists.listedAt == 100)
+    let own = Self.set("own", by: Self.me)
+    let addresses = [Self.set("cats"), own].map { "\(EmojiLists.address(of: $0))" }
+    let newer = Self.me.sign(
+      createdAt: 200, kind: EmojiLists.listKind, tags: addresses.map { ["a", $0] }, content: "")
+    bed.store.add([newer])
+    await sync.setOtherAnswers([FakeSync.QueryAnswer(events: [own])])
+    emoji.listChanged()
+    await eventually { bed.titles == ["cats", "own"] }
+    #expect(emoji.lists.listedAt == 200)
+    #expect(await sync.queries.map(\.spec.asksEveryOwnRelay) == [false, false, true, true])
   }
 
   /// Nobody's silence takes a set away or says that one is gone. Once relays answered that they have it not, the sheet

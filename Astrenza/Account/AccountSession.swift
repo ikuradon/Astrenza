@@ -4,7 +4,6 @@ import HomeTimeline
 import MediaServerCore
 import NostrKit
 import Observation
-import Pictures
 import RelayCore
 import RelayPool
 import ResolverCore
@@ -63,8 +62,6 @@ final class AccountSession {
   @ObservationIgnored private var told: ResolveNetwork?
   /// The keys that sign people's zap receipts, by their address: asked once per launch (`AccountSession+Zaps`).
   @ObservationIgnored var receiptKeys: [LightningAddress: PublicKey] = [:]
-  /// The question for the account's own lists that runs.
-  @ObservationIgnored private var ownListsQuery: Task<Void, Never>?
   /// Counts restarts: a restart that resumes after a newer one began, or after `stop()`, does nothing more.
   @ObservationIgnored private var restarts = 0
 
@@ -184,29 +181,10 @@ final class AccountSession {
     return mutes.recompile()
   }
 
-  /// Nothing else asks for the mute list (NIP-51, kind 10000), the relays the account searches on (kind 10007), the relays
-  /// for messages (kind 10050), the picture servers (kind 10063), its emoji (kind 10030) and its pinned posts (kind 10001).
-  /// The store keeps the newest of each, whatever a relay sends.
-  private func askForOwnLists(isPull: Bool = false) {
-    let sync = sync
-    let kinds = [
-      MuteItem.listKind, RelayLists.searchListKind, RelayLists.messageRelayKind, PictureServer.listKind,
-      EmojiLists.listKind, PinList.kind,
-    ]
-    let spec = QuerySpec(authors: [account], kinds: kinds, pages: 1, recordsCoverage: false)
-    ownListsQuery?.cancel()
-    ownListsQuery = Task { [weak self] in
-      for await case .ended in await sync.query(spec, readsLocal: false) { break }
-      guard let self, !Task.isCancelled, isCurrent(sync) else { return }
-      await mutes.readList(isPull: isPull)
-    }
-  }
-
   func stop() async {
     guard !stopped else { return }
     stopped = true
     mediaServer.close()
-    ownListsQuery?.cancel()
     for task in tasks { task.cancel() }
     tasks = []
     // Before the account can be removed or opened again.
@@ -295,7 +273,7 @@ final class AccountSession {
   }
 
   /// The session still runs this sync (no restart replaced it and the session did not stop).
-  private func isCurrent(_ candidate: any AccountSync) -> Bool {
+  func isCurrent(_ candidate: any AccountSync) -> Bool {
     candidate === sync && !stopped
   }
 

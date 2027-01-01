@@ -381,6 +381,13 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   3 relays per author or recipient (2 in mobile data mode), and 8 of the own read relays (3) for a query that names
   nobody, a hashtag's or the mentions': what one of them alone holds would else never show. Pages hold 50 events (20 in
   mobile data mode), and a query in mobile data mode says so when it ends.
+- **The account's own lists (`QuerySpec.ownLists`, `OwnLists.swift`).** Every relay of the account's kind 10002 is
+  asked, those to write to and those to read from, 20 at most, in both modes and never an index relay. In mobile data
+  mode the open ones are asked; own read relays of the home plan count as open, since Home connects to them and right
+  after a start nothing is open yet; and never fewer than for any other question about a person. Such a question reaches
+  a year ahead of this device's clock. The machine remembers when a relay answered it (`ownListAnswers`) and leaves that
+  relay out for 15 s when the identical question comes again; one that said nothing is asked again, and a question that
+  still runs is shared, not cut off. It records no coverage, so none is loaded for it.
 - **What is paged.** On each relay a query pages from the top of the newest stretch of its window (its floor up to its
   `until`, never past now) that the relay's coverage lacks, down to its floor, newest first, with the relay's current
   limits, at most `pages` pages and for at most 10 s (`queryTimeLimit`). Paging only the newest hole would let a query
@@ -600,6 +607,8 @@ not. So the rule sits where every read has to pass, and nobody who wants to read
   to writing: the change goes to the index relays with a newer date, and would replace a version there that this device
   never saw. When the relays of the stored kind 10002 are gone, the bootstrap relays are the only way to a new one. So
   the rule cannot say that a launch leaves these relays alone; discovery does.
+- **The account's own lists at other times** need no exception of their own: the rule lets them pass on the write
+  relays, and the question for them (`QuerySpec.ownLists`) goes to those in this mode too.
 - **Two gates** ask it. `Sync.ensureSession`, the only way to a socket, takes what the session is for: posts unless
   something else is said, a request with its filters, or writing. `RelayPool.submit` asks once more for every request
   (`RelayPoolEnvironment.mayRead`), because a session opened for writing or for a search is open for everybody.
@@ -607,7 +616,8 @@ not. So the rule sits where every read has to pass, and nobody who wants to read
   ask and not as one whose relays failed.
 - The rule reads the stored lists, and takes the read relays in use as well while Home moves to those of a newer list.
 - **Discovery** in this mode asks the own read relays for the account's lists, or the bootstrap relays for its kind 10002
-  when there is none, then the relays that one names. It looks for no relay list of anybody else.
+  when there is none, then the relays that one names; in the background the own write relays as well. It looks for no
+  relay list of anybody else.
 - **Gaps.** Coverage by the union of the relays would call a time covered that one empty relay was asked for, while
   another own relay still has posts of it. So each own relay is judged by what it gave itself (`OwnRelayGaps`). A relay
   without any coverage of an author says nothing about them, and one that is not open counts up to where it was read. A
@@ -638,7 +648,11 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   relays it names, to the index relays and to the write relays of the stored list, where others would go on reading the
   old one. Each of those stays the account's own for AUTH until it took or refused the new list. The index relays come on
   top of the limit of 20. Each record is replaced as a whole, so the app asks for the newest one first (`Sync.newest`)
-  and writes nothing without an answer. An answer the store could not write is none.
+  and writes nothing without an answer. An answer the store could not write is none. The first five write relays and the
+  index relays decide whether there is an answer. Beside them all other relays of the account are asked, on mobile data
+  too, for 4 s (`QuerySpec.timeLimit`) in place of 10: a newer version that one of them alone has is found, and changed.
+  They do not decide, because a read relay that has been gone for a year would else forbid every follow. The same holds
+  for the account's lists of people, without the index relays.
 - **After a new relay list** a discovery in the background moves Home and Mentions to it, and every event no relay took
   yet gets the new write relays beside those it has: at once, and again when a run restores the outbox, since the one
   that took the list may have ended first. The stored profile and follow list get entries of their own for the write
@@ -2812,6 +2826,11 @@ for an account without a usable stored result.
   card) and discovery starts in the background once the home sync runs and Home opened. Without one, launch is as before:
   discovery first behind the loading card, then the home sync. A settings restart launches the new sync the same way, and
   Home stays up: the shown timeline stays until the new sync's one replaces it (below).
+- **The background one asks more relays.** Beside the bootstrap relays, every relay the account writes to or reads from
+  is asked for its kinds 0, 3 and 10002 (`DiscoveryMachine`'s `accountRelays`, picked as for the other own lists; "Query
+  layer"): a follow list another app left on one of them alone would never reach Home. Only what is newer than the known
+  version is asked for. A discovery somebody waits for does not ask them, since one that is silent would hold the first
+  Home up.
 - **Home opens first.** Reading the lists of every follow and planning took the store and the sync's actor for a second
   and more, and Home's first page waited for both. So the home sync starts with `startHome(discoversLater:)`, discovery
   waits for `homeOpened()`, and the app runs Mentions, the messages, the search, the account's profile and its own
