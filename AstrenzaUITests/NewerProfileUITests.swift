@@ -20,7 +20,7 @@ final class NewerProfileUITests: XCTestCase {
     let place = tabs.frame
     attach(app, "newer-profile-before")
     XCTAssertTrue(app.staticTexts["Example New Name"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts["56 following"].exists)
+    XCTAssertTrue(app.buttons["56 following"].exists)
     XCTAssertEqual(tabs.frame, place, "the header changed its height")
     sleep(1)
     attach(app, "newer-profile-after")

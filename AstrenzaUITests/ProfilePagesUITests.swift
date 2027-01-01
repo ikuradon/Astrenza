@@ -158,11 +158,11 @@ final class ProfilePagesUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Posts by Mara of the Garden"].exists)
     app.typeText("\n")
     XCTAssertTrue(app.descendants(matching: .any)["search.answered"].waitForExistence(timeout: 5))
-    sleep(1)
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard stays after the search key")
     attach(app, "people-search-person-relays")
     for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
 
-    search("home.timeline", "timelines.search", for: "fixture", in: app, as: "people-search-home")
+    search("home.timeline", "timelines.search", for: "tulips", in: app, as: "people-search-home")
     XCTAssertTrue(app.navigationBars["Posts in Home"].exists)
     XCTAssertTrue(app.descendants(matching: .any)["search.destination"].label.contains("relay.example.com"))
   }

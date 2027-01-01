@@ -61,7 +61,8 @@ struct CollectedPostsModelTests {
     ])
     let run = Task { await model.run() }
     defer { run.cancel() }
-    await eventually { model.end == .more }
+    // "More" may also show for a moment before the rows that came are listed.
+    await eventually { model.end == .more && model.source.posts.count == 2 }
     #expect(model.source.posts == [notes[3].id, notes[2].id])
     model.loadOlder()
     await eventually { model.end == .exhausted }
