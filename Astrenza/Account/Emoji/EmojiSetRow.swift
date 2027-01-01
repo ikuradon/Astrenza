@@ -1,6 +1,7 @@
 import HomeTimeline
 import NostrKit
 import RelayCore
+import Resolvers
 import SwiftUI
 
 /// A set as the page with all of them shows it: its name, who made it, its first emoji, and what is to be said of it.

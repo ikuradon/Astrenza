@@ -47,7 +47,7 @@ struct TimelineListChoice: View {
     return .list(pointer.coordinate, hints: hints(of: pointer))
   }
 
-  static func hints(of pointer: AddressPointer) -> [RelayURL] {
+  nonisolated static func hints(of pointer: AddressPointer) -> [RelayURL] {
     var hints: [RelayURL] = []
     for relay in pointer.relays.compactMap(RelayURL.init(normalizing:)).compactMap(PostFilter.usable)
     where hints.count < hintLimit && !hints.contains(relay) {
@@ -57,5 +57,5 @@ struct TimelineListChoice: View {
   }
 
   /// Anybody can write any number of them into an address.
-  private static let hintLimit = 3
+  private nonisolated static let hintLimit = 3
 }
