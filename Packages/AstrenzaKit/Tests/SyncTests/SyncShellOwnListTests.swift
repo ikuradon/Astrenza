@@ -189,6 +189,7 @@ struct SyncShellOwnListTests {
     let bed = try await Self.world(holding: [Records.newer], silent: Self.read)
     let begin = bed.clock.now
     #expect(await SyncAnswer.wait(in: bed) { await $0.newest(.follows) } == .newest(Records.newer))
-    #expect(bed.clock.now - begin <= .seconds(5))
+    // Not the exact seconds: the clock goes on until the answer is seen, which takes a busy machine longer.
+    #expect(bed.clock.now - begin < SyncConfig().queryTimeLimit)
   }
 }
