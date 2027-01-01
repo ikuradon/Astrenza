@@ -80,7 +80,7 @@ struct AccountMutesTests {
     backend.timelineStore = store
     let (session, sync) = try await session()
     let list = try muteList(at: 50, tags: [["p", Self.alice.publicKey.hex]])
-    await sync.setMuteListAnswer(telling: .stored([list])) { store.add([list]) }
+    await sync.setMuteListAnswer(telling: [.stored([list])]) { store.add([list]) }
     await sync.finishDiscovery(account: Self.me.publicKey)
     await session.startHome()
     await eventually { session.mutes.isMuted(Self.alice.publicKey) }

@@ -6,9 +6,10 @@ import StoreCore
 import SyncCore
 import TimelineSources
 
-/// The account's own custom emoji (NIP-51): its emoji list, which comes with its other lists, and the sets that names.
-/// Those are asked from the relays of whoever made them when a sheet to choose an emoji opens, its own from all of its
-/// relays, and what is missing then from its read relays, where whoever subscribed to a set in another app saw it.
+/// The account's own custom emoji (NIP-51): its emoji list, which comes with its other lists and is asked for again when
+/// a sheet to choose an emoji opens, and the sets that names. Those are asked from the relays of whoever made them when
+/// the sheet opens, its own from all of its relays, and what is missing then from its read relays, where whoever
+/// subscribed to a set in another app saw it.
 @MainActor @Observable
 final class AccountEmoji {
   private(set) var lists = EmojiLists(list: nil, sets: [])
@@ -26,8 +27,11 @@ final class AccountEmoji {
   @ObservationIgnored private var asked: [EventCoordinate: Date] = [:]
   /// Those that were looked for on mobile data, where fewer relays are asked.
   @ObservationIgnored private var askedOfFew: Set<EventCoordinate> = []
-  @ObservationIgnored private var look: Task<Void, Never>?
+  /// Those that are being asked for.
+  @ObservationIgnored private var asking: Set<EventCoordinate> = []
   @ObservationIgnored private var hasLooked = false
+  /// The store is read for each list that comes, at the same time as for others: an older answer shows over no newer one.
+  @ObservationIgnored private var reads = (begun: 0, shown: 0)
 
   init(writer: AccountWriter) { self.writer = writer }
 
@@ -35,13 +39,20 @@ final class AccountEmoji {
   /// relay takes longer than choosing an emoji, and who is asked after it would never be.
   func open(at now: Date = .now) async {
     hasLooked = true
-    if look == nil {
-      look = Task {
-        await lookForSets(at: now)
-        look = nil
+    let look = Task {
+      await withDiscardingTaskGroup { group in
+        group.addTask { await self.lookForSets(at: now) }
+        guard let writer, let sync = writer.sync else { return }
+        // Another app may have changed it since this one started. Nothing waits for a silent relay, nor for the sets of
+        // the list before.
+        let question = QuerySpec.ownLists([EmojiLists.listKind], of: writer.account)
+        for await update in await sync.query(question, readsLocal: false) {
+          if case .ended = update { break }
+          if case .stored = update { group.addTask { await self.lookForSets(at: now) } }
+        }
       }
     }
-    await look?.value
+    await look.value
   }
 
   /// Asks nobody.
@@ -50,10 +61,7 @@ final class AccountEmoji {
   /// A relay sent a newer list. A sheet that is open shows it, with the sets it names now; nobody else needs it yet.
   func listChanged() {
     guard hasLooked else { return }
-    Task {
-      await look?.value
-      await open()
-    }
+    Task { await lookForSets(at: .now) }
   }
 
   // MARK: The relays
@@ -61,9 +69,12 @@ final class AccountEmoji {
   private func lookForSets(at now: Date) async {
     let isMobileData = ResolverDisplay.shared.mobileData
     let wanted = await read().named.filter { set in
+      if asking.contains(set) { return false }
       if !isMobileData, askedOfFew.contains(set) { return true }
       return asked[set].map { now.timeIntervalSince($0) >= Self.rest } ?? true
     }
+    asking.formUnion(wanted)
+    defer { asking.subtract(wanted) }
     for start in stride(from: 0, to: wanted.count, by: Self.setsAtOnce) {
       let sets = Array(wanted[start..<min(start + Self.setsAtOnce, wanted.count)])
       for set in await answered(sets) {
@@ -144,6 +155,8 @@ final class AccountEmoji {
   @discardableResult private func read() async -> Sets {
     guard let writer else { return Sets() }
     let account = writer.account
+    reads.begun += 1
+    let number = reads.begun
     let read = await writer.read { store in
       let list = try store.events(matching: Filter(authors: [account], kinds: [EmojiLists.listKind], limit: 1)).first
       let named = EmojiLists.sets(in: list)
@@ -159,6 +172,8 @@ final class AccountEmoji {
       return (lists, Sets(named: named, missing: try Self.missing(of: named, among: sets, in: store)))
     }
     guard let (found, sets) = read else { return Sets() }
+    guard number > reads.shown else { return sets }
+    reads.shown = number
     if found != lists { lists = found }
     let count = sets.missing.count { asked[$0] != nil }
     if count != notFound { notFound = count }

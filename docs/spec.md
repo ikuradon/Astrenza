@@ -550,15 +550,16 @@ there, flags and skin tones too. A Japanese name is found before it is converted
 part of it; emoji of just that name come first. Of the custom ones, those of just that name come first too, then those
 whose name begins with it. The app does not change the emoji list.
 
-The sets are asked for when the sheet opens, from the relays of whoever made them; those the account made from all of
-its relays, as its lists ("Relays and data"). Those that are missing then are asked for from the account's own read
-relays as well, eight at most and three on mobile data: another app that subscribed to a set found it there. With "My
-relays only" these are the only ones asked for the sets of others. The question goes on when the sheet closes. A newer
-list that arrives while the sheet is open shows there, and the sets it names are asked for. A set is asked for again
-after 24 hours, whether it was found or not, so that what its maker added comes: also after a new start of the app, and
-on Wi-Fi when it was looked for on mobile data. One that nobody answered about is asked for when the sheet opens again.
-Meanwhile what was there before shows: a relay that does not answer takes no set away. A set its maker deleted is left
-out, and does not count as not found.
+Each time the sheet opens the account's relays are asked whether the list is a newer one ("Relays and data"), since
+another app may have changed it a moment ago. A newer list shows as soon as it is there, and the sets it names are asked
+for at once. The sets are asked for when the sheet opens too, from the relays of whoever made them; those the account
+made from all of its relays, as its lists. Those that are missing then are asked for from the account's own read relays
+as well, eight at most and three on mobile data: another app that subscribed to a set found it there. With "My relays
+only" these are the only ones asked for the sets of others. The questions go on when the sheet closes. A set is asked
+for again after 24 hours, whether it was found or not, so that what its maker added comes: also after a new start of the
+app, and on Wi-Fi when it was looked for on mobile data. One that nobody answered about is asked for when the sheet
+opens again. Meanwhile what was there before shows: a relay that does not answer takes no set away. A set its maker
+deleted is left out, and does not count as not found.
 
 Up to 200 sets are read, 1,000 emoji in each and 10,000 together, in the order of the list. A picture that is in several
 sets shows in each of them and counts in each. Other apps can show more or less: this one leaves out deleted sets,
@@ -1070,8 +1071,8 @@ The first thing after the first release. An account opened with an npub stays re
   another.
 - A `:name:` that is typed and not picked is a custom emoji when it is one of the account's own. When two picked ones have
   the same name, the second gets a number: a post has one picture for each name.
-- The sets the account's list of emoji names are asked for once a day while the app runs, when the sheet opens or the
-  first ":name" is written ("Post detail" says where). The relays learn nothing of the word.
+- The sets the account's list of emoji names are asked for once a day while the app runs, and the list itself each time,
+  when the sheet opens or the first ":name" is written ("Post detail" says where). The relays learn nothing of the word.
 - People come from the profiles on this device, by name and by NIP-05 address, twenty at most. The account's last 500
   posts say whom it wrote to and which hashtags it used. Their pictures load as in every other list of people.
 - The warning and its reason are kept with the draft. A warning without a reason is not kept when there is neither text

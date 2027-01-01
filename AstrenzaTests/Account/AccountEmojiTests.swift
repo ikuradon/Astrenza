@@ -73,6 +73,12 @@ struct AccountEmojiTests {
       tags: [["d", name], ["emoji", name, "https://example.com/\(name).png"]], content: "")
   }
 
+  private static func list(naming sets: [String], at time: Int64 = 100) -> Event {
+    me.sign(
+      createdAt: time, kind: EmojiLists.listKind, tags: sets.map { ["a", "\(EmojiLists.address(of: set($0)))"] },
+      content: "")
+  }
+
   /// An account whose list names these sets, some of which are here.
   private struct Bed {
     let writer: AccountWriter
@@ -80,10 +86,7 @@ struct AccountEmojiTests {
     let store: RecordingStore
 
     @MainActor init(naming sets: [String], holding held: [Event]) async {
-      let list = me.sign(
-        createdAt: 100, kind: EmojiLists.listKind,
-        tags: sets.map { ["a", "\(EmojiLists.address(of: set($0)))"] }, content: "")
-      store = RecordingStore([list] + held)
+      store = RecordingStore([list(naming: sets)] + held)
       let backend = FakeBackend()
       backend.timelineStore = store
       writer = AccountWriter(
@@ -136,6 +139,29 @@ struct AccountEmojiTests {
     await eventually { bed.titles == ["cats", "own"] }
     #expect(emoji.lists.listedAt == 200)
     #expect(await sync.queries.map(\.spec.asksEveryOwnRelay) == [false, false, true, true])
+  }
+
+  /// Another app changed the list while this one was running: the sheet asks for it too. What comes shows, and the sets
+  /// it names are asked for, while a relay says nothing yet about those of the old one.
+  @Test func theSheetAsksForTheListItself() async throws {
+    let bed = await Bed(naming: ["cats"], holding: ["cats", "dogs", "birds"].map { Self.set($0) })
+    let (sync, emoji) = (bed.sync, bed.writer.emoji)
+    await sync.setNewerEmojiList(Self.list(naming: ["cats", "dogs"], at: 200))
+    await emoji.open()
+    try #require(bed.titles == ["cats", "dogs"] && emoji.lists.listedAt == 200)
+    #expect(await Set(sync.queries.flatMap { $0.spec.tags["d"] ?? [] }) == ["cats", "dogs"])
+
+    let later = Date.now + 25 * 3600
+    await sync.setHoldQueries(true)
+    let sheet = Task { await emoji.open(at: later) }
+    await eventually { await sync.heldQueryCount == 2 }
+    await sync.setNewerEmojiList(Self.list(naming: ["birds"], at: 300))
+    let again = Task { await emoji.open(at: later) }
+    await eventually { await sync.heldQueryCount == 4 }
+    #expect(bed.titles == ["birds"] && emoji.lists.listedAt == 300)
+    await sync.finishQueries()
+    for opened in [sheet, again] { await opened.value }
+    #expect(await sync.queries.suffix(4).compactMap { $0.spec.tags["d"] } == [["cats", "dogs"], ["birds"]])
   }
 
   /// Nobody's silence takes a set away or says that one is gone. Once relays answered that they have it not, the sheet

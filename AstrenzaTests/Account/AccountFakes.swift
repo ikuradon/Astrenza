@@ -201,10 +201,11 @@ actor FakeSync: AccountSync {
 
   /// The questions for the account's own lists, apart from the other queries, and what stores the answer and tells it.
   var muteListQueries: [QuerySpec] = []
-  var muteListAnswer: (@Sendable () -> QueryUpdate)?
+  var muteListAnswer: (@Sendable () -> [QueryUpdate])?
+  var newerEmojiList: Event?
 
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
-    if spec.kinds.contains(MuteItem.listKind) { return answerMuteList(spec) }
+    if spec.asksEveryOwnRelay, let answer = ownListAnswer(spec) { return answer }
     queries.append((spec, readsLocal))
     let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
     Task { await self.answer(spec, continuation) }
