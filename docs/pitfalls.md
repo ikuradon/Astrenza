@@ -249,9 +249,11 @@ The testing rule, verbatim:
   runs.
   With the Kana keyboard a typed return that ends a field leaves the keyboard standing without a field, over the tabs;
   a tap on the keyboard's own key does not. Which keyboard a simulator shows is left over from earlier runs.
-- **A UI test that waits a minute at every step after the composer opened** ("App animations complete notification not
-  received"): about one opening in fifty over the keyboard leaves iOS 27.3 counting an animation as not ended, until the
-  app is started anew. Nothing runs in the app then, and the test passes. The full sheet from before did not do it.
+- **A UI test that waits a minute at every step** ("App animations complete notification not received"): XCTest counts
+  UIKit's animations as they begin and end. Where the keyboard comes back under a sheet, iOS 27.3 now and then (about one
+  opening of the composer in thirty) says that one begins which runs already or is over, and one too many is counted
+  until the app is started anew. Nothing runs in the app then. On the fixture account the app puts the count right
+  (`FixtureAnimations`): a test that still waits there has met an animation without an end, so look for that one.
 - **A paste handed to a text view in a unit test says nothing of a phone**: `paste(itemProviders:)` worked for a picture
   while no person could paste one, as the text view did not offer it (decision 0014). Ask `canPerformAction` too, and
   paste once in a UI test: its runner is another app, whose copied things iOS guards as it does any other's. Unit tests
