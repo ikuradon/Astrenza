@@ -1251,9 +1251,10 @@ The first thing after the first release. An account opened with an npub stays re
 - A `:name:` that is typed and not picked is a custom emoji when it is one of the account's own. When two picked ones have
   the same name, the second gets a number: a post has one picture for each name.
 - Somebody's picture stands in the text as `:@name:`, by the name they chose, and goes out as `:npub1…:` with the picture
-  that person has by then. It tells nobody. Delete below the emoji takes it away as a whole. A typed `:npub1…:` gets the
-  picture this device knows; of somebody it does not know it stays as typed. Whoever has no picture is not offered: a
-  planet has no address. People come from the sheet and not after ":", where no Japanese name can be written.
+  that person has by then. It tells nobody: right behind the word "nostr" it goes out with a space before it, as the two
+  would be that person's address. Delete below the emoji takes it away as a whole. A typed `:npub1…:` gets the picture
+  this device knows; of somebody it does not know it stays as typed. Whoever has no picture is not offered: a planet has
+  no address. People come from the sheet and not after ":", where no Japanese name can be written.
 - The sets the account's list of emoji names are asked for once a day while the app runs, and the list itself each time,
   when the sheet or the emoji in the keyboard's place open or the first ":name" is written ("Post detail" says where).
   The relays learn nothing of the word.

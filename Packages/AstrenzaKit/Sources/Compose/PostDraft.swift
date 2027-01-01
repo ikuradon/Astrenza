@@ -129,6 +129,8 @@ public struct PostDraft: Hashable, Identifiable, Sendable {
       written += text[index..<place.range.lowerBound]
       index = place.range.upperBound
       if place.isPicture, let picture = emoji.first(where: { $0.person == place.key }) {
+        // The colon would make that word the start of their address, which tells them.
+        if written.suffix(5).lowercased() == "nostr" { written += " " }
         written += ":\(picture.shortcode):"
         continue
       }

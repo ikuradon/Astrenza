@@ -123,6 +123,17 @@ struct PostDraftPeopleTests {
     #expect(draft.written() == ":\(npub):\(try address(hanako)):" && draft.mentioned == [hanako])
   }
 
+  /// Right behind the word "nostr" its colon would make an address of it, and the person would be told.
+  @Test(arguments: ["I love nostr", "I love Nostr", "今日もNOSTR"])
+  func aPictureAfterTheWordNostrTellsNobody(_ word: String) throws {
+    let picture = try #require(CustomEmoji(pictureOf: hanako, at: "https://media.example.com/hanako.png"))
+    var draft = PostDraft()
+    draft.text = word + draft.picture(picture, of: hanako, named: "花子", shortKey: "npub1") + "!"
+    #expect(draft.written() == "\(word) :\(picture.shortcode):!")
+    let note = try EventDraft.note(draft.written(), emoji: draft.emoji, createdAt: 1)
+    #expect(note.tags == [["emoji", picture.shortcode, picture.imageURL]])
+  }
+
   @Test func theLengthSaysWhatIsLeftOnlyNearTheEnd() {
     #expect(PostDraft("絵文字👨‍👩‍👧").length(withAddresses: 0) == .written(4))
     #expect(PostDraft(String(repeating: "a", count: 16_000)).length(withAddresses: 0) == .left(384))
