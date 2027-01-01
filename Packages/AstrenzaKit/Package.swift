@@ -263,11 +263,15 @@ var targets: [Target] = [
   products += [
     // HTTPS loads from public hosts only, every redirect refused, capped, no cookies or shared cache (decision 0002,
     // "Loads from untrusted URLs").
-    .library(name: "HTTPFetch", targets: ["HTTPFetch"])
+    .library(name: "HTTPFetch", targets: ["HTTPFetch"]),
+    // How the app looks (docs/design-system.md): SwiftUI, and no other module of ours.
+    .library(name: "AstrenzaDesign", targets: ["AstrenzaDesign"]),
   ]
   targets += [
     .target(name: "HTTPFetch", dependencies: ["RelayCore", "SyncCore"]),
     .testTarget(name: "HTTPFetchTests", dependencies: ["HTTPFetch", "RelayCore", "SyncCore"]),
+    .target(name: "AstrenzaDesign"),
+    .testTarget(name: "AstrenzaDesignTests", dependencies: ["AstrenzaDesign"]),
   ]
 
   // What an account has of its own, all Apple-only (R2). The Keychain code compiles for iOS only: package tests run on a
