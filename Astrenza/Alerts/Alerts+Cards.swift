@@ -40,7 +40,10 @@ extension Alerts {
   func readMessages(of account: PublicKey) { takeAway { $0.target.account == account && $0.target.tab == .messages } }
 
   /// The account left this device.
-  func removed(_ account: PublicKey) { takeAway { $0.target.account == account } }
+  func removed(_ account: PublicKey) {
+    takeAway { $0.target.account == account }
+    Task { await push.removed(account) }
+  }
 
   private func takeAway(where isOver: @escaping (ShownAlert) -> Bool) {
     Task {

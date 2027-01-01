@@ -28,7 +28,7 @@ struct PushServerDocumentTests {
     let origin = try #require(PushOrigin("push.example.com"))
     for text in ["<html>", "[]", "{}"] {
       #expect(throws: PushServerDocument.Unreadable.notAPushServer) {
-        try PushServerDocument(Data(text.utf8), from: origin)
+        try PushServerDocument(PushAnswer(status: 200, body: Data(text.utf8)), from: origin)
       }
     }
     for api in ["http://push.example.com/v1", "https://192.168.0.1/v1", "https://push.example.com/v1?a=b"] {

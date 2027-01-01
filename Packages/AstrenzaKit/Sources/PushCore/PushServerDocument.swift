@@ -51,15 +51,15 @@ public struct PushServerDocument: Hashable, Sendable {
   let senders: Set<String>
   let features: Set<String>
 
-  /// More is no document.
-  public static let maximumSize = 262_144
-
   public static func address(of origin: PushOrigin) -> PushRequest? {
     origin.url("/.well-known/nostr-push.json").map { PushRequest(.get, $0) }
   }
 
-  public init(_ data: Data, from origin: PushOrigin) throws(Unreadable) {
-    guard let json = PushJSON(data), let version = json["version"]?.text else { throw .notAPushServer }
+  /// From the answer to `address(of:)`.
+  public init(_ answer: PushAnswer, from origin: PushOrigin) throws(Unreadable) {
+    guard answer.status == 200, let json = answer.json, let version = json["version"]?.text else {
+      throw .notAPushServer
+    }
     guard version == "1" else { throw .otherVersion }
     guard let api = json["api"]?.text.flatMap(Self.base),
       let key = json["vapid_public_key"]?.text.flatMap(PushPoint.init)

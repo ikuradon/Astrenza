@@ -27,6 +27,8 @@ extension Alerts {
   /// it stays off.
   func choose(_ chosen: AlertWay) async {
     guard chosen != way else { return }
+    // No server sends anything once another way is chosen.
+    if way == .push { Task { await push.turnOffAll() } }
     (way, wasRefused) = (chosen, false)
     if chosen == .off {
       keepWay()

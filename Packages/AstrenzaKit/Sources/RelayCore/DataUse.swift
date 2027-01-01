@@ -9,6 +9,8 @@ public enum DataUseSource: Hashable, Sendable {
   case videos
   /// The user's preview server, whatever it brings.
   case previewServer
+  /// The user's push servers and the bridge to Apple, until a push is on its way: what Apple brings nobody counts.
+  case pushServers
   /// What the servers behind NIP-05 and lightning addresses say.
   case addresses
 }

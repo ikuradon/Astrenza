@@ -2,13 +2,39 @@ import UIKit
 import UserNotifications
 
 /// There for the notifications alone: iOS tells of a tap on one only a delegate that stands before the launch has ended,
-/// and SwiftUI has no place for it (decision 0017).
+/// and hands a device token and a silent push to nobody else. SwiftUI has no place for either (decision 0017).
 final class AppDelegate: NSObject, UIApplicationDelegate {
   func application(
     _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
     UNUserNotificationCenter.current().delegate = self
     return true
+  }
+
+  // The token is asked for when somebody registers at a push server, and at no other time.
+
+  func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+    AppParts.alerts.push.deviceCame(token)
+  }
+
+  func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
+    AppParts.alerts.push.deviceCame(nil)
+  }
+
+  /// The one push nobody sees: the bridge's code, with which this phone shows that it is the one the token names.
+  func application(
+    _ application: UIApplication, didReceiveRemoteNotification info: [AnyHashable: Any],
+    fetchCompletionHandler done: @escaping (UIBackgroundFetchResult) -> Void
+  ) {
+    let code = info["np_challenge"] as? String
+    guard let code, code.utf8.count <= 200 else { return done(.noData) }
+    let push = AppParts.alerts.push
+    push.codeCame(code)
+    // While the app is away, iOS lets it go on only until it says that it is done.
+    Task {
+      await push.phoneIsFree()
+      done(.newData)
+    }
   }
 }
 

@@ -42,6 +42,7 @@ final class LiveAccountBackend: AccountBackend {
   let signerEnvironment: SignerEnvironment
   let zaps: ZapParts
   let mediaServers: MediaServerParts
+  let push: PushParts
   let draftKeepers = DraftKeepers()
 
   /// `environment`: the sockets and the clocks of the syncs.
@@ -53,6 +54,7 @@ final class LiveAccountBackend: AccountBackend {
     wallets: any WalletConnectionStore = KeychainWalletConnectionStore(),
     vaults: any VaultStore = KeychainVaultStore(),
     mediaServers: MediaServerParts = .live,
+    push: PushParts = .live,
     environment: @escaping (GRDBStore) -> SyncEnvironment = {
       .live(store: $0, meter: .app, ledger: .app, pages: .app)
     },
@@ -69,17 +71,10 @@ final class LiveAccountBackend: AccountBackend {
     signerEnvironment = .live(lifecycle: lifecycle, meter: .app, ledger: .app, pages: .app)
     zaps = .live(connections: wallets, environment: signerEnvironment)
     self.mediaServers = mediaServers
+    self.push = push
     self.environment = environment
     self.paths = paths
     removeUnconfirmedStores()
-  }
-
-  nonisolated static var defaultDirectory: URL {
-    URL.applicationSupportDirectory.appending(path: "Accounts", directoryHint: .isDirectory)
-  }
-
-  nonisolated static var defaultCaches: URL {
-    URL.cachesDirectory.appending(path: "Links", directoryHint: .isDirectory)
   }
 
   /// The resolvers of a home timeline on `sync`: kind 0 and by-id note lookups through it, NIP-05 badges through this
@@ -339,5 +334,16 @@ final class LiveAccountBackend: AccountBackend {
       }
     }
     LaunchDiary.forgetOthers(than: Array(listed), in: defaults)
+    push.records.forgetOthers(than: accounts)
+  }
+}
+
+extension LiveAccountBackend {
+  nonisolated static var defaultDirectory: URL {
+    URL.applicationSupportDirectory.appending(path: "Accounts", directoryHint: .isDirectory)
+  }
+
+  nonisolated static var defaultCaches: URL {
+    URL.cachesDirectory.appending(path: "Links", directoryHint: .isDirectory)
   }
 }

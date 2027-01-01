@@ -146,6 +146,7 @@ extension DataUsePart {
     case .pictures: "Pictures and link pages"
     case .videos: "Videos"
     case .previewServer: "Preview server"
+    case .pushServers: "Push servers"
     case .addresses: "NIP-05 and lightning addresses"
     }
   }
@@ -156,6 +157,7 @@ extension DataUsePart {
     case .pictures: PartColor.green
     case .videos: PartColor.orange
     case .previewServer: PartColor.pink
+    case .pushServers: PartColor.blue
     case .addresses: PartColor.gray
     }
   }

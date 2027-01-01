@@ -69,6 +69,7 @@ enum PartColor {
   static let orange = color(light: 0xE8590C, dark: 0xD9480F)
   static let green = color(light: 0x12A86B, dark: 0x43B966)
   static let pink = color(light: 0xC2379B, dark: 0xC344AE)
+  static let blue = color(light: 0x1971C2, dark: 0x4DABF7)
   static let gray = color(light: 0x636366, dark: 0xAEAEB2)
 
   private static func color(light: UInt32, dark: UInt32) -> Color {

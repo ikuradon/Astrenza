@@ -24,6 +24,8 @@ final class Alerts {
   var choices: [PublicKey: AlertChoices] = [:]
   @ObservationIgnored let center: any AlertCenter
   @ObservationIgnored let schedule: AlertSchedule
+  /// The second way.
+  @ObservationIgnored let push: PushServers
   @ObservationIgnored let isInFront: () -> Bool
   @ObservationIgnored let now: () -> Int64
   @ObservationIgnored private var check: AlertCheck?
@@ -44,7 +46,14 @@ final class Alerts {
     self.schedule = schedule
     self.isInFront = isInFront
     self.now = now
-    way = storedWay ?? .off
+    push = PushServers(backend: backend, center: center, now: now)
+    // The choice may be from a build that could receive push.
+    way = storedWay.map { $0 == .push && push.build == nil ? .wake : $0 } ?? .off
+    push.choices = { [weak self] in self?.choices[$0] }
+    push.sign = { [weak self] account, draft throws(WriteProblem) in
+      guard let app = self?.app else { throw .notReady }
+      return try await app.sign(draft, for: account)
+    }
   }
 
   /// Nil: never chosen, or not to be read before the iPhone was unlocked for the first time.
@@ -56,7 +65,7 @@ final class Alerts {
 
   /// The app went to the background: from now on iOS may wake it.
   func appLeft() async {
-    guard way == .wake else { return }
+    guard way.looks else { return }
     let time = now()
     for account in backend.accounts where books.book(of: account, at: time)?.choices.people.isEmpty == false {
       books.change(account, at: time) { $0.left(at: time) }
@@ -92,7 +101,7 @@ final class Alerts {
   func look(limits: AlertCheck.Limits = .init()) async {
     // iOS may have started the app before anything could be read (`LiveAccountBackend.canReadStores`).
     way = storedWay ?? .off
-    guard way == .wake, !isInFront(), looking == nil else { return }
+    guard way.looks, !isInFront(), looking == nil else { return }
     let check = AlertCheck(backend: backend, app: { [weak self] in self?.app }, limits: limits, now: now)
     let looking = Task {
       // It could show nothing.

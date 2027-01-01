@@ -7,6 +7,11 @@ enum AlertWay: String, CaseIterable {
   case off
   /// iOS wakes the app now and then, and it asks the relays itself.
   case wake
+  /// A push server has Apple deliver them (`PushServers`), and iOS wakes the app all the same, for what none watches.
+  case push
+
+  /// The app looks for news by itself.
+  var looks: Bool { self != .off }
 }
 
 /// What each account keeps of its notifications (`AlertBook`), with its other settings in its own store: it goes with the

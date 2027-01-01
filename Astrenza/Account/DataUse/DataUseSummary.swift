@@ -8,6 +8,7 @@ enum DataUsePart: Hashable, CaseIterable {
   case pictures
   case videos
   case previewServer
+  case pushServers
   case addresses
 
   init(_ source: DataUseSource) {
@@ -17,6 +18,7 @@ enum DataUsePart: Hashable, CaseIterable {
       case .pictures: .pictures
       case .videos: .videos
       case .previewServer: .previewServer
+      case .pushServers: .pushServers
       case .addresses: .addresses
       }
   }

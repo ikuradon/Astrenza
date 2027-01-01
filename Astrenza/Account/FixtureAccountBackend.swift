@@ -48,6 +48,8 @@ import TimelineSources
   /// in `account-quotes` quotes at every place of a text.
   /// `FixtureMediaMode` lists the ones with a preview server, or with sites that answer; in the others there is none to
   /// reach.
+  /// In `account-writer-push` a push server is beside a relay it reads, and another is suggested (`FixturePushServer`).
+  /// The other one that signs is there too.
   /// In `account-videos` they have videos (`FixtureVideos`).
   /// In `account-viewer` they are for the full-screen viewer (`FixtureTimeline.viewed`), in `account-banners` by somebody
   /// with a banner (`FixtureTimeline.bannered`), in `account-newer-profiles` by people whose newest profile only a slow
@@ -88,6 +90,7 @@ import TimelineSources
     private var media: FixtureMediaMode?
     private let noServer = FixtureMediaServer(.silent).parts
     var mediaServers: MediaServerParts { media?.server.parts ?? noServer }
+    var push = PushParts.none
     let videos = FixtureVideos.parts
     let storageFixture = FixtureStorage()
     let dataUse = FixtureDataUse.log()
@@ -155,7 +158,7 @@ import TimelineSources
         try? backend.keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
         backend.accounts.append(FixtureData.writerKey.publicKey)
       }
-      if ["account-writer-rows", "account-writer-composer-two"].contains(mode) {
+      if ["account-writer-rows", "account-writer-composer-two", "account-writer-push"].contains(mode) {
         let second = FixtureSigner.own.publicKey
         try? backend.keys.save(FixtureSigner.own, for: second)
         backend.accounts.append(second)
@@ -177,13 +180,14 @@ import TimelineSources
       }
       backend.addsUnusualPosts(mode)
       if let media = FixtureMediaMode(mode) { backend.uses(media) }
+      if mode == "account-writer-push" { backend.push = FixturePushServer().parts() }
       backend.showsPictures(mode)
       return backend
     }
 
     private func addsUnusualPosts(_ mode: String) {
       guard let account = currentAccount else { return }
-      if mode == "account-alerts" {
+      if ["account-alerts", "account-writer-push"].contains(mode) {
         for account in accounts { store(for: account).add([FixtureTimeline.relayList(of: account)].compactMap(\.self)) }
       }
       if mode == "account-writer-people" { store(for: account).add(FixtureTimeline.people + FixtureTimeline.collected) }

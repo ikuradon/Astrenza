@@ -19,25 +19,43 @@ struct AlertSettingsView: View {
         Picker("Notifications", selection: way) {
           Text("Off").tag(AlertWay.off)
           Text("iOS wakes Astrenza").tag(AlertWay.wake)
+          if alerts.push.build != nil { Text("Push server").tag(AlertWay.push) }
         }
         .pickerStyle(.inline)
         .labelsHidden()
       } footer: {
         VStack(alignment: .leading, spacing: 8) {
-          Text(
-            """
-            iOS decides when: sometimes every hour, sometimes a few times a day. Not in Low Power Mode, and not after \
-            you close Astrenza in the app switcher. No server is involved.
-            """)
+          if alerts.way != .push {
+            Text(
+              """
+              iOS decides when: sometimes every hour, sometimes a few times a day. Not in Low Power Mode, and not after \
+              you close Astrenza in the app switcher. No server is involved.
+              """)
+          }
+          if alerts.push.build == nil {
+            Text("This build of Astrenza cannot receive push notifications.").accessibilityIdentifier("alerts.noPush")
+          } else {
+            Text(
+              """
+              A push server watches your relays and has Apple deliver what is new within seconds, also while Astrenza \
+              is closed. Whoever runs it learns which account you use. iOS still wakes Astrenza for what no server \
+              watches.
+              """)
+          }
           if alerts.way != .off, let look = alerts.lastLook {
             Text("Last look: \(Self.time(look))").accessibilityIdentifier("alerts.lastLook")
           }
         }
       }
       if let trouble = alerts.trouble { TroubleSection(trouble: trouble, alerts: alerts) }
+      if alerts.way == .push { PushAccountsSection(app: app) }
       if alerts.way != .off {
         Section("Accounts") {
-          ForEach(app.accounts) { AccountAlertsLink(entry: $0, app: app) }
+          ForEach(app.accounts) { entry in
+            AccountSettingLink(
+              entry: entry, page: .accountAlerts(entry.account), pictures: app.pictures,
+              value: alerts.choices(of: entry.account).tellsAnything ? "On" : "Off")
+          }
         }
         Section {
           Button("Send a test notification") { Task { await alerts.sendTest() } }
@@ -109,33 +127,33 @@ extension Alerts.Trouble {
   }
 }
 
-private struct AccountAlertsLink: View {
+/// An account as a row that leads to a page about it alone.
+struct AccountSettingLink: View {
   let entry: AccountListEntry
-  let app: AppModel
+  let page: SettingsPage
+  let pictures: AccountPictures
+  let value: LocalizedStringResource
   @ScaledMetric(relativeTo: .body) private var size = 32.0
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
-    let page = SettingsPage.accountAlerts(entry.account)
     NavigationLink(value: page) {
       HStack(spacing: 8) {
-        AccountPicture(entry: entry, pictures: app.pictures, size: size)
+        AccountPicture(entry: entry, pictures: pictures, size: size)
         // Beside the value a large name has room for a few letters only.
         let isLarge = dynamicTypeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: entry.title).lineLimit(isLarge ? 2 : 1)
-          if isLarge { value }
+          if isLarge { shownValue }
         }
         Spacer(minLength: 0)
-        if !isLarge { value }
+        if !isLarge { shownValue }
       }
     }
     .accessibilityIdentifier(page.identifier)
   }
 
-  private var value: some View {
-    Text(app.alerts.choices(of: entry.account).tellsAnything ? "On" : "Off").foregroundStyle(.secondary)
-  }
+  private var shownValue: some View { Text(value).foregroundStyle(.secondary) }
 }
 
 /// What one account is told of. All of it counts at once.
@@ -152,8 +170,8 @@ struct AccountAlertsView: View {
       }
       if choices.isOn {
         Section {
-          ForEach(Self.kinds, id: \.kind) { kind, name in
-            Toggle(name, isOn: app.alerts.tells(account, of: kind))
+          ForEach(Self.kinds, id: \.self) { kind in
+            Toggle(kind.name, isOn: app.alerts.tells(account, of: kind))
               .accessibilityIdentifier("alerts.\(kind.rawValue)")
           }
         } header: {
@@ -178,6 +196,7 @@ struct AccountAlertsView: View {
             iPhone is locked.
             """)
         }
+        if app.alerts.way == .push { UsedPushServersSection(account: account, app: app) }
         MessageAlertsSection(account: account, app: app)
         PostAlertsSection(account: account, alerts: app.alerts)
       }
@@ -187,17 +206,26 @@ struct AccountAlertsView: View {
     .task { await app.alerts.readState() }
   }
 
-  private static let kinds: [(kind: AlertKind, name: LocalizedStringResource)] = [
-    (.reply, "Replies"),
-    (
-      .mention,
-      LocalizedStringResource("alerts.mentions", defaultValue: "Mentions", comment: "Posts that name the account")
-    ),
-    (.quote, "Quotes"), (.zap, "Zaps"), (.repost, "Reposts"), (.reaction, "Reactions"),
-  ]
+  private static let kinds: [AlertKind] = [.reply, .mention, .quote, .zap, .repost, .reaction]
 
   private func binding<Value>(_ part: WritableKeyPath<AlertChoices, Value>) -> Binding<Value> {
     Binding(get: { choices[keyPath: part] }, set: { new in app.alerts.change(account) { $0[keyPath: part] = new } })
+  }
+}
+
+extension AlertKind {
+  var name: LocalizedStringResource {
+    switch self {
+    case .reply: "Replies"
+    case .mention:
+      LocalizedStringResource("alerts.mentions", defaultValue: "Mentions", comment: "Posts that name the account")
+    case .quote: "Quotes"
+    case .zap: "Zaps"
+    case .repost: "Reposts"
+    case .reaction: "Reactions"
+    case .message: "Messages"
+    case .post: "New posts of people you chose"
+    }
   }
 }
 

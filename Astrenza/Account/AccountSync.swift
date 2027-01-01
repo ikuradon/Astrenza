@@ -289,6 +289,8 @@ protocol AccountBackend: AnyObject {
   func records(for account: PublicKey) throws -> any AccountRecords
   /// What the accounts' preview servers are asked with (docs/spec.md, "Preview server").
   var mediaServers: MediaServerParts { get }
+  /// What push servers are used with (docs/spec.md, "Notifications").
+  var push: PushParts { get }
   /// The texts written and not posted (docs/spec.md, W7).
   func drafts(for account: PublicKey) throws -> any ComposerDrafts
   /// What reads and writes them, and keeps those a store did not take.
@@ -383,6 +385,7 @@ extension AccountBackend {
   var pullWait: @Sendable (Duration) async -> Void { PullHost.sleep }
   var signerApp: SignerApp { .system }
   var videos: VideoParts { .app }
+  var push: PushParts { .none }
 }
 
 /// An app on this phone that takes `nostrconnect://` links.

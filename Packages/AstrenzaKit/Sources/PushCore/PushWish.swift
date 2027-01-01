@@ -113,6 +113,9 @@ public struct PushOffer: Hashable, Sendable {
       }
   }
 
+  /// What it is going to tell of.
+  public var kinds: Set<AlertKind> { wish.kinds }
+
   /// Whether `registration` was made for something else than the account is told of now: "Save" changes it.
   public func differs(from registration: PushRegistration) -> Bool { registration.stored.map { $0 != wish } ?? false }
 }

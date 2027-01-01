@@ -67,7 +67,10 @@ public struct PushAnswer: Sendable {
     self.retryAfter = retryAfter.flatMap { Int64($0) }.map { min(max($0, 1), 86_400) }
   }
 
-  var refusal: PushRefusal { PushRefusal(self) }
+  public var refusal: PushRefusal { PushRefusal(self) }
+
+  /// To the end of a registration: it is gone, now or since longer.
+  public var isEnded: Bool { status == 204 || status == 404 }
 }
 
 extension PushAnswer: CustomStringConvertible, CustomReflectable {

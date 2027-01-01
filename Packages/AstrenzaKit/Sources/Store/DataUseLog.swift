@@ -167,6 +167,7 @@ extension DataUseSource {
     case .pictures: "pictures"
     case .videos: "videos"
     case .previewServer: "preview-server"
+    case .pushServers: "push-servers"
     case .addresses: "addresses"
     }
   }
@@ -177,6 +178,7 @@ extension DataUseSource {
       case "pictures": .pictures
       case "videos": .videos
       case "preview-server": .previewServer
+      case "push-servers": .pushServers
       case "addresses": .addresses
       default: .relay(RelayURL(stored))
       }

@@ -34,7 +34,8 @@ enum PushFixtures {
       members["api"] = .text("https://\(host)/v1")
     }
     change(&members)
-    return try PushServerDocument(PushJSON.object(members).data, from: try #require(PushOrigin(host)))
+    return try PushServerDocument(
+      PushAnswer(status: 200, body: PushJSON.object(members).data), from: try #require(PushOrigin(host)))
   }
 
   /// The answer to a request, as `answers.json` or `errors.json` has it, by its place among those to that request.

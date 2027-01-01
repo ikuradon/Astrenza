@@ -19286,6 +19286,887 @@
         }
       },
       "comment" : "Why a link from another app was not opened"
+    },
+    "A push server does not know yet what you changed here. Open it and tap Save." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここで変えた内容は、まだプッシュサーバに届いていません。サーバのページを開いて「保存」をタップしてください。"
+          }
+        }
+      }
+    },
+    "A push server watches relays for you, and has Apple deliver what is new to this iPhone. Open one to see what it watches and what whoever runs it learns. Nothing is sent before you turn it on." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プッシュサーバは代わりにリレーを見張り、新しいことがあるとApple経由でこのiPhoneに届けます。見張るリレーと、管理者に何が分かるかは、各サーバのページで確認できます。オンにするまでは何も送りません。"
+          }
+        }
+      }
+    },
+    "A push server watches your relays and has Apple deliver what is new within seconds, also while Astrenza is closed. Whoever runs it learns which account you use. iOS still wakes Astrenza for what no server watches." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プッシュサーバはリレーを見張り、新しいことがあるとApple経由で数秒のうちに届けます。Astrenzaを閉じていても届きます。使っているアカウントは、サーバの管理者に分かります。サーバが見張らないものは、iOSがAstrenzaを起動したときに確認します。"
+          }
+        }
+      }
+    },
+    "Allow them in iPhone Settings, then try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhoneの「設定」で許可してから、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "Another server" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別のサーバ"
+          }
+        }
+      }
+    },
+    "Another server is being turned on. One at a time." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別のサーバをオンにしている途中です。終わってからオンにできます。"
+          }
+        }
+      }
+    },
+    "Apple does not know this installation of Astrenza. Try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AppleがこのAstrenzaを認識していません。もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "Apple gave no address for this iPhone." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appleから、このiPhoneの宛先を受け取れませんでした。"
+          }
+        }
+      }
+    },
+    "Asking Apple for an address of this iPhone…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneの宛先をAppleに確認中…"
+          }
+        }
+      }
+    },
+    "Asking the bridge for an address for this server…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中継サーバに、このサーバ専用の宛先を依頼中…"
+          }
+        }
+      }
+    },
+    "Asking the bridge to confirm this iPhone…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中継サーバに、このiPhoneの証明を依頼中…"
+          }
+        }
+      }
+    },
+    "Asking your relays…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のリレーに確認中…"
+          }
+        }
+      }
+    },
+    "Astrenza looks these up itself: %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次のものはAstrenzaが自分で確認します: %@"
+          }
+        }
+      }
+    },
+    "Being turned on" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備中"
+          }
+        }
+      }
+    },
+    "Check the connection and try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通信状態を確認して、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "Every account chooses its own. Until it has one, only iOS wakes Astrenza for it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントごとに選びます。選ぶまでは、iOSがAstrenzaを起動したときだけ通知します。"
+          }
+        }
+      }
+    },
+    "For %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@用"
+          }
+        }
+      },
+      "comment" : "A push server stands beside these relays"
+    },
+    "From this server it also learns which account you use." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバの場合、使っているアカウントも中継サーバの管理者に分かります。"
+          }
+        }
+      }
+    },
+    "iOS asks whether notifications may come…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知の許可を確認中…"
+          }
+        }
+      }
+    },
+    "iOS does not allow notifications." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知が許可されていません。"
+          }
+        }
+      }
+    },
+    "It can sign in to your relays as you, and then reads what they show to you alone." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバは自分のアカウントでリレーにログインでき、そのとき自分だけに見える内容も読めます。"
+          }
+        }
+      }
+    },
+    "It can tell that this account and %@ are on the same iPhone." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントと%@が同じiPhoneにあることも分かります。"
+          }
+        }
+      }
+    },
+    "It could announce direct messages too. Astrenza does not ask it to." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダイレクトメッセージも通知できるサーバですが、Astrenzaは依頼しません。"
+          }
+        }
+      }
+    },
+    "It did not understand what Astrenza asked." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Astrenzaからの依頼を処理できないサーバです。"
+          }
+        }
+      }
+    },
+    "It does not trust the bridge’s word. Whoever runs it can change that." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中継サーバの証明を受け付けません。サーバの管理者だけが変えられます。"
+          }
+        }
+      }
+    },
+    "It has a problem itself. Try again later." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相手のサーバで問題が起きています。しばらくしてからお試しください。"
+          }
+        }
+      }
+    },
+    "It stands beside none of the relays you read, so little or nothing may come from it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み取り用リレーを1件も見張らないサーバです。通知がほとんど、またはまったく届かないことがあります。"
+          }
+        }
+      }
+    },
+    "It still sends what you chose before, until you turn it off." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフにするまで、前に選んだ内容の通知が届きます。"
+          }
+        }
+      }
+    },
+    "It takes no more from this account." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントの登録数が上限に達しています。"
+          }
+        }
+      }
+    },
+    "It takes only whom its operator lets in." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理者が許可した人だけが使えるサーバです。"
+          }
+        }
+      }
+    },
+    "It takes only whom its operator lets in. Ask them about your account." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理者が許可した人だけが使えるサーバです。アカウントの許可を管理者に依頼してください。"
+          }
+        }
+      }
+    },
+    "It was wrong or too old. Try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コードが違うか、期限が切れています。もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "Its pushes do not reach this iPhone any more" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバの通知は、このiPhoneに届かなくなっています"
+          }
+        }
+      }
+    },
+    "Its pushes reach Apple through %@, a bridge. That one sees when a push comes for this iPhone, not what is in it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知は中継サーバの%@を通ってAppleに届きます。中継サーバの管理者には、このiPhone宛ての通知があった時刻は分かりますが、内容は分かりません。"
+          }
+        }
+      }
+    },
+    "New posts of people you chose" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選んだ人の新しい投稿"
+          }
+        }
+      }
+    },
+    "None of your relays names a push server." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のリレーからは、プッシュサーバが見つかりません。"
+          }
+        }
+      }
+    },
+    "Not usable" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用不可"
+          }
+        }
+      }
+    },
+    "Nothing came yet. iOS may hold a silent push back, above all in Low Power Mode. Keep waiting, or stop and try again later." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ届いていません。画面に出ない確認用の通知は、iOSが後回しにすることがあります。特に低電力モードでは遅れます。このまま待つか、中止してあとでお試しください。"
+          }
+        }
+      }
+    },
+    "Push server" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プッシュサーバ"
+          }
+        }
+      }
+    },
+    "Push servers" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プッシュサーバ"
+          }
+        }
+      }
+    },
+    "push.example.com" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "push.example.com"
+          }
+        }
+      }
+    },
+    "Relays it watches" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "見張るリレー"
+          }
+        }
+      }
+    },
+    "Run by" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理者"
+          }
+        }
+      }
+    },
+    "Something between it and Apple does not answer. Try again later." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appleまでの途中で応答がありません。しばらくしてからお試しください。"
+          }
+        }
+      }
+    },
+    "Something changed there meanwhile. Try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "その間にサーバ側の状態が変わりました。もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "Stop" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中止"
+          }
+        }
+      }
+    },
+    "Suggested by this version of Astrenza" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバージョンのAstrenzaのおすすめ"
+          }
+        }
+      }
+    },
+    "Telling the server…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバに登録中…"
+          }
+        }
+      }
+    },
+    "That was too often. Try again later." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短い間に試しすぎました。しばらくしてからお試しください。"
+          }
+        }
+      }
+    },
+    "The answer made no sense." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバの応答を読み取れません。"
+          }
+        }
+      }
+    },
+    "The bridge did not confirm this iPhone." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中継サーバから、このiPhoneの証明を受け取れませんでした。"
+          }
+        }
+      }
+    },
+    "The bridge did not take the code of the silent push." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中継サーバで、確認用の通知のコードを確認できませんでした。"
+          }
+        }
+      }
+    },
+    "The bridge gave no address for this server." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中継サーバから、このサーバ専用の宛先を受け取れませんでした。"
+          }
+        }
+      }
+    },
+    "The bridge has a problem with Apple, which only whoever runs it can solve." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中継サーバとAppleの間に問題があります。直せるのは中継サーバの管理者だけです。"
+          }
+        }
+      }
+    },
+    "The same operator runs the server and the bridge, and could put both together." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバと中継サーバは管理者が同じため、両方の情報を合わせて見ることもできます。"
+          }
+        }
+      }
+    },
+    "The server did not confirm that it was turned off, so it may go on. Try again later." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバから応答がなく、オフにできたか分かりません。まだ通知が届くかもしれません。しばらくしてからお試しください。"
+          }
+        }
+      }
+    },
+    "The server did not take it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバに登録できませんでした。"
+          }
+        }
+      }
+    },
+    "The server did not take the code of its first push." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバで、最初の通知のコードを確認できませんでした。"
+          }
+        }
+      }
+    },
+    "The server does not know yet what you changed. Your account signs the change." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変えた内容は、まだサーバに届いていません。保存するときに、このアカウントで署名します。"
+          }
+        }
+      }
+    },
+    "The server’s first push did not arrive yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバからの最初の通知が、まだ届いていません"
+          }
+        }
+      }
+    },
+    "The signature did not count. Check the date and time of this iPhone." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名が受け付けられませんでした。このiPhoneの日付と時刻を確認してください。"
+          }
+        }
+      }
+    },
+    "There is no push server at this address." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアドレスには、プッシュサーバが見つかりません。"
+          }
+        }
+      }
+    },
+    "There was no answer." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "応答がありません。"
+          }
+        }
+      }
+    },
+    "This account is read-only, and a push server wants its signature. Add its private key or connect a signer to use one." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閲覧専用のアカウントです。プッシュサーバへの登録には署名が必要です。秘密鍵を追加するか、署名アプリを接続すると使えます。"
+          }
+        }
+      }
+    },
+    "This account signs with a remote signer. Switch to this account first, then come back here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名アプリで署名するアカウントです。このアカウントの表示に切り替えてから、もう一度ここを開いてください。"
+          }
+        }
+      }
+    },
+    "This build of Astrenza cannot receive push notifications." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このビルドのAstrenzaでは、プッシュ通知を受け取れません。"
+          }
+        }
+      }
+    },
+    "This iPhone could not keep the keys for it. Unlock it and try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プッシュサーバ用の鍵をこのiPhoneに保存できませんでした。ロックを解除して、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "This is no address of a server." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「push.example.com」のように、サーバのアドレスを入力してください。"
+          }
+        }
+      }
+    },
+    "This server costs something, which Astrenza cannot pay yet." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有料のサーバです。Astrenzaはまだ支払いに対応していません。"
+          }
+        }
+      }
+    },
+    "This server does not answer." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバから応答がありません。"
+          }
+        }
+      }
+    },
+    "This server does not send to the bridge this version of Astrenza uses. Whoever runs it can change that." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバージョンのAstrenzaが使う中継サーバには、通知を送らないサーバです。サーバの管理者だけが変えられます。"
+          }
+        }
+      }
+    },
+    "This server has nothing of what this account is told of." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントで選んだ通知の内容に、対応していないサーバです。"
+          }
+        }
+      }
+    },
+    "This server is on" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンになっています"
+          }
+        }
+      }
+    },
+    "This server speaks a newer version than Astrenza knows, so it cannot be used." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Astrenzaがまだ対応していない新しい方式のサーバのため、使えません。"
+          }
+        }
+      }
+    },
+    "Those with a line are not watched: Astrenza looks there itself when iOS wakes it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "横線のリレーは見張りません。iOSがAstrenzaを起動したときに、Astrenzaが確認します。"
+          }
+        }
+      }
+    },
+    "Turn off" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフにする"
+          }
+        }
+      }
+    },
+    "Turn on" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンにする"
+          }
+        }
+      }
+    },
+    "Waiting for a silent push from Apple…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple経由の確認用の通知を待っています…"
+          }
+        }
+      }
+    },
+    "Waiting for the server’s first push…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバからの最初の通知を待っています…"
+          }
+        }
+      }
+    },
+    "Waiting for your signature…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名を待っています…"
+          }
+        }
+      }
+    },
+    "What it tells you of" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバが通知する内容"
+          }
+        }
+      }
+    },
+    "What whoever runs it learns" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理者に分かること"
+          }
+        }
+      }
+    },
+    "Which account this is, which relays you read, and whom you follow and mute publicly. It sees who replies to you or reacts, and when, and that it goes to this iPhone." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使っているアカウント、読み取り用リレー、フォロー中の人、公開でミュートしている人です。返信やリアクションをした人とその時刻、それがこのiPhoneに届くことも分かります。"
+          }
+        }
+      }
+    },
+    "You can use several: each tells you of the relays it watches." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "複数のサーバを使えます。それぞれが見張るリレーの分を通知します。"
+          }
+        }
+      }
+    },
+    "You chose to hear only from people you follow, and this server cannot keep to that." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知をフォロー中の人だけにしていますが、このサーバはその絞り込みに対応していません。"
+          }
+        }
+      }
+    },
+    "Your account did not sign." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントで署名できませんでした。"
+          }
+        }
+      }
+    },
+    "Your account signs once. You can turn it off here at any time." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントで1回署名します。ここでいつでもオフにできます。"
+          }
+        }
+      }
+    },
+    "Your lists are too large for it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォローリストなどが、このサーバの上限より大きいため登録できません。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
