@@ -2094,12 +2094,14 @@ each a declared height change of the row ("Content-sized rows").
   `OpenGraph` scans the bytes of the head, with no JavaScript and no web view, for `og:title` (else `<title>`),
   `og:description` (else the `description` meta tag) and `og:image` (an absolute HTTPS URL, or one relative to the
   page) with the `og:image:width` and `og:image:height` the page states for that image; the title and the description
-  are cut at 300 characters. The stated size is untrusted: it is kept only when both sides are plain digits (at most
-  six) from 1 to 100,000, else left out, and it is dropped with the image. A tag, title, script
-  or style that does not end runs to the end of the bytes and ends the scan, so a page is scanned once: the parse is
-  synchronous, and neither the deadline nor a cancellation would stop a scan that went over the rest of the page again
-  for each such tag. The card has three forms (`HomeLinkCardLayout`): until its page is read, and when the page cannot
-  be read or names nothing the card can show (no title, no description and no picture the public loader takes), the
+  are cut at 300 characters. An article's date (`article:published_time` and its kin) is kept in seconds when it is ISO
+  8601 and of this age of the web (`PageDate`); it makes no card by itself and changes no card's height. The stated size
+  is untrusted: it is kept only when both sides are plain digits (at most six) from 1 to 100,000, else left out, and it
+  is dropped with the image. A tag, title, script or style that does not end runs to the end of the bytes and ends the
+  scan, so a page is scanned once: the parse is synchronous, and neither the deadline nor a cancellation would stop a
+  scan that went over the rest of the page again for each such tag. The card has three forms (`HomeLinkCardLayout`):
+  until its page is read, and when the page cannot be read or names nothing the card can show (no title, no description
+  and no picture the public loader takes), the
   host and the URL, with the slot of mobile data mode's load button; with a title or a description but no picture the
   public loader takes, the host, the title and the description (two lines each at most); with one, the picture on top at
   the card's width, cropped into a box of its aspect, then the same text. The aspect is the size the page states, else

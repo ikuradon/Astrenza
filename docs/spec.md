@@ -394,6 +394,8 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
   a further post or article shows as a short link that opens it, and is looked for where its address says. An address
   that names anything else (`naddr`: a list, a live stream) shows as the same short link, and a tap opens its page on the
   web. A hashtag opens the list of its posts.
+- A link card says the day its page was published, behind the host, when the page tells it. It stands in the same line,
+  so no card is higher for it. A page read before the app looked for the day has none until it is read again.
 
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,

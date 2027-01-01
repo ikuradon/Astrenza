@@ -73,6 +73,8 @@ copies that are smaller than the original and worse.
   the same again, so that a list on mobile data does not ask it in vain.
 - What it says of a page goes through the same cleaning as a page's own words (`LinkPreview.readElsewhere`). The size of
   the card's picture is the original's, so the card has its shape before the picture came.
+- `published` is the day an article is from, in the words of its page (`article:published_time`): the phone reads it as
+  it reads a page's own (`PageDate`). A server that does not send it yet gives cards without a date.
 - The card names the link's own host and not the one where the server ended (the answer has both): the tap opens the
   link, and a site can send a server to a good name and the reader elsewhere.
 

@@ -15,6 +15,8 @@ public struct LinkPreview: Hashable, Sendable {
   public let imageSize: PictureSize?
   /// `image` in a few characters, from the user's preview server: no page states it.
   public let imageBlurhash: Blurhash?
+  /// When the page says it was published, in Unix seconds (`PageDate`). It adds to a card and makes none.
+  public let published: Int64?
 
   public static let maximumTitleLength = 300
   public static let maximumDescriptionLength = 300
@@ -23,13 +25,14 @@ public struct LinkPreview: Hashable, Sendable {
 
   public init(
     title: String?, description: String? = nil, image: String?, imageSize: PictureSize? = nil,
-    imageBlurhash: Blurhash? = nil
+    imageBlurhash: Blurhash? = nil, published: Int64? = nil
   ) {
     self.title = title.map { Self.cut($0, to: Self.maximumTitleLength) }
     self.description = description.map { Self.cut($0, to: Self.maximumDescriptionLength) }
     self.image = image
     self.imageSize = image == nil ? nil : imageSize
     self.imageBlurhash = image == nil ? nil : imageBlurhash
+    self.published = published
   }
 
   public var isEmpty: Bool { title == nil && description == nil && image == nil }
@@ -46,12 +49,13 @@ public struct LinkPreview: Hashable, Sendable {
   /// A page as somebody else read it, such as the user's preview server: untrusted like the page, so its words are cut
   /// and cleaned and its picture's address is checked as `OpenGraph` does. Nil when nothing is left to show.
   public static func readElsewhere(
-    title: String?, description: String?, image: String?, imageSize: PictureSize?, imageBlurhash: Blurhash?
+    title: String?, description: String?, image: String?, imageSize: PictureSize?, imageBlurhash: Blurhash?,
+    published: String? = nil
   ) -> LinkPreview? {
     let preview = LinkPreview(
       title: title.flatMap(OpenGraph.clean), description: description.flatMap(OpenGraph.clean),
       image: image.flatMap(pictureURL), imageSize: imageSize,
-      imageBlurhash: imageBlurhash)
+      imageBlurhash: imageBlurhash, published: published.flatMap(PageDate.seconds))
     return preview.isEmpty ? nil : preview
   }
 }
@@ -59,8 +63,8 @@ public struct LinkPreview: Hashable, Sendable {
 /// Reads the Open Graph tags of an HTML page (decision 0002, "Resolvers"): a byte scanner over the head, no script,
 /// no DOM, no rendering. It stops at `</head>` or `<body>`, skips comments, scripts and styles, and reads `<meta>`
 /// tags whose `property` or `name` is `og:title`, `og:description`, `description`, `og:image`, `og:image:secure_url`,
-/// `og:image:url`, `og:image:width` or `og:image:height`, and the `<title>` element. Values are decoded as UTF-8
-/// (invalid bytes replaced; `PageText` makes it of a page in another encoding) with the common character references.
+/// `og:image:url`, `og:image:width` or `og:image:height`, or says when it was published, and the `<title>` element.
+/// Values are decoded as UTF-8 (`PageText` makes it of another encoding) with the common character references.
 public enum OpenGraph {
   /// The preview of a page at `pageURL` (to resolve a root-relative or scheme-relative image); `nil` when the page
   /// names no title, description or usable image.
@@ -70,7 +74,9 @@ public enum OpenGraph {
     while let tag = scanner.nextTag() {
       switch tag {
       case .meta(let attributes):
-        let key = (attributes["property"] ?? attributes["name"])?.lowercased()
+        // Of the microdata only the date: what else it describes may be anything on the page.
+        let item = attributes["itemprop"]?.lowercased()
+        let key = (attributes["property"] ?? attributes["name"])?.lowercased() ?? (item == "datepublished" ? item : nil)
         guard let key, let content = attributes["content"] else { continue }
         tags.read(key, content)
       case .title(let text):
@@ -80,7 +86,8 @@ public enum OpenGraph {
     let title = tags.ogTitle.flatMap(clean) ?? tags.title.flatMap(clean)
     let description = tags.ogDescription.flatMap(clean) ?? tags.description.flatMap(clean)
     let (image, size) = tags.image(pageURL: pageURL)
-    let preview = LinkPreview(title: title, description: description, image: image, imageSize: size)
+    let preview = LinkPreview(
+      title: title, description: description, image: image, imageSize: size, published: tags.published)
     return preview.isEmpty ? nil : preview
   }
 
@@ -125,6 +132,7 @@ struct OpenGraphTags {
   var ogDescription: String?
   var description: String?
   var images: [Image] = []
+  var published: Int64?
 
   /// A `<meta>` tag whose `property` or `name` is `key`; the first of each kind counts, and an image's size belongs to
   /// the `og:image` before it.
@@ -138,6 +146,8 @@ struct OpenGraphTags {
       if images.isEmpty { images.append(Image()) }
       images[images.count - 1].urls.append(content)
     case "og:image:width", "og:image:height": readSide(key, content)
+    case "article:published_time", "og:article:published_time", "og:published_time", "datepublished", "pubdate":
+      published = published ?? PageDate.seconds(content)
     default: break
     }
   }
@@ -378,15 +388,5 @@ enum HTMLText {
   private static func scalar(_ value: UInt32) -> String? {
     guard value != 0, let scalar = Unicode.Scalar(value) else { return nil }
     return String(Character(scalar))
-  }
-}
-
-extension String {
-  func trimmingASCIIWhitespace() -> String {
-    let isSpace: (Character) -> Bool = { $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" }
-    guard let first = firstIndex(where: { !isSpace($0) }), let last = lastIndex(where: { !isSpace($0) }) else {
-      return ""
-    }
-    return String(self[first...last])
   }
 }

@@ -223,7 +223,7 @@ extension HomeLinkMemory {
       KeptPage(
         url: url, title: page.preview?.title, description: page.preview?.description, image: page.preview?.image,
         width: page.preview?.imageSize?.width, height: page.preview?.imageSize?.height,
-        blurhash: page.preview?.imageBlurhash?.text, readAt: page.readAt)
+        blurhash: page.preview?.imageBlurhash?.text, published: page.preview?.published, readAt: page.readAt)
     }
     return Kept(
       pages: pages.filter { $0.length <= Kept.maximumPageLength },
@@ -248,7 +248,7 @@ extension HomeLinkMemory {
       let size = page.width.flatMap { width in page.height.flatMap { PictureSize(width: width, height: $0) } }
       let preview = LinkPreview(
         title: page.title, description: page.description, image: page.image, imageSize: size,
-        imageBlurhash: page.blurhash.flatMap(Blurhash.init))
+        imageBlurhash: page.blurhash.flatMap(Blurhash.init), published: page.published)
       pages.set(page.url, Page(preview: preview.isEmpty ? nil : preview, readAt: page.readAt))
     }
     for size in kept.sizes {
@@ -273,6 +273,8 @@ private struct KeptPage: Codable {
   let width: Int?
   let height: Int?
   let blurhash: String?
+  /// A page read before the app looked for it has none.
+  let published: Int64?
   let readAt: Int64
 
   /// It holds what was no UTF-8, or the escapes of ISO-2022-JP.

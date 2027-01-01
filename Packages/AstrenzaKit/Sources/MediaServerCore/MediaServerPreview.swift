@@ -26,6 +26,8 @@ public struct MediaServerPreview: Hashable, Sendable {
     let title: String?
     let text: String?
     let image: Image?
+    /// As the page has it. A server from before there was one says nothing of it.
+    let published: String?
   }
 
   private struct Image: Decodable {
@@ -54,6 +56,6 @@ public struct MediaServerPreview: Hashable, Sendable {
     }
     return .readElsewhere(
       title: card.title, description: card.text, image: card.image?.url, imageSize: size,
-      imageBlurhash: card.image?.blurhash.flatMap(Blurhash.init))
+      imageBlurhash: card.image?.blurhash.flatMap(Blurhash.init), published: card.published)
   }
 }

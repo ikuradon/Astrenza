@@ -48,6 +48,29 @@ struct OpenGraphTests {
     #expect(preview(html)?.title == "real")
   }
 
+  /// The date of an article in the forms sites have it. It makes no card by itself.
+  @Test func readsWhenAnArticleWasPublished() {
+    func published(_ tag: String) -> Int64? { preview("<head><title>T</title>\(tag)</head>")?.published }
+    for tag in [
+      #"<meta property="article:published_time" content="2026-12-31T09:30:00+09:00">"#,
+      #"<meta property="og:article:published_time" content="2026-12-31T00:30:00.000Z">"#,
+      #"<meta name="pubdate" content="2026-12-31 00:30">"#,
+      #"<meta itemprop="datePublished" content="2026-12-30T19:30:00-0500">"#,
+    ] {
+      #expect(published(tag) == 1_798_677_000, "\(tag)")
+    }
+    #expect(published(#"<meta property="article:published_time" content="2026-12-31">"#) == 1_798_718_400)
+    #expect(published(#"<meta itemprop="name" content="2026-12-31">"#) == nil)
+    #expect(preview(#"<head><meta property="article:published_time" content="2026-12-31"></head>"#) == nil)
+  }
+
+  @Test(arguments: [
+    "", "yesterday", "2026", "2026-13-01", "2026-02-29", "0001-01-01T00:00:00Z", "99999-01-01", "2026-12-31T25:00:00Z",
+    "2026-12-31T00:00:00+99:00", "2026-12-31T00:00:00Zand more", "２０２６-12-31", String(repeating: "2", count: 9_000),
+  ]) func whatIsNoDateIsNone(text: String) {
+    #expect(PageDate.seconds(text) == nil)
+  }
+
   @Test func stopsAtTheBody() {
     #expect(preview("<html><body><meta property=\"og:title\" content=\"late\"></body>") == nil)
   }
