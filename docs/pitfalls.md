@@ -194,22 +194,24 @@ Every change that moves rows goes through the container's batches. The rules (de
   so a row's button opens a dialog. Five exceptions. The lists SwiftUI draws, the search's, the quotes' and the pinned
   posts', are screens of their own, with no list the probe judges: each has one menu interaction on the collection view
   behind it (`Timeline/Row/ListedPostMenus.swift`), as a `List` keeps no second `.contextMenu` in a row and tells nobody
-  of a tap on what one lifted. The swipe on a post is one pan on the list that nothing waits for (`TimelineSwipe`,
-  decision 0008), and a long press opens the collection view's own menu, also on a picture, a button or a link's card in
-  the row. A third is the full-screen viewer (`Account/ViewerStage.swift`, `ZoomedPicture.swift` and
-  `ViewerAltText.swift`, decision 0009): its scroll views, taps and drag lie over the tabs, with no list in them.
-  A fourth is the composer, a sheet without a list: its strip of suggestions scrolls sideways
-  (`Account/ComposerTools.swift`), its pictures are moved with SwiftUI's `reorderContainer`, and it changes its text and
-  takes what is pasted through the text view (`Account/ComposerTextEdit.swift`, decisions 0013 and 0014). Two pans on
-  the whole sheet move and close it (`Account/ComposerSheetPull.swift`, decision 0016). The last is
-  the text of an event (`Account/Events/EventText.swift`, decision 0015), in a sheet of its own.
-  `scripts/tests/test_gesture_sources.py` fails on any other use (the app and `TimelineSources`). A media box opens the
-  full-screen viewer through a plain `Button`; the viewer is an overlay above the tabs, not a cover, so the list stays
-  mounted and opening or closing it sends nothing to the source.
-  AVKit's player is such a cover: its controls always have a button that presents one (decision 0009).
-  UIKit scrolls a covered list to its top all the same at a tap on the status bar, which `CoveredLists` prevents.
-  A web page over the app is `fullScreen`, and so never presented over the app's own screen, which that style takes out
-  of its window: it has a window of its own (`PageWindow`, decision 0015). The lists under it take no such tap.
+  of a tap on what one lifted. A post is dragged out of them with `.onDrag` (`ListedPost.swift`): a `List` never asks a
+  drag interaction added beside its own. The swipe on a post is one pan on the list that nothing waits for
+  (`TimelineSwipe`, decision 0008), and a long press opens the collection view's own menu, also on a picture, a button
+  or a link's card in the row, and begins the collection view's own drag. A third is the full-screen viewer
+  (`Account/ViewerStage.swift`, `ZoomedPicture.swift` and `ViewerAltText.swift`, decision 0009): its scroll views, taps
+  and drag lie over the tabs, with no list in them. A fourth is the composer, a sheet without a list: its strip of
+  suggestions scrolls sideways (`Account/ComposerTools.swift`), its pictures are moved with SwiftUI's
+  `reorderContainer`, and it changes its text and takes what is pasted through the text view
+  (`Account/ComposerTextEdit.swift`, decisions 0013 and 0014). Two pans on the whole sheet move and close it
+  (`Account/ComposerSheetPull.swift`, decision 0016). The last is the text of an event
+  (`Account/Events/EventText.swift`, decision 0015), in a sheet of its own. `scripts/tests/test_gesture_sources.py`
+  fails on any other use (the app and `TimelineSources`). A media box opens the full-screen viewer through a plain
+  `Button`; the viewer is an overlay above the tabs, not a cover, so the list stays mounted and opening or closing it
+  sends nothing to the source. AVKit's player is such a cover: its controls always have a button that presents one
+  (decision 0009). UIKit scrolls a covered list to its top all the same at a tap on the status bar, which `CoveredLists`
+  prevents. A web page over the app is `fullScreen`, and so never presented over the app's own screen, which that style
+  takes out of its window: it has a window of its own (`PageWindow`, decision 0015). The lists under it take no such
+  tap.
 - **A long press can arrive as a tap.** While the main thread is busy under a resting finger, iOS tells of its coming and
   its going at once: no menu opens, and the button's action runs, however long the finger lay there. So a button of a
   row that writes at a tap, without a question or a sheet, asks `RowPress.wasLong` first (the heart, a reaction's chip,

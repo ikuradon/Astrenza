@@ -6,10 +6,11 @@ back and look exactly like a late UIKit pan begin. `AstrenzaTests/TimelineGestur
 the list and its cells actually have; this keeps any new gesture API in the app's code from coming in silently.
 The probe's passive finger observer and its pan recorder (a target on UIKit's pan, no recognizer of its own)
 are the only users, in `Astrenza/Timeline/Probe`, beside four of the app's own (decision 0008): the swipe on a post,
-one pan nothing waits for, and the menus of the post in the lists SwiftUI draws and of a message, which
-are screens of their own; and the full-screen viewer's drag, tap, double tap, menu and the scrolling of its long alt text
-(decision 0009), whose views lie over the tabs and hold no list. The composer, a sheet without a list, has strips that
-scroll sideways, changes its text through the text view (decision 0013) and is pulled to another height (decision 0016).
+one pan nothing waits for, and the menus of the post in the lists SwiftUI draws, where it can be dragged too, and of a
+message, which are screens of their own; and the full-screen viewer's drag, tap, double tap, menu and the scrolling of
+its long alt text (decision 0009), whose views lie over the tabs and hold no list. The composer, a sheet without a list,
+has strips that scroll sideways, changes its text through the text view (decision 0013) and is pulled to another height
+(decision 0016).
 The emoji to choose from and their index scroll in a sheet or in the keyboard's place, and the text of an event is a
 text view in a sheet of its own (decision 0015). A pull reads where the list's own pan ends (decision 0011), as the
 probe's recorder does: a target, no recognizer. The timeline logic the app uses from the package (`TimelineSources`) is
@@ -53,6 +54,7 @@ COMPOSER_SHEET = os.path.join("Astrenza", "Account", "ComposerSheet.swift")
 COMPOSER_SHEET_PULL = os.path.join("Astrenza", "Account", "ComposerSheetPull.swift")
 COMPOSER_TEXT_EDIT = os.path.join("Astrenza", "Account", "ComposerTextEdit.swift")
 EVENT_TEXT = os.path.join("Astrenza", "Account", "Events", "EventText.swift")
+LISTED_POST = os.path.join("Astrenza", "Timeline", "Row", "ListedPost.swift")
 LISTED_POST_MENUS = os.path.join("Astrenza", "Timeline", "Row", "ListedPostMenus.swift")
 # What a file may use although it is forbidden elsewhere. The naive negative-control list is itself a SwiftUI scroll
 # view (the list, not a scroll view nested in a row). So is a conversation of direct messages, a screen of its own: no
@@ -68,6 +70,7 @@ ALLOWED = {
     ),
     LIST_PULL: re.compile(r"UIPanGestureRecognizer|panGestureRecognizer\.(add|remove)Target"),
     MESSAGE_ROW: re.compile(r"\.contextMenu\b"),
+    LISTED_POST: re.compile(r"\.onDrag\b"),
     LISTED_POST_MENUS: re.compile(r"addInteraction|UIContextMenuInteraction\b"),
     ZOOMED_PICTURE: re.compile(r"UITapGestureRecognizer|addGestureRecognizer"),
     VIEWER_STAGE: re.compile(

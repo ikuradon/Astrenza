@@ -4,11 +4,12 @@ import SwiftUI
 import TimelineSources
 
 /// A post in a list SwiftUI draws (the search, a profile's other pinned posts): its row, which has one menu, wherever the
-/// finger rests (`ListedPostMenus`).
+/// finger rests (`ListedPostMenus`), and can be dragged into another app.
 struct ListedPost: View {
   let post: HomePost
   let source: PostRowsSource
   let identifier: String
+  @Environment(\.accountWriter) private var writer
   @Environment(\.rowLook) private var look
 
   var body: some View {
@@ -16,6 +17,8 @@ struct ListedPost: View {
       HomePostRowContent(post: post)
         .listedPostPadding(of: post, look)
         .background { ListedPostMark(post: post) }
+        // SwiftUI's own, as the list is: a drag interaction of ours beside the menu's is never asked there.
+        .onDrag { DraggedPost.provider(of: post.drawn, by: writer) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
       Divider()

@@ -515,6 +515,9 @@ tap on a lifted heart does not react. What is open already, and a button that li
   that it loads, with how much is there and a button that ends it, then that it was copied or saved, or why not.
 - **Nothing is asked of a relay for a long press.** What a card says is what the device has at that moment; only the
   pictures on it are loaded, the usual way.
+- **A lifted post can be dragged into another app**: whoever moves the finger as it lifts takes it along, and lets go of
+  it over a note, a mail or a message. What arrives there is its text with its `nostr:` address below, or the address
+  alone where only a link is taken. Of a post that stands behind a warning or is one line, only the address goes.
 - **A finger that rested on a button never reacts or sends**, also when the iPhone was too busy to open the menu. Then
   nothing happens, and one presses again.
 
@@ -525,8 +528,6 @@ tap on a lifted heart does not react. What is open already, and a button that li
   its own, and the tap opens the quoted one.
 - A post that is one line, muted or folded, opens its page too. A direct message has no page: a tap on it closes the
   menu.
-- In what the search finds, on the page of all pinned posts, in the quotes, the bookmarks and the reactions a long press
-  lifts the whole post wherever the finger rests, and a tap on it opens its page.
 - Up to 1,000 posts of a person are counted, then it says "1,000 or more posts". People they follow come from their
   follow list, when the device has it.
 - People the account mutes are left out of the card over the heart and the repost button, as out of every list of
@@ -538,10 +539,10 @@ tap on a lifted heart does not react. What is open already, and a button that li
 - A video, a landscape the app drew and a picture of a post that is still being written have no such menu. In full screen
   VoiceOver has its entries as actions of the picture.
 - A picture that is not the one of a post's row (in a quote, in a sheet, on a profile's own page) has no card.
-- In what the search finds, on the page of all pinned posts and in the list of quotes, a long press anywhere on a post
-  lifts the whole post, with its whole menu: iOS gives a row of those lists one menu only. With another account on the
-  device that can sign, that menu has "From another account", which opens "Reply from …", "Repost from …" and "React
-  from …". The amounts of a zap are in its sheet.
+- In what the search finds, on the page of all pinned posts, in the quotes, the bookmarks and the reactions a long press
+  lifts the whole post wherever the finger rests, with its whole menu: iOS gives a row of those lists one menu only. A
+  tap on it opens its page. With another account on the device that can sign, that menu has "From another account",
+  which opens "Reply from …", "Repost from …" and "React from …". The amounts of a zap are in its sheet.
 
 ### Post detail
 

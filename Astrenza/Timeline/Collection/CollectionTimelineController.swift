@@ -157,6 +157,9 @@ final class CollectionTimelineController: UIViewController {
     collectionView.isPrefetchingEnabled = false
     collectionView.delegate = self
     collectionView.dataSource = self
+    collectionView.dragDelegate = self
+    // Off by default on an iPhone.
+    collectionView.dragInteractionEnabled = true
     view.addSubview(collectionView)
     self.collectionView = collectionView
     swipe = TimelineSwipe(list: self, in: collectionView)

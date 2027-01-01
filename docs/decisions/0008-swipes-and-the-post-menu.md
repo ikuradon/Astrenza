@@ -35,6 +35,13 @@ much, but it tells nobody of a tap on what it lifted. So the collection view beh
 does it, and gets one interaction; a view behind each row, which takes no touch, says which post is under the finger.
 SwiftUI still owns that collection view, its delegate and its data.
 
+**A post is dragged into another app** by the finger that lifted it (`DraggedPost`): with the collection view's own drag
+(`UICollectionViewDragDelegate`), and with `.onDrag` in the lists SwiftUI draws, whose collection view never asks a
+`UIDragInteraction` added beside the one it has. A drag begins where the long press does, after about 0.4 seconds, so it
+holds the list's pan back no more than the menu did: after a rest of 0.3 seconds the list scrolls as far as after one of
+0.05, from the text and from a button. Once the menu is open, a finger that moves on chooses in it, as before. What is
+given is read from the store when the other app asks for it, not at the press.
+
 The "…" button is a plain SwiftUI button. Its tap makes the `UIMenu` and opens it with a `UIButton` that the view behind
 the buttons makes at that moment, puts at the last place and fires (`performPrimaryAction()`). That button takes no touch.
 
