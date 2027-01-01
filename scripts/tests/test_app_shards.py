@@ -1,10 +1,12 @@
 """`make test-app` takes lists of test filters, and `make test-app-shard` splits AstrenzaTests so that every suite runs
-in exactly one shard, but for those that only run on a real Mac, and CI runs every shard (run with
+in exactly one shard, but for those that only run on a real Mac, and CI runs every shard for main (run with
 `make test-scripts`). The Makefile is read from make's dry run, which does not run xcodebuild."""
 import glob
+import json
 import os
 import re
 import subprocess
+import sys
 import unittest
 
 ROOT = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir)
@@ -34,6 +36,14 @@ def shard_filters(name):
     if result.returncode != 0:
         raise AssertionError(result.stderr)
     return filters(result.stdout, "only-testing"), filters(result.stdout, "skip-testing")
+
+
+def ci_shards(for_main):
+    """The shards of a CI run for an ordinary change of code."""
+    result = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "ci_changes.py"), "classify"],
+                            input="Astrenza/Account/AppModel.swift\n", env=dict(os.environ, FOR_MAIN=for_main),
+                            capture_output=True, text=True, check=True)
+    return json.loads(dict(line.split("=", 1) for line in result.stdout.splitlines())["shards"])
 
 
 class TestFilterTests(unittest.TestCase):
@@ -83,12 +93,17 @@ class AppShardTests(unittest.TestCase):
                 self.assertRegex(sources, rf"\b(struct|class|enum|actor) {re.escape(suite)}\b",
                                  f"shard {name} names {suite}, which no test file declares")
 
-    def test_ci_runs_every_shard_once(self):
+    def test_ci_runs_every_shard_for_main_and_leaves_out_only_the_slow_suites(self):
+        """The shards CI runs are chosen in scripts/ci_changes.py; the job takes them from there."""
+        self.assertEqual(ci_shards("true"), shard_names())
+        light = ci_shards("false")
+        self.assertEqual(light, ["rest"])
+        slow = filters(dry_run("test-timeline").stdout, "only-testing")
+        self.assertEqual(sorted(shard_filters("rest")[1]), sorted(slow + LOCAL_ONLY))
         with open(WORKFLOW, encoding="utf-8") as workflow:
             text = workflow.read()
-        matrices = re.findall(r"^\s*shard: \[([^\]]*)\]\s*$", text, re.MULTILINE)
-        self.assertEqual(len(matrices), 1, "one shard matrix in ci.yml")
-        self.assertEqual([name.strip() for name in matrices[0].split(",")], shard_names())
+        self.assertEqual(re.findall(r"^ *shard: (.*)$", text, re.MULTILINE),
+                         ["${{ fromJSON(needs.changes.outputs.shards) }}"])
         runs = re.findall(r"make test-app-shard (\S*\$\{\{[^}]*\}\}|\S+)", text)
         self.assertEqual(runs, ["SHARD=${{ matrix.shard }}"], "the shard job passes the matrix value as SHARD")
 

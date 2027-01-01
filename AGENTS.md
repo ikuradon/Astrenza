@@ -162,7 +162,7 @@ make gate-local DESTINATION='platform=iOS Simulator,id=<UDID>'   # the live time
 ```
 
 While working, run the suites your change touches. Before a pull request: `make lint`, `make test-package` and the app
-suites it touches; CI runs the rest. Then open the app and look at what you changed.
+suites it touches. Then open the app and look at what you changed.
 
 `make gate-local` runs **once per pull request, and only when `Timeline/Collection` changes how rows are placed**
 (anchoring, compensation, the momentum hold, restore). `GATE_SEEDS=1-5` is enough. Its summary goes into the pull
@@ -172,6 +172,13 @@ The simulator defaults to `platform=iOS Simulator,name=iPhone 17,OS=27.3`; overr
 DerivedData per checkout, and delete it after switching to another commit when a result looks stale. Run one app build
 or app test at a time on a machine: two simulators fill 18 GB of memory. `make -n gate-local` is no dry run.
 
-CI runs lint, the package tests on macOS and Linux, the app unit tests in three shards and the release symbol check.
-Changes to documentation only run lint only. It never runs UI tests or the gate, nor `MediaViewerTests`, whose videos
-hang on its Macs: run that suite here when the viewer or its fixture changes.
+CI runs everything for a pull request into `main` and for a push to it: lint, the package tests on macOS and Linux, the
+app unit tests in three shards, the script tests and the release symbol check. Changes to documentation only run lint
+only. It never runs UI tests or the gate, nor `MediaViewerTests`, whose videos hang on its Macs: run that suite here when
+the viewer or its fixture changes.
+
+A pull request into another branch gets a light run: lint, Linux, and on one Mac the app unit tests and the script tests.
+The slow timeline suites and the release check join in when it touches what they guard (`scripts/ci_changes.py`). So only
+`make test-package` here tests the package's Apple-only targets, and only `make check-release-symbols` finds a use of
+something that exists under `#if DEBUG` alone. A light run is no check for `main`: when `main` becomes the base, push, or
+close the pull request and open it again.

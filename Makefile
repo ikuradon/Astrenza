@@ -102,23 +102,25 @@ APP_TESTS = env $(TIMELINE_ENV) $(XCODEBUILD) -parallel-testing-enabled NO \
 test-app:
 	$(call APP_TESTS,$(TEST_ONLY),$(TEST_SKIP))
 
-# The app unit tests (AstrenzaTests) in shards, so CI runs them on parallel runners. The frame-stepped simulation suites
-# dominate the run and get shards of their own; `rest` runs AstrenzaTests without the suites of every other shard, so a
-# new suite lands there and only SHARD_NEEDS_VIDEO is left out. The shard sets TEST_ONLY and TEST_SKIP itself and
-# ignores them.
-#   make test-app-shard SHARD=container|gap-replay|rest
+# The app unit tests (AstrenzaTests) in shards, one runner each on GitHub. `container` and `workloads` hold the slow
+# timeline suites (TIMELINE_SUITES, below), some 20 minutes each there; GitHub leaves them out where a pull request into
+# another branch touches nothing they guard (scripts/ci_changes.py). `rest` runs AstrenzaTests without them, so a new
+# suite lands there and only SHARD_NEEDS_VIDEO is left out. The shard sets TEST_ONLY and TEST_SKIP itself and ignores
+# them.
+#   make test-app-shard SHARD=container|workloads|rest
 SHARD ?=
-SHARD_CONTAINER  := AstrenzaTests/ContainerSimulationTests AstrenzaTests/TimelineRowLayoutPolicyTests \
-  AstrenzaTests/GapBatchMixTests
-SHARD_GAP_REPLAY := AstrenzaTests/GapLoadSweepTests AstrenzaTests/HomeReplayGapTests AstrenzaTests/ProfileWorkloadTests
-SHARDS := container gap-replay rest
-SHARD_ONLY_container  := $(SHARD_CONTAINER)
-SHARD_ONLY_gap-replay := $(SHARD_GAP_REPLAY)
-SHARD_ONLY_rest       := AstrenzaTests
+SHARD_CONTAINER := AstrenzaTests/ContainerSimulationTests AstrenzaTests/GapBatchMixTests \
+  AstrenzaTests/GapLoadSweepTests AstrenzaTests/TimelineRowLayoutPolicyTests AstrenzaTests/ProfileLayoutTests
+SHARD_WORKLOADS := AstrenzaTests/HomeWorkloadTests AstrenzaTests/ProfileWorkloadTests AstrenzaTests/HomeReplayTests \
+  AstrenzaTests/HomeReplayGapTests
+SHARDS := container workloads rest
+SHARD_ONLY_container := $(SHARD_CONTAINER)
+SHARD_ONLY_workloads := $(SHARD_WORKLOADS)
+SHARD_ONLY_rest      := AstrenzaTests
 # In no shard: on GitHub's virtual Macs the first test with a video waited until the job was stopped. `make check` runs
 # them.
-SHARD_NEEDS_VIDEO     := AstrenzaTests/MediaViewerTests
-SHARD_SKIP_rest       := $(foreach shard,$(filter-out rest,$(SHARDS)),$(SHARD_ONLY_$(shard))) $(SHARD_NEEDS_VIDEO)
+SHARD_NEEDS_VIDEO    := AstrenzaTests/MediaViewerTests
+SHARD_SKIP_rest      := $(SHARD_CONTAINER) $(SHARD_WORKLOADS) $(SHARD_NEEDS_VIDEO)
 SHARD_CHECK = $(if $(and $(filter 1,$(words $(SHARD))),$(filter $(SHARD),$(SHARDS))),,$(error SHARD must be one of: $(SHARDS)))
 
 .PHONY: test-app-shard
@@ -129,15 +131,12 @@ test-app-shard:
 # simulation, the gap load sweep, the gap batch mixes, the home and profile workloads, the row and profile header
 # layouts and the two home replays. They take most of an app test run. `make test-timeline` runs only them, and
 # `make check` runs the rest of AstrenzaTests.
-TIMELINE_SUITES := AstrenzaTests/ContainerSimulationTests AstrenzaTests/GapLoadSweepTests \
-  AstrenzaTests/HomeWorkloadTests AstrenzaTests/ProfileWorkloadTests AstrenzaTests/TimelineRowLayoutPolicyTests \
-  AstrenzaTests/ProfileLayoutTests AstrenzaTests/HomeReplayTests AstrenzaTests/HomeReplayGapTests \
-  AstrenzaTests/GapBatchMixTests
+TIMELINE_SUITES := $(SHARD_CONTAINER) $(SHARD_WORKLOADS)
 
 # A quicker local loop while working: lint, then the package tests, then the app unit tests without TIMELINE_SUITES
-# (in that order; it stops at the first failure). Local convenience only: CI runs every app unit test except the checks
-# of the test tools (below); `make check` and `make test-timeline` together cover them all. Prerequisites rather than
-# nested make calls, so a dry run (`make -n check`) prints the commands without running any.
+# (in that order; it stops at the first failure). `make check` and `make test-timeline` together cover every app unit
+# test. GitHub runs them all, except the checks of the test tools (below), for a pull request into main and a push to it.
+# Prerequisites rather than nested make calls, so a dry run (`make -n check`) prints the commands without running any.
 .PHONY: check test-timeline
 check: TEST_ONLY := AstrenzaTests
 check: TEST_SKIP := $(TIMELINE_SUITES)

@@ -38,7 +38,7 @@ The CI runs of the M1 container showed that growth of rows off screen above the 
 
 | Tier | Runs | What |
 | --- | --- | --- |
-| CI, blocking | every pull request and push to `main` | lint; the strict checker's fixtures; the judges on synthetic and recorded traces (including the review replays and the near-stall sweep); app unit tests: layout policy, store batching, the hold, and a frame-stepped simulation of the real container (below) |
+| CI, blocking | every pull request into `main` and push to it; for a pull request into another branch, when it touches what places a row (`scripts/ci_changes.py`) | lint; the strict checker's fixtures; the judges on synthetic and recorded traces (including the review replays and the near-stall sweep); app unit tests: layout policy, store batching, the hold, and a frame-stepped simulation of the real container (below) |
 | Local simulator | before every pull request that touches the timeline (`make gate-local`), summary in the pull request | the seeded live probe over 20 seeds with real drags and flings, cold restores, the strict checker, the probe controls (negative control, fault matrix, restore control) and the soak smoke; an inconclusive interaction is repeated, a failure never (at most three attempts count, an attempt inconclusive for a touch gap before the lift does not, at most six in all); a late UIKit pan begin is inconclusive only under the gate-tooling rule of decision 0002, at most one per run |
 | Owner's iPhone | manually, before the timeline milestones close | hitch ratio under 5 ms/s and fling feel |
 
