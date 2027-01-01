@@ -7,6 +7,11 @@
 // each id to one team. Never change it here once a build was uploaded (docs/decisions/0019-the-apps-id.md).
 ASTRENZA_BUNDLE_ID = cat.labo.astrenza
 
+// The id of the app as it is built, which whatever belongs to it is named after: its extensions, and the groups it shares
+// files and keys with them in (docs/decisions/0020-push-servers.md).
+ASTRENZA_APP_ID = $(ASTRENZA_BUNDLE_ID)
+ASTRENZA_APP_ID[config=Debug] = $(ASTRENZA_BUNDLE_ID).dev
+
 // Xcode signs device builds automatically with the development team from Config/Local.xcconfig. That file is not in
 // the repository: copy Config/Local.xcconfig.example to Config/Local.xcconfig and put your own team in it. Without it,
 // simulator builds still work and a device build asks for a team.
@@ -19,5 +24,19 @@ CODE_SIGN_STYLE = Automatic
 // The icons to choose from beside the app's own ("App icon" in the settings, `AppIcon` in AppIconView.swift). The build
 // names them to iOS in the app's Info.plist. They stand here because this is the only file of build settings.
 ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = StripedPlanet RingedLetter Comet Sunrise SpeechBubble
+
+// Notifications through a push server (docs/decisions/0020-push-servers.md). Off here: they need a paid team, and a bridge,
+// which hands on to Apple what a push server sends. Whoever publishes the app runs the bridge. Without one the app works as
+// it does otherwise and says that this build cannot do it. Local.xcconfig sets them (Local.xcconfig.example says how).
+//
+// Hosts are written without "https://": two slashes begin a comment here.
+ASTRENZA_PUSH = NO
+ASTRENZA_PUSH_BRIDGE =
+ASTRENZA_PUSH_GATEWAY =
+ASTRENZA_PUSH_ONE_OPERATOR = NO
+
+// A free team cannot sign an app that asks for push, so only the second file does.
+ASTRENZA_ENTITLEMENTS_NO = Config/Astrenza.entitlements
+ASTRENZA_ENTITLEMENTS_YES = Config/AstrenzaPush.entitlements
 
 #include? "Local.xcconfig"

@@ -33,6 +33,8 @@
 		A1000000000000000000B030 /* DirectMessages in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C030 /* DirectMessages */; };
 		A1000000000000000000B031 /* MediaServerCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C031 /* MediaServerCore */; };
 		A1000000000000000000B032 /* AlertCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C032 /* AlertCore */; };
+		A1000000000000000000B033 /* PushCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C033 /* PushCore */; };
+		A1000000000000000000B034 /* PushStore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C034 /* PushStore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -106,6 +108,8 @@
 				A1000000000000000000B030 /* DirectMessages in Frameworks */,
 				A1000000000000000000B031 /* MediaServerCore in Frameworks */,
 				A1000000000000000000B032 /* AlertCore in Frameworks */,
+				A1000000000000000000B033 /* PushCore in Frameworks */,
+				A1000000000000000000B034 /* PushStore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -201,6 +205,8 @@
 				A1000000000000000000C030 /* DirectMessages */,
 				A1000000000000000000C031 /* MediaServerCore */,
 				A1000000000000000000C032 /* AlertCore */,
+				A1000000000000000000C033 /* PushCore */,
+				A1000000000000000000C034 /* PushStore */,
 			);
 			productName = Astrenza;
 			productReference = A10000000000000000000201 /* Astrenza.app */;
@@ -492,6 +498,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconDev;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "$(ASTRENZA_ENTITLEMENTS_$(ASTRENZA_PUSH))";
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -507,7 +514,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(ASTRENZA_BUNDLE_ID).dev";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ASTRENZA_APP_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -521,6 +528,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "$(ASTRENZA_ENTITLEMENTS_$(ASTRENZA_PUSH))";
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				EXCLUDED_SOURCE_FILE_NAMES = (
@@ -547,7 +555,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(ASTRENZA_BUNDLE_ID)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ASTRENZA_APP_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -800,6 +808,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
 			productName = AlertCore;
+		};
+		A1000000000000000000C033 /* PushCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = PushCore;
+		};
+		A1000000000000000000C034 /* PushStore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = PushStore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
