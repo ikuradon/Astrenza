@@ -142,7 +142,7 @@ var targets: [Target] = [
     dependencies: ["AlertCore", "NostrCrypto", "NostrKit", "RelayCore", "SyncCore", "ZapCore"] + crypto),
   .testTarget(
     name: "PushCoreTests",
-    dependencies: ["PushCore", "AlertCore", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore"],
+    dependencies: ["PushCore", "AlertCore", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore"] + crypto,
     exclude: ["Fixtures"]),
   .target(name: "ResolverCore", dependencies: ["AstrenzaCore", "NostrKit"]),
   .testTarget(
@@ -299,7 +299,7 @@ var targets: [Target] = [
         "AccountKeys", "MediaServerCore", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore", "SignerCore",
         "WalletCore",
       ]),
-    .target(name: "PushStore", dependencies: ["PushCore"]),
+    .target(name: "PushStore", dependencies: ["AlertCore", "NostrKit", "PushCore"]),
     .target(
       name: "DirectMessages",
       dependencies: [

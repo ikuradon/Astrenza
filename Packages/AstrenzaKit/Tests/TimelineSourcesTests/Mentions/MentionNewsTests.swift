@@ -145,4 +145,25 @@ struct MentionNewsTests {
     off.choose(choices, at: 1_000)
     #expect(try await news(events, book: off) == [])
   }
+
+  /// For the notifications of a push server, which are made without the store: the likeliest first, when not all fit.
+  @Test func theLikeliestPeopleHaveTheirNames() async throws {
+    let others = (0..<6).map { TestSigner(label: "named-\($0)") }
+    let nameless = TestSigner(label: "nameless")
+    let profiles = ([Self.alice, Self.bob] + others).enumerated().map { number, person in
+      person.sign(createdAt: 50, kind: 0, tags: [], content: #"{"name":"Person \#(number)"}"#)
+    }
+    let list = Self.me.sign(
+      createdAt: 60, kind: 3, tags: (others + [nameless, Self.me]).map { ["p", $0.publicKey.hex] }, content: "")
+    let feed = World.feed([Self.mine, Self.reply(2_000), list] + profiles)
+    var petnames = Petnames()
+    petnames.give("My friend", to: others[5].publicKey)
+    let all = try await feed.peopleToName(chosen: [Self.bob.publicKey], petnames: petnames, limit: 100)
+    #expect(
+      all.map(\.name) == [
+        "Person 1", "Person 0", "My friend", "Person 6", "Person 5", "Person 4", "Person 3", "Person 2",
+      ])
+    let few = try await feed.peopleToName(chosen: [Self.bob.publicKey], petnames: petnames, limit: 3)
+    #expect(few.map(\.person) == [Self.bob.publicKey, Self.alice.publicKey, others[5].publicKey])
+  }
 }

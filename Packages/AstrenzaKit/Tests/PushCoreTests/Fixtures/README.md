@@ -1,8 +1,8 @@
 # What an app behind a bridge meets
 
-`documents.json`, `answers.json`, `errors.json`, `keys.json` and `proofs.json` are the fixtures for native apps of the
-NIP-WP reference implementation (`fixtures/native/` at commit 2a3695555a1aa0d0f5b2c3220205e6808a9d443d, 2026-12-31),
-unchanged. Their keys are small numbers and hashes of words, nobody's identity. `scripts/scrub_fixtures.py` holds their
+`documents.json`, `answers.json`, `errors.json`, `keys.json`, `proofs.json` and `pushes.json` are the fixtures for native
+apps of the NIP-WP reference implementation (`fixtures/native/` at commit 2a3695555a1aa0d0f5b2c3220205e6808a9d443d,
+2026-12-31), unchanged. Their keys are small numbers and hashes of words, nobody's identity. `scripts/scrub_fixtures.py` holds their
 checksums and refuses a changed one.
 
 They are under the MIT licence:

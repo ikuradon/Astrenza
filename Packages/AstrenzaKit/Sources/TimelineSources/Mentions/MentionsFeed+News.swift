@@ -82,8 +82,40 @@ extension MentionsFeed {
     return news.compactMap(reader.alert(forPost:))
   }
 
+  /// Whom a notification is likely to name, with what the app calls them, the likeliest first and `limit` at most: the
+  /// chosen people, those of the last entries, and those followed last.
+  public func peopleToName(
+    chosen: [PublicKey], petnames: Petnames, limit: Int
+  ) throws -> [(person: PublicKey, name: String)] {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    let last = try store.timelinePage(
+      matching: Filter(kinds: Self.kinds, tagValues: ["p": [account.hex]]), from: nil, direction: .older,
+      inclusive: false, limit: Self.newsLimit)
+    let list = try store.events(
+      matching: Filter(authors: [account], kinds: [RelayLists.contactListKind], limit: 1)
+    ).first
+    var asked: Set<PublicKey> = [account]
+    let people =
+      (chosen + last.flatMap { AlertReader.people(in: [$0]).sorted() }
+      + (list.map { RelayLists.follows(contactList: $0) } ?? []).reversed())
+      .filter { asked.insert($0).inserted }
+    var named: [(person: PublicKey, name: String)] = []
+    // Not all at once: a follow list can hold thousands, and only the first with a name are wanted.
+    for begin in stride(from: 0, to: people.count, by: limit) where named.count < limit {
+      let some = people[begin..<min(begin + limit, people.count)]
+      let names = try names(of: Array(some), petnames)
+      named += some.compactMap { person in
+        names[person].flatMap(AlertReader.shown).map { (person: person, name: $0) }
+      }
+    }
+    return Array(named.prefix(limit))
+  }
+
   private func names(in events: [Event], _ petnames: Petnames) throws -> [PublicKey: String] {
-    let people = AlertReader.people(in: events).sorted()
+    try names(of: AlertReader.people(in: events).sorted(), petnames)
+  }
+
+  private func names(of people: [PublicKey], _ petnames: Petnames) throws -> [PublicKey: String] {
     let profiles = try store.events(matching: Filter(authors: people, kinds: [0]))
     let given = people.compactMap { person in petnames[person].map { (person, $0) } }
     let names = profiles.compactMap { event in

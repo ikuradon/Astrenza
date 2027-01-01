@@ -54,6 +54,8 @@ VECTOR_FILES = {
         "58a806b7a09340d5acf28fa0a63e3ba68b181e77f3c0da4116dd3c39e47eaf4b",
     "Packages/AstrenzaKit/Tests/PushCoreTests/Fixtures/proofs.json":
         "b91ef6e029e1110b3a975e0268552cc05e14729feec76921731c6e7846626848",
+    "Packages/AstrenzaKit/Tests/PushCoreTests/Fixtures/pushes.json":
+        "68e8b48fd8ce2b5ddd0e63b952772ae68e82beafd012fa3b4b34987033231c9f",
 }
 SPEC_HEX = {
     # NIP-19 examples (npub, nsec, nprofile).

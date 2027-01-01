@@ -87,7 +87,7 @@ extension PushRun {
     guard isActivating else { return [] }
     isActivating = false
     guard answer.status == 204 else { return fail(.refused(answer.refusal)) }
-    registration.status = .active
+    registration = registration.activated()
     return [.keep(.registration(registration, order.account))] + finish()
   }
 

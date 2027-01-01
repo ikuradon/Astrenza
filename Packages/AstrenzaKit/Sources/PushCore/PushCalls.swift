@@ -98,7 +98,8 @@ extension PushServerDocument {
     return bearer(.post, "/lists", registration, ["lists": .list([list])])
   }
 
-  func activate(_ registration: PushRegistration, code: String) -> PushRequest? {
+  /// Gives the server the code back that it sent by push.
+  public func activate(_ registration: PushRegistration, code: String) -> PushRequest? {
     bearer(.post, "/activate", registration, ["code": .text(code)])
   }
 

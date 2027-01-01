@@ -109,6 +109,13 @@ public struct PushRegistration: Hashable, Sendable {
 
   init(createID: String = Base64URL.random(16)) { self.createID = createID }
 
+  /// The server took its code back.
+  public func activated() -> PushRegistration {
+    var registration = self
+    registration.status = .active
+    return registration
+  }
+
   /// Nil when the answer is none.
   init?(_ json: PushJSON?, after sent: PushRegistration) {
     guard let id = json?["id"]?.text, !id.isEmpty, id.utf8.count <= 200,
