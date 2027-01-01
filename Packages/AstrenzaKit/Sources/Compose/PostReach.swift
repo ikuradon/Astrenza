@@ -50,6 +50,8 @@ public struct PostReach: Hashable, Sendable {
   public let told: [PublicKey]
   /// As they are looked for: in small letters, without the "#".
   public let hashtags: [String]
+  /// The custom emoji that go out with a picture, each once, as the text has them. Any other `:name:` stays letters.
+  public let emoji: [CustomEmoji]
 
   /// `written`: `PostDraft.writtenTags` of the post.
   public init(_ written: [Tag], in context: PostContext, by account: PublicKey, notTold: Set<PublicKey>) {
@@ -57,15 +59,21 @@ public struct PostReach: Hashable, Sendable {
     people = tags.filter { $0.name == "p" }.compactMap { $0.value.flatMap(PublicKey.init(hex:)) }
     told = people.filter { !notTold.contains($0) }
     hashtags = tags.filter { $0.name == "t" }.compactMap(\.value)
+    emoji = tags.compactMap(CustomEmoji.init(tag:))
   }
 
-  public var isEmpty: Bool { people.isEmpty && hashtags.isEmpty }
+  public var isEmpty: Bool { people.isEmpty && hashtags.isEmpty && emoji.isEmpty }
 }
 
 extension PostDraft {
   /// The tags its text asks for when it is posted. None for a text that would be refused for a private key.
-  public var writtenTags: [Tag] {
-    let addresses = Dictionary(emoji.map { ($0.shortcode, $0.imageURL) }, uniquingKeysWith: { first, _ in first })
+  public var writtenTags: [Tag] { writtenTags(people: [], own: []) }
+
+  /// Of those with one name the first counts: `people`, what the pictures of people in the text are by now, then what
+  /// was picked, then the account's `own`, which count when they are typed.
+  public func writtenTags(people: [CustomEmoji], own: [CustomEmoji]) -> [Tag] {
+    let addresses = Dictionary(
+      (people + emoji + own).map { ($0.shortcode, $0.imageURL) }, uniquingKeysWith: { first, _ in first })
     let outcome = DraftTags.tags(
       for: written(), emoji: addresses, media: [], references: .init(mentions: true, quotes: true))
     guard case .tags(let tags) = outcome else { return [] }

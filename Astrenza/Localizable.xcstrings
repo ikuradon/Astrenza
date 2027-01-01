@@ -18564,6 +18564,27 @@
           }
         }
       }
+    },
+    "Opens the preview" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレビューを開きます"
+          }
+        }
+      }
+    },
+    "Custom emoji: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム絵文字: %@"
+          }
+        }
+      },
+      "comment" : "VoiceOver: the custom emoji in the post being written, by their names"
     }
   },
   "version" : "1.0"

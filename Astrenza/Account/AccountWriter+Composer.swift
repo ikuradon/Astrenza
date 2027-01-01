@@ -93,10 +93,14 @@ extension AccountWriter {
       own = emoji.lists.sections.flatMap(\.emoji).compactMap(\.custom)
     }
     let text = draft.written(seenOn: relays)
-    let pictures = await emoji.pictures(of: Array(CustomEmoji.people(in: text).prefix(Self.mostPictures)))
     return FinishedPost(
-      text: text, emoji: pictures.values + draft.emoji + own, warning: draft.contentWarning,
+      text: text, emoji: await faces(in: text) + draft.emoji + own, warning: draft.contentWarning,
       notTold: draft.notTold, isProtected: draft.isProtected)
+  }
+
+  /// The pictures that people in `text` have by now, of those this device knows.
+  func faces(in text: String) async -> [CustomEmoji] {
+    Array(await emoji.pictures(of: Array(CustomEmoji.people(in: text).prefix(Self.mostPictures))).values)
   }
 
   /// As many different emoji as a text has (`ContentLimits.emojiDistinct`).

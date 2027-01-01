@@ -46,6 +46,27 @@ extension ComposerWritingTests {
     #expect(preview.posts.last?.tags(named: "emoji") == posted.last?.tags(named: "emoji"))
   }
 
+  /// The line over the tools shows the emoji that go out with a picture, also those that were typed: one of the
+  /// account's own, and the picture of somebody this device knows.
+  @Test func theEmojiOverTheToolsAreThoseThatArePosted() async throws {
+    let writer = try await writer()
+    composer.backend.timelineStore = FixtureEventStore([
+      Self.hanako.sign(createdAt: 1, kind: 0, content: #"{"picture":"https://media.example.com/hanako.png"}"#),
+      ComposerModelTests.signer.sign(
+        createdAt: 5, kind: EmojiLists.listKind, tags: [["emoji", "wave", Self.wave]], content: ""),
+    ])
+    let model = await composer.open(.newPost, writer)
+    let (hanako, stranger) = (
+      try NIP19Entity.npub(Self.hanako.publicKey).bech32(), try NIP19Entity.npub(Self.namesake.publicKey).bech32()
+    )
+    model.text = ":wave: :none: :\(hanako): :\(stranger):"
+    await model.readEmoji()
+    let shown = try #require(model.reach?.emoji)
+    #expect(shown.map(\.shortcode) == ["wave", hanako])
+    await model.post()
+    #expect(await composer.sync.published.first?.customEmoji == shown)
+  }
+
   /// Its picture is here and has no address yet: nothing is uploaded, and no site is asked for the made-up one.
   @Test func thePreviewShowsAPictureOfTheDraftWithoutAskingForIt() async throws {
     let writer = try await writer()

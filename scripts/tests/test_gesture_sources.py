@@ -43,7 +43,7 @@ VIEWER_STAGE = os.path.join("Astrenza", "Account", "ViewerStage.swift")
 VIEWER_ALT_TEXT = os.path.join("Astrenza", "Account", "ViewerAltText.swift")
 LIST_PULL = os.path.join("Astrenza", "Loading", "ListPull.swift")
 COMPOSER_TOOLS = os.path.join("Astrenza", "Account", "ComposerTools.swift")
-COMPOSER_PEOPLE = os.path.join("Astrenza", "Account", "ComposerPeople.swift")
+COMPOSER_FOUND = os.path.join("Astrenza", "Account", "ComposerFound.swift")
 COMPOSER_PREVIEW = os.path.join("Astrenza", "Account", "ComposerPreview.swift")
 COMPOSER_LETTERS = os.path.join("Astrenza", "Account", "ComposerLetters.swift")
 EMOJI_GRID = os.path.join("Astrenza", "Account", "Reactions", "EmojiGrid.swift")
@@ -77,7 +77,7 @@ ALLOWED = {
     EVENT_TEXT: re.compile(r"\bUITextView\b"),
     VIEWER_ALT_TEXT: re.compile(r"\bScrollView\s*[({]|\.onTapGesture\b"),
     COMPOSER_TOOLS: re.compile(r"\bScrollView\s*[({]"),
-    COMPOSER_PEOPLE: re.compile(r"\bScrollView\s*[({]"),
+    COMPOSER_FOUND: re.compile(r"\bScrollView\s*[({]"),
     COMPOSER_LETTERS: re.compile(r"\bScrollView\s*[({]"),
     # In a sheet of their own or in the keyboard's place.
     COMPOSER_PREVIEW: re.compile(r"\bScrollView\s*[({]"),

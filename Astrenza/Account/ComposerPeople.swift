@@ -15,19 +15,29 @@ final class ComposerPeople {
   fileprivate(set) var subject: Event?
   /// Of whom something was read; an empty one when there is none. What shows is `ComposerModel.profile(of:)`.
   fileprivate var profiles: [PublicKey: HomeProfile] = [:]
+  /// The pictures of people in the text, as they are posted (`AccountWriter.faces(in:)`).
+  fileprivate var faces: [CustomEmoji] = []
 
   private struct Read {
     let text: String
     let mentions: [Mention]
+    /// The account's own emoji and `faces`; nil for a text without a colon, which has no emoji.
+    let emoji: (lists: EmojiLists, faces: [CustomEmoji])?
     let tags: [Tag]
   }
   @ObservationIgnored private var read: [PostDraft.ID: Read] = [:]
 
-  /// Each post is read once for each change of its text, however often a view asks.
-  fileprivate func tags(of draft: PostDraft) -> [Tag] {
-    if let known = read[draft.id], known.text == draft.text, known.mentions == draft.mentions { return known.tags }
-    let tags = draft.writtenTags
-    read[draft.id] = Read(text: draft.text, mentions: draft.mentions, tags: tags)
+  /// Each post is read once for each change of its text, however often a view asks. `lists`: the account's emoji, `own`
+  /// those of them a typed name stands for.
+  fileprivate func tags(of draft: PostDraft, lists: EmojiLists, own: () -> [CustomEmoji]) -> [Tag] {
+    let emoji = draft.text.contains(":") ? (lists: lists, faces: faces) : nil
+    if let known = read[draft.id], known.text == draft.text, known.mentions == draft.mentions,
+      known.emoji?.lists == emoji?.lists, known.emoji?.faces == emoji?.faces
+    {
+      return known.tags
+    }
+    let tags = emoji == nil ? draft.writtenTags : draft.writtenTags(people: faces, own: own())
+    read[draft.id] = Read(text: draft.text, mentions: draft.mentions, emoji: emoji, tags: tags)
     return tags
   }
 }
@@ -49,7 +59,26 @@ extension ComposerModel {
   }
 
   private func reach(of draft: PostDraft, in context: PostContext) -> PostReach {
-    PostReach(people.tags(of: draft), in: context, by: writer.account, notTold: draft.notTold)
+    let tags = people.tags(of: draft, lists: writer.emoji.lists) { ownEmoji }
+    return PostReach(tags, in: context, by: writer.account, notTold: draft.notTold)
+  }
+
+  /// Of what the text names between colons, the account's own emoji and people's pictures are read from the store.
+  fileprivate struct EmojiToRead: Equatable {
+    let account: PublicKey
+    let people: [PublicKey]
+  }
+  fileprivate var emojiToRead: EmojiToRead? {
+    guard text.contains(":") else { return nil }
+    return EmojiToRead(account: writer.account, people: CustomEmoji.people(in: draft.written()))
+  }
+
+  /// Asks no relay.
+  func readEmoji() async {
+    guard text.contains(":") else { return }
+    await writer.emoji.readLists()
+    let faces = await writer.faces(in: draft.written())
+    if !Task.isCancelled { people.faces = faces }
   }
 
   /// Whose post a reply answers, when the post does not tell them: one's own, or that of somebody who was left out. Else
@@ -105,8 +134,8 @@ extension ComposerModel {
 }
 
 /// Over the tools, when there is something to say (docs/spec.md, "The composer"): the people the post tells, whom a tap
-/// opens, and its hashtags. In a reply it always says whom that answers. On a phone held sideways it stands between the
-/// tools, where there is room beside them and none over them.
+/// opens, and its emoji and hashtags. In a reply it always says whom that answers. On a phone held sideways it stands
+/// between the tools, where there is room beside them and none over them.
 struct ComposerPeopleLine: View {
   let model: ComposerModel
   @State private var isChoosing = false
@@ -121,9 +150,11 @@ struct ComposerPeopleLine: View {
     // The stack stays when there is nothing in it, to hear what is to be read.
     VStack(spacing: 0) {
       if let reach, !reach.isEmpty || answered != nil {
-        PeopleBesideHashtags {
+        PeopleBesideFound {
           people(reach, answers: answered.map(replying))
-          if !reach.hashtags.isEmpty { ComposerHashtags(hashtags: reach.hashtags) }
+          if !reach.emoji.isEmpty || !reach.hashtags.isEmpty {
+            ComposerFound(emoji: reach.emoji, hashtags: reach.hashtags)
+          }
         }
         .frame(height: Self.height)
       } else if reach == nil, model.subject != .missing {
@@ -136,6 +167,7 @@ struct ComposerPeopleLine: View {
     .disabled(!model.isOpen || model.isPosting)
     .task(id: model.subjectID) { await model.readSubject() }
     .task(id: named) { await model.readProfiles(of: named) }
+    .task(id: model.emojiToRead) { await model.readEmoji() }
     .sheet(isPresented: $isChoosing) { ComposerPeopleView(model: model) }
     .makesWay { isChoosing = false }
   }
@@ -237,35 +269,9 @@ private struct ComposerPeopleFaces: View {
   }
 }
 
-/// The hashtags as the post is found by them. More than there is room for can be drawn along.
-private struct ComposerHashtags: View {
-  let hashtags: [String]
-
-  var body: some View {
-    ScrollView(.horizontal) {
-      HStack(spacing: 6) {
-        // Two that look the same can be written with other characters.
-        ForEach(Array(hashtags.enumerated()), id: \.offset) { _, hashtag in
-          Text(verbatim: "#\(hashtag)")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Color(.tertiarySystemFill), in: .capsule)
-        }
-      }
-    }
-    .scrollIndicators(.hidden)
-    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-    .accessibilityElement()
-    .accessibilityLabel("Hashtags: \(hashtags.map { "#\($0)" }.formatted(.list(type: .and, width: .narrow)))")
-    .accessibilityIdentifier("composer.hashtags")
-  }
-}
-
-/// The people have what the hashtags leave of the line, and those have at least two fifths of it when they need that.
-private struct PeopleBesideHashtags: Layout {
+/// The people have what the emoji and the hashtags leave of the line, and those have at least two fifths of it when
+/// they need that.
+private struct PeopleBesideFound: Layout {
   private static let spacing: CGFloat = 10
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {

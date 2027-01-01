@@ -1177,11 +1177,13 @@ The first thing after the first release. An account opened with an npub stays re
   screen readers may not read such letters.
 - **A picked person stands in the text as "@name"**, and is posted as their address (`nostr:nprofile…`). They are told.
 - **A line over the tools says whom the post tells**, once there is somebody: "Tells Ann, Ben and 3 more", with their
-  pictures. In a reply they are the person it answers and the people of that conversation. Beside them stand the hashtags.
-  What is there was recognised, and nothing else goes out.
-- **A tap on that line opens these people, each with a tick.** Whoever has none is not told: they get no `p` tag, and the
-  post does not go to the relays they read. The one a reply answers can be left out too. The name in the text stays a link,
-  and the reply an answer to that post. The page says that the name still stands in the post, for everybody to read.
+  pictures. In a reply they are the person it answers and the people of that conversation. Beside them stand the custom
+  emoji, as pictures, and the hashtags. What is there was recognised, and nothing else goes out: a `:name:` that is
+  missing there is posted as these letters. A tap on the emoji opens the preview.
+- **A tap on the people in that line opens them, each with a tick.** Whoever has none is not told: they get no `p` tag,
+  and the post does not go to the relays they read. The one a reply answers can be left out too. The name in the text
+  stays a link, and the reply an answer to that post. The page says that the name still stands in the post, for
+  everybody to read.
 - **"Mention" in a profile's menu** opens the composer with that person.
 - **"Preview" in the menu shows the post as a list will show it**, a thread with all its posts: the emoji as pictures, the
   names as links, the pictures, the cover of a warning and the quoted post. It is made from what is on this device:
@@ -1204,8 +1206,9 @@ The first thing after the first release. An account opened with an npub stays re
 - That line reads the post as it goes out, at every letter, so a hashtag stands there while it is written, in the small
   letters it is found by. A "@name" that was typed and not picked is not in it: nobody is told.
 - It names the first two people and shows three pictures. Where two names have no room it names one, or only says how many
-  they are: "Tells 5 people". The hashtags have two fifths of it at least and can be drawn along. It is one line at the
-  largest text sizes too, and no larger than the tools. On a phone held sideways it stands between the tools.
+  they are: "Tells 5 people". The emoji and the hashtags have two fifths of it at least and can be drawn along. It is
+  one line at the largest text sizes too, and no larger than the tools. On a phone held sideways it stands between the
+  tools.
 - When nobody is left it says "Tells nobody", so that a tap still leads to the ticks.
 - **A reply always says whose post it answers.** Mostly that is the first person it tells. Under a post of one's own, or
   when that person was left out, "Replying to" and the name stand before the people told, who are only their pictures where
@@ -1242,6 +1245,8 @@ The first thing after the first release. An account opened with an npub stays re
 - An emoji is looked for from the first letter after ":" among the account's own and from the second among all others, by
   their English names and the words Unicode gives them. A ":" in a word, a time or an address begins none. Nothing is put
   around an emoji, as one can follow another.
+- In the text itself a custom emoji stays `:name:` (decision 0013). The line over the tools has each once, in the order
+  of the text. On mobile data one whose picture is not on this device stands there by its name.
 - A `:name:` that is typed and not picked is a custom emoji when it is one of the account's own. When two picked ones have
   the same name, the second gets a number: a post has one picture for each name.
 - Somebody's picture stands in the text as `:@name:`, by the name they chose, and goes out as `:npub1…:` with the picture
