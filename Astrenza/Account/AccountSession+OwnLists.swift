@@ -14,17 +14,22 @@ extension AccountSession {
   ]
 
   /// Asks every relay of the account for them. The store keeps the newest of each, whatever a relay sends. A question
-  /// that runs already is not cut off: this one shares its answers.
-  func askForOwnLists(isPull: Bool = false) {
+  /// that runs already is not cut off: this one shares its answers. Ends when the relays had their say.
+  @discardableResult
+  func askForOwnLists(isPull: Bool = false) -> Task<Void, Never> {
     let (sync, spec) = (sync, QuerySpec.ownLists(Self.ownListKinds, of: account))
-    Task { [weak self] in
+    return Task { [weak self] in
+      // Once for each pull: a remote signer asks its user, who may have said no to the list that came with this one.
+      var triesAgain = isPull
       for await update in await sync.query(spec, readsLocal: false) {
         if case .ended = update { break }
+        guard case .stored(let lists) = update else { continue }
         // One relay may be silent for a while: nothing waits for it.
-        if case .stored(let lists) = update { await self?.take(lists, from: sync) }
+        await self?.take(lists, from: sync)
+        if lists.contains(where: { $0.kind == MuteItem.listKind }) { triesAgain = false }
       }
       guard let self, isCurrent(sync) else { return }
-      await mutes.readList(isPull: isPull)
+      await mutes.readList(isPull: triesAgain)
     }
   }
 
