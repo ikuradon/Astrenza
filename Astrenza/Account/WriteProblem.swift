@@ -117,7 +117,10 @@ enum WriteProblem: Error, Hashable {
       String(localized: "A post takes up to \(ComposerPictures.limit) pictures. The others were left out.")
     case .notPasted: String(localized: "Only pictures and text can be pasted into a post.")
     case .cameraDenied:
-      String(localized: "Astrenza may not use the camera. You can allow it in the Settings app, under Astrenza.")
+      String(
+        localized: """
+          Astrenza may not use the camera. You can allow it in the Settings app, under \(AppMetadata.nameOnThePhone).
+          """, comment: "%@ is the app's name as the Settings app lists it")
     case .pictureGone: String(localized: "A picture is not on this device any more. Remove it and add it again.")
     case .pictureServerUnknown:
       String(localized: "Your relays did not say which server your pictures go to. Try again.")

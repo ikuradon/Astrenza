@@ -22,7 +22,8 @@ person or a team. What may come later begins with it, as iOS wants of an app's e
 
 With one id, a run from Xcode replaces the app somebody uses every day: a build that is half as fast, over the same
 store, settings and keys. Now both are on one phone, and neither sees anything of the other. Each has its own accounts,
-which are entered in each, its own settings and its own permission to notify. Only the Release app is ever uploaded.
+which are entered in each, its own settings and its own permissions. iOS lists each under its own name, so a text that
+sends somebody to the Settings app says `AppMetadata.nameOnThePhone`. Only the Release app is ever uploaded.
 
 - **The icon** is `DevIcon/AppIconDev.icon`: the documents and pictures of `AppIcon.icon` with other colours of the sky,
   the planet and the ring. `DevIcon/` is among the Release configuration's `EXCLUDED_SOURCE_FILE_NAMES`, so nothing of it

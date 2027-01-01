@@ -11841,12 +11841,13 @@
         }
       }
     },
-    "Astrenza may not use the camera. You can allow it in the Settings app, under Astrenza." : {
+    "Astrenza may not use the camera. You can allow it in the Settings app, under %@." : {
+      "comment" : "%@ is the app's name as the Settings app lists it",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "カメラの使用が許可されていません。「設定」アプリの「Astrenza」で許可できます。"
+            "value" : "カメラの使用が許可されていません。「設定」アプリの「%@」で許可できます。"
           }
         }
       }
