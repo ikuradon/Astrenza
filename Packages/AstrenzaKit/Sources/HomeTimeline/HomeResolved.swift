@@ -122,6 +122,12 @@ extension HomeMedia {
     let use = use(count: media.count)
     return media.prefix(4).filter { !$0.isVideo && loadable($0.url) && !ready($0.url, use) }.map { .image($0.url, use) }
   }
+
+  /// What a tap on this one loads, of what is `waiting` in its box: all of it when this one waits too. Nothing: the tap
+  /// opens the viewer.
+  public func loadedByTap(_ waiting: [ResolveJob], _ use: ImageUse) -> [ResolveJob] {
+    waiting.contains(.image(url, use)) ? waiting : []
+  }
 }
 
 extension HomePost {
