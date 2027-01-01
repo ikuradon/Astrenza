@@ -89,6 +89,9 @@ final class AlertsUITests: XCTestCase {
     let other = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.second)).firstMatch
     XCTAssertTrue(other.waitForExistence(timeout: 5))
     other.tap()
+    // The tabs are the other account's from here on.
+    let accounts = app.buttons["home.accounts"]
+    XCTAssertTrue(accounts.looks(for: 10) { (accounts.value as? String ?? "").contains(Self.second) })
     app.tabBars.buttons["Profile"].tap()
     XCTAssertTrue(app.buttons["profile.edit"].waitForExistence(timeout: 10))
     app.buttons["profile.edit"].tap()

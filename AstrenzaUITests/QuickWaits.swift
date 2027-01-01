@@ -10,8 +10,9 @@ extension XCUIElement {
   @MainActor
   func waitForNonExistence(timeout: TimeInterval) -> Bool { looks(for: timeout) { !exists } }
 
+  /// For what an element becomes: a switch that is on, a button that stands still.
   @MainActor
-  private func looks(for timeout: TimeInterval, _ isSo: () -> Bool) -> Bool {
+  func looks(for timeout: TimeInterval, _ isSo: () -> Bool) -> Bool {
     if isSo() { return true }
     let end = Date(timeIntervalSinceNow: timeout)
     while Date.now < end {

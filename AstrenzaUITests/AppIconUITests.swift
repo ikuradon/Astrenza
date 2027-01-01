@@ -36,7 +36,7 @@ final class AppIconUITests: XCTestCase {
     let alert = own.exists ? own : systems
     alert.buttons.firstMatch.tap()
     XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
-    XCTAssertTrue(icon.isSelected)
+    XCTAssertTrue(icon.looks(for: 5) { icon.isSelected })
   }
 
   @MainActor

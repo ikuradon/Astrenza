@@ -69,12 +69,13 @@ final class EmojiListUITests: XCTestCase {
 
     app.buttons["emoji.edit"].tap()
     let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
-    XCTAssertTrue(handles.firstMatch.waitForExistence(timeout: 5))
+    // They come in from the side, and a press would miss them on their way.
+    XCTAssertTrue(handles.firstMatch.looks(for: 5) { handles.element(boundBy: 2).isHittable })
     handles.element(boundBy: 2).press(forDuration: 0.6, thenDragTo: handles.firstMatch)
     sleep(1)
     attach(app, "emoji-sets-edit")
     app.buttons["emoji.edit"].tap()
-    XCTAssertEqual(names(app).first, "Synthetic pets")
+    XCTAssertTrue(app.looks(for: 5) { names(app).first == "Synthetic pets" }, names(app).joined(separator: ", "))
     let gone = sets(app).element(boundBy: 2)
     gone.swipeLeft()
     app.buttons["Delete"].tap()
