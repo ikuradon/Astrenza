@@ -109,6 +109,14 @@ struct PostMenuTests {
     #expect(others.taps == [.reply(to: post.id)])
   }
 
+  @Test func aRepostedPostCanBeRepostedAgain() throws {
+    let post = try post(by: alice)
+    let menu = menu(post)
+    menu.writer.activity.expect(.repost, true, on: post.id)
+    #expect(titles(menu.groups(at: .repost))?.last == ["Quote", "Repost again", "Undo repost"])
+    #expect(titles(menu.whole)?.first?.prefix(4) == ["Reply", "Undo repost", "Repost again", "Quote"])
+  }
+
   /// The search, the quotes and the pinned posts have no menus on the buttons.
   @Test func theOnlyMenuOfAPostHasTheOtherAccountsToo() throws {
     let post = try post(by: alice)

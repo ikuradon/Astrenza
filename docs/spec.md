@@ -1094,7 +1094,7 @@ The first thing after the first release. An account opened with an npub stays re
 | W1 | **A button on Home opens the composer**: a sheet right above the keyboard with the text, the account's avatar, and Post. Without a text or a picture there is nothing to post. |
 | W2 | **Reply** opens it saying whom it answers, with the answered post above the text once there is room. The people of the conversation are told (`p` tags), but for those the user leaves out ("The composer"), and the reply names its root and its parent (NIP-10). |
 | W3 | **The heart reacts at once** and fills; a second tap takes that reaction back, not one with another emoji. Those are given in the post's detail, and with a long press on the heart. |
-| W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back. |
+| W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back, or to repost once more. |
 | W5 | **A post of one's own can be deleted**, after a question. It leaves every list at once. |
 | W6 | **What was written shows at once** and is sent in the background, also after a relaunch, until a relay took it. A post no relay took says so, with Try again and Discard. |
 | W7 | **Nothing written is lost.** Closing the composer keeps the text and the pictures as the draft of that place (a new post, a reply to that post, or a quote of it). Several new posts can be kept ("Drafts"). |
@@ -1120,6 +1120,9 @@ The first thing after the first release. An account opened with an npub stays re
 - Deleting a post that no relay can have yet takes it back: nothing is sent.
 - The heart and the repost button show the tap at once. When it could not be carried out they go back, and the app says
   why.
+- "Repost again" is for a post that is to come up once more. "Undo repost" takes all of them back. The same emoji twice
+  on one post is not possible: the second tap takes it back.
+- The sheet with all emoji stays open after a tap, for as many as one likes, and marks those given; "Done" closes it.
 - A long press on a button offers: on reply, the conversation; on repost, View quotes and View reposts, then Quote and
   Repost; on the heart, View reactions, then the reaction, the sheet with all emoji, which marks those one reacted
   with, and Bookmark; on the zap, View zaps, then the amounts, each of which opens the zap sheet with that amount; on

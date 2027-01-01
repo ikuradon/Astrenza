@@ -7430,16 +7430,6 @@
         }
       }
     },
-    "Take the repost back?" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リポストを取り消しますか？"
-          }
-        }
-      }
-    },
     "Takes your reaction back" : {
       "localizations" : {
         "ja" : {
@@ -19077,6 +19067,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "投稿、返信、引用に、どのアプリで書いたかが付きます。誰でも見ることができ、ほかのアプリに表示されることがあります。"
+          }
+        }
+      }
+    },
+    "Repost again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度リポスト"
+          }
+        }
+      }
+    },
+    "You reposted this post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この投稿はリポスト済みです"
           }
         }
       }

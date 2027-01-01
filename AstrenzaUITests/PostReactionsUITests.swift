@@ -76,6 +76,7 @@ final class PostReactionsUITests: XCTestCase {
     sleep(1)
     attach(app, "reactions-choose")
     fish.tap()
+    app.buttons["emoji.close"].tap()
     XCTAssertTrue(chip(app, "1 person reacted with synthetic_fish").waitForExistence(timeout: 5))
     sleep(1)
     attach(app, "reactions-chosen")
@@ -97,6 +98,8 @@ final class PostReactionsUITests: XCTestCase {
     }
     attach(app, "reactions-search")
     rocket.tap()
-    XCTAssertTrue(chip(app, "1 person reacted with 🚀").waitForExistence(timeout: 5))
+    // The sheet stays for the next one, and marks it.
+    let marked = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: rocket)
+    wait(for: [marked], timeout: 5)
   }
 }

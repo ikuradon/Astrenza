@@ -66,6 +66,23 @@ struct AccountWriterTests {
     #expect(activity.isReacted(Self.post.id))
   }
 
+  /// A second repost is a wish of its own, and never comes from a second tap; taking back takes back both.
+  @Test func aPostIsRepostedAgainAndAllOfItIsTakenBack() async throws {
+    let writer = try await writer()
+    await writer.repost(Self.post.id)
+    store.add(await sync.published)
+    await writer.repost(Self.post.id)
+    #expect(await sync.published.count == 1)
+    await writer.repost(Self.post.id, again: true)
+    let reposts = await sync.published
+    #expect(reposts.map(\.kind) == [6, 6] && Set(reposts.map(\.id)).count == 2)
+    store.add(reposts)
+    await writer.undoRepost(of: Self.post.id)
+    let deletion = try #require(await sync.published.last)
+    #expect(deletion.kind == 5 && Set(deletion.tags(named: "e").map(\.value)) == Set(reposts.map(\.id.hex)))
+    #expect(!activity.isReposted(Self.post.id))
+  }
+
   /// A chip under the opened post: one emoji more, about that post, and a second tap takes back only that one.
   @Test func anEmojiIsTakenBackWithoutTheOthers() async throws {
     let writer = try await writer()

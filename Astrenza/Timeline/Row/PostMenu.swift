@@ -33,7 +33,7 @@ struct PostMenu {
   /// A long press on the post.
   var whole: [[PostMenuItem]] {
     filled([
-      [reply, repost, quote, react, chooseEmoji, zap], links, [hide], [relays],
+      [reply, repost, repostAgain, quote, react, chooseEmoji, zap], links, [hide], [relays],
       [translate, bookmark, copyText, copyAddress, share, browser], PostList.allCases.map(view),
       isOwn ? [pin, delete] : mutes, [event],
     ])
@@ -62,7 +62,7 @@ struct PostMenu {
     case .reply:
       filled([otherAccounts.map(reply(from:)), [conversation]])
     case .repost:
-      filled([[view(.quotes), view(.reposts)], otherAccounts.map(repost(from:)), [quote, repost]])
+      filled([[view(.quotes), view(.reposts)], otherAccounts.map(repost(from:)), [quote, repostAgain, repost]])
     case .react:
       filled([[view(.reactions)], otherAccounts.map(react(from:)), [react, chooseEmoji, bookmark]])
     case .zap: zap == nil ? [] : filled([[view(.zaps)], ZapModel.amounts.map(zapping)])
@@ -87,6 +87,14 @@ struct PostMenu {
       title: isReposted ? String(localized: "Undo repost") : String(localized: "Repost"), symbol: "arrow.2.squarepath",
       refusal: isReposted ? nil : refusal
     ) { Task { if isReposted { await writer.undoRepost(of: id) } else { await writer.repost(id) } } }
+  }
+
+  /// Beside the one that takes all of them back.
+  private var repostAgain: PostMenuItem? {
+    guard writer.activity.isReposted(id), refusal == nil else { return nil }
+    return PostMenuItem(title: String(localized: "Repost again"), symbol: "arrow.2.squarepath.circle") {
+      Task { await writer.repost(id, again: true) }
+    }
   }
 
   /// Why nobody reposts it.

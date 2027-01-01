@@ -139,6 +139,12 @@ private struct HomeRepostButton: View {
     .rowDialog(for: $asked, note: isRefused ? ProtectedMark.refusal : nil) { post in
       if writer?.activity.isReposted(post) == true {
         Button("Undo repost", role: .destructive) { Task { await writer?.undoRepost(of: post) } }
+        if !isProtected {
+          Button("Repost again") {
+            $moment.play([.repostMoon], on: post)
+            Task { await writer?.repost(post, again: true) }
+          }
+        }
       } else if !isRefused {
         Button("Repost") {
           $moment.play([.repostMoon], on: post)

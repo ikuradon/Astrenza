@@ -58,7 +58,9 @@ final class PostRowsUITests: XCTestCase {
       XCTAssertTrue(party.waitForExistence(timeout: 5))
       XCTAssertEqual(party.isSelected, isGiven, "the sheet marks what was reacted with")
       attach(app, "press-emoji-\(isGiven)")
-      if isGiven { app.buttons["emoji.close"].tap() } else { party.tap() }
+      // The sheet stays for the next emoji.
+      if !isGiven { party.tap() }
+      app.buttons["emoji.close"].tap()
       XCTAssertTrue(party.waitForNonExistence(timeout: 5))
     }
     XCTAssertFalse(heart.isSelected, "another emoji filled the heart")
