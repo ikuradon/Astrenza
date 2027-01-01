@@ -40,7 +40,8 @@ struct TimelineListChoice: View {
 
   /// With the relays the address names, where a list may be that its owner's do not have.
   static func list(_ address: String) -> TimelineSubject? {
-    guard case .naddr(let pointer)? = NostrURI.entity(typed: address), PeopleList.isList(pointer.coordinate) else {
+    let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard case .naddr(let pointer)? = NostrURI.entity(typed: text), PeopleList.isList(pointer.coordinate) else {
       return nil
     }
     var hints: [RelayURL] = []
