@@ -60,6 +60,28 @@ extension PublicHTTPSLoaderTests {
     #expect(StubHTTPS.requests.compactMap(\.url?.host) == ["media.example.com", "moved.example.com"])
   }
 
+  /// A push server says in the body why it refuses, and takes more methods than the others.
+  @Test func aCallBringsTheReasonOfARefusal() async throws {
+    StubHTTPS.reset([
+      "push.example.com": .body(status: 409, headers: ["Retry-After": "60"], Data(#"{"error":"generation"}"#.utf8)),
+      "moved.example.com": .redirect(to: "https://push.example.com/v1"),
+    ])
+    let (loader, json) = (Self.loader(), Data(#"{"a":1}"#.utf8))
+    func call(_ method: String, _ host: String, _ json: Data? = nil) async throws -> HTTPSResource {
+      let url = try Self.url("https://\(host)/v1")
+      return try await loader.call(
+        HTTPSCall(method, url, headers: ["Authorization": "Bearer token"], json: json), reading: ["Retry-After"],
+        maximumSize: 1_024)
+    }
+    let answer = try await call("PATCH", "push.example.com", json)
+    #expect(answer.status == 409 && answer.body == Data(#"{"error":"generation"}"#.utf8))
+    #expect(answer.headers == ["retry-after": "60"])
+    _ = try await call("DELETE", "push.example.com")
+    #expect(StubHTTPS.requests.map(\.httpMethod) == ["PATCH", "DELETE"])
+    #expect(StubHTTPS.requests.first?.httpBodyStream.map(Self.read) == json)
+    await #expect(throws: HTTPSLoadError.redirectRefused) { _ = try await call("POST", "moved.example.com", json) }
+  }
+
   /// Time for the body counts only once the answer began: a silent server is given up at the first limit, a slow line
   /// is not.
   @Test func aSlowAnswerHasMoreTimeThanNone() async throws {

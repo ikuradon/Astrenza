@@ -3,6 +3,7 @@ import Foundation
 import NostrCrypto
 import NostrKit
 import NostrTestSupport
+import PushCore
 import RelayCore
 import Testing
 
@@ -119,7 +120,9 @@ struct SignerPermissionsTests {
       try EventDraft.zapRequest(ZapOrder(ZapTarget(signer), satoshis: 1), lnurl: "", relays: [], createdAt: 1),
       EventDraft.uploadAuthorization(sha256: "", host: "pictures.example.com", now: 100),
     ]
-    let own = [0, AuthTemplate.kind, GiftWrap.sealKind, RelayLists.messageRelayKind]
+    let own = [
+      0, AuthTemplate.kind, GiftWrap.sealKind, RelayLists.messageRelayKind, EventDraft.pushRequestKind,
+    ]
     let kinds = Set(drafts.map(\.kind) + own)
     #expect(Set(SignerPermissions.kinds) == kinds)
   }

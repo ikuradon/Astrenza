@@ -65,6 +65,18 @@ public struct HTTPSUpload: Sendable {
   }
 }
 
+/// A request with a method, headers and JSON for one server alone.
+public struct HTTPSCall: Sendable {
+  let method: String
+  let url: URL
+  let headers: [String: String]
+  let json: Data?
+
+  public init(_ method: String, _ url: URL, headers: [String: String], json: Data?) {
+    (self.method, self.url, self.headers, self.json) = (method, url, headers, json)
+  }
+}
+
 /// Loads untrusted URLs (avatars, images, NIP-05 and NIP-11 documents; decision 0002, "Loads from untrusted URLs") on
 /// its own session: HTTPS only, a public host checked before anything is asked (the name by the route rule, then every
 /// address it resolves to, `RouteDiscovery.verdict(forHost:resolver:)`), every redirect refused by the session's
@@ -187,6 +199,21 @@ public final class PublicHTTPSLoader: Sendable {
         reading: reading))
   }
 
+  /// One request of any method to a server the user chose. Its answer counts whatever its status is, with its body, which
+  /// says why something was refused, and the headers that `reading` names. The rules of
+  /// `load(_:accept:maximumSize:redirects:)` hold, and no redirect is followed: what is sent goes to the server that was
+  /// named, or nowhere.
+  public func call(
+    _ call: HTTPSCall, reading: [String], maximumSize: Int
+  ) async throws(HTTPSLoadError) -> HTTPSResource {
+    try await load(
+      call.url,
+      Limits(
+        accept: "application/json", maximumSize: maximumSize, prefixOnly: false, redirects: 0, anyStatus: true,
+        upload: call.json.map { HTTPSUpload(body: $0, mediaType: "application/json") }, headers: call.headers,
+        reading: reading, method: call.method))
+  }
+
   /// What a load asks for and where it stops.
   private struct Limits {
     let accept: String
@@ -199,6 +226,8 @@ public final class PublicHTTPSLoader: Sendable {
     var headers: [String: String] = [:]
     /// The answer's headers that are wanted; not nil: any status is an answer.
     var reading: [String]?
+    /// Nil: GET, or what sends an upload.
+    var method: String?
     /// Set once the answer's head is there.
     let answered = Flag()
 
@@ -207,8 +236,9 @@ public final class PublicHTTPSLoader: Sendable {
       request.setValue(accept, forHTTPHeaderField: "Accept")
       request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
       for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+      if let method { request.httpMethod = method }
       if let upload {
-        request.httpMethod = reading == nil ? "PUT" : "POST"
+        request.httpMethod = method ?? (reading == nil ? "PUT" : "POST")
         request.httpBody = upload.body
         request.setValue(upload.mediaType, forHTTPHeaderField: "Content-Type")
         for (name, value) in upload.headers { request.setValue(value, forHTTPHeaderField: name) }

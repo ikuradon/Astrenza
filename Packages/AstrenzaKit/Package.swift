@@ -44,6 +44,8 @@ var products: [Product] = [
   .library(name: "TimelineSources", targets: ["TimelineSources"]),
   // What a notification tells of and says, and what an account keeps of its notifications (decision 0017); pure.
   .library(name: "AlertCore", targets: ["AlertCore"]),
+  // Push servers (NIP-WP), from an address to a registration, and what is kept of them (decision 0020); pure.
+  .library(name: "PushCore", targets: ["PushCore"]),
   // Drawn from a public key: a small planet for people without a picture (stellarid's), a landscape on it as banner; pure.
   .library(name: "Stellarid", targets: ["Stellarid"]),
 ]
@@ -104,7 +106,7 @@ var targets: [Target] = [
   .testTarget(
     name: "SignerCoreTests",
     dependencies: [
-      "SignerCore", "AstrenzaCore", "Compose", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore",
+      "SignerCore", "AstrenzaCore", "Compose", "NostrCrypto", "NostrKit", "NostrTestSupport", "PushCore", "RelayCore",
     ]),
   .target(name: "ZapCore", dependencies: ["NostrCrypto", "NostrKit", "RelayCore", "SyncCore"] + crypto),
   .testTarget(name: "ZapCoreTests", dependencies: ["ZapCore", "NostrCrypto", "NostrKit", "NostrTestSupport"]),
@@ -135,6 +137,13 @@ var targets: [Target] = [
   .testTarget(name: "HomeTimelineTests", dependencies: homeTimelineTestDependencies),
   .target(name: "AlertCore", dependencies: ["HomeTimeline", "NostrKit", "ZapCore"]),
   .testTarget(name: "AlertCoreTests", dependencies: ["AlertCore", "NostrKit", "NostrTestSupport"]),
+  .target(
+    name: "PushCore",
+    dependencies: ["AlertCore", "NostrCrypto", "NostrKit", "RelayCore", "SyncCore", "ZapCore"] + crypto),
+  .testTarget(
+    name: "PushCoreTests",
+    dependencies: ["PushCore", "AlertCore", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore"],
+    exclude: ["Fixtures"]),
   .target(name: "ResolverCore", dependencies: ["AstrenzaCore", "NostrKit"]),
   .testTarget(
     name: "ResolverCoreTests", dependencies: ["ResolverCore", "AstrenzaCore", "NostrKit", "NostrTestSupport"]),
@@ -268,6 +277,8 @@ var targets: [Target] = [
     .library(name: "Pictures", targets: ["Pictures"]),
     // Where accounts keep keys and connections (signer, wallet, preview server), and the signer that reads a key.
     .library(name: "AccountKeys", targets: ["AccountKeys"]),
+    // Where the keys of push servers are kept. Nothing else: the notification extension links it (decision 0006).
+    .library(name: "PushStore", targets: ["PushStore"]),
     // Direct messages opened, kept sealed beside their events, and written; the pure part is in Compose.
     .library(name: "DirectMessages", targets: ["DirectMessages"]),
   ]
@@ -288,6 +299,7 @@ var targets: [Target] = [
         "AccountKeys", "MediaServerCore", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore", "SignerCore",
         "WalletCore",
       ]),
+    .target(name: "PushStore", dependencies: ["PushCore"]),
     .target(
       name: "DirectMessages",
       dependencies: [
@@ -327,16 +339,17 @@ var targets: [Target] = [
       name: "ZapsTests",
       dependencies: relayPeerTests + ["Zaps", "HTTPFetch", "SyncCore", "WalletCore", "WalletTestSupport", "ZapCore"]),
   ]
-#endif
 
-// The sync shell runs SyncCore over RelayPool and the GRDB store, so it is Apple-only like both (R2).
-#if !os(Linux)
+  // The sync shell runs SyncCore over RelayPool and the GRDB store, and the resolver shell over the public loader, the disk
+  // and Apple's language recogniser, so both are Apple-only (R2).
   products += [
     // The sync shell (decision 0002, R1; plan 3): SyncCore and discovery over RelayPool and the GRDB store, NIP-05
     // lookups, per-account sync settings, and an observable state for the app.
     .library(name: "Sync", targets: ["Sync"]),
     // The local live sync probe (`make probe-sync`; local tier only, never in CI).
     .executable(name: "sync-probe", targets: ["SyncProbe"]),
+    // Profiles, NIP-05 badges, pictures (also by the user's server) and planets, emoji, link previews, languages.
+    .library(name: "Resolvers", targets: ["Resolvers"]),
   ]
   targets += [
     .target(
@@ -353,16 +366,6 @@ var targets: [Target] = [
         "RelayPoolTestSupport", "StoreCore", "Store", "SyncCore", "FakeRelay", "NostrTestSupport",
         .product(name: "GRDB", package: "GRDB.swift"),
       ]),
-  ]
-#endif
-
-// The resolver shell, over the public loader, the disk and Apple's language recogniser, so Apple-only (R2).
-#if !os(Linux)
-  products += [
-    // Profiles, NIP-05 badges, pictures (also by the user's server) and planets, emoji, link previews, languages.
-    .library(name: "Resolvers", targets: ["Resolvers"])
-  ]
-  targets += [
     .target(
       name: "Resolvers",
       dependencies: [
@@ -390,10 +393,7 @@ if Context.environment["ASTRENZA_WARNINGS_AS_ERRORS"] == "1" {
 
 let package = Package(
   name: "AstrenzaKit",
-  platforms: [
-    .iOS(.v27),
-    .macOS(.v27),
-  ],
+  platforms: [.iOS(.v27), .macOS(.v27)],
   products: products,
   dependencies: dependencies,
   targets: targets
