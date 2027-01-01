@@ -112,7 +112,8 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   place now and then (`Planets/`), and the pull of every list (`ListPull`) with its drawings (`PullDrawing`). `Moments/`:
   the small surprises that are no waiting, at the buttons under a post and in the quiet places.
 - `AppIcon.icon` and `AlternateIcons/`: the app's icon and those to choose from (`Account/AppIconView.swift`,
-  decision 0012).
+  decision 0012). `DevIcon/`: the Debug app's, which is an app of its own beside the Release one and not in it
+  (decision 0019).
 - `Licences/`: the licences of the code by others in the app, as `Account/LicencesView.swift` names them: a new package
   brings its own, and so does data by others.
 - `Messages/`: the direct messages: `MessagesModel` over `DirectMessages`' `MessageBox` (which relays are asked, what is

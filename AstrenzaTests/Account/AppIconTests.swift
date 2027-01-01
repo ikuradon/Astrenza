@@ -12,7 +12,9 @@ struct AppIconTests {
     let alternates = try #require(icons["CFBundleAlternateIcons"] as? [String: Any])
     #expect(Set(alternates.keys) == Set(AppIcon.allCases.compactMap(\.alternateName)))
     let own = try #require(icons["CFBundlePrimaryIcon"] as? [String: Any])
-    #expect(own["CFBundleIconName"] as? String == AppIcon.pixelPlanet.rawValue)
+    // The tests run in a Debug build, whose own icon is another one. The page shows that one.
+    #expect(own["CFBundleIconName"] as? String == "AppIconDev")
+    #expect(AppIcon.pixelPlanet.picture == "AppIcons/AppIconDev")
     for icon in AppIcon.allCases { #expect(UIImage(named: icon.picture)?.size == CGSize(width: 60, height: 60)) }
   }
 

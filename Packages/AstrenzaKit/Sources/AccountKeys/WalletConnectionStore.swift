@@ -38,7 +38,7 @@ public final class InMemoryWalletConnectionStore: WalletConnectionStore {
 
   /// The connections in the device's Keychain (`KeychainItems`), beside the accounts' keys and apart from them.
   public struct KeychainWalletConnectionStore: WalletConnectionStore {
-    public static let defaultService = "io.github.ikuradon.astrenza.wallet-connection"
+    public static let defaultService = "cat.labo.astrenza.wallet-connection"
     private let items: KeychainItems
 
     /// `service` names the items: tests use one of their own.

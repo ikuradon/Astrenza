@@ -26,14 +26,29 @@ To run the app on a device from Xcode, set your development team once. You need 
 1. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` (git ignores it; each clone needs its own copy).
 2. Replace `YOUR_TEAM_ID` with your 10-character team ID. It is listed under Membership details on
    developer.apple.com, and it is the Organizational Unit of your "Apple Development" certificate in Keychain Access.
-3. Open `Astrenza.xcodeproj`, pick your device and Run. Xcode signs the app automatically.
+3. With any team but the app's own, name a bundle id of yours there too (`ASTRENZA_BUNDLE_ID`): Apple gives each id to
+   one team.
+4. Open `Astrenza.xcodeproj`, pick your device and Run. Xcode signs the app automatically.
 
-For the app you use every day pick the scheme "Astrenza for daily use" (Release, without the debugger); "Astrenza" is
-for working on the code, and its Debug build takes about twice as long to start.
+The two schemes put two apps on the phone, which stand beside each other and share nothing
+([decision 0019](docs/decisions/0019-the-apps-id.md)). An account is entered in each of them.
 
-Leave the team field in the Signing & Capabilities tab alone: setting it there writes your team into the project file,
-and that value wins over `Config/Local.xcconfig`. If you already picked a team there, check `git diff` and then undo
-that change with `git restore Astrenza.xcodeproj/project.pbxproj`.
+| Scheme | App | |
+| --- | --- | --- |
+| "Astrenza for daily use" | Astrenza | The one to use every day: a Release build, without the debugger |
+| "Astrenza" | Astrenza Dev, with an orange icon | For working on the code: a Debug build, which takes about twice as long to start |
+
+Leave the team and the bundle id in the Signing & Capabilities tab alone: setting one there writes it into the project
+file, and that value wins over `Config/Local.xcconfig`. If you already did, check `git diff` and then undo that change
+with `git restore Astrenza.xcodeproj/project.pbxproj`.
+
+### A build for TestFlight
+
+1. Pick the scheme "Astrenza for daily use" and "Any iOS Device" as the destination, then Product > Archive.
+2. In the Organizer, which opens by itself, pick the archive and Distribute App.
+
+Xcode raises the build number at the upload, so nobody changes it in the project. The version people see is
+`MARKETING_VERSION` in the project: a new one starts a new row of builds.
 
 ```sh
 make lint    # SwiftLint and swift-format, both strict

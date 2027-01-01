@@ -27,6 +27,8 @@ Date: 2026-12-25.
 - **What it costs.** The documents are small, but Xcode adds three finished pictures of 1,024 pixels for each icon, once
   for iPhone and once for iPad, and no option of its compiler leaves them out. On an iPhone that is about 2.8 MB for
   each icon, 14 MB for the five to choose from.
+- **A Debug build has an icon of its own** in `Astrenza/DevIcon/` (decision 0019), with `AppIcon.icon`'s drawings. A
+  change of one is made in the other.
 - **The planet stands in the app a second time**: `TurningPlanet` (decision 0011) has its cells and colours, as an app
   cannot read them out of an icon document. A change of `AppIcon.icon/Assets/2-planet.svg` is made there too.
 

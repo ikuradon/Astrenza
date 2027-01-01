@@ -15,7 +15,7 @@ import WalletCore
 struct AccountKeyStoreTests {
   private let alice = TestSigner(label: "keychain-alice")
   private let bob = TestSigner(label: "keychain-bob")
-  private let service = "io.github.ikuradon.astrenza.tests.\(UUID().uuidString)"
+  private let service = "cat.labo.astrenza.tests.\(UUID().uuidString)"
   private let draft = EventDraft(kind: 1, content: "hello", createdAt: 1_700_000_000)
 
   /// Every item under the test's service name, those the iCloud Keychain would carry included.

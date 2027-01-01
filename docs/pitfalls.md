@@ -257,8 +257,10 @@ The testing rule, verbatim:
 
 ## Build and environment
 
-- **Signing only through `Config/Local.xcconfig`** (git-ignored). A team set in Xcode's Signing & Capabilities tab
-  lands in `project.pbxproj`; never commit a team or a profile. `make` and CI sign simulator builds ad hoc, without a
+- **Signing only through `Config/Local.xcconfig`** (git-ignored). A team or a bundle id set in Xcode's Signing &
+  Capabilities tab lands in `project.pbxproj`; never commit a team or a profile. The id is made in
+  `Config/Signing.xcconfig` alone, and the Debug app's has `.dev` behind it (decision 0019): a script that looks for the
+  app on a simulator reads the id from the built app or from there. `make` and CI sign simulator builds ad hoc, without a
   team, because the Keychain refuses an unsigned app (`errSecMissingEntitlement`), and build for a device unsigned.
 - **Never run Keychain code in a package test.** Those run on a developer's Mac and would write to its keychain, so
   `KeychainKeyStore` compiles for iOS only; its tests are app unit tests (`AccountKeyStoreTests`).
@@ -275,7 +277,7 @@ The testing rule, verbatim:
   searches the Release app bundle (file bytes and names, `nm` and `otool` of every Mach-O slice) and the app target's
   link file lists for `NostrTestSupport`, `FakeRelay`, `RelayWorld` and `DebugTimelineWorld`, and for the spike
   harness, probe and home replay names, and fails closed when it cannot inspect them in full. Release leaves out the
-  sources its `EXCLUDED_SOURCE_FILE_NAMES` names (`Timeline/Harness`, `Timeline/Probe`, `Timeline/Naive`,
+  sources its `EXCLUDED_SOURCE_FILE_NAMES` names (`DevIcon`, `Timeline/Harness`, `Timeline/Probe`, `Timeline/Naive`,
   `Timeline/SwiftUI`, `TimelineSpikeScreen`, `TimelineListView`, `TimelineImplementation`, `HomeReplayFeed`); in the
   other app sources only `DEBUG` reads the launch arguments of the list's mutants and diagnostics log (their types and
   logging code still compile into Release and stay off there) and compiles the measurement check, the fixture account

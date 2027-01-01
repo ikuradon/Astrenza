@@ -396,7 +396,7 @@ class HarnessSourceTests(unittest.TestCase):
             text = handle.read()
         blocks = re.findall(r"/\* " + configuration + r" \*/ = \{\s*isa = XCBuildConfiguration;\s*buildSettings = \{"
                             r"(.*?)\n\t\t\t\};", text, re.S)
-        app = [block for block in blocks if "PRODUCT_BUNDLE_IDENTIFIER = io.github.ikuradon.astrenza;" in block]
+        app = [block for block in blocks if "INFOPLIST_FILE = Config/Info.plist;" in block]
         self.assertEqual(len(app), 1, configuration)
         return app[0]
 

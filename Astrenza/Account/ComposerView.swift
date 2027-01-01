@@ -190,9 +190,12 @@ private struct ComposerPage: View {
     VStack(spacing: 8) {
       if let problem = model.problem {
         BottomBanner(problem.message, systemImage: "exclamationmark.triangle")
-          // Beside pictures a larger one is cut before it says why, and one that comes while somebody writes must leave
-          // room for that.
-          .dynamicTypeSize(...(hasPictures || problem == .draftNotKept ? DynamicTypeSize.xxxLarge : .accessibility5))
+          // Beside pictures a larger one is cut before it says why, or before it names the app to allow the camera for, and
+          // one that comes while somebody writes must leave room for that.
+          .dynamicTypeSize(
+            ...(hasPictures || [.draftNotKept, .cameraDenied].contains(problem)
+              ? DynamicTypeSize.xxxLarge : .accessibility5)
+          )
           .accessibilityIdentifier("composer.problem")
       }
       if model.writer.remote.wantsBanner { SignerBanner(remote: model.writer.remote) }
