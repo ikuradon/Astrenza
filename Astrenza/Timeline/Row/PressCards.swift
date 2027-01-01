@@ -93,8 +93,10 @@ struct PersonCard: View {
     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .task { reading.begin() }
     .task(id: header?.bio.emoji) {
-      let emoji = (header?.bio.emoji ?? [:]).values.filter(HomeTimelineSource.isLoadable)
-      pictures.load(emoji, as: .emoji, by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
+      for (shortcode, url) in header?.bio.emoji ?? [:] where HomeTimelineSource.isLoadable(url) {
+        pictures.load(
+          [url], as: .emoji(named: shortcode), by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
+      }
     }
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("press.person")
@@ -199,8 +201,8 @@ struct PostGlanceCard: View {
     case .emoji(let emoji):
       if let custom = emoji.custom {
         EmojiGlyph.text(
-          url: custom.imageURL, picture: ResolverDisplay.shared.image(custom.imageURL, .emoji), style: .subheadline,
-          size: dynamicTypeSize)
+          url: custom.imageURL, picture: ResolverDisplay.shared.image(custom.imageURL, custom.use),
+          person: custom.person, style: .subheadline, size: dynamicTypeSize)
       } else {
         Text(verbatim: emoji.content)
       }

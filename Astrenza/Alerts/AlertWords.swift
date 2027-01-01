@@ -53,15 +53,21 @@ struct AlertWords: Hashable {
         ? String(localized: "\(name) and \(others) others liked your post")
         : String(localized: "\(name) liked your post")
     }
-    let signs = notice.emoji.prefix(3).map(sign).joined(separator: " ")
+    // The pictures of two people are the same words.
+    let words = notice.emoji.map(sign).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+    let signs = words.prefix(3).joined(separator: " ")
     return others > 0
       ? String(localized: "\(name) and \(others) others reacted with \(signs) to your post")
       : String(localized: "\(name) reacted with \(signs) to your post")
   }
 
-  /// No picture is loaded for a custom emoji: its name stands there, as in a text.
+  /// No picture is loaded for a custom emoji: its name stands there, as in a text. That of somebody's picture is a key,
+  /// which nobody can read.
   private static func sign(_ emoji: ReactionEmoji) -> String {
     if emoji == .heart { return "❤️" }
+    if emoji.custom?.person != nil {
+      return String(localized: "a person’s picture", comment: "What somebody reacted with, in a sentence or alone")
+    }
     return emoji.custom.map { ":\($0.shortcode):" } ?? emoji.content
   }
 

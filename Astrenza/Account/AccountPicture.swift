@@ -71,6 +71,11 @@ final class AccountPictures {
     }
   }
 
+  /// Each as what it is for (`CustomEmoji.use`).
+  func load(_ emoji: [CustomEmoji], by route: PictureRoute?, mayDownload: Bool) {
+    for emoji in emoji { load([emoji.imageURL], as: emoji.use, by: route, mayDownload: mayDownload) }
+  }
+
   private static let retryAfterFailure = Duration.milliseconds(
     ResolveScheduler.Config().retryAfterFailure.milliseconds)
 

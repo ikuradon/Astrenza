@@ -67,8 +67,8 @@ struct EmojiPicture: View {
   var body: some View {
     ReactionGlyph(emoji: emoji, picturesReady: pictures.ready, pictures: pictures, isLarge: isLarge)
       .task(id: emoji.id) {
-        guard let url = emoji.custom?.imageURL else { return }
-        pictures.load([url], as: .emoji, by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
+        guard let custom = emoji.custom else { return }
+        pictures.load([custom], by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
       }
   }
 }

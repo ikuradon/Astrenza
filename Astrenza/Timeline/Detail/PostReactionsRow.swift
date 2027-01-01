@@ -141,7 +141,8 @@ private struct ReactionChip<Label: View>: View {
 }
 
 /// An emoji as a chip and a list draw it: the heart as the heart button, a custom one as its picture in the size of a
-/// letter, or its name while pictures wait for a tap.
+/// letter, or its name while pictures wait for a tap. Somebody's picture is their avatar, for which their planet stands
+/// in.
 struct ReactionGlyph: View {
   let emoji: ReactionEmoji
   /// See `HomeAvatarCircle.picturesReady`.
@@ -155,6 +156,10 @@ struct ReactionGlyph: View {
   var body: some View {
     if emoji == .heart {
       Image(systemName: "heart.fill").font(isLarge ? .title : .body).foregroundStyle(.pink)
+    } else if let custom = emoji.custom, let person = custom.person {
+      HomeAvatarCircle(
+        author: person, profile: HomeProfile(name: nil, picture: custom.imageURL), picturesReady: picturesReady,
+        size: EmojiGlyph.side(style: isLarge ? .title1 : .body, size: dynamicTypeSize), pictures: pictures)
     } else if let url = emoji.custom?.imageURL {
       let picture = pictures?.loaded[url] ?? ResolverDisplay.shared.image(url, .emoji)
       if picture == nil, ResolverDisplay.shared.picturesWait {
@@ -172,6 +177,9 @@ extension ReactionEmoji {
   /// What VoiceOver says for it: it names an emoji itself.
   var spoken: String {
     if self == .heart { return String(localized: "heart", comment: "The emoji of a like, read out") }
+    if custom?.person != nil {
+      return String(localized: "a person’s picture", comment: "What somebody reacted with, in a sentence or alone")
+    }
     return custom?.shortcode ?? content
   }
 }

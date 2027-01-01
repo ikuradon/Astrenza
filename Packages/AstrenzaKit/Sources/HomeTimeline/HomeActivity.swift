@@ -101,7 +101,7 @@ extension HomePost {
     _ wanted: (String, ImageUse) -> ResolveJob?, loadable: (String) -> Bool
   ) -> [ResolveJob] {
     var jobs: [ResolveJob] = []
-    let emoji = signs.compactMap(\.activityEmojiURL).compactMap { wanted($0, .emoji) }
+    let emoji = signs.compactMap(\.activity?.emoji?.custom).compactMap { wanted($0.imageURL, $0.use) }
     for job in people.flatMap({ $0.profileJobs(wanted, address: false) }) + emoji + cardJobs(wanted, loadable: loadable)
     where !jobs.contains(job) { jobs.append(job) }
     return jobs
@@ -110,9 +110,11 @@ extension HomePost {
   /// The pictures one tap loads in mobile data mode: everybody's the row draws, and the emoji.
   func waitingInCrowd(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     var jobs: [ResolveJob] = []
-    let emoji = signs.compactMap(\.activityEmojiURL).filter { loadable($0) && !ready($0, .emoji) }
+    let emoji = signs.compactMap(\.activity?.emoji?.custom).filter {
+      loadable($0.imageURL) && !ready($0.imageURL, $0.use)
+    }
     let faces = people.flatMap { $0.profile?.waitingForTap(ready: ready, loadable: loadable) ?? [] }
-    for job in faces + emoji.map({ .image($0, .emoji) }) where !jobs.contains(job) { jobs.append(job) }
+    for job in faces + emoji.map({ .image($0.imageURL, $0.use) }) where !jobs.contains(job) { jobs.append(job) }
     return jobs
   }
 }

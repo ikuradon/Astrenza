@@ -64,9 +64,14 @@ public struct AlertReader: Sendable {
       })
   }
 
-  /// Who did it, and whom the texts name.
+  /// Who did it, and whom the texts name or have the picture of.
   public static func people(in events: [Event]) -> Set<PublicKey> {
-    Set(events.flatMap { [author(of: $0)] + (HomePost(event: $0)?.mentions ?? []) })
+    Set(
+      events.flatMap { event in
+        let post = HomePost(event: event)
+        let pictures = post?.emoji.keys.compactMap(CustomEmoji.person(named:)) ?? []
+        return [author(of: event)] + (post?.mentions ?? []) + pictures
+      })
   }
 
   public func alert(for event: Event) -> Alert? { kind(of: event).flatMap { alert(for: event, as: $0) } }

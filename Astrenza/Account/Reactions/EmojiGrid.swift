@@ -119,11 +119,11 @@ private struct EmojiRow: View {
       }
     }
     .task(id: emoji.map(\.id)) {
-      let urls = emoji.compactMap { $0.custom?.imageURL }
-      guard !urls.isEmpty else { return }
+      let custom = emoji.compactMap(\.custom)
+      guard !custom.isEmpty else { return }
       // What the memory holds shows already, and a row that only flies past asks for nothing.
       do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
-      pictures.load(urls, as: .emoji, by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
+      pictures.load(custom, by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
     }
   }
 }

@@ -526,6 +526,8 @@ reaction under an opened post.
     lists everybody, one on the quotes the posts that quote it.
   - Where a custom emoji says which set it is from, the long press has "Emoji set of …" too, with the name of whoever
     made the set: it opens the set, which can be added there ("Custom emoji").
+  - **Somebody's picture can be an emoji**: `:npub1…:` with its address, as nostter and lumilumi write it, here and in
+    every text. It is round, as avatars are.
   - The same lists open from the menus of the post's row in every list, over it: "View reposts", "View reactions" and
     "View zaps".
 - Below it, every reply, oldest first, with replies to replies under the one they answer. Lines lead from a post to the
@@ -563,7 +565,12 @@ Who reacted counts once for each emoji. "+", a red heart, words, and a custom em
 hearts; "-" is not counted. Reactions and reposts of muted people do not count, and the list of who zapped leaves them
 out. The emoji of the most people come first when the post opens; later ones go to the end and none changes its place
 under a finger, until a pull sorts them again. Up to 24 emoji show, and the account's own; "N more" lists the others. On
-mobile data a custom emoji that waits shows its name.
+mobile data a custom emoji that waits shows its name, and for somebody's picture their planet stands there.
+
+Somebody's picture is the one the post or the reaction names, also after that person took another. Mutes go by who wrote
+it, not by whose picture it is. It loads and waits as an avatar does; in a text a circle in that person's colour stands
+there until then. Without a tag it stays text. The key it is called by is read out to nobody: VoiceOver says "a person's
+picture".
 
 Reactions are asked for from the relays the replies are asked from, 500 on each at most, 40 on mobile data, and new
 ones with the new replies; a "+" behind the numbers says that relays have more. What is stored shows with the post, and
@@ -2021,8 +2028,8 @@ The first thing after the first release. An account opened with an npub stays re
   when the account's key is on this iPhone and can be read at that moment, so not while the phone is locked: then the
   next look tells of it. With a remote signer it never comes, and the account's page says so.
 - A notification says who did what, and the text of the post. A post with a content warning shows the warning alone, and
-  one that is nothing but the address of an article "Quotes an article". With two accounts or more that are told of, it
-  names the account.
+  one that is nothing but the address of an article "Quotes an article". A reaction with somebody's picture says so and
+  names no key. With two accounts or more that are told of, it names the account.
 - **Nothing is told that the badges of Mentions and Messages do not count as new**, but for the posts of chosen people, and
   nothing twice. What came before notifications were turned on is not told.
 - A tap opens the post on the Mentions tab of its account, whichever account was shown, a zap for the person opens

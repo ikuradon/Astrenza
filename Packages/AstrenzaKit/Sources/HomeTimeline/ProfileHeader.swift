@@ -162,13 +162,10 @@ public struct ProfileHeader: Hashable, Sendable {
     var jobs: [ResolveJob] = []
     if let banner = profile.banner, let job = wanted(banner, Self.bannerUse) { jobs.append(job) }
     if let picture = profile.picture, let job = wanted(picture, .avatar) { jobs.append(job) }
-    var seen = Set<String>()
     let emoji =
-      HomeEmojiText.used(in: profile.name ?? "", emoji: profile.emoji).map(\.url)
-      + HomeEmojiText.used(in: bio.text, emoji: bio.emoji).map(\.url)
-    for url in emoji where seen.insert(url).inserted {
-      if let job = wanted(url, .emoji) { jobs.append(job) }
-    }
+      HomeEmojiText.pictures(in: profile.name ?? "", emoji: profile.emoji)
+      + HomeEmojiText.pictures(in: bio.text, emoji: bio.emoji)
+    for case let job? in emoji.map(wanted) where !jobs.contains(job) { jobs.append(job) }
     return jobs
   }
 

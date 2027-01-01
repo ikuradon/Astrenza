@@ -199,7 +199,7 @@ public final class PostReactionsSource {
   }
 
   private func emojiJobs(on post: EventID) -> [ResolveJob] {
-    shown(on: post).chips.compactMap { $0.emoji.custom.map { .image($0.imageURL, .emoji) } }
+    shown(on: post).chips.compactMap { $0.emoji.custom.map { .image($0.imageURL, $0.use) } }
   }
 
   /// The pictures of the emoji, those of the people the open list shows, and the profiles of these and of the people a
@@ -231,6 +231,6 @@ extension HomeProfile {
   /// What a row that shows only the person draws of them.
   var pictureJobs: [ResolveJob] {
     (picture.map { [.image($0, .avatar)] } ?? [])
-      + HomeEmojiText.used(in: name ?? "", emoji: emoji).map { .image($0.url, .emoji) }
+      + HomeEmojiText.pictures(in: name ?? "", emoji: emoji).map { .image($0.url, $0.use) }
   }
 }

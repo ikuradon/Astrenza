@@ -102,8 +102,10 @@ private struct EmojiIndexPicture: View {
   @Environment(\.pictureRoute) private var route
 
   var body: some View {
-    let urls = [emoji.custom?.imageURL].compactMap(\.self)
-    let isHere = urls.contains { pictures.loaded[$0] ?? ResolverDisplay.shared.image($0, .emoji) != nil }
+    let custom = [emoji.custom].compactMap(\.self)
+    let isHere = custom.contains {
+      pictures.loaded[$0.imageURL] ?? ResolverDisplay.shared.image($0.imageURL, $0.use) != nil
+    }
     Group {
       if ResolverDisplay.shared.picturesWait, !isHere {
         Text(verbatim: String(title.prefix(1)))
@@ -112,7 +114,7 @@ private struct EmojiIndexPicture: View {
       }
     }
     .task(id: emoji.id) {
-      pictures.load(urls, as: .emoji, by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
+      pictures.load(custom, by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
     }
   }
 }
