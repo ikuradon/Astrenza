@@ -50,6 +50,12 @@ final class ProfileUITests: XCTestCase {
     return (label, top.1.minY)
   }
 
+  /// The text `topPost` measured, once more: what else contains it, as the line that says what is answered does, begins
+  /// higher up.
+  func text(_ app: XCUIApplication, beginning prefix: String) -> XCUIElement {
+    app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+  }
+
   /// Home's post being read, a row's name tapped (its author's profile pushed), the profile's list scrolled, and back:
   /// the post is at the same place within 1 pt, twice.
   @MainActor
@@ -78,7 +84,7 @@ final class ProfileUITests: XCTestCase {
       list(app).swipeUp(velocity: .slow)
       app.navigationBars.buttons.element(boundBy: 0).tap()
       XCTAssertTrue(home.waitForExistence(timeout: 10))
-      let shown = element(app, containing: read.prefix)
+      let shown = text(app, beginning: read.prefix)
       XCTAssertTrue(shown.waitForExistence(timeout: 5), "round \(round): \(read.prefix) is gone")
       XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "round \(round): \(read.prefix) moved")
     }
@@ -113,7 +119,7 @@ final class ProfileUITests: XCTestCase {
       app.tabBars.buttons["Mentions"].tap()
       XCTAssertTrue(app.navigationBars["Mentions"].waitForExistence(timeout: 10))
       app.tabBars.buttons["Home"].tap()
-      let shown = element(app, containing: read.prefix)
+      let shown = text(app, beginning: read.prefix)
       XCTAssertTrue(shown.waitForExistence(timeout: 5), "round \(round): \(read.prefix) is gone")
       XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "round \(round): \(read.prefix) moved")
     }
@@ -154,14 +160,14 @@ final class ProfileUITests: XCTestCase {
       app.tabBars.buttons["Mentions"].tap()
       XCTAssertTrue(app.navigationBars["Mentions"].waitForExistence(timeout: 10))
       app.tabBars.buttons["Profile"].tap()
-      let shown = element(app, containing: read.prefix)
+      let shown = text(app, beginning: read.prefix)
       XCTAssertTrue(shown.waitForExistence(timeout: 5), "round \(round): \(read.prefix) is gone")
       XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "round \(round): \(read.prefix) moved")
     }
     app.buttons["profile.settings"].tap()
     XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
     app.closeSettings()
-    XCTAssertEqual(element(app, containing: read.prefix).frame.minY, read.minY, accuracy: 1)
+    XCTAssertEqual(text(app, beginning: read.prefix).frame.minY, read.minY, accuracy: 1)
     XCTAssertTrue(posts.exists || replies.exists)
   }
 
