@@ -106,11 +106,11 @@ test-app:
 # timeline suites (TIMELINE_SUITES, below), some 20 minutes each there; GitHub leaves them out where a pull request into
 # another branch touches nothing they guard (scripts/ci_changes.py). `rest` runs AstrenzaTests without them, so a new
 # suite lands there and only SHARD_NEEDS_VIDEO is left out. The shard sets TEST_ONLY and TEST_SKIP itself and ignores
-# them.
+# them. ProfileLayoutTests stays in `rest`: it takes a minute and a half, and no other suite compares the heights it does.
 #   make test-app-shard SHARD=container|workloads|rest
 SHARD ?=
 SHARD_CONTAINER := AstrenzaTests/ContainerSimulationTests AstrenzaTests/GapBatchMixTests \
-  AstrenzaTests/GapLoadSweepTests AstrenzaTests/TimelineRowLayoutPolicyTests AstrenzaTests/ProfileLayoutTests
+  AstrenzaTests/GapLoadSweepTests AstrenzaTests/TimelineRowLayoutPolicyTests
 SHARD_WORKLOADS := AstrenzaTests/HomeWorkloadTests AstrenzaTests/ProfileWorkloadTests AstrenzaTests/HomeReplayTests \
   AstrenzaTests/HomeReplayGapTests
 SHARDS := container workloads rest
@@ -127,10 +127,10 @@ SHARD_CHECK = $(if $(and $(filter 1,$(words $(SHARD))),$(filter $(SHARD),$(SHARD
 test-app-shard:
 	$(SHARD_CHECK)$(call APP_TESTS,$(SHARD_ONLY_$(SHARD)),$(SHARD_SKIP_$(SHARD)))
 
-# The app unit test suites that drive the timeline container frame by frame or measure its rows: the container
-# simulation, the gap load sweep, the gap batch mixes, the home and profile workloads, the row and profile header
-# layouts and the two home replays. They take most of an app test run. `make test-timeline` runs only them, and
-# `make check` runs the rest of AstrenzaTests.
+# The app unit test suites that drive the timeline container frame by frame or measure its synthetic rows: the container
+# simulation, the gap load sweep, the gap batch mixes, the home and profile workloads, the row layouts and the two home
+# replays. They take most of an app test run. `make test-timeline` runs only them, and `make check` runs the rest of
+# AstrenzaTests.
 TIMELINE_SUITES := $(SHARD_CONTAINER) $(SHARD_WORKLOADS)
 
 # A quicker local loop while working: lint, then the package tests, then the app unit tests without TIMELINE_SUITES

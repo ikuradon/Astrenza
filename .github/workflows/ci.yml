@@ -170,7 +170,7 @@ jobs:
           exit 1
 
       - name: Test app (unit tests, ${{ matrix.shard }} shard)
-        # On a hosted runner each shard takes some 12 minutes until the first test, then 14 (`rest`) to 21 minutes; the
+        # On a hosted runner each shard takes some 12 minutes until the first test, then 16 (`rest`) to 21 minutes; the
         # limit leaves room for a slow runner and only stops a hung run.
         timeout-minutes: 55
         run: make test-app-shard SHARD=${{ matrix.shard }} DESTINATION="$DESTINATION" RESULT_BUNDLE="$RUNNER_TEMP/TestResults-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"

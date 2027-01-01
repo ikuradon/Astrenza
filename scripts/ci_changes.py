@@ -28,8 +28,8 @@ GUARDS_EVERYTHING = ("Makefile", ".github/", "scripts/ci_changes.py", '"')
 
 # What places a row: the container, the synthetic timeline and its harness; the sources' anchors, holds and gaps; which
 # rows there are and how high they are; the suites themselves and the world that feeds them. All of Timeline/ would be
-# too much, as nearly every branch changes something there. The views inside a row are left out: their layout tests are
-# in the shard that always runs. The profile's rows have theirs among the slow suites.
+# too much, as nearly every branch changes something there. The views inside a row, the parts of a profile's header and
+# the end row are left out: the suites that measure them are in the shard that always runs.
 TIMELINE = re.compile(r"""
     Astrenza/Timeline/ (
         [^/]+ $ | (Collection | Harness)/ | Home/ (HomeGapRow | HomeScanRow | HomeReplayFeed) \.swift $
@@ -38,7 +38,7 @@ TIMELINE = re.compile(r"""
         TimelineSources/ ([^/]+ $ | Home/) | HomeTimeline/Home (Materializer | Window | RowLayout | MediaLayout)
       | (TimelineRows | TimelineSpikeKit | DebugTimelineWorld | RelayWorld | FakeRelay)/ )
   | AstrenzaTests/Timeline/ (
-        Simulation/ | Home/ (HomeWorkload | Workload | HomeReplay | HomeFixtures) | Profile/Profile (Workload | Layout)
+        Simulation/ | Home/ (HomeWorkload | Workload | HomeReplay | HomeFixtures) | Profile/ProfileWorkload
       | TimelineRowLayoutPolicyTests \.swift $ )
 """, re.VERBOSE)
 

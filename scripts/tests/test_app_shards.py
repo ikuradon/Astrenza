@@ -107,6 +107,11 @@ class AppShardTests(unittest.TestCase):
         runs = re.findall(r"make test-app-shard (\S*\$\{\{[^}]*\}\}|\S+)", text)
         self.assertEqual(runs, ["SHARD=${{ matrix.shard }}"], "the shard job passes the matrix value as SHARD")
 
+    def test_every_run_measures_the_profiles_header(self):
+        # The one suite that compares the heights of the header and the end row, and of Home's rows at the accessibility
+        # sizes. What they are put together from is spread over files that no light run knows as placing a row.
+        self.assertNotIn("AstrenzaTests/ProfileLayoutTests", shard_filters("rest")[1])
+
     def test_an_unknown_or_missing_shard_fails(self):
         for arguments in (["SHARD=unknown"], [], ["SHARD=rest container"]):
             result = dry_run("test-app-shard", *arguments)
