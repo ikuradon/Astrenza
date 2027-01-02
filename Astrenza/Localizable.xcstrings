@@ -417,6 +417,32 @@
         }
       }
     },
+    "%@ is no longer muted" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のミュートを解除しました"
+          }
+        }
+      }
+    },
+    "%@ is no longer on “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ is no longer on “%2$@”"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さんを「%2$@」から外しました"
+          }
+        }
+      }
+    },
     "%@ is not a server Astrenza can use." : {
       "localizations" : {
         "ja" : {
@@ -17664,6 +17690,17 @@
         }
       },
       "comment" : "A style of letters, read by VoiceOver"
+    },
+    "Undo" : {
+      "comment" : "Takes back what was just done",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取り消す"
+          }
+        }
+      }
     },
     "In circles" : {
       "localizations" : {

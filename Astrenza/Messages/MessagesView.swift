@@ -66,7 +66,7 @@ struct MessagesView: View {
     .overlay(alignment: .bottom) {
       ListBottomBar(
         button: canWrite ? ComposeButton("New message", identifier: "messages.new") { isWritingNew = true } : nil,
-        remote: model.session.writer.remote
+        writer: model.session.writer
       ) {
         if let problem = model.problem {
           Banner(problem, systemImage: "exclamationmark.triangle")
@@ -102,7 +102,7 @@ struct MessagesView: View {
       } actions: {
         if let showSettings {
           Button("Open Settings") { showSettings.handler(.signing) }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet(.capsule))
             .accessibilityIdentifier("messages.openSettings")
         }
       }
@@ -239,8 +239,7 @@ private struct MessageRelaysRow: View {
         .font(.role(.noticeText))
         .foregroundStyle(.textSecondary)
       Button("Choose relays", action: choose)
-        .buttonStyle(.borderedProminent)
-        .tint(.accentFill)
+        .buttonStyle(.main)
         .accessibilityIdentifier("messages.chooseRelays")
     }
     .padding(.vertical, 6)
@@ -272,7 +271,7 @@ struct OlderMessagesRow: View {
         if model.end == .loading { LoadingPlanet(size: .small, share: share).accessibilityHidden(true) }
       }
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.quiet(.row))
     .disabled(!model.end.isTappable)
     .accessibilityValue(share)
     .listRowSeparator(.hidden, edges: .bottom)

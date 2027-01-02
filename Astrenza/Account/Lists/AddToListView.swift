@@ -35,9 +35,9 @@ struct AddToListView: View {
   }
 
   private func row(_ list: PeopleList) -> some View {
-    let isIn = list.people.contains(person.id)
+    let isIn = model.people(on: list).contains(person.id)
     return Button {
-      Task { await model.put(person.id, on: list, !isIn) }
+      Task { await model.put(person, on: list, !isIn) }
     } label: {
       HStack {
         ListLines(list: list)

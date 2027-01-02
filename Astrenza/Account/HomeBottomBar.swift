@@ -3,9 +3,9 @@ import RelayCore
 import RelayPool
 import SwiftUI
 
-/// The bottom of Home, over the list: the button that opens the composer, and beside it one banner at a time: the remote
-/// signer's, a problem, a relay's question, a relay that waits for the signer, the preview server's, what the relays of a
-/// search do otherwise.
+/// The bottom of Home, over the list: the button that opens the composer, and beside it one banner at a time: what
+/// writing has to say (`WriterBanner`), a problem, a relay's question, a relay that waits for the signer, the preview
+/// server's, what the relays of a search do otherwise.
 struct HomeBottomBar: View {
   let session: AccountSession
   let problem: String?
@@ -17,7 +17,7 @@ struct HomeBottomBar: View {
     ListBottomBar(
       // On a read-only account too, where the writer says what is missing.
       button: ComposeButton(identifier: "home.compose") { session.writer.compose(at: .newPost) },
-      remote: session.writer.remote
+      writer: session.writer
     ) {
       if let problem {
         Button(action: openDiagnostics) {
@@ -65,10 +65,8 @@ private struct RelayQuestionBanner: View {
         guard takesTaps else { return }
         Task { await choice.take() }
       } label: {
-        Text(choice.title).lineLimit(1).frame(maxWidth: .infinity, minHeight: 30)
+        Text(choice.title).lineLimit(1).frame(maxWidth: .infinity)
       }
-      .buttonStyle(.bordered)
-      .buttonBorderShape(.capsule)
       .accessibilityHint(Text(choice.hint))
       .accessibilityIdentifier("home.relayQuestion.\(choice.id)")
     }

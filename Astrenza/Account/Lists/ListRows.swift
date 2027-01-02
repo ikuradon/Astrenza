@@ -68,7 +68,7 @@ struct NewListField: View {
           ProgressView()
         } else {
           Button("Create", action: make)
-            .buttonStyle(.borderless)
+            .buttonStyle(.quiet)
             .disabled(PeopleListsModel.title(title) == nil)
             .accessibilityIdentifier("lists.make")
         }
@@ -83,9 +83,16 @@ struct NewListField: View {
 }
 
 extension View {
-  /// Why a change was not written, and what the signer wants, over the bottom of a screen with lists.
+  /// Why a change was not written, what the signer wants, and the way back from a change, over the bottom of a screen
+  /// with lists.
   func saysWhatListsNeed(_ model: PeopleListsModel) -> some View {
-    saysProblem(model.problem, as: "lists.problem").modifier(SignerInset(remote: model.remote))
+    saysProblem(model.problem, as: "lists.problem")
+      .safeAreaInset(edge: .bottom) {
+        if let undo = model.undo, let offer = undo.offer(on: .lists) {
+          UndoOffer(offers: undo, offer: offer).overPage()
+        }
+      }
+      .modifier(SignerInset(remote: model.remote))
   }
 
   /// Why a change was not written, over the bottom of the screen it was made on.

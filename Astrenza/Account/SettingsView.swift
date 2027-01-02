@@ -59,7 +59,7 @@ private struct SettingsFirstPage: View {
     .environment(\.editMode, $editMode)
     .navigationTitle("Settings")
     .navigationBarTitleDisplayMode(.inline)
-    .signerBanner(writer.remote)
+    .writerBanner(writer)
     .task { await app.refreshAccounts() }
     .task { await model.findOwnRelays() }
     .toolbar {

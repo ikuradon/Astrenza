@@ -48,8 +48,7 @@ final class ListsUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["list.private"].waitForExistence(timeout: 5))
     attach(app, "lists-one")
     tap("list.addTimeline", in: app)
-    app.buttons["Remove Example Author 9"].tap()
-    XCTAssertTrue(author.waitForNonExistence(timeout: 5))
+    takeOffAndPutBack(author, in: app)
     back(app)
     back(app)
     XCTAssertTrue(app.textFields["timelines.name"].waitForExistence(timeout: 5))
@@ -78,6 +77,23 @@ final class ListsUITests: XCTestCase {
   }
 
   // MARK: Steps
+
+  /// By a swipe, which "Undo" takes back, and then by the minus sign that "Edit" shows.
+  @MainActor
+  private func takeOffAndPutBack(_ person: XCUIElement, in app: XCUIApplication) {
+    person.swipeLeft()
+    tap("Delete", in: app)
+    XCTAssertTrue(person.waitForNonExistence(timeout: 5))
+    attach(app, "lists-undo")
+    tap("undo", in: app)
+    XCTAssertTrue(person.waitForExistence(timeout: 5))
+    tap("list.edit", in: app)
+    attach(app, "lists-edit")
+    let signs = app.images.matching(identifier: "minus.circle.fill")
+    signs.element(boundBy: signs.count - 1).tap()
+    tap("Delete", in: app)
+    XCTAssertTrue(person.waitForNonExistence(timeout: 5))
+  }
 
   /// The list whose timeline Home shows.
   @MainActor

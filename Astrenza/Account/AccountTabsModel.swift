@@ -30,8 +30,8 @@ struct PushedRoute: Hashable {
   let target: Target
   let number: Int
 
-  /// The screen has a place of its own for the remote signer's banner.
-  var hasSignerBanner: Bool {
+  /// The screen has a place of its own for `WriterBanner`.
+  var hasWriterBanner: Bool {
     switch target {
     case .conversation, .profile, .hashtag, .narrowed: true
     case .post, .messageRequests, .messageRelays, .page, .quotes, .timelineSearch, .diagnostics, .unrouted: false

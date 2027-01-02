@@ -93,7 +93,8 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   `Account/Reactions/`: who reacted to a post (`PostPeople` opens that list from a row), the emoji to choose from, in a
   sheet and in the keyboard's place (`EmojiBoardModel`), with the file of all emoji and their names
   (`scripts/emoji_list.py` makes it), and the account's custom ones; `Account/Lists/`: the account's lists of people
-  (`PeopleListsModel`), each changed on top of its newest version; `Account/Emoji/`: the account's sets of custom emoji,
+  (`PeopleListsModel`), each changed on top of its newest version; `UndoOffers`, the way back for some seconds after a
+  mute was lifted or somebody was taken off a list; `EditableHeader`, "Edit" over a list; `Account/Emoji/`: the account's sets of custom emoji,
   one set by anybody, and what the user changes in the list of them (`EmojiListModel`); `PetnameView`, the names it
   gives people on this device alone (`Petnames` in `HomeTimeline` says which name is shown, and what is written takes
   `HomeProfile.publicName`); `Account/Zaps/`: the zap sheet, the account's wallet and the payments it was asked for

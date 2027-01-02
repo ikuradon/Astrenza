@@ -51,8 +51,11 @@ final class MutesUITests: XCTestCase {
     let paused = expectation(for: NSPredicate(format: "label CONTAINS 'paused'"), evaluatedWith: person)
     XCTAssertEqual(XCTWaiter.wait(for: [paused], timeout: 5), .completed, person.label)
     attach(app, "mutes-paused")
-    app.buttons.matching(identifier: "mutes.remove").firstMatch.tap()
+    person.swipeLeft()
+    app.buttons["Delete"].firstMatch.tap()
     XCTAssertTrue(person.waitForNonExistence(timeout: 5))
+    // It lies over the rows below until then.
+    XCTAssertTrue(app.buttons["undo"].waitForNonExistence(timeout: 15))
 
     let hidden = app.descendants(matching: .any).matching(identifier: "mutes.hidden").firstMatch
     let again = app.buttons["mutes.showAgain"].firstMatch

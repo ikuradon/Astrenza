@@ -12,6 +12,7 @@ struct OwnRelaysView: View {
   /// The row that leads here says that a change is not saved. Without one, going back would look like saving, and Save and
   /// Revert are the two ways out.
   var keepsChanges = false
+  @State private var editMode = EditMode.inactive
 
   var body: some View {
     Form {
@@ -25,19 +26,21 @@ struct OwnRelaysView: View {
       RelayAdviceSection(model: model)
     }
     .disabled(model.isSaving)
+    .editsLists($editMode, isEmpty: model.relays.isEmpty)
     .holdsWriting(model.isEdited || model.isSaving)
     .navigationTitle(model.list == .posts ? "Your relays" : "Message relays")
     .navigationBarTitleDisplayMode(.inline)
     .navigationBarBackButtonHidden(model.isEdited && !keepsChanges)
     .toolbar { if model.writer.canWrite { buttons } }
     .task { await model.open() }
-    .signerBanner(model.writer.remote)
+    .writerBanner(model.writer)
   }
 
   private var relays: some View {
     Section {
       if model.isOpen, model.relays.isEmpty { EmptyLine(Text("No relays yet")) }
       ForEach(model.relays, id: \.url) { OwnRelayRow(relay: $0, model: model) }
+        .onDelete(perform: model.writer.canWrite ? { remove(at: $0) } : nil)
       if model.writer.canWrite {
         // Above the field: the keyboard covers what is below it.
         if let refusal = model.refusal {
@@ -50,6 +53,9 @@ struct OwnRelaysView: View {
           .foregroundStyle(.textSecondary)
           .accessibilityIdentifier("relays.readOnly")
       }
+    } header: {
+      EditableHeader(
+        title: Text("Relays"), editMode: $editMode, canEdit: model.writer.canWrite && !model.relays.isEmpty)
     } note: {
       VStack(alignment: .leading, spacing: 8) {
         if model.list == .messages {
@@ -80,6 +86,8 @@ struct OwnRelaysView: View {
     }
   }
 
+  private func remove(at places: IndexSet) { for relay in places.map({ model.relays[$0] }) { model.remove(relay) } }
+
   @ToolbarContentBuilder private var buttons: some ToolbarContent {
     if model.isEdited {
       ToolbarItem(placement: .topBarTrailing) {
@@ -89,7 +97,7 @@ struct OwnRelaysView: View {
       }
     }
     ToolbarItem(placement: .confirmationAction) {
-      Button {
+      MainBarButton {
         Task { await model.save() }
       } label: {
         if model.isSaving { ProgressView() } else { Text("Save") }
@@ -101,7 +109,7 @@ struct OwnRelaysView: View {
   }
 }
 
-/// One relay: its address, what it is for, and its remove button.
+/// One relay: its address and what it is for.
 private struct OwnRelayRow: View {
   let relay: RelayListEntry
   let model: OwnRelaysModel
@@ -109,54 +117,41 @@ private struct OwnRelayRow: View {
   var body: some View {
     // Another app's entry can hold a bidi control, which would reorder the row's text.
     let shown = RelayURL.displayForm(of: relay.url)
-    HStack(alignment: .firstTextBaseline) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: shown)
-          .font(.role(.relayAddress))
-          // Whole at every text size: a cut address could be another relay's.
-          .fixedSize(horizontal: false, vertical: true)
-          .accessibilityIdentifier("relays.relay")
-        if !OwnRelays.isUsable(relay) {
-          Text("Astrenza cannot use this one").font(.role(.note)).foregroundStyle(.textSecondary)
-        }
-        if model.list == .messages {
-          EmptyView()
-        } else if model.writer.canWrite {
-          Menu {
-            Picker("Use of \(shown)", selection: Binding(get: { RelayUse(relay) }, set: { model.use(relay, for: $0) }))
-            {
-              ForEach(RelayUse.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-          } label: {
-            // Not a menu picker's own label: at a large text size that takes two lines in a row with room for one.
-            HStack(spacing: 4) {
-              Text(RelayUse(relay).title).multilineTextAlignment(.leading)
-              Image(systemName: "chevron.up.chevron.down").imageScale(.small)
-            }
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-          }
-          .accessibilityLabel("Use of \(shown)")
-          .accessibilityValue(Text(RelayUse(relay).title))
-          .accessibilityIdentifier("relays.use")
-        } else {
-          Text(RelayUse(relay).title).font(.role(.detail)).foregroundStyle(.textSecondary)
-        }
+    VStack(alignment: .leading, spacing: 2) {
+      Text(verbatim: shown)
+        .font(.role(.relayAddress))
+        // Whole at every text size: a cut address could be another relay's.
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("relays.relay")
+      if !OwnRelays.isUsable(relay) {
+        Text("Astrenza cannot use this one").font(.role(.note)).foregroundStyle(.textSecondary)
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      if model.writer.canWrite {
-        // A borderless button: in a form, a plain one makes the whole row its tap target.
-        Button(role: .destructive) {
-          model.remove(relay)
+      if model.list == .messages {
+        EmptyView()
+      } else if model.writer.canWrite {
+        Menu {
+          Picker("Use of \(shown)", selection: Binding(get: { RelayUse(relay) }, set: { model.use(relay, for: $0) })) {
+            ForEach(RelayUse.allCases, id: \.self) { Text($0.title).tag($0) }
+          }
+          .pickerStyle(.inline)
+          .labelsHidden()
         } label: {
-          Label("Remove \(shown)", systemImage: "minus.circle.fill").labelStyle(.iconOnly)
+          // Not a menu picker's own label: at a large text size that takes two lines in a row with room for one.
+          HStack(spacing: 4) {
+            Text(RelayUse(relay).title).multilineTextAlignment(.leading)
+            Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+          }
+          .padding(.vertical, 8)
+          .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
-        .accessibilityIdentifier("relays.remove")
+        .accessibilityLabel("Use of \(shown)")
+        .accessibilityValue(Text(RelayUse(relay).title))
+        .accessibilityIdentifier("relays.use")
+      } else {
+        Text(RelayUse(relay).title).font(.role(.detail)).foregroundStyle(.textSecondary)
       }
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
@@ -179,7 +174,7 @@ private struct NewOwnRelayField: View {
         .accessibilityLabel("New relay")
         .accessibilityIdentifier("relays.new")
       Button("Add") { model.add() }
-        .buttonStyle(.borderless)
+        .buttonStyle(.quiet)
         .disabled(!model.hasTypedRelay)
         .accessibilityIdentifier("relays.add")
     }

@@ -170,6 +170,7 @@ struct AccountSettingLink: View {
 struct AccountAlertsView: View {
   let account: PublicKey
   let app: AppModel
+  @State private var editMode = EditMode.inactive
 
   private var choices: AlertChoices { app.alerts.choices(of: account) }
 
@@ -213,9 +214,10 @@ struct AccountAlertsView: View {
         }
         if app.alerts.way == .push { UsedPushServersSection(account: account, app: app) }
         MessageAlertsSection(account: account, app: app)
-        PostAlertsSection(account: account, alerts: app.alerts)
+        PostAlertsSection(account: account, alerts: app.alerts, editMode: $editMode)
       }
     }
+    .editsLists($editMode, isEmpty: !choices.isOn || choices.people.isEmpty)
     .navigationTitle(Text(verbatim: app.title(of: account)))
     .navigationBarTitleDisplayMode(.inline)
     .task { await app.alerts.readState() }
@@ -295,10 +297,11 @@ private struct MessageAlertsSection: View {
   }
 }
 
-/// The people whose new posts the account is told of, each to take off here. They are chosen on their profiles.
+/// The people whose new posts the account is told of, to take off here. They are chosen on their profiles.
 private struct PostAlertsSection: View {
   let account: PublicKey
   let alerts: Alerts
+  @Binding var editMode: EditMode
   @State private var profiles: [PublicKey: HomeProfile] = [:]
   @ScaledMetric(relativeTo: .body) private var size = 32.0
 
@@ -313,16 +316,11 @@ private struct PostAlertsSection: View {
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("alerts.person")
-          Button("Remove", systemImage: "minus.circle.fill", role: .destructive) {
-            alerts.change(account) { $0.people.removeAll { $0 == person } }
-          }
-          .labelStyle(.iconOnly)
-          .buttonStyle(.borderless)
-          .accessibilityIdentifier("alerts.removePerson")
         }
       }
+      .onDelete { places in alerts.change(account) { $0.people.remove(atOffsets: places) } }
     } header: {
-      Text("New posts of")
+      EditableHeader(title: Text("New posts of"), editMode: $editMode, canEdit: !people.isEmpty)
     } note: {
       VStack(alignment: .leading, spacing: 8) {
         Text(

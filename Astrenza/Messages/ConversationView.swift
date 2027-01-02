@@ -111,7 +111,7 @@ struct ConversationView: View {
   }
 
   private var people: MessagePeople { model.messages.people }
-  private var remote: RemoteSignerModel { model.messages.session.writer.remote }
+  private var writer: AccountWriter { model.messages.session.writer }
 
   // MARK: - Parts
 
@@ -155,13 +155,16 @@ struct ConversationView: View {
   private var bottom: some View {
     VStack(spacing: 8) {
       // Above the field, not over it as on other screens.
-      if remote.wantsBanner || remote.relayWaits { SignerBanner(remote: remote).padding(.horizontal, 12) }
+      if writer.wantsBanner || writer.remote.relayWaits {
+        WriterBanner(writer: writer, tellsOfRelays: true).padding(.horizontal, 12)
+      }
       if model.held > 0 {
         Button {
           Task { await model.showNewest() }
         } label: {
           FloatingPill { Label("\(model.held) new messages", systemImage: "arrow.down") }.reachesForTaps()
         }
+        .buttonStyle(.quiet(.inLine))
         .padding(-Tap.reach)
         .accessibilityIdentifier("conversation.newest")
       }
@@ -201,10 +204,12 @@ private struct MessageField: View {
         // As high as the field is with one line.
         Label("Send", systemImage: "arrow.up.circle.fill").labelStyle(.iconOnly)
           .font(.system(size: 32))
-          .symbolRenderingMode(.hierarchical)
+          .symbolRenderingMode(.palette)
+          .foregroundStyle(.white, .accentFill)
           .frame(width: Tap.usual.side, height: 40)
           .contentShape(.rect)
       }
+      .buttonStyle(.main(.inLine))
       .disabled(!model.canSend)
       .accessibilityIdentifier("conversation.send")
     }

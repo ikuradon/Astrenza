@@ -79,6 +79,8 @@ final class AccountWriter {
   @ObservationIgnored let mutes: MuteModel
   /// The names it gave people, on this device alone: a read-only account gives some too.
   @ObservationIgnored let petnames: PetnamesModel
+  /// The way back from the last mute lifted, or from taking somebody off a list.
+  @ObservationIgnored let undo = UndoOffers()
   /// The account's remote signer, when it has one.
   @ObservationIgnored let remote: RemoteSignerModel
   /// The account's wallet, and the payments it was asked for.

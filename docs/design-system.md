@@ -76,6 +76,14 @@ while off (0.4), and its tap for the finger, which it gives by itself when "Hapt
 - What opens something by being itself (a row, a name, a picture, a card) is no button of these kinds: `.plain`.
 - What cannot have the style, as a menu or a key that is held, calls `ButtonKind.quiet.feel()` itself.
 
+## Lists that can be edited
+
+- `.onDelete` on the rows, and no minus of one's own. A swipe and the minus ask the same function.
+- "Edit" is in the heading of the list (`EditableHeader` with `.editsLists(_:isEmpty:)`), in the bar where the page is
+  that list and nothing else.
+- What can be put back easily is not asked about before: `UndoOffers` offers it afterwards (`UndoBanner`). What cannot,
+  asks.
+
 ## Distances, corners, taps, time
 
 - `Space`: 2, 4, 6, 8, 10, 12, 16, 24. Written by name where it is a margin with a meaning (`.card`, `.banner`,
@@ -92,6 +100,7 @@ while off (0.4), and its tap for the finger, which it gives by itself when "Hapt
 | Part | For |
 | --- | --- |
 | `Banner` | Something to say over the bottom of a screen that moves nothing under it: a sign, whole sentences, answers (`BannerAnswers`) and a cross that puts it away |
+| `UndoBanner` | What was just done and the button that takes it back |
 | `FloatingPill` | A few words over a list that come and go |
 | `LoadRow` | The row of a list that loads, offers to, or says why it does not. One height whatever it says |
 | `LoadSign` | The arrow that loads one thing within a post |

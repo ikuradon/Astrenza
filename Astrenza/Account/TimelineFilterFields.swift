@@ -14,6 +14,7 @@ struct TimelineFilterFields: View {
   @Binding var newRelay: String
   /// Why the relay typed was not added.
   @Binding var refusal: String?
+  @Binding var editMode: EditMode
 
   var body: some View {
     relays
@@ -47,10 +48,9 @@ struct TimelineFilterFields: View {
   private var relays: some View {
     Section {
       ForEach(draft.relays, id: \.self) { relay in
-        EntryRow(title: RelayURL.displayForm(of: relay.string), isAddress: true) {
-          draft.relays.removeAll { $0 == relay }
-        }
+        EntryRow(title: RelayURL.displayForm(of: relay.string), isAddress: true)
       }
+      .onDelete { draft.relays.remove(atOffsets: $0) }
       if draft.relays.count < PostFilter.relayLimit {
         TimelineFormField(
           name: "filter.relay", label: String(localized: "New relay"), prompt: "wss://relay.example.com",
@@ -60,7 +60,7 @@ struct TimelineFilterFields: View {
         AddButton(name: "relay", isEmpty: newRelay.allSatisfy(\.isWhitespace), add: addRelay)
       }
     } header: {
-      Text("Relays")
+      EditableHeader(title: Text("Relays"), editMode: $editMode, canEdit: !draft.relays.isEmpty)
     } note: {
       // The words go to the relays named, and to those only: that is a wish of its own.
       if timelines.readsOwnRelaysOnly(), !draft.isSearch {
@@ -85,16 +85,18 @@ struct TimelineFilterFields: View {
   // MARK: People
 
   private var people: some View {
-    Section("People") {
+    Section {
       ForEach(draft.fields.people, id: \.self) { person in
-        EntryRow(title: timelines.name(of: person)) { draft.fields.people.removeAll { $0 == person } }
-          .task(id: person) { timelines.readName(of: person) }
+        EntryRow(title: timelines.name(of: person)).task(id: person) { timelines.readName(of: person) }
       }
+      .onDelete { draft.fields.people.remove(atOffsets: $0) }
       TimelineFormField(
         name: "filter.person", label: String(localized: "Person"),
         prompt: String(localized: "npub or name@example.com"), text: $person.text, problem: person.problem,
         submit: addPerson)
       AddButton(name: "person", isEmpty: person.isEmpty, isBusy: person.isLooking, add: addPerson)
+    } header: {
+      EditableHeader(title: Text("People"), editMode: $editMode, canEdit: !draft.fields.people.isEmpty)
     }
   }
 
@@ -170,24 +172,16 @@ extension FilterDraft {
   }
 }
 
-/// A relay or a person named, with its remove button.
+/// A relay or a person named.
 private struct EntryRow: View {
   let title: String
   var isAddress = false
-  let remove: () -> Void
 
   var body: some View {
-    HStack {
-      Text(verbatim: title)
-        .font(isAddress ? .callout.monospaced() : .body)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityIdentifier("timelines.filter.entry")
-      Spacer(minLength: 8)
-      Button("Remove \(title)", systemImage: "minus.circle.fill", role: .destructive, action: remove)
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
-        .accessibilityIdentifier("timelines.filter.remove")
-    }
+    Text(verbatim: title)
+      .font(.role(isAddress ? .relayAddress : .postText))
+      .fixedSize(horizontal: false, vertical: true)
+      .accessibilityIdentifier("timelines.filter.entry")
   }
 }
 

@@ -1849,8 +1849,8 @@ on the profile, which draw resolved rows and so follow the resolvers.
   Japan) refuses no entry, since the list may be on its way to a usable one; it keeps Save off, with the reason listed
   under the relays and given as Save's VoiceOver hint. The last relay cannot be removed. "Restore the default relays"
   sets the R10 list. Saving goes through `AccountSession.apply`, whose rule decides what restarts (a changed mobile data
-  mode alone does not); Revert drops the draft. Each relay has a remove button rather than swipe to delete: it shows,
-  VoiceOver names its relay, and the app has no swipe gestures.
+  mode alone does not); Revert drops the draft. A relay is removed by a swipe or with "Edit", as in every list of
+  the app (spec, "Letters, colours and sheets").
 - **Layout.** SwiftUI forms only, no UIKit. At an accessibility text size the relay field and its add button stack;
   a refusal is one VoiceOver element. The relay editing must work at an accessibility text size on the smallest
   supported screen with the keyboard up: the reason, the field and the rows it changes stay reachable.

@@ -91,9 +91,9 @@ final class SettingsUITests: XCTestCase {
     XCTAssertTrue(relayRow(app, "https://relay.example.net").waitForNonExistence(timeout: 5))
     attach(app, "settings-relay-refused")
 
-    let remove = app.buttons["Remove wss://relay.example.com"]
-    scroll(app, to: remove)
-    remove.tap()
+    scroll(app, to: added)
+    added.swipeLeft()
+    app.buttons["Delete"].firstMatch.tap()
     XCTAssertTrue(added.waitForNonExistence(timeout: 5))
     XCTAssertTrue(refusal.waitForNonExistence(timeout: 5))
     XCTAssertTrue(save.isEnabled)

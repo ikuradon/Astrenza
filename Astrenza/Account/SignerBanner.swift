@@ -28,21 +28,39 @@ extension RemoteSignerModel {
   var wantsBanner: Bool { page != nil || isWaiting }
 }
 
+/// What writing has to say on every screen, one at a time: what the signer waits for, then the way back from a mute that
+/// was lifted. `tellsOfRelays`: last, that a relay waits for the signer, on the screens of a tab. The settings are a
+/// sheet.
+struct WriterBanner: View {
+  let writer: AccountWriter
+  var tellsOfRelays = false
+
+  var body: some View {
+    if writer.remote.wantsBanner {
+      SignerBanner(remote: writer.remote)
+    } else if let offer = writer.undo.offer(on: .mutes) {
+      UndoOffer(offers: writer.undo, offer: offer)
+    } else if tellsOfRelays, writer.remote.relayWaits {
+      SignerBanner(remote: writer.remote)
+    }
+  }
+}
+
+extension AccountWriter {
+  var wantsBanner: Bool { remote.wantsBanner || undo.offer(on: .mutes) != nil }
+}
+
 extension View {
-  /// Over this screen's bottom, above the tab bar; nil: another view of it shows the signer's state. `tellsOfRelays`:
-  /// also that a relay waits, on the screens of a tab. The settings are a sheet.
-  func signerBanner(_ remote: RemoteSignerModel?, tellsOfRelays: Bool = false) -> some View {
+  /// Over this screen's bottom, above the tab bar; nil: another view of it shows the same.
+  func writerBanner(_ writer: AccountWriter?, tellsOfRelays: Bool = false) -> some View {
     overlay(alignment: .bottom) {
-      if let remote, tellsOfRelays || remote.wantsBanner {
-        SignerBanner(remote: remote)
-          .overPage()
-      }
+      if let writer { WriterBanner(writer: writer, tellsOfRelays: tellsOfRelays).overPage() }
     }
   }
 }
 
 extension View {
-  /// The same in a sheet, where it takes room above the keyboard instead of covering what is written.
+  /// The signer's in a sheet, where it takes room above the keyboard instead of covering what is written.
   func signerInset(_ remote: RemoteSignerModel) -> some View {
     safeAreaInset(edge: .bottom) {
       if remote.wantsBanner {
@@ -89,9 +107,7 @@ struct SignerPageQuestion: View {
       // Over the app, which goes on listening for the answer, and whatever "Links" says: it is no link in a text.
       if opens { WebLinks.system.open(page.url, in: .app) }
     } label: {
-      Text(title).lineLimit(1).frame(maxWidth: .infinity, minHeight: 30)
+      Text(title).lineLimit(1).frame(maxWidth: .infinity)
     }
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
   }
 }

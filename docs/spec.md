@@ -1786,7 +1786,8 @@ The first thing after the first release. An account opened with an npub stays re
 - "Add to a list" in the menu of a profile shows the account's lists, ticked where the person is on them. A tap puts them
   on a list or takes them off. A new list can be made there, with that person on it.
 - "Your lists", at the end of "Edit timelines" and of "Timelines" in Settings, has all of them: how many people each
-  names, and on its page its name, the people, "Add to timelines", and "Delete list". People are taken off there too.
+  names, and on its page its name, the people, "Add to timelines", and "Delete list". People are taken off there too,
+  and can be put back for some seconds ("Letters, colours and sheets").
 - **A change never overwrites what another app wrote.** A list is replaced as a whole, so it is changed as the follow list
   is ("Writing"): only on its newest version, asked for from the account's relays at that moment, and not at all when
   fewer than half of the first five it writes to answer. Everything the app does not know in a list stays, its private
@@ -1857,7 +1858,8 @@ The first thing after the first release. An account opened with an npub stays re
 - The account's mute list from other apps (NIP-51: people, words, hashtags and conversations, its public and its private
   part) is read and applied as well, and never changed.
 - A person is muted from the menu of a post, on their picture ("Long press") or on their profile, the rest in Settings
-  under "Mutes and spam", which lists everything that is muted and removes what was muted here.
+  under "Mutes and spam", which lists everything that is muted and removes what was muted here. "Undo" brings a mute back
+  for some seconds after it was lifted ("Letters, colours and sheets").
 - What is muted leaves every list. Nothing on screen moves for it (H9): a new mute dims the posts shown, and they leave at
   the next pull or launch. Posts of a mute that ended, was paused or was removed come back then. A mute ends at its second
   while the app is open, at the next look at the app otherwise, and for the notifications at the next look for news, or
@@ -2908,12 +2910,24 @@ the one of the app's own icon, whichever icon was chosen. The app that is built 
   a grey capsule where it stands beside others. One that takes something away is red. A sign stands in a bar or over a
   picture, where it is white on a dark ground. Each looks the same everywhere, also while it is pressed and while it is
   off. What iOS draws, as the buttons in a bar, menus, questions and the rows of a form, stays as iOS has it.
+- **Something is taken off a list as iOS does it**: a swipe to the left and "Delete", or "Edit", which shows a minus at
+  every row. No list shows a minus at rest. So it is with the account's relays and the bootstrap relays, the mutes, the
+  people on a list and those whose new posts are told, and the relays and people of a timeline. "Save" and "Revert" of
+  the relays stay as they are.
+- **"Undo" stands at the bottom for six seconds** after a mute was lifted and after somebody was taken off a list,
+  in place of a question before it. It puts back exactly what was there: a mute until when it was and paused if it was,
+  the person in their place on the list, which is written again on top of its newest version, whatever another app
+  changed meanwhile. Nothing is sent when it is not used. It goes with the next change of that kind. With VoiceOver on it
+  has no end of its own: it is read out, the next touch is on it, and it goes when that moves on.
 - **The same thing looks the same everywhere**: a banner at the bottom, a few words over a list, a row that loads, a card,
   what went wrong, and a list with nothing in it. A banner says its whole sentence, however large the text is.
 
 **Chosen here:** an empty list says "No … yet" when it fills in time and "No … found" when it was looked for. What went
 wrong has a triangle, what was typed and is refused an octagon, what was not sent a circle. [design-system.md](design-system.md)
-has the measures and when to use what.
+has the measures and when to use what. On a page that has more than the one list, "Edit" stands in the heading of that
+list, since the bar has "Save" and "Revert" already. "Edit timelines" and the order of the tabs are there for nothing
+else, so they show their signs at once, and an account in the settings keeps its minus, which asks first. "Show again" of
+a hidden post has no "Undo": the post's menu hides it again.
 
 ## After the first release
 

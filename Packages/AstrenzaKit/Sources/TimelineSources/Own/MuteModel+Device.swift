@@ -28,6 +28,13 @@ public struct MuteNotice: Hashable, Sendable {
   public let name: String
 }
 
+/// A mute that was ended, as it was, to be put back where it stood.
+public struct LiftedMute: Equatable, Sendable {
+  let item: MuteItem
+  /// How many stood before it.
+  let place: Int
+}
+
 /// The mutes made on this device, and what is paused on it.
 extension MuteModel {
   /// Mutes something typed in or a person. False when it could not be saved.
@@ -37,7 +44,22 @@ extension MuteModel {
     return save(items.filter { !$0.isSame(as: item) } + [item])
   }
 
-  public func remove(_ item: MuteItem) { save(items.filter { !$0.isSame(as: item) }) }
+  /// Nil when there was none, or it could not be saved.
+  @discardableResult
+  public func remove(_ item: MuteItem) -> LiftedMute? {
+    guard let place = items.firstIndex(where: item.isSame) else { return nil }
+    let lifted = LiftedMute(item: items[place], place: place)
+    return save(items.filter { !$0.isSame(as: item) }) ? lifted : nil
+  }
+
+  /// It goes on as before it was lifted, paused and until when it was. Not when the same is muted anew meanwhile, nor
+  /// when its time is over.
+  public func putBack(_ lifted: LiftedMute) {
+    guard !items.contains(where: lifted.item.isSame), !lifted.item.hasEnded(at: now()) else { return }
+    var new = items
+    new.insert(lifted.item, at: min(lifted.place, new.count))
+    save(new)
+  }
 
   /// The user hid one post (docs/spec.md, "Mutes"), on this device and for this account alone. False when it could not be
   /// saved.
@@ -59,11 +81,16 @@ extension MuteModel {
 
   public func isMuted(_ person: PublicKey) -> Bool { rules.people.contains(person) }
 
-  /// "Unmute" was tapped for a person: unmutes them, or says why it cannot.
-  public func unmute(_ person: PublicKey, name: String) {
+  /// "Unmute" was tapped for a person: unmutes them, or says why it cannot. Returns the mute that is over, if they are
+  /// heard again.
+  @discardableResult
+  public func unmute(_ person: PublicKey, name: String) -> LiftedMute? {
     let item = MuteItem(kind: .person, value: person.hex)
-    if items.contains(where: item.isSame), !save(items.filter { !$0.isSame(as: item) }) { return }
-    if isMuted(person) { notice = MuteNotice(person: person, name: name) }
+    let lifted = remove(item)
+    guard !items.contains(where: item.isSame) else { return nil }
+    guard isMuted(person) else { return lifted }
+    notice = MuteNotice(person: person, name: name)
+    return nil
   }
 
   /// Pauses a mute, of this device or of the account's list, on this device alone: what it mutes comes back as after its
@@ -79,7 +106,10 @@ extension MuteModel {
   /// It mutes again, as long as it did.
   public func resume(_ item: MuteItem) {
     // One of the list is on this device only for its pause.
-    guard !isListed(item) else { return remove(item) }
+    guard !isListed(item) else {
+      remove(item)
+      return
+    }
     save(items.map { $0.isSame(as: item) ? MuteItem(kind: $0.kind, value: $0.value, until: $0.until) : $0 })
   }
 

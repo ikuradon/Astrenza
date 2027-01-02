@@ -28,6 +28,7 @@ struct TimelineForm: View {
   @State private var languages: Set<String>
   /// Why the person cannot be the timeline's.
   @State private var problem: String?
+  @State private var editMode = EditMode.inactive
   @Environment(\.dismiss) private var dismiss
 
   /// `origin`: what a new one shows at first; `search`: one kept from the Search tab.
@@ -52,7 +53,8 @@ struct TimelineForm: View {
       sourceSection
       if origin == .filter {
         TimelineFilterFields(
-          timelines: timelines, draft: $filter, person: person, newRelay: $newRelay, refusal: $refusal)
+          timelines: timelines, draft: $filter, person: person, newRelay: $newRelay, refusal: $refusal,
+          editMode: $editMode)
       }
       Section {
         Picker("Shows", selection: $sort) {
@@ -90,11 +92,12 @@ struct TimelineForm: View {
         LanguageChoice.explanation
       }
     }
+    .editsLists($editMode, isEmpty: origin != .filter || filter.relays.isEmpty && filter.fields.people.isEmpty)
     .navigationTitle(timeline.map { Text(verbatim: timelines.title(of: $0)) } ?? Text("New timeline"))
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
       ToolbarItem(placement: .confirmationAction) {
-        Button(timeline == nil ? "Add" : "Save", action: save)
+        MainBarButton(timeline == nil ? "Add" : "Save", action: save)
           .disabled(!isComplete || person.isLooking)
           .accessibilityIdentifier("timelines.save")
       }

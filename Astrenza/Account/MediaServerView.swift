@@ -24,7 +24,7 @@ struct MediaServerView: View {
     }
     .navigationTitle("Preview server")
     .navigationBarTitleDisplayMode(.inline)
-    .signerBanner(model.writer.remote)
+    .writerBanner(model.writer)
     .task { await model.ask() }
   }
 }

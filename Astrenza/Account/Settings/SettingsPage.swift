@@ -96,7 +96,7 @@ struct SettingsPageView: View {
   private var writer: AccountWriter { model.session.writer }
 
   var body: some View {
-    content.signerBanner(hasSignerBanner ? nil : writer.remote)
+    content.writerBanner(hasWriterBanner ? nil : writer)
   }
 
   @ViewBuilder private var content: some View {
@@ -160,7 +160,7 @@ struct SettingsPageView: View {
   }
 
   /// These stand elsewhere too and bring their own.
-  private var hasSignerBanner: Bool {
+  private var hasWriterBanner: Bool {
     switch page {
     case .ownRelays, .messageRelays, .mediaServer: true
     default: false

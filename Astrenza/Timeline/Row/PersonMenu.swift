@@ -82,7 +82,7 @@ enum PersonMenu {
       ]
     }
     return [
-      PostMenuItem(title: naming.unmute, symbol: "speaker.wave.2") { mutes.unmute(person, name: naming.name) },
+      PostMenuItem(title: naming.unmute, symbol: "speaker.wave.2") { writer.unmute(person, name: naming.name) },
       PostMenuItem(title: String(localized: "Pause the mute"), symbol: "pause.circle") { mutes.pause(item) },
     ]
   }

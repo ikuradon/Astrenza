@@ -28,6 +28,23 @@ struct PeopleListDraftsTests {
     #expect(EventDraft.peopleList(Self.list(), with: Self.people[2], false, createdAt: 200) == nil)
   }
 
+  /// "Undo" of a removal: their tag as another app wrote it, where it stood, also in a list that was changed since.
+  @Test func whoeverWasTakenOffIsPutBackAsTheyStoodThere() throws {
+    for person in Self.people.prefix(2) {
+      let without = try #require(EventDraft.peopleList(Self.list(), with: person, false, createdAt: 200))
+      let taken = try #require(TakenOffList(person, in: Self.list()))
+      let back = EventDraft.peopleList(Self.list(at: 200, without.tags), puttingBack: taken, createdAt: 150)
+      #expect(back?.tags == Self.tags && back?.content == "sealed" && back?.createdAt == 201)
+    }
+    let taken = try #require(TakenOffList(Self.people[0], in: Self.list()))
+    let changed: [NostrKit.Tag] = [["d", "friends"], ["p", Self.people[1].hex], ["p", Self.people[2].hex]]
+    let back = EventDraft.peopleList(Self.list(at: 300, changed), puttingBack: taken, createdAt: 400)
+    #expect(back?.tags == [changed[0], Self.tags[2]] + changed[1...])
+    // The other phone put them back already.
+    #expect(EventDraft.peopleList(Self.list(), puttingBack: taken, createdAt: 400) == nil)
+    #expect(TakenOffList(Self.people[2], in: Self.list()) == nil)
+  }
+
   /// `name` is what older apps wrote: both say the same afterwards.
   @Test func anotherNameKeepsTheRest() throws {
     let renamed = try #require(EventDraft.peopleList(Self.list(), titled: "Close friends", createdAt: 200))
