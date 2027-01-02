@@ -56,7 +56,7 @@ extension MentionsTimelineModel {
   /// The list as it is under what makes a zap count now: those that count come, and those that do no more go.
   func takeZaps(_ receiver: ZapReceiver?, into feed: MentionsFeed) async {
     await feed.setZaps(receiver)
-    await readNewest(feed)
+    await readAgain(feed)
     guard self.feed === feed, let listed = source?.materializer.entriesRead else { return }
     let gone = try? await feed.zapsGone(among: listed)
     guard self.feed === feed, let gone else { return }

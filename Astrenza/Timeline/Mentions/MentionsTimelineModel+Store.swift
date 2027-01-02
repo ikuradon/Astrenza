@@ -52,4 +52,20 @@ extension MentionsTimelineModel {
     guard let page = try? await feed.page(below: nil, since: shownFrom), self.feed === feed else { return }
     source?.receive(page.events.filter(isRead), context: page.context, muted: page.muted)
   }
+
+  /// All stored entries down to where the list has read: what counts now and did not before can stand anywhere among
+  /// them, and no later read goes there again. They come late, like whatever lands between two shown entries.
+  func readAgain(_ feed: MentionsFeed) async {
+    var last: TimelineCursor?
+    repeat {
+      guard let page = try? await feed.page(below: last, since: shownFrom) else {
+        problem = Self.readProblem
+        return
+      }
+      guard self.feed === feed else { return }
+      source?.receive(page.events.filter(isRead), context: page.context, muted: page.muted)
+      last = page.cut ? page.events.last.map { TimelineCursor($0) } : nil
+      // `readDown` is asked each time: the end of the list may load meanwhile.
+    } while last?.lists(before: readDown) == true
+  }
 }
