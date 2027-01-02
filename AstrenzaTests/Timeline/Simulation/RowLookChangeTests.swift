@@ -15,7 +15,7 @@ import UIKit
 struct RowLookChangeTests {
   private nonisolated static let looks = [
     RowLook(density: .compact, pictures: .small), RowLook(density: .roomy, pictures: .medium),
-    RowLook(density: .normal, pictures: .small), RowLook(buttons: .hidden),
+    RowLook(density: .normal, pictures: .small), RowLook(buttons: .hidden), RowLook().plain,
   ]
 
   /// Home with every kind of row, read somewhere in the middle. `naming`: with texts that name people of short names.

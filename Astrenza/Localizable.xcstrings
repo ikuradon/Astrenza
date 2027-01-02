@@ -22012,6 +22012,59 @@
           }
         }
       }
+    },
+    "Nothing but text" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字だけのホーム"
+          }
+        }
+      },
+      "comment" : "A switch: Home shows its posts as plain words"
+    },
+    "Home as plain words: who wrote a post and when on one line, and the text. A picture, a video or a quoted post is a line that opens it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ホームの投稿を文字だけで表示します。1行目は名前と時刻、次に本文です。画像、動画、引用された投稿は、タップすると開ける1行の文字になります。"
+          }
+        }
+      }
+    },
+    "Picture: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像: %@"
+          }
+        }
+      },
+      "comment" : "A line that stands for a picture, with the words its author gave it"
+    },
+    "%lld pictures and videos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像と動画（%lld件）"
+          }
+        }
+      }
+    },
+    "Quotes %@: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@の投稿を引用: %2$@"
+          }
+        }
+      },
+      "comment" : "A line that stands for a quoted post: who wrote it, and how it begins"
     }
   },
   "version" : "1.0"

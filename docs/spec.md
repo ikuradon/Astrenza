@@ -2755,6 +2755,11 @@ there is something, and nothing else in the app speaks of it.
 - **Another day.** "Play it now" and the planet that turns while something loads are as on New Year's Day, at a full moon
   or deep in the night, until the app is started anew.
 - **Chill.** Quiet scenes that fill the screen ("Chill mode" below).
+- **"Nothing but text".** Home and the user's timelines as plain words: no pictures of people, no pictures, no cards and no
+  colours. Who wrote a post and when stand on one line, then comes the text. A repost, what a reply answers, the pictures
+  or the video, and a quoted post are a line in words each, and a tap on it opens what it names. Links, people and
+  hashtags are underlined and lead where they always do. "Read more" and a content warning with its "Show" are there as
+  ever, and so is "Not sent".
 - **What is chosen here wins over chance, and "Reduce Motion" and Low Power Mode win over all of it.** The page says so.
 - **"As it was"** takes back every choice of the page at once. What was found and the measured starts stay. **"Hide
   again"** takes the row away and leads back; what was chosen stays, and the way to the page is the same as before.
@@ -2775,6 +2780,10 @@ there is something, and nothing else in the app speaks of it.
   that was drawn all the way, a planet that turned for half a second. What the page itself plays does not count. The
   count began with the version that brought the page, and it is this iPhone's own.
 - The median is always a start that was measured: with an even number of them the slower one of the two in the middle.
+- "Nothing but text" is for the rows of Home and the user's timelines, also narrowed or around a moment, and for no other
+  list. They have no buttons then, as where those are hidden ("Display"). Custom emoji stand as they were written, and a
+  link is its address in the text, without its card. The post being read stays where it is when it is switched. The
+  pictures load as before, since nothing on this page changes what is asked for.
 - What Apple is told of the page is in [review-notes.md](review-notes.md).
 
 #### Chill mode

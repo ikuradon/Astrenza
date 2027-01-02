@@ -42,6 +42,7 @@ struct FarSideView: View {
       }
       daySection
       ChillSection(farSide: farSide) { kind in OpenSheets.atOnce { scene = kind } }
+      plainSection
       endSections
     }
     .navigationTitle("The far side of the moon")
@@ -159,6 +160,20 @@ struct FarSideView: View {
       Text(
         """
         "Play it now" and the planet that turns while something loads go with this day, until the app is started anew.
+        """)
+    }
+  }
+
+  // MARK: - Nothing but text
+
+  private var plainSection: some View {
+    Section {
+      Toggle("Nothing but text", isOn: $farSide.isPlain).accessibilityIdentifier("farSide.plain")
+    } note: {
+      Text(
+        """
+        Home as plain words: who wrote a post and when on one line, and the text. A picture, a video or a quoted post is \
+        a line that opens it.
         """)
     }
   }

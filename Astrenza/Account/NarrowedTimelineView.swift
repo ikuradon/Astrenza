@@ -35,6 +35,7 @@ struct BesideHome: View {
         Color.clear
       }
     }
+    .looksLikeHome()
     .composesOverList(problem: model.problem, identifier: identifier)
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }

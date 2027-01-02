@@ -1,7 +1,7 @@
 import HomeTimeline
 import SwiftUI
 
-/// How the posts of every list look, chosen under "Display" (docs/spec.md, "Display"). All parts change how high a row
+/// How the posts of a list look, chosen under "Display" (docs/spec.md, "Display"). All parts change how high a row
 /// is, so the heights a timeline measured belong to one look as they belong to one text size (`RowHeightCache.Key`).
 struct RowLook: Hashable {
   /// The room between posts and between the parts of one. `TimelineLayoutPolicy` has the numbers of the normal one.
@@ -31,6 +31,14 @@ struct RowLook: Hashable {
   var density = Density.normal
   var pictures = Pictures.large
   var buttons = Buttons.shown
+  /// "Nothing but text": the words of a post alone (`PlainPost`). Only Home's lists have it.
+  private(set) var isPlain = false
+
+  var plain: RowLook {
+    var look = self
+    (look.isPlain, look.buttons) = (true, .hidden)
+    return look
+  }
 
   /// Above a post, and below one without buttons.
   var margin: CGFloat { pick(18, TimelineLayoutPolicy.postMargin, 8) }

@@ -8,17 +8,17 @@ import UIKit
 
 /// A text of `HomeTextRun`s as one `Text`, so it lays out as one paragraph: custom emoji are `EmojiGlyph`s, and links,
 /// people, notes and hashtags have the accent colour. Those a tap opens are links of the attributed text
-/// (`HomeTextLink`), so the row needs no gesture of its own.
+/// (`HomeTextLink`), so the row needs no gesture of its own. `isPlain`: without a picture or a colour (`PlainPost`).
 @MainActor
 enum HomeRichText {
   static func text(
     _ runs: [HomeTextRun], names: [PublicKey: String] = [:], style: UIFont.TextStyle, size: DynamicTypeSize,
-    picture: (String) -> DecodedImage?
+    isPlain: Bool = false, picture: (String) -> DecodedImage?
   ) -> Text {
     var parts: [Text] = []
     var words = AttributedString()
     for run in runs {
-      if case .emoji(let shortcode, let url) = run {
+      if case .emoji(let shortcode, let url) = run, !isPlain {
         if !words.characters.isEmpty { parts.append(Text(words)) }
         words = AttributedString()
         let person = CustomEmoji.person(named: shortcode)
@@ -26,21 +26,22 @@ enum HomeRichText {
         let loaded = person.flatMap { _ in ResolverDisplay.shared.image(url, .avatar) } ?? picture(url)
         parts.append(EmojiGlyph.text(url: url, picture: loaded, person: person, style: style, size: size))
       } else {
-        words += attributed(run, names: names)
+        words += attributed(run, names: names, isPlain: isPlain)
       }
     }
     if !words.characters.isEmpty { parts.append(Text(words)) }
     return joined(parts[...])
   }
 
-  /// The words of a run that is no emoji.
-  private static func attributed(_ run: HomeTextRun, names: [PublicKey: String]) -> AttributedString {
+  /// The words of a run, of an emoji too where no picture is drawn.
+  static func attributed(_ run: HomeTextRun, names: [PublicKey: String], isPlain: Bool) -> AttributedString {
     var words = AttributedString(label(run, names: names))
     switch run {
     case .text, .emoji: return words
     case .link, .mention, .note, .hashtag: words.link = HomeTextLink.url(of: run)
     }
-    words.foregroundColor = .appAccent
+    words.swiftUI.foregroundColor = isPlain ? .primary : .appAccent
+    if isPlain { words.swiftUI.underlineStyle = .single }
     return words
   }
 

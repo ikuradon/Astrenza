@@ -12,6 +12,7 @@ final class FarSide {
   private enum Name {
     static let isKnown = "farSideKnown"
     static let looks = "farSideLooks"
+    static let isPlain = "farSidePlain"
     static let seen = "surprisesSeen"
   }
 
@@ -28,6 +29,8 @@ final class FarSide {
       store.set(words.isEmpty ? nil : words, forKey: Name.looks)
     }
   }
+  /// "Nothing but text": Home as the words of its posts (`PlainPost`).
+  var isPlain: Bool { didSet { store.set(isPlain ? true : nil, forKey: Name.isPlain) } }
   /// What stands on the scenes of chill mode.
   var chill: ChillTaste {
     didSet { store.set(chill == ChillTaste() ? nil : chill.names, forKey: ChillTaste.key) }
@@ -45,6 +48,7 @@ final class FarSide {
     let words = store.object(forKey: Name.looks) as? [String: String] ?? [:]
     looks = Dictionary(
       uniqueKeysWithValues: words.compactMap { place, look in SurprisePlace(rawValue: place).map { ($0, look) } })
+    isPlain = store.object(forKey: Name.isPlain) as? Bool ?? false
     chill = ChillTaste(names: store.object(forKey: ChillTaste.key) as? [String] ?? [])
     seen = Set((store.object(forKey: Name.seen) as? [String] ?? []).compactMap(AppSurprise.init(rawValue:)))
   }
@@ -79,10 +83,12 @@ final class FarSide {
 
   // MARK: - As it was
 
-  var isAsItWas: Bool { start == LaunchTaste() && looks.isEmpty && day == nil && chill == ChillTaste() }
+  var isAsItWas: Bool {
+    start == LaunchTaste() && looks.isEmpty && day == nil && chill == ChillTaste() && !isPlain
+  }
 
   /// Everything chosen here. What was seen and how long the starts took are no choices.
-  func putBack() { (start, looks, day, chill) = (LaunchTaste(), [:], nil, ChillTaste()) }
+  func putBack() { (start, looks, day, chill, isPlain) = (LaunchTaste(), [:], nil, ChillTaste(), false) }
 
   // MARK: - The starts
 

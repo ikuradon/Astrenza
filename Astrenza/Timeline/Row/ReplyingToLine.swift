@@ -59,8 +59,13 @@ struct ReplyingToLine: View {
     return Text("Replying to \(answered.name ?? HomeKeyLabel.short(author))")
   }
 
-  func said(_ card: HomeCardNote) -> Text {
-    switch card.state {
+  func said(_ card: HomeCardNote) -> Text { card.line(dynamicTypeSize) }
+}
+
+extension HomeCardNote {
+  /// One line of the post, or why it does not show. `drawsEmoji`: custom ones as pictures, not as they were written.
+  @MainActor func line(_ size: DynamicTypeSize, drawsEmoji: Bool = true) -> Text {
+    switch state {
     case .loading: return Text("Loading post")
     // One line has no room for the sentence a post's detail has.
     case .notFound where ResolverDisplay.shared.ownRelaysOnly: return Text("Not found on your relays")
@@ -69,30 +74,30 @@ struct ReplyingToLine: View {
     case .muted: return Text("Muted")
     case .note(let note):
       if note.isDeleted { return Text("This post was deleted") }
-      guard let line = card.post else {
-        return Text("This kind of post cannot be shown yet (kind \(String(note.kind)))")
-      }
-      return text(line)
+      guard let post else { return Text("This kind of post cannot be shown yet (kind \(String(note.kind)))") }
+      return Self.line(of: post, size, drawsEmoji: drawsEmoji)
     }
   }
 
-  private func text(_ line: HomePost) -> Text {
-    if let warning = line.contentWarning {
+  @MainActor private static func line(of post: HomePost, _ size: DynamicTypeSize, drawsEmoji: Bool) -> Text {
+    if let warning = post.contentWarning {
       return warning.isEmpty ? Text("Content warning") : Text("Content warning: \(warning)")
     }
-    if case .media(let media) = line.body, let first = media.first {
+    if case .media(let media) = post.body, let first = media.first {
       return first.isVideo ? Text("Video") : Text("Picture")
     }
-    guard !line.runs.isEmpty else {
-      if line.article != nil { return Text("Article") }
-      return line.quote?.address == nil ? Text("Quotes another post") : Text("Quotes an article")
+    guard !post.runs.isEmpty else {
+      if post.article != nil { return Text("Article") }
+      return post.quote?.address == nil ? Text("Quotes another post") : Text("Quotes an article")
     }
     // A link in the text would take the taps that open the post.
-    let runs = line.runs.map { run in
-      if case .emoji = run { run } else { HomeTextRun.text(HomeRichText.label(run, names: line.mentionNames)) }
+    let runs = post.runs.map { run in
+      if case .emoji = run, drawsEmoji {
+        run
+      } else {
+        HomeTextRun.text(HomeRichText.label(run, names: post.mentionNames))
+      }
     }
-    return HomeRichText.text(runs, style: .footnote, size: dynamicTypeSize) {
-      ResolverDisplay.shared.image($0, .emoji)
-    }
+    return HomeRichText.text(runs, style: .footnote, size: size) { ResolverDisplay.shared.image($0, .emoji) }
   }
 }
