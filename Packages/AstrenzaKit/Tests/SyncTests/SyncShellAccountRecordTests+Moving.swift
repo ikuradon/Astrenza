@@ -74,6 +74,22 @@ extension SyncShellAccountRecordTests {
     #expect(await next.state.outbox.isEmpty)
   }
 
+  /// No relay took the profile in three days, which is why the relays were changed: one that is new to the list, or back
+  /// on it, gets it all the same, and it is not left among what was not sent.
+  @Test(arguments: [[Fix.own], [Fix.own, Fix.relayC]])
+  func anAddedRelayGetsAProfileThatWasGivenUp(on gone: [RelayURL]) async throws {
+    let bed = try Outbox.world()
+    let profile = Fix.account.sign(createdAt: Fix.now - 10, kind: 0, content: #"{"name":"me"}"#)
+    let entry = OutboxEntry(
+      event: profile, createdAt: Fix.now - OutboxMachine.lifetime,
+      relays: gone.map { OutboxRelay(relay: $0, progress: .givenUp) }, isPlanned: true)
+    _ = try bed.store.insert(try #require(VerifiedEvent(verifying: profile)), outbox: entry, dropping: [])
+    try await bed.sync.publish(Self.relayList([Fix.own, Fix.relayC]))
+    await bed.settle()
+    #expect(Outbox.holds(Fix.relayC, profile, in: bed))
+    #expect(await bed.state.outbox.isEmpty)
+  }
+
   /// The run that took the new list ended before it got to the post that waited for the old relays.
   @Test func aWaitingPostMovesWithTheNextLaunch() async throws {
     let post = Outbox.post()
