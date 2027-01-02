@@ -192,7 +192,7 @@ extension HomePost {
   /// title). A card without its note shows no author's name: a profile that arrived would have no note to reach, and
   /// the author a repost's tag names is untrusted. A quote's small card shows none either.
   func cardJobs(_ wanted: (String, ImageUse) -> ResolveJob?, loadable: (String) -> Bool) -> [ResolveJob] {
-    guard let card, card.state != .muted, !card.isDimmed else { return [] }
+    guard let card, !card.isMuted else { return [] }
     guard let note = card.note else { return [.note(card.name)] }
     if let quoted = card.post {
       let author = quoted.profileJobs(wanted, address: false)

@@ -163,8 +163,8 @@ private struct PlainHead: View {
 }
 
 /// The post that a post quotes, or the one of a repost that is not here yet: whose it is and one line of it, or why it
-/// does not show.
-private struct PlainCard: View {
+/// does not show. Of a muted one it says only that, at once when the mute comes while the row is on the screen.
+struct PlainCard: View {
   let post: HomePost
   @Environment(\.dynamicTypeSize) private var size
   @Environment(\.timelineRowActions) private var actions
@@ -172,18 +172,27 @@ private struct PlainCard: View {
   var body: some View {
     let content = HomeNoteCardContent.card(of: post, display: .shared)
     let waits = content?.load != nil
-    PlainLine(words(by: content?.title), ending: waits ? Text("Load post") : nil, identifier: "row.quote") {
-      if waits, let content {
-        HomeNoteCardContent.tapLoad(content, actions: actions)
-      } else if let name = post.card?.name ?? post.quote {
-        actions.openNote(name)
+    let press = Self.opens(post).map { name in
+      {
+        if waits, let content {
+          HomeNoteCardContent.tapLoad(content, actions: actions)
+        } else {
+          actions.openNote(name)
+        }
       }
     }
+    PlainLine(
+      words(by: content?.title), ending: waits ? Text("Load post") : nil, identifier: "row.quote", press: press)
+  }
+
+  /// What a tap on it opens; nil while it is muted.
+  static func opens(_ post: HomePost) -> PostName? {
+    post.card?.isMuted == true ? nil : post.card?.name ?? post.quote
   }
 
   private func words(by name: String?) -> Text {
     let line = post.card?.line(size, drawsEmoji: false) ?? Text("Loading post")
-    guard let name, post.quote != nil else { return line }
+    guard let name, post.quote != nil, post.card?.isMuted != true else { return line }
     return Text("Quotes \(name): \(line)")
   }
 }
@@ -194,28 +203,34 @@ private struct PlainLine: View {
   let lines: Int
   let ending: Text?
   let identifier: String
-  let press: () -> Void
+  let press: (() -> Void)?
   @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.repostStripHeight
 
-  /// `lines`: of words that never change. One line has the same height whatever it says.
-  init(_ words: Text, lines: Int = 1, ending: Text? = nil, identifier: String, press: @escaping () -> Void) {
+  /// `lines`: of words that never change. One line has the same height whatever it says. Without a `press` it is no
+  /// button, and a tap there is one on the post.
+  init(_ words: Text, lines: Int = 1, ending: Text? = nil, identifier: String, press: (() -> Void)?) {
     (self.words, self.lines, self.ending, self.identifier, self.press) = (words, lines, ending, identifier, press)
   }
 
   var body: some View {
-    Button(action: press) {
-      HStack(alignment: .firstTextBaseline, spacing: Space.small) {
-        words.lineLimit(lines).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-        if let ending { ending.underline().lineLimit(1).fixedSize() }
-      }
-      .font(.role(.detail))
-      .foregroundStyle(.textSecondary)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .frame(height: lines == 1 ? height : nil)
+    if let press {
       // `Tap.least` high, with the room above it and below.
-      .contentShape(Rectangle().inset(by: -Space.tight))
+      Button(action: press) { line.contentShape(Rectangle().inset(by: -Space.tight)) }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+    } else {
+      line.allowsHitTesting(false).accessibilityIdentifier(identifier)
     }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier(identifier)
+  }
+
+  private var line: some View {
+    HStack(alignment: .firstTextBaseline, spacing: Space.small) {
+      words.lineLimit(lines).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+      if let ending { ending.underline().lineLimit(1).fixedSize() }
+    }
+    .font(.role(.detail))
+    .foregroundStyle(.textSecondary)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(height: lines == 1 ? height : nil)
   }
 }

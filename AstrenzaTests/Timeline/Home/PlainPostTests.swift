@@ -99,6 +99,21 @@ struct PlainPostTests {
     #expect(opened[0] != opened[1])
   }
 
+  /// Somebody was muted, or a post hidden, while a row that quotes them was on the screen.
+  @Test func aQuoteMutedWhileItShowsSaysOnlyThat() throws {
+    let name = Fix.event(Fix.key(2), 10, kind: 0, content: #"{"name":"Rigel"}"#)
+    var post = try Self.post(Self.full, [name, Self.quoted])
+    #expect(PlainCard.opens(post) == .id(Self.quoted.id))
+    let shown = try Self.pixels(Self.row(post))
+    post.card?.isDimmed = true
+    #expect(PlainCard.opens(post) == nil)
+    let muted = try Self.pixels(Self.row(post))
+    // As one that was muted all along.
+    post = try Self.post(Self.full)
+    post.card?.state = .muted
+    #expect(try muted != shown && muted == Self.pixels(Self.row(post)))
+  }
+
   /// Who wrote it and what it quotes come late.
   @Test(arguments: [DynamicTypeSize.large, .accessibility5])
   func whatArrivesLateChangesNoHeight(size: DynamicTypeSize) throws {

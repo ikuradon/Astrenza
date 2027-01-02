@@ -71,6 +71,9 @@ public struct HomeCardNote: Hashable, Sendable {
     (revealed, isDimmed, masksPeople) == (former.revealed, former.isDimmed, former.masksPeople)
   }
 
+  /// The card says that the note is muted and nothing else of it, since before it drew the note or after that.
+  public var isMuted: Bool { state == .muted || isDimmed }
+
   /// The stored note, when the card shows one.
   public var note: HomeRepostedNote? {
     if case .note(let note) = state { return note }

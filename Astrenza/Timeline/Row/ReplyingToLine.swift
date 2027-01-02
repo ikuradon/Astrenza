@@ -65,6 +65,7 @@ struct ReplyingToLine: View {
 extension HomeCardNote {
   /// One line of the post, or why it does not show. `drawsEmoji`: custom ones as pictures, not as they were written.
   @MainActor func line(_ size: DynamicTypeSize, drawsEmoji: Bool = true) -> Text {
+    if isMuted { return Text("Muted") }
     switch state {
     case .loading: return Text("Loading post")
     // One line has no room for the sentence a post's detail has.
