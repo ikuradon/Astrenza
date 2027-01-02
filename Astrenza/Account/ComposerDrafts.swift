@@ -26,21 +26,25 @@ final class ComposerDraftList {
 
   private(set) var entries: [Entry] = []
   @ObservationIgnored private let writer: AccountWriter
-  /// The draft that is open.
-  @ObservationIgnored private let place: DraftPlace
+  /// The draft that is open; nil: none is, and the list has all of them.
+  @ObservationIgnored let place: DraftPlace?
 
-  init(writer: AccountWriter, besides place: DraftPlace) { (self.writer, self.place) = (writer, place) }
+  init(writer: AccountWriter, besides place: DraftPlace? = nil) { (self.writer, self.place) = (writer, place) }
 
   func read() async {
     let texts = await writer.drafts.all()
     let files = try? writer.pictures().files
-    let pictures = await Task.detached {
-      Dictionary(uniqueKeysWithValues: (files?.places() ?? []).map { ($0, files?.pictures(at: $0).count ?? 0) })
-    }.value
-    // Pictures alone have no text in the store.
     let known = Set(texts.map(\.place))
-    let all =
-      texts + pictures.keys.filter { !known.contains($0) }.map { KeptDraft(place: $0, draft: "", savedAt: nil) }
+    let (pictures, alone) = await Task.detached {
+      let places = files?.places() ?? []
+      return (
+        Dictionary(uniqueKeysWithValues: places.map { ($0, files?.pictures(at: $0).count ?? 0) }),
+        // Pictures alone have no text in the store.
+        places.filter { !known.contains($0) }.map { KeptDraft(place: $0, draft: "", savedAt: files?.savedAt($0)) }
+      )
+    }.value
+    // What the store did not take has no time, and was written last.
+    let all = (texts + alone).sorted { ($0.savedAt ?? .max) > ($1.savedAt ?? .max) }
     var entries: [Entry] = []
     for kept in all where kept.place != place {
       let posts = kept.draft.posts
@@ -112,7 +116,7 @@ struct ComposerDraftsView: View {
       .overlay {
         if list.entries.isEmpty {
           ContentUnavailableView(
-            "No other drafts", systemImage: "square.and.pencil",
+            list.place == nil ? "No drafts yet" : "No other drafts", systemImage: "square.and.pencil",
             description: Text("What you write and do not post is kept here.").foregroundStyle(.textSecondary))
         }
       }

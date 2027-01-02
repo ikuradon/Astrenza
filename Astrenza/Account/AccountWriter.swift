@@ -89,6 +89,8 @@ final class AccountWriter {
   /// The account's custom emoji.
   @ObservationIgnored private(set) lazy var emoji = AccountEmoji(writer: self)
   @ObservationIgnored private(set) lazy var emojiList = EmojiListModel(writer: self)
+  /// What the button for a new post opens when it is dragged.
+  @ObservationIgnored let fan = ComposeFan()
   /// The account's lists of people.
   @ObservationIgnored private(set) lazy var lists = PeopleListsModel(writer: self)
   @ObservationIgnored let backend: any AccountBackend
@@ -252,7 +254,7 @@ final class AccountWriter {
     let isSheetOpen =
       composing != nil || sharing != nil || zapping != nil || zapSheet != nil || isReactionSheetOpen || isEditingProfile
       || showingRelays != nil || showingEvent != nil || lists.choosing != nil || naming != nil
-      || showingEmojiSet != nil
+      || showingEmojiSet != nil || fan.isShowingDrafts
     if isSheetOpen { laterProblem = new } else { problem = new }
   }
 

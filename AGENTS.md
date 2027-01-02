@@ -87,7 +87,8 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
 - `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), `AccountWriter` (what the
   account writes) and the composer, Home, profile, diagnostics; `TabTaps`, what a tap on the tab that is shown does with
   its list; `AccountTabBar`, the tab bar, and `ComposePlace`, where the button for a new post stands, in the bar or over
-  the lists (decision 0021); `AccountMenuPictures`, which keeps the accounts' menu as it is while it is open;
+  the lists (decision 0021); `ComposeWays`, where that button leads besides an empty post, and `ComposeFan`, what a drag
+  from it opens; `AccountMenuPictures`, which keeps the accounts' menu as it is while it is open;
   `SettingsView`, the settings' first page, and `Account/Settings/`, their pages (`SettingsPage` names them all) and
   rows; `AppPreferences`, what is chosen for the whole app, with `WindowLook` for the appearance, the text size and the accent colour (decision
   0015); `Account/Events/`: "Show event"; `Account/Reactions/`: who reacted to a post (`PostPeople` opens that list from

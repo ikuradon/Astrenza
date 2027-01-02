@@ -36,6 +36,8 @@ The disc in the bar is an image that brings its own colours: the bar draws a sym
 - **A button laid over the bar:** it would have to follow the bar's place, its width, its glass and when it is hidden, and
   VoiceOver would read it outside the bar.
 - **`TabRole.prominent`:** a circle apart from the bar, at its right alone. The user chooses left, middle or right.
+- **A long press on it, for what its fan has:** `.contextMenu` on a `Tab` is for a sidebar. On an iPhone nothing opens
+  (iOS 27.3), and a tab has no actions for VoiceOver either.
 - **A bar of the app's own:** it would have to bring everything the system's has.
 
 ## Consequences

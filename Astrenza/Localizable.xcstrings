@@ -20817,16 +20817,6 @@
       },
       "comment" : "Where the button for a new post stands"
     },
-    "It stands at the same place over every list, for every account on this device." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "どの一覧でも、どのアカウントでも、同じ場所に表示します。"
-          }
-        }
-      }
-    },
     "Move it" : {
       "localizations" : {
         "ja" : {
@@ -21021,6 +21011,59 @@
         }
       },
       "comment" : "Under a tab that is not in the tab bar"
+    },
+    "It stands at the same place over every list, for every account on this device. Drag from it, up or to the side, for photos, the camera and your drafts. Hold it, and they open as a menu." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どの一覧でも、どのアカウントでも、同じ場所に表示します。ボタンから上や横へドラッグすると、写真、カメラ、下書きをすぐに開けます。長押しでも、同じ項目をメニューから選べます。"
+          }
+        }
+      }
+    },
+    "Photos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真"
+          }
+        }
+      },
+      "comment" : "The button for a new post: begins one with pictures"
+    },
+    "Camera" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラ"
+          }
+        }
+      },
+      "comment" : "The button for a new post: begins one with a photo"
+    },
+    "Last draft" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最新の下書き"
+          }
+        }
+      },
+      "comment" : "The button for a new post: the draft written last"
+    },
+    "No drafts yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下書きはまだありません"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

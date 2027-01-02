@@ -18,13 +18,19 @@ enum ComposerField: Hashable {
 struct ComposerView: View {
   @State private var model: ComposerModel
   @State private var sheet = ComposerSheet()
+  /// Where pictures are picked from as soon as the draft is here.
+  @State private var source: ComposerPictureSource?
   /// The account it was opened for is not the one shown: the title says which it is.
   private let isGuest: Bool
   /// Where what was copied is; a test has its own.
   private let clipboard: UIPasteboard
 
-  init(writer: AccountWriter, place: DraftPlace, mentioning person: ComposedPerson? = nil, isGuest: Bool = false) {
+  init(
+    writer: AccountWriter, place: DraftPlace, mentioning person: ComposedPerson? = nil,
+    picksFrom source: ComposerPictureSource? = nil, isGuest: Bool = false
+  ) {
     self.init(model: ComposerModel(writer: writer, place: place, mentioning: person), isGuest: isGuest)
+    _source = State(initialValue: source)
   }
 
   init(model: ComposerModel, isGuest: Bool = false, clipboard: UIPasteboard = .general) {
@@ -33,7 +39,7 @@ struct ComposerView: View {
   }
 
   var body: some View {
-    ComposerPage(model: model, sheet: sheet, isGuest: isGuest, clipboard: clipboard) {
+    ComposerPage(model: model, sheet: sheet, isGuest: isGuest, clipboard: clipboard, source: $source) {
       model = ComposerModel(writer: model.home, place: $0)
     }
     .id(ObjectIdentifier(model))
@@ -48,6 +54,7 @@ private struct ComposerPage: View {
   let sheet: ComposerSheet
   let isGuest: Bool
   let clipboard: UIPasteboard
+  @Binding var source: ComposerPictureSource?
   let openDraft: (DraftPlace) -> Void
   @State private var posting: Task<Void, Never>?
   /// Pictures nobody described yet: whether to post them so.
@@ -64,10 +71,11 @@ private struct ComposerPage: View {
 
   init(
     model: ComposerModel, sheet: ComposerSheet, isGuest: Bool, clipboard: UIPasteboard,
-    openDraft: @escaping (DraftPlace) -> Void
+    source: Binding<ComposerPictureSource?>, openDraft: @escaping (DraftPlace) -> Void
   ) {
     (self.model, self.sheet, self.isGuest) = (model, sheet, isGuest)
     (self.clipboard, self.openDraft) = (clipboard, openDraft)
+    _source = source
     _textView = State(
       initialValue: ComposerEditor(
         clipboard: clipboard, add: { [weak model] in await model?.paste($0, isMore: $1) },
@@ -166,8 +174,10 @@ private struct ComposerPage: View {
       ComposerSignerNote(model: model)
     }
     if verticalSizeClass != .compact { ComposerPeopleLine(model: model) }
-    ComposerToolBar(model: model, focus: $focus, editor: textView, openDraft: isGuest ? nil : openDraft)
-      .padding(.horizontal, -ComposerSheet.margin)
+    ComposerToolBar(
+      model: model, focus: $focus, editor: textView, source: $source, openDraft: isGuest ? nil : openDraft
+    )
+    .padding(.horizontal, -ComposerSheet.margin)
   }
 
   /// As high as it wants to be while the sheet can grow for it. The stack stays when there is nothing in it, to say so.

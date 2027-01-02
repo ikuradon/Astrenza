@@ -1,5 +1,6 @@
 import Compose
 import NostrKit
+import Observation
 import Store
 import UIKit
 
@@ -8,20 +9,21 @@ import UIKit
 /// moment. It is written in the order it came, of each place only the last, also when the app is left meanwhile. What the
 /// store does not take, as on a full device, is kept here while the app runs, and whoever saved it can ask. So there is one
 /// for the account, whichever of its screens and writers come and go (`DraftKeepers`).
-@MainActor
+@MainActor @Observable
 final class DraftKeeper {
   private struct Unwritten: Equatable {
     let place: DraftPlace
     let draft: ThreadDraft
   }
 
-  private let account: PublicKey
-  private let store: () -> (any ComposerDrafts)?
-  private var waiting: [Unwritten] = []
+  @ObservationIgnored private let account: PublicKey
+  @ObservationIgnored private let store: () -> (any ComposerDrafts)?
+  @ObservationIgnored private var waiting: [Unwritten] = []
   /// What the store did not take, of no place that waits. It is tried again with the next one that is saved.
-  private var refused: [Unwritten] = []
-  private var writing: Task<Void, Never>?
-  private var saves = 0
+  @ObservationIgnored private var refused: [Unwritten] = []
+  @ObservationIgnored private var writing: Task<Void, Never>?
+  /// Another number: one was saved or removed since.
+  private(set) var saves = 0
 
   init(account: PublicKey, store: @escaping () -> (any ComposerDrafts)?) {
     (self.account, self.store) = (account, store)

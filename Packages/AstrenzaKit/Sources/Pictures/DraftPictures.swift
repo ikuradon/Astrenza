@@ -125,6 +125,13 @@ public struct DraftPictureFiles: Sendable {
     try? FileManager.default.removeItem(at: folder(of: place))
   }
 
+  /// When one of the draft's pictures was last added, changed or removed.
+  public func savedAt(_ place: DraftPlace) -> Int64? {
+    let list = folder(of: place).appending(path: Self.list)
+    let date = try? list.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    return date.map { Int64($0.timeIntervalSince1970) }
+  }
+
   /// The places whose draft has pictures.
   public func places() -> [DraftPlace] {
     Self.names(in: directory).compactMap(Self.place).filter { !pictures(at: $0).isEmpty }

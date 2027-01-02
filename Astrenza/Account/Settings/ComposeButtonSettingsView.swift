@@ -20,7 +20,11 @@ struct ComposeButtonSettingsView: View {
         .accessibilityIdentifier("settings.composePlace")
       } note: {
         if !preferences.composePlace.isInBar {
-          Text("It stands at the same place over every list, for every account on this device.")
+          Text(
+            """
+            It stands at the same place over every list, for every account on this device. Drag from it, up or to the \
+            side, for photos, the camera and your drafts. Hold it, and they open as a menu.
+            """)
         }
       }
       if preferences.composePlace.isInBar { bar } else { move }

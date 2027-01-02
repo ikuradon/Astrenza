@@ -6,14 +6,17 @@ final class ComposeButtonUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  /// Dragged to the left edge, it stands there in Home. In the tab bar a tap opens the composer and the tab stays, and
-  /// the tab that made room opens from the menu of the account's picture.
+  /// Dragged to the left edge, it stands there in Home, and a drag from it opens its fan. In the tab bar a tap opens the
+  /// composer and the tab stays, and the tab that made room opens from the menu of the account's picture.
   @MainActor
   func testTheButtonIsMovedAndPutIntoTheTabBar() {
     let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-rows"]
+    app.launchArguments += [
+      "-AstrenzaAccountFixture", "account-writer-rows", "-AstrenzaFixturePicker", "synthetic",
+    ]
     app.launch()
     movesToTheLeft(app)
+    opensItsFan(app)
     goesIntoTheBar(app)
 
     let bar = app.tabBars.firstMatch
@@ -61,6 +64,35 @@ final class ComposeButtonUITests: XCTestCase {
     XCTAssertEqual(floating.frame.minX, 12, accuracy: 1)
     XCTAssertEqual(floating.frame.midY, app.frame.midY, accuracy: 50)
     attach(app, "compose-left")
+  }
+
+  /// The finger that leaves it is lifted on one of the round buttons: a post begins with a picture, and the draft it
+  /// becomes is in the list. Their places are those of `ComposeArc`, on the free side.
+  @MainActor
+  private func opensItsFan(_ app: XCUIApplication) {
+    let button = app.buttons["home.compose"]
+    let (text, draft) = (app.descendants(matching: .any)["composer.text"], app.buttons["drafts.draft"])
+    func drag(to place: CGVector) {
+      let middle = button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      middle.press(
+        forDuration: 0.05, thenDragTo: middle.withOffset(place), withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+    // Lifted beside all of them.
+    drag(to: CGVector(dx: 160, dy: 0))
+    XCTAssertFalse(text.waitForExistence(timeout: 1))
+    // Of two, the upper one.
+    drag(to: CGVector(dx: 47, dy: -93))
+    XCTAssertTrue(app.descendants(matching: .any)["composer.picture"].waitForExistence(timeout: 10))
+    app.buttons["composer.cancel"].tap()
+    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+    // "Drafts", the third of four by now.
+    drag(to: CGVector(dx: 90, dy: -52))
+    XCTAssertTrue(draft.waitForExistence(timeout: 5))
+    draft.tap()
+    XCTAssertTrue(text.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any)["composer.picture"].exists)
+    app.buttons["composer.cancel"].tap()
+    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
   }
 
   /// In Profile's place, and the post being read does not move for it (TL-1).

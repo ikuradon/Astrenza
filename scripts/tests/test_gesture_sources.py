@@ -11,6 +11,7 @@ message, which are screens of their own; and the full-screen viewer's drag, tap,
 its long alt text (decision 0009), whose views lie over the tabs and hold no list. The composer, a sheet without a list,
 has strips that scroll sideways, changes its text through the text view (decision 0013) and is pulled to another height
 (decision 0016).
+The button for a new post lies over the lists: a drag from it opens its fan, and a long press a menu.
 The emoji to choose from and their index scroll in a sheet or in the keyboard's place, and the text of an event is a
 text view in a sheet of its own (decision 0015). A pull reads where the list's own pan ends (decision 0011), as the
 probe's recorder does: a target, no recognizer. The timeline logic the app uses from the package (`TimelineSources`) is
@@ -55,6 +56,7 @@ COMPOSER_SHEET_PULL = os.path.join("Astrenza", "Account", "ComposerSheetPull.swi
 COMPOSER_TEXT_EDIT = os.path.join("Astrenza", "Account", "ComposerTextEdit.swift")
 EVENT_TEXT = os.path.join("Astrenza", "Account", "Events", "EventText.swift")
 COMPOSE_SPOT = os.path.join("Astrenza", "Account", "Settings", "ComposeButtonSettingsView.swift")
+COMPOSE_BUTTON = os.path.join("Astrenza", "Account", "ComposeButton.swift")
 LISTED_POST = os.path.join("Astrenza", "Timeline", "Row", "ListedPost.swift")
 LISTED_POST_MENUS = os.path.join("Astrenza", "Timeline", "Row", "ListedPostMenus.swift")
 # What a file may use although it is forbidden elsewhere. The naive negative-control list is itself a SwiftUI scroll
@@ -92,6 +94,8 @@ ALLOWED = {
     COMPOSER_TEXT_EDIT: re.compile(r"\bUITextView\b"),
     # Over the whole screen, with the button for a new post over a sample that does not scroll.
     COMPOSE_SPOT: re.compile(r"\.highPriorityGesture\(|\bDragGesture\b"),
+    # The button for a new post, which lies over the lists and in none of them.
+    COMPOSE_BUTTON: re.compile(r"\.highPriorityGesture\(|\bDragGesture\b|\.contextMenu\b"),
     # The whole sheet's own, which the system's pan of the same sheet waits for.
     COMPOSER_SHEET: re.compile(r"\.gesture\("),
     COMPOSER_SHEET_PULL: re.compile(

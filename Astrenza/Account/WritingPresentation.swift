@@ -20,7 +20,7 @@ extension AccountWriter {
     (composing, isEditingProfile, zapping, lists.choosing) = (nil, false, nil, nil)
     (showingRelays, showingEvent, choosingEmoji, reacting) = (nil, nil, nil, nil)
     (sharing, translating, reposting, deleting, discarding, mutes.notice) = (nil, nil, nil, nil, nil, nil)
-    (unfollowing, naming, showingEmojiSet) = (nil, nil, nil)
+    (unfollowing, naming, showingEmojiSet, fan.isShowingDrafts) = (nil, nil, nil, false)
   }
 }
 
@@ -34,8 +34,10 @@ private struct WritingPresentation: ViewModifier {
     content
       .environment(\.accountWriter, writer)
       .modifier(WritingDialogs(writer: writer, isCovered: isCovered, openSettings: openSettings))
+      .modifier(ComposeWaysPresentation(writer: writer))
       .sheet(item: $writer.composing, onDismiss: writer.sheetClosed) { request in
-        ComposerView(writer: writer, place: request.place, mentioning: request.person)
+        ComposerView(
+          writer: writer, place: request.place, mentioning: request.person, picksFrom: request.source)
       }
       .sheet(isPresented: editsProfile, onDismiss: writer.sheetClosed) { ProfileEditorView(writer: writer) }
       .sheet(item: $writer.showingRelays, onDismiss: writer.sheetClosed) { PostRelaysView(post: $0.id, writer: writer) }

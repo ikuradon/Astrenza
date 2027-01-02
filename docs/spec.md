@@ -2886,6 +2886,10 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
   go, it goes to the nearer edge of the screen, at that height. It is never in the middle, where it would cover the posts,
   and never under a bar. "Put it back" returns it to the bottom right. VoiceOver moves it up, down and to the other edge
   with actions. Only there does a drag move it.
+- **A drag from it, up or to the side, opens its fan**: round buttons in an arc on the free side of the screen, for photos,
+  the camera, the drafts and the last draft. The one the finger slides onto grows, shows its word and is felt, and
+  lifting the finger opens it. Lifted anywhere else, the fan closes and nothing happens. A tap stays "new post".
+- **Held, it opens the same as a menu**, for whoever cannot drag, and VoiceOver has them as actions of the button.
 - **In the tab bar**, it is the left, the middle or the right one of the five places the bar has. A tap opens the composer,
   and the tab that is shown stays. One tab makes room, Profile until another is chosen. It is then the first entry in the
   menu of the account's picture on Home, with its dot or number, and opens over Home with a way back. Whatever leads to
@@ -2902,6 +2906,13 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
   message and no post.
 - The room at the end of a list is the same whatever is chosen, so that choosing moves nothing in an open list.
 - Whoever has the tab open that makes room finds Home in its place.
+- The fan has only what leads somewhere: no drafts where there are none, no camera on a device without one, and nothing at
+  all on a read-only account. Photos and the camera begin with the new post a tap would open, and the camera asks for its
+  permission only when it is chosen. "Drafts" are all of them, and the last one is the one written last, of any kind.
+- The fan stands above the hand, which comes from below. Only near the top of the screen does it turn downwards, as far as
+  it must. A finger that slips less than 16 points and is lifted was a tap. With Reduce Motion the buttons are at their
+  places at once.
+- In the tab bar the button has the tap alone: iOS gives a tab on the iPhone no menu and no drag.
 
 ## Language
 

@@ -191,7 +191,7 @@ Every change that moves rows goes through the container's batches. The rules (de
   `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView` other
   than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late UIKit pan
   begin. A `Menu` in a row is one too: a drag that begins on it after a rest of 0.2 s does not scroll the list at all,
-  so a row's button opens a dialog. Five exceptions. The lists SwiftUI draws, the search's, the quotes' and the pinned
+  so a row's button opens a dialog. Six exceptions. The lists SwiftUI draws, the search's, the quotes' and the pinned
   posts', are screens of their own, with no list the probe judges: each has one menu interaction on the collection view
   behind it (`Timeline/Row/ListedPostMenus.swift`), as a `List` keeps no second `.contextMenu` in a row and tells nobody
   of a tap on what one lifted. A post is dragged out of them with `.onDrag` (`ListedPost.swift`): a `List` never asks a
@@ -203,8 +203,10 @@ Every change that moves rows goes through the container's batches. The rules (de
   suggestions scrolls sideways (`Account/ComposerTools.swift`), its pictures are moved with SwiftUI's
   `reorderContainer`, and it changes its text and takes what is pasted through the text view
   (`Account/ComposerTextEdit.swift`, decisions 0013 and 0014). Two pans on the whole sheet move and close it
-  (`Account/ComposerSheetPull.swift`, decision 0016). The last is the text of an event
-  (`Account/Events/EventText.swift`, decision 0015), in a sheet of its own. `scripts/tests/test_gesture_sources.py`
+  (`Account/ComposerSheetPull.swift`, decision 0016). A fifth is the text of an event
+  (`Account/Events/EventText.swift`, decision 0015), in a sheet of its own. The button for a new post
+  (`Account/ComposeButton.swift`) lies over the lists and in none: a drag from it opens its fan, a long press a menu.
+  `scripts/tests/test_gesture_sources.py`
   fails on any other use (the app and `TimelineSources`). A media box opens the full-screen viewer through a plain
   `Button`; the viewer is an overlay above the tabs, not a cover, so the list stays mounted and opening or closing it
   sends nothing to the source. AVKit's player is such a cover: its controls always have a button that presents one

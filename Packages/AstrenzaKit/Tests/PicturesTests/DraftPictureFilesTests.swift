@@ -53,10 +53,15 @@ struct DraftPictureFilesTests {
     #expect(Set(pictures.map(\.id)).count == 2)
     try files.write(picture, at: .newPost)
     try files.save(pictures, at: .newPost)
+    let list = directory.appending(path: "new/pictures.json").path(percentEncoded: false)
+    let second = Date(timeIntervalSince1970: 1_000)
+    try FileManager.default.setAttributes([.modificationDate: second], ofItemAtPath: list)
     let aside = DraftPlace.another(UUID())
     try files.move(from: .newPost, to: aside)
     try files.move(from: .newPost, to: .another(UUID()))
     #expect(files.places() == [aside] && files.pictures(at: aside) == pictures)
+    // It was written when it was before.
+    #expect(files.savedAt(aside) == 1_000 && files.savedAt(.newPost) == nil)
     #expect(files.pictures(at: aside).map(\.post) == ["", "second"])
     #expect(try files.file(of: pictures[1], at: aside) == picture.file)
   }
