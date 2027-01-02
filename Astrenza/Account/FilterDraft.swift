@@ -110,14 +110,17 @@ struct FilterDraft: Hashable {
   }
 
   /// As it stands first: curly quotes within a value belong to it. They become straight only in a text that is no JSON
-  /// with them.
+  /// with them, and in the words of a search, as in those of the field.
   private static func read(_ text: String) throws(PostFilter.Problem) -> PostFilter.Reading {
+    var reading: PostFilter.Reading
     do throws(PostFilter.Problem) {
-      return try PostFilter.read(text)
+      reading = try PostFilter.read(text)
     } catch {
       guard error == .unreadable else { throw error }
-      return try PostFilter.read(straight(text))
+      reading = try PostFilter.read(straight(text))
     }
+    reading.filter.search = reading.filter.search.map(straight)
+    return reading
   }
 
   private static func text(of posts: Filter) -> String {

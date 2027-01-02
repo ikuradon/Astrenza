@@ -37,16 +37,18 @@ struct FilterDraftTests {
   }
 
   /// The keyboard's curly quotes are made straight where they stand for the marks of the JSON. Within a value, as a
-  /// pasted filter may have them, they belong to it.
+  /// pasted filter may have them, they belong to it. The words of a search ask for the same as in the field.
   @Test func quotesWithinAValueStayAsTheyAre() {
-    let (address, draft) = ("https://example.com/“cats”", FilterDraft(account: Self.account))
-    for text in [##"{"kinds":[1],"#r":["\##(address)"]}"##, #"{"kinds":[1],"search":"\#(address)"}"#] {
-      var draft = draft
-      draft.relays = [Self.relay]
-      draft.write(text)
-      #expect(draft.problem == nil)
-      #expect(draft.filter?.posts.search == address || draft.filter?.posts.tagValues["r"] == [address])
-    }
+    let address = "https://example.com/“cats”"
+    var draft = FilterDraft(account: Self.account)
+    draft.relays = [Self.relay]
+    draft.write(##"{"kinds":[1],"#r":["\##(address)"]}"##)
+    #expect(draft.problem == nil && draft.filter?.posts.tagValues["r"] == [address])
+
+    draft.write(#"{"kinds":[1],"search":"“harbour lamps” -boats"}"#)
+    #expect(draft.problem == nil && draft.filter?.posts.search == #""harbour lamps" -boats"#)
+    let typed = FilterDraft(account: Self.account, searching: "“harbour lamps” -boats", on: [Self.relay])
+    #expect(draft.filter == typed.filter)
   }
 
   /// A form that was changed meanwhile is not saved for the person it asked for before.
