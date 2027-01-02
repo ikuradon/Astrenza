@@ -92,8 +92,7 @@ final class ComposerToolsUITests: XCTestCase {
     XCTAssertEqual(reason.value as? String, "the end of a story", "the keyboard went to the line for the reason")
     XCTAssertTrue(app.buttons["composer.warning"].isSelected)
     attach("tools-warning")
-    app.buttons["composer.post"].tap()
-    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+    app.postAndClose()
     let covered = app.descendants(matching: .any).matching(
       NSPredicate(format: "label CONTAINS %@", "the end of a story")
     ).firstMatch

@@ -94,8 +94,7 @@ final class ComposerPeopleUITests: XCTestCase {
     XCTAssertEqual(compose(app).value as? String, written)
     XCTAssertTrue(line.waitForExistence(timeout: 5))
     XCTAssertEqual(line.label, "Tells ハナコ and Example Author 3")
-    app.buttons["composer.post"].tap()
-    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+    app.postAndClose()
   }
 
   @MainActor

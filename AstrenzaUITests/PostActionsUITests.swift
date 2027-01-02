@@ -120,8 +120,7 @@ final class PostActionsUITests: XCTestCase {
     XCTAssertEqual(XCTWaiter.wait(for: [isRead], timeout: 5), .completed, quoted.label)
     XCTAssertGreaterThanOrEqual(quoted.frame.minY, text.frame.maxY)
     text.typeText("Worth reading")
-    app.buttons["composer.post"].tap()
-    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+    app.postAndClose()
     XCTAssertTrue(row(app, "Worth reading").waitForExistence(timeout: 5))
   }
 
