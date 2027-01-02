@@ -59,7 +59,7 @@ final class Alerts {
   }
 
   /// Nil: never chosen, or not to be read before the iPhone was unlocked for the first time.
-  private var storedWay: AlertWay? {
+  var storedWay: AlertWay? {
     (backend.preferences.object(forKey: AppPreferences.Name.alertWay.rawValue) as? String).flatMap(AlertWay.init)
   }
 
@@ -69,6 +69,7 @@ final class Alerts {
   func appLeft() async {
     await askForLooks()
     await leaveNames()
+    await keepUpPushesAway()
     #if DEBUG
       await lookInFixture()
       await showPushesInFixture()
@@ -90,17 +91,20 @@ final class Alerts {
     await app?.sendWhatIsDue()
     push.takeCodes()
     if way != .off || wasRefused { await readPermission() }
+    await keepUpPushes(mends: true)
   }
 
   /// iOS woke the app. The next time is asked for first of all: this one can be cut off at any moment.
   func wake() async {
     guard storedWay != .off else { return schedule.cancel() }
     await schedule.request()
+    async let upkeep: Void = keepUpPushes()
     await withTaskCancellationHandler {
       await look()
     } onCancel: {
       Task { @MainActor in self.endLook() }
     }
+    await upkeep
   }
 
   // MARK: The look for news

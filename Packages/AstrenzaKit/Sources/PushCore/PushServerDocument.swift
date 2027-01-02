@@ -46,6 +46,8 @@ public struct PushServerDocument: Hashable, Sendable {
   let maximumBody: Int
   /// Of the relays somebody reads it watches this many, in the order of their list. Nil: it does not say.
   let maximumReadRelays: Int?
+  /// Of the people whose new posts it tells of.
+  let maximumPeople: Int
   let categories: Set<String>
   let optional: Set<String>
   let senders: Set<String>
@@ -78,7 +80,8 @@ public struct PushServerDocument: Hashable, Sendable {
     }
     let limits = json["limits"]
     maximumBody = limits?["max_body_bytes"]?.number.flatMap { Int(exactly: $0) } ?? 524_288
-    maximumReadRelays = limits?["max_read_relays"]?.number.flatMap { Int(exactly: $0) }
+    maximumReadRelays = limits?["max_read_relays"]?.number.flatMap { Int(exactly: $0) }.map { max($0, 0) }
+    maximumPeople = limits?["max_authors"]?.number.flatMap { Int(exactly: $0) }.map { max($0, 0) } ?? .max
     let preferences = json["preferences"]
     categories = Set(preferences?["categories"]?.texts ?? [])
     optional = Set(preferences?["opt_in_categories"]?.texts ?? [])
@@ -112,6 +115,9 @@ public struct PushServerDocument: Hashable, Sendable {
 
   /// It takes the proof that does not tell the bridge whose phone it is.
   var takesBlindedProof: Bool { features.contains("blinded_proof") }
+
+  /// Who registers there tells the bridge whose phone it is.
+  func tells(_ bridge: PushOrigin) -> Bool { wantsProof(from: bridge) && !takesBlindedProof }
 
   /// An exact entry wins over one with a star, a longer end over a shorter.
   private func place(of bridge: PushOrigin) -> Place? {

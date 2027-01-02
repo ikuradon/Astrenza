@@ -23,4 +23,5 @@ Only for a version built with push (`ASTRENZA_PUSH`).
 > open protocol and belong to different operators; each one's page says what it learns before the button "Turn on". The text
 > of a notification is encrypted for this iPhone. A server of ours hands it on to Apple and cannot read it, and the app's
 > notification service extension decrypts it on the phone. The extension connects to nobody, and stores which
-> notifications it showed and the code a server wants back.
+> notifications it showed and the code a server wants back. Announcing direct messages, and the new posts of chosen people,
+> are two switches on the server's page that are off until they are tapped, each with what the server learns by it.

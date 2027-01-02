@@ -4,39 +4,38 @@ import NostrKit
 import PushCore
 import PushStore
 
-/// Registering at a push server, step by step (`PushRun` decides what is next), and ending it.
+/// Registering at a push server, step by step: `PushRun` decides what is next.
 extension PushServers {
   /// Another registration still needs the phone's part, the bridge's silent push above all, which does not say what it is
-  /// for. So there is one at a time; who waits for a signer is past that, and holds nobody up.
-  var isPhoneBusy: Bool {
-    runs.values.contains { run in if case .working(let step) = run.machine.phase { step < .signature } else { false } }
-  }
+  /// for. So there is one at a time; who waits for a signer is past that, and holds nobody up. What goes on unasked
+  /// makes room.
+  var isPhoneBusy: Bool { runs.values.contains { $0.needsPhone && !$0.isQuiet } }
 
   /// Waits until nobody needs it any more, for 20 seconds at most.
   func phoneIsFree() async {
-    for _ in 0..<80 where isPhoneBusy { try? await Task.sleep(for: .milliseconds(250)) }
+    for _ in 0..<80 where runs.values.contains(where: \.needsPhone) { try? await Task.sleep(for: .milliseconds(250)) }
   }
 
-  func turnOn(_ place: Place) async { await begin(place, changesOnly: false) }
+  func turnOn(_ place: Place) async { await begin(place, .register) }
 
   /// Tells the server what the account is told of now. It needs a signature, so it happens by a tap alone.
-  func save(_ place: Place) async { await begin(place, changesOnly: true) }
+  func save(_ place: Place) async { await begin(place, .change) }
 
-  private func begin(_ place: Place, changesOnly: Bool) async {
-    guard !isWorking(at: place), !ending.contains(place), changesOnly || !isPhoneBusy, let build else { return }
+  private func begin(_ place: Place, _ purpose: PushRun.Purpose) async {
+    let isChange = purpose == .change
+    guard !isWorking(at: place), isChange || !isPhoneBusy, let build else { return }
     guard let document = document(of: place.server), let offer = offer(at: place) else { return }
-    notEnded.remove(place)
     let lists = await PushLists.newest(of: place.account, in: backend)
     guard
       let order = PushRun.Order(
-        document, offer, build: build, account: place.account, lists: lists, changesOnly: changesOnly)
+        document, offer, build: build, account: place.account, lists: lists, purpose: purpose)
     else { return }
     var record = open()[place.server] ?? PushRecord(server: place.server)
     record.name = document.name
     // Without a place for its keys nothing is begun.
     let isKept = keep(record)
-    guard !isWorking(at: place), changesOnly || !isPhoneBusy else { return }
-    forget(place)
+    guard !isWorking(at: place), isChange || !isPhoneBusy else { return }
+    for (other, run) in runs where run.isQuiet || other == place { forget(other) }
     var machine = PushRun(order, record)
     if !isKept {
       // Nobody is asked for anything that could not be kept.
@@ -50,14 +49,16 @@ extension PushServers {
     takeCodes()
   }
 
-  func isWorking(at place: Place) -> Bool {
-    if case .working = runs[place]?.machine.phase { true } else { false }
-  }
+  /// What the user tapped for goes on there.
+  func isWorking(at place: Place) -> Bool { run(at: place).map { $0.step != nil } ?? false }
+
+  /// What a page tells of.
+  func run(at place: Place) -> Run? { runs[place].flatMap { $0.isQuiet ? nil : $0 } }
 
   /// Stops waiting, for a signer above all. What was reached stays for the next try.
   func stop(_ place: Place) { forget(place) }
 
-  private func forget(_ place: Place) {
+  func forget(_ place: Place) {
     runs[place] = nil
     for task in tasks.removeValue(forKey: place) ?? [] { task.cancel() }
   }
@@ -75,7 +76,16 @@ extension PushServers {
         carryOut(command, at: place)
       }
     }
-    if run.machine.phase == .done { forget(place) }
+    guard run.step == nil else { return }
+    if run.isQuiet {
+      forget(place)
+      Task { await mend() }
+    } else if run.machine.phase == .done {
+      forget(place)
+      forgetDraft(at: place)
+      // Its lists may have been too large to go along, and it is told only now whose posts.
+      Task { await keepUp(at: place.server) }
+    }
   }
 
   private func carryOut(_ command: PushRun.Command, at place: Place) {
@@ -89,7 +99,10 @@ extension PushServers {
     case .send(let request):
       begin(at: place) { [parts] in .answer(await parts.ask(request)) }
     case .awaitPush:
-      wait(at: place) { $0.runs[place]?.isLate = true }
+      wait(at: place) { push in
+        // It is asked for again another time.
+        if push.runs[place]?.isQuiet == true { push.forget(place) } else { push.runs[place]?.isLate = true }
+      }
     case .sign(let draft):
       begin(at: place) { [weak self] in
         do throws(WriteProblem) {
@@ -128,12 +141,14 @@ extension PushServers {
   /// Nil: Apple gave none.
   func deviceCame(_ token: Data?) {
     let hex = token.map { Hex.encode($0) }
-    for (place, run) in runs where run.machine.phase == .working(.device) { step(place, .device(hex)) }
+    device = hex ?? device
+    for (place, run) in runs where run.step == .device { step(place, .device(hex)) }
+    if hex != nil { Task { await mend() } }
   }
 
   /// The bridge's code, by a push nobody sees. It does not say for what it is, and only one registration waits for one.
   func codeCame(_ code: String) {
-    for place in runs.keys where isWorking(at: place) { step(place, .code(code)) }
+    for (place, run) in runs where run.step != nil { step(place, .code(code)) }
   }
 
   /// The codes with which servers begin, as the notification extension left them. A registration whose page was left
@@ -164,57 +179,11 @@ extension PushServers {
     guard records?[place.server]?.registrations[place.account] == registration, !isWorking(at: place) else { return }
     _ = keep(.registration(registration.activated(), place.account), at: place.server)
   }
+}
 
-  // MARK: Ending it
+extension PushServers.Run {
+  /// Nil: it has stopped.
+  var step: PushRun.Step? { if case .working(let step) = machine.phase { step } else { nil } }
 
-  /// Has the server forget the account, and the bridge the handle when nobody is left at that server. It needs no
-  /// signature. What could not be ended stays on the list.
-  func turnOff(_ place: Place) async {
-    guard let registration = open()[place.server]?.registrations[place.account], ending.insert(place).inserted else {
-      return
-    }
-    defer { ending.remove(place) }
-    forget(place)
-    notEnded.remove(place)
-    if registration.id != nil {
-      guard let request = await read(place.server)?.end(registration), let answer = await parts.ask(request),
-        answer.isEnded
-      else {
-        notEnded.insert(place)
-        return
-      }
-    }
-    guard keep(.registration(nil, place.account), at: place.server), let record = records?[place.server] else { return }
-    await leave(record)
-  }
-
-  /// Nobody of this phone is at the server any more: the bridge hands nothing on from there, and its keys go.
-  private func leave(_ record: PushRecord) async {
-    guard record.registrations.isEmpty else { return }
-    if let handle = record.handle, let request = PushRequest.giveUp(handle) { _ = await parts.ask(request) }
-    // Somebody may have begun anew there.
-    guard records?[record.server]?.registrations.isEmpty == true,
-      !runs.keys.contains(where: { $0.server == record.server })
-    else { return }
-    if (try? parts.records.remove(record.server)) != nil { records?[record.server] = nil }
-  }
-
-  /// Another way was chosen: no server sends anything any more.
-  func turnOffAll() async {
-    for (server, record) in open() {
-      for account in record.registrations.keys { await turnOff(Place(server: server, account: account)) }
-    }
-  }
-
-  /// The account left this device. Its registrations end, and are forgotten here even where nobody answered.
-  func removed(_ account: PublicKey) async {
-    for server in open().keys {
-      let place = Place(server: server, account: account)
-      forget(place)
-      await turnOff(place)
-      guard records?[server]?.registrations[account] != nil else { continue }
-      notEnded.remove(place)
-      if keep(.registration(nil, account), at: server), let record = records?[server] { await leave(record) }
-    }
-  }
+  fileprivate var needsPhone: Bool { step.map { $0 < .signature } ?? false }
 }

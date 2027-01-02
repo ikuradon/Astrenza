@@ -3,8 +3,9 @@ import Foundation
 import NostrKit
 
 /// Everything this phone has with one push server (docs/decisions/0006-keys-and-signing.md, "The keys of push servers"):
-/// the keys its pushes are opened with, the handle the bridge gave out for it, and the accounts registered there. One
-/// for each server, shared by the accounts, so that no two servers can tell that it is the same phone.
+/// the keys its pushes are opened with, the handle the bridge gave out for it, the accounts registered there, and the
+/// registrations it still has to end. One for each server, shared by the accounts, so that no two servers can tell that
+/// it is the same phone.
 ///
 /// It goes into the Keychain as a whole (`stored`). Nothing of it is printed.
 public struct PushRecord: Sendable {
@@ -14,6 +15,7 @@ public struct PushRecord: Sendable {
   let keys: PushKeys
   public internal(set) var handle: PushHandle?
   public internal(set) var registrations: [PublicKey: PushRegistration] = [:]
+  public private(set) var leaving: [PushLeaving] = []
 
   /// With new keys.
   public init(server: PushOrigin) { self.init(server: server, keys: PushKeys()) }
@@ -24,25 +26,77 @@ public struct PushRecord: Sendable {
   public mutating func take(_ change: Change) {
     switch change {
     case .handle(let handle): self.handle = handle
-    case .registration(let registration, let account): registrations[account] = registration
+    case .registration(let registration, let account):
+      let old = registrations[account]
+      registrations[account] = registration
+      // The server has it again, under a new token.
+      if let id = registration?.id { leaving.removeAll { $0.id == id } }
+      if let old, old.id != registration?.id, let leaving = PushLeaving(old) { self.leaving.append(leaving) }
     case .name(let name): self.name = name
+    case .left(let one): leaving.removeAll { $0 == one }
     }
   }
 
   public enum Change: Sendable {
     case handle(PushHandle?)
+    /// Nil: nobody wants it any more. What the server has of it is still to be ended (`leaving`).
     case registration(PushRegistration?, PublicKey)
     case name(String?)
+    /// The server ended it, or its time is over.
+    case left(PushLeaving)
   }
 
   /// Whether the server could send something to this account.
-  public func isOn(for account: PublicKey) -> Bool { registrations[account]?.id != nil }
-
-  /// Forgets the accounts that are not on this device any more. Whether anybody is left.
-  public mutating func keepOnly(_ accounts: some Collection<PublicKey>) -> Bool {
-    registrations = registrations.filter { accounts.contains($0.key) }
-    return !registrations.isEmpty
+  public func isOn(for account: PublicKey) -> Bool {
+    registrations[account].map { $0.id != nil && !$0.hasStopped } ?? false
   }
+
+  /// `keepOnly` would change something.
+  public func hasOthers(than accounts: some Collection<PublicKey>) -> Bool {
+    registrations.isEmpty || registrations.contains { $0.value.id == nil || !accounts.contains($0.key) }
+  }
+
+  /// At a launch: an account that is not on this device any more wants nothing here, and neither does a registration no
+  /// server answered to, which nobody waits for now. False: nothing is left, not even to end.
+  public mutating func keepOnly(_ accounts: some Collection<PublicKey>) -> Bool {
+    for (account, registration) in registrations where registration.id == nil || !accounts.contains(account) {
+      take(.registration(nil, account))
+    }
+    return !registrations.isEmpty || !leaving.isEmpty || handle != nil
+  }
+
+  /// Something is to be ended at the server or at the bridge.
+  public var hasGoodbyes: Bool { !leaving.isEmpty || registrations.isEmpty }
+
+  /// Whether pushes of this account may have lost their way, or nobody looked for a day. `device`: Apple's name for this
+  /// phone now, if it is known.
+  public func needsMending(for account: PublicKey, device: String?, at now: Int64) -> Bool {
+    guard let registration = registrations[account], registration.id != nil, registration.status != .ended else {
+      return false
+    }
+    guard let handle, handle.isVerified, registration.handle == handle.id, registration.status != .gone else {
+      return true
+    }
+    return !handle.wasChecked(at: now) || device.map { PushHandle.fingerprint($0) != handle.device } == true
+  }
+}
+
+/// A registration nobody wants any more, until its server ended it or its time there is over. Whose it was is not in it.
+public struct PushLeaving: Hashable, Sendable {
+  let id: String
+  let token: String
+  let until: Int64
+
+  init(id: String, token: String, until: Int64) { (self.id, self.token, self.until) = (id, token, until) }
+
+  /// Nil for one no server knows of.
+  init?(_ registration: PushRegistration) {
+    guard let id = registration.id, let token = registration.token else { return nil }
+    self.init(id: id, token: token, until: registration.ends)
+  }
+
+  /// The server forgot it by itself.
+  public func isOver(at now: Int64) -> Bool { until <= now }
 }
 
 /// The pair of keys and the secret a push is encrypted for (RFC 8291).
@@ -76,6 +130,14 @@ public struct PushHandle: Hashable, Sendable {
   var device: String
   /// This phone showed that pushes for that token arrive here.
   var isVerified = false
+  /// When the bridge said last that it has it.
+  var checkedAt: Int64
+
+  /// Once a day: a bridge forgets a handle it does not hear of, and its silence must not be found out by missing pushes.
+  func wasChecked(at now: Int64) -> Bool { checkedAt > now - 86_400 }
+
+  /// Nobody uses it, and the bridge did not take it back for so long that it forgot it by itself.
+  public func isOver(at now: Int64) -> Bool { checkedAt <= now - PushRegistration.month }
 
   func isFor(_ key: PushPoint, _ build: PushBuild) -> Bool {
     self.key == key && bridge == build.bridge && environment == build.environment
@@ -88,8 +150,10 @@ public struct PushRegistration: Hashable, Sendable {
     case active
     /// The server sends a code first, and nothing else until it comes back.
     case waiting = "pending_activation"
-    /// Pushes do not arrive any more.
+    /// Pushes do not arrive any more. Another address mends it.
     case gone
+    /// The server has it no more, or not under this token: only another signature makes it anew.
+    case ended
   }
 
   /// Made here and kept before it is sent, so that an answer that got lost can be told from somebody else's change.
@@ -98,14 +162,22 @@ public struct PushRegistration: Hashable, Sendable {
   public internal(set) var id: String?
   /// Lets this phone renew and end it, without asking the account's signer.
   var token: String?
+  /// The handle the server sends to, by its name at the bridge.
+  var handle: String?
   public internal(set) var status = Status.active
   public internal(set) var expiresAt: Int64?
+  /// When the server said last how long it keeps it.
+  var renewedAt: Int64 = 0
   /// Counts the changes of the settings.
   var generation: Int64 = 0
   /// What the server tells of. Nil until it answered.
   public internal(set) var stored: PushWish?
   /// The dates of the account's lists the server has, by their kind.
   public internal(set) var lists: [Int: Int64] = [:]
+  /// Whose new posts the server was told to look for: a hash of them, as it does not say whom it has.
+  var people: String?
+
+  static let month: Int64 = 30 * 86_400
 
   init(createID: String = Base64URL.random(16)) { self.createID = createID }
 
@@ -116,8 +188,14 @@ public struct PushRegistration: Hashable, Sendable {
     return registration
   }
 
+  /// Nothing comes any more until the account signs again, or its way here is mended.
+  public var hasStopped: Bool { status == .gone || status == .ended }
+
+  /// When the server forgets it unless it hears of this phone.
+  var ends: Int64 { expiresAt ?? renewedAt + Self.month }
+
   /// Nil when the answer is none.
-  init?(_ json: PushJSON?, after sent: PushRegistration) {
+  init?(_ json: PushJSON?, after sent: PushRegistration, to handle: PushHandle?, at now: Int64) {
     guard let id = json?["id"]?.text, !id.isEmpty, id.utf8.count <= 200,
       id.utf8.allSatisfy({ $0 != UInt8(ascii: "/") }), Base64URL.decode(id) != nil,
       let status = json?["status"]?.text.flatMap(Status.init), let token = json?["token"]?.text ?? sent.token,
@@ -125,13 +203,17 @@ public struct PushRegistration: Hashable, Sendable {
     else { return nil }
     createID = sent.createID
     (self.id, self.token, self.status) = (id, token, status)
-    expiresAt = json?["expires_at"]?.number
+    (self.handle, renewedAt) = (handle?.id ?? sent.handle, now)
+    expiresAt = Self.date(json?["expires_at"])
     generation = json?["generation"]?.number ?? 1
     stored = PushWish(json?["preferences"])
     for list in json?["lists"]?.list ?? [] {
       if let kind = list["kind"]?.number.flatMap({ Int(exactly: $0) }) { lists[kind] = list["created_at"]?.number }
     }
   }
+
+  /// A server's word: no date is so far off that counting with it fails.
+  static func date(_ json: PushJSON?) -> Int64? { json?.number.map { min(max($0, 0), 1 << 40) } }
 }
 
 // MARK: - As it is kept
@@ -141,16 +223,22 @@ private struct StoredHandle: Codable {
   let environment: PushEnvironment
   let device: String
   let isVerified: Bool
+  let checkedAt: Int64
 }
 
 private struct StoredRegistration: Codable {
   let createID: String
-  let id, token: String?
+  let id, token, handle, people: String?
   let status: String
   let expiresAt: Int64?
-  let generation: Int64
+  let renewedAt, generation: Int64
   let stored: PushJSON?
   let lists: [Int: Int64]
+}
+
+private struct StoredLeaving: Codable {
+  let id, token: String
+  let until: Int64
 }
 
 private struct StoredRecord: Codable {
@@ -159,6 +247,7 @@ private struct StoredRecord: Codable {
   let pair, secret: Data
   let handle: StoredHandle?
   let registrations: [String: StoredRegistration]
+  let leaving: [StoredLeaving]
 }
 
 extension PushRecord {
@@ -169,17 +258,18 @@ extension PushRecord {
       handle: handle.map {
         StoredHandle(
           id: $0.id, secret: $0.secret, endpoint: $0.endpoint, key: $0.key.text, bridge: $0.bridge.name,
-          environment: $0.environment, device: $0.device, isVerified: $0.isVerified)
+          environment: $0.environment, device: $0.device, isVerified: $0.isVerified, checkedAt: $0.checkedAt)
       },
       registrations: Dictionary(
         uniqueKeysWithValues: registrations.map { account, one in
           (
             account.hex,
             StoredRegistration(
-              createID: one.createID, id: one.id, token: one.token, status: one.status.rawValue,
-              expiresAt: one.expiresAt, generation: one.generation, stored: one.stored?.json, lists: one.lists)
+              createID: one.createID, id: one.id, token: one.token, handle: one.handle, people: one.people,
+              status: one.status.rawValue, expiresAt: one.expiresAt, renewedAt: one.renewedAt,
+              generation: one.generation, stored: one.stored?.json, lists: one.lists)
           )
-        }))
+        }), leaving: leaving.map { StoredLeaving(id: $0.id, token: $0.token, until: $0.until) })
     guard let data = try? JSONEncoder().encode(stored) else { preconditionFailure("these values always encode") }
     return data
   }
@@ -195,12 +285,14 @@ extension PushRecord {
       guard let key = PushPoint(one.key), let bridge = PushOrigin(one.bridge) else { return nil }
       return PushHandle(
         id: one.id, secret: one.secret, endpoint: one.endpoint, key: key, bridge: bridge, environment: one.environment,
-        device: one.device, isVerified: one.isVerified)
+        device: one.device, isVerified: one.isVerified, checkedAt: one.checkedAt)
     }
+    leaving = stored.leaving.map { PushLeaving(id: $0.id, token: $0.token, until: $0.until) }
     for (account, one) in stored.registrations {
       guard let account = PublicKey(hex: account) else { continue }
       var registration = PushRegistration(createID: one.createID)
-      (registration.id, registration.token) = (one.id, one.token)
+      (registration.id, registration.token, registration.handle) = (one.id, one.token, one.handle)
+      (registration.people, registration.renewedAt) = (one.people, one.renewedAt)
       registration.status = PushRegistration.Status(rawValue: one.status) ?? .gone
       (registration.expiresAt, registration.generation) = (one.expiresAt, one.generation)
       (registration.stored, registration.lists) = (one.stored.map { PushWish($0) }, one.lists)
@@ -229,6 +321,12 @@ extension PushHandle: CustomStringConvertible, CustomDebugStringConvertible, Cus
 
 extension PushRegistration: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
   public var description: String { "PushRegistration(hidden)" }
+  public var debugDescription: String { description }
+  public var customMirror: Mirror { Mirror(self, children: EmptyCollection<Mirror.Child>()) }
+}
+
+extension PushLeaving: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+  public var description: String { "PushLeaving(hidden)" }
   public var debugDescription: String { description }
   public var customMirror: Mirror { Mirror(self, children: EmptyCollection<Mirror.Child>()) }
 }

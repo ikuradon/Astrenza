@@ -19,6 +19,8 @@ final class OutboxSender {
   private var tasks: [Task<Void, Never>] = []
   /// Seals the account's messages and hands them to the sync's outbox.
   private var delivering: Task<Void, Never>?
+  /// Hears of the account's own copy of a message before a relay has it.
+  var beforeOwnCopy: QuietCarrier.Word = { _ in }
   /// Stops the sync; whoever stops it again waits for the same end.
   private var stopping: Task<Void, Never>?
 
@@ -61,7 +63,8 @@ final class OutboxSender {
 
   private func deliver(_ messages: MessageBox?) async {
     guard let messages, stopping == nil, let cipher else { return }
-    let delivering = Task { [sync] in await messages.deliver(by: cipher, through: sync) }
+    let carrier = QuietCarrier(sync, of: account, beforeOwnCopy: beforeOwnCopy)
+    let delivering = Task { await messages.deliver(by: cipher, through: carrier) }
     self.delivering = delivering
     await delivering.value
   }

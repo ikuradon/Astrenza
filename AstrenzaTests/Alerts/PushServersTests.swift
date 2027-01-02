@@ -86,7 +86,8 @@ struct PushServersTests {
     await push.turnOff(place(found, first))
     #expect(push.used(by: first).isEmpty && push.used(by: second) == [found])
     #expect(!server.asked.contains("DELETE bridge.example.org/v1/handles/handle-1"))
-    await push.removed(second)
+    push.leave(second)
+    await push.endLeft()
     #expect(server.asked.contains("DELETE bridge.example.org/v1/handles/handle-1"))
     #expect(server.records.records().isEmpty)
   }
@@ -165,17 +166,6 @@ struct PushServersTests {
     #expect(push.offer(at: place)?.obstacle == .nothing && push.isUnsaved(place))
   }
 
-  @Test func whatCannotBeEndedStaysOnTheList() async {
-    let (push, place) = (opened(), place(found, first))
-    await turnOn(place, push)
-    server.instead["DELETE push.example.com/v1/subscriptions/c3Vic2NyaXB0aW9u"] = .some(nil)
-    await push.turnOff(place)
-    #expect(push.notEnded == [place] && push.state(at: place) == .on)
-    // An account that leaves the phone takes its keys along, whoever answers.
-    await push.removed(first)
-    #expect(push.notEnded.isEmpty && server.records.records().isEmpty)
-  }
-
   /// Another way was chosen: no server goes on.
   @Test func theOtherWayEndsThem() async {
     backend.push = server.parts()
@@ -192,7 +182,8 @@ struct PushServersTests {
     #expect(server.asked.contains("DELETE push.example.com/v1/subscriptions/c3Vic2NyaXB0aW9u"))
   }
 
-  /// At a launch: what an earlier installation left in the Keychain goes, and so do accounts that are not here any more.
+  /// At a launch: what an earlier installation left in the Keychain is ended, and so are accounts that are not here any
+  /// more.
   @Test func aLaunchForgetsWhoIsNotHere() async {
     let push = opened()
     await turnOn(place(found, first), push)
@@ -201,6 +192,10 @@ struct PushServersTests {
     #expect(server.records.records().map { $0.isOn(for: first) } == [false])
     #expect(server.records.records().map { $0.isOn(for: second) } == [true])
     server.records.forgetOthers(than: [])
+    #expect(server.records.records().first?.registrations.isEmpty == true)
+    let next = opened()
+    await next.keepUp(mends: true)
+    #expect(server.asked.count { $0 == "DELETE push.example.com/v1/subscriptions/c3Vic2NyaXB0aW9u" } >= 1)
     #expect(server.records.records().isEmpty)
   }
 

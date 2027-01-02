@@ -69,8 +69,22 @@ public struct PushAnswer: Sendable {
 
   public var refusal: PushRefusal { PushRefusal(self) }
 
-  /// To the end of a registration: it is gone, now or since longer.
-  public var isEnded: Bool { status == 204 || status == 404 }
+  /// To the end of a registration: it is gone, now or since longer, or this phone has no word in it any more.
+  public var isEnded: Bool { status == 204 || status == 404 || needsSignature }
+
+  /// To a handle that is given back: the bridge has it no more.
+  public var isHandedBack: Bool { status == 204 || [.gone, .signature].contains(refusal.reason) }
+
+  /// The token is worth nothing any more, by the server's own word and not by that of something in between: what goes on
+  /// from here the account has to sign.
+  var needsSignature: Bool {
+    json?["error"]?.text.map(["not_found", "invalid_token", "endpoint_exists"].contains) ?? false
+  }
+
+  /// Taken, or refused in a way that the same again would be too.
+  var isLastWord: Bool {
+    200..<300 ~= status || [.request, .limit, .tooLarge].contains(refusal.reason)
+  }
 }
 
 extension PushAnswer: CustomStringConvertible, CustomReflectable {

@@ -99,9 +99,33 @@ struct PushServerDocumentTests {
     let offer = PushFixtures.offer(server, choices)
     #expect(offer.missing == [.zap, .message, .post] && offer.offersMessages && offer.signsInAsUser)
     #expect(offer.wish.kinds == [.reply, .mention, .quote, .repost, .reaction])
-    let agreed = PushOffer(
-      of: server, by: PushFixtures.bridge, for: choices, readRelays: [], named: [:], agreedToMessages: true)
-    #expect(agreed.missing == [.zap, .post] && agreed.wish.kinds.contains(.message))
+    let agreed = PushFixtures.offer(server, choices, agreed: [.message, .post])
+    #expect(agreed.missing == [.zap, .post] && agreed.wish.kinds.contains(.message) && agreed.seesMessages)
+  }
+
+  /// Nobody's new posts are asked for where the server has no way to say whose, or before the user agreed.
+  @Test func newPostsNeedAServerThatCanBeToldWhose() throws {
+    var choices = AlertChoices()
+    choices.people = [try #require(PublicKey(hex: String(repeating: "1", count: 64)))]
+    let server = try PushFixtures.server {
+      $0["preferences"] = ["categories": .list(["reply", "dm"]), "opt_in_categories": .list(["post"])]
+    }
+    #expect(PushFixtures.offer(server, choices).missing.contains(.post))
+    let agreed = PushFixtures.offer(server, choices, agreed: [.post])
+    #expect(agreed.offersPosts && agreed.kinds == [.reply, .post] && !agreed.missing.contains(.post))
+    // Nobody is chosen yet: whoever is later needs no signature.
+    #expect(PushFixtures.offer(server, agreed: [.post]).kinds.contains(.post))
+    choices.isOn = false
+    #expect(PushFixtures.offer(server, choices, agreed: [.post]).kinds.isEmpty)
+  }
+
+  /// "Of the last 100 notifications, 93 were on relays this server watches."
+  @Test func saysHowMuchItCouldHaveToldOf() throws {
+    let offer = PushFixtures.offer(try PushFixtures.server())
+    let other = RelayURL("wss://two.example.com")
+    let last = [[PushFixtures.relay, other], [other], []] + Array(repeating: [PushFixtures.relay], count: 17)
+    #expect(offer.share(of: (last + [[other]]).map(Set.init)) == PushOffer.Share(seen: 18, all: 21))
+    #expect(offer.share(of: last.dropLast().map(Set.init)) == nil)
   }
 
   @Test func saysWhyItCannotBeUsed() throws {

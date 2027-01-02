@@ -2136,10 +2136,11 @@ The first thing after the first release. An account opened with an npub stays re
   Reposts, reactions and messages are off at first.
 - **New posts of chosen people**: "Notify me of new posts" in the menu of a profile, for somebody the account does not
   follow too. A filled bell stands on the profile while it is on. The account's page lists them, up to 20, and takes them
-  off. Replies and reposts are not told of. The list stays on this device: a relay sees only whose posts it is asked for.
+  off. Replies and reposts are not told of. The list stays on this device, unless the user allows a push server to have it
+  ("Push servers"): a relay sees only whose posts it is asked for.
 - **A direct message is only "New message"**: not who wrote it, or what, or to which account. Several are one. It comes
   when the account's key is on this iPhone and can be read at that moment, so not while the phone is locked: then the
-  next look tells of it. With a remote signer it never comes, and the account's page says so.
+  next look tells of it. With a remote signer only a push server can tell of one, and the account's page says so.
 - A notification says who did what, and the text of the post. A post with a content warning shows the warning alone, and
   one that is nothing but the address of an article "Quotes an article". A reaction with somebody's picture says so and
   names no key. With two accounts or more that are told of, it names the account.
@@ -2213,6 +2214,20 @@ The first thing after the first release. An account opened with an npub stays re
   page says so, and goes on waiting until "Stop".
 - **A change of what the account is told of reaches a server only by "Save"** on its page, since it needs a signature. Until
   then "Not saved" stands on its row. A signer is asked at such a tap and never otherwise.
+- **Messages and new posts of chosen people need a yes of their own**, on the page of a server that can do them. Each has a
+  switch that is off at first, and beside it stands what it gives away:
+  - "Announce messages": the notification only says "New message". The server gets the messages, which it cannot open, and
+    whoever runs it learns that somebody writes to the account, and when. It cannot see who wrote one, so those of strangers,
+    of muted people and the account's own from another device come too. This works with a remote signer as well;
+  - "Announce new posts of people you chose": the server gets the list of these people. Any other server never hears of
+    them, and Astrenza looks for their posts itself.
+- **How much a server could have told of** stands on its row: "Its relays had 93 of your last 100 notifications", counted on
+  this iPhone by where each was seen, once there were 20.
+- **What is on goes on by itself, without a signature.** The app extends it in time, hands on the account's new lists and the
+  people it chose since, and tells the bridge when Apple names this iPhone otherwise. When a server gave up on this
+  iPhone, or the bridge forgot it, the app mends that the same way.
+- **Only what needs the account again waits for a tap.** A server that forgot the account is "Stopped": its page says so,
+  with "Turn on again", and so does the row of "Notifications" in the settings.
 - **What a push server sends says the same as the app's own notifications**, with the name the account knows somebody by and
   the text the server sent along. Where it names nobody it says what came: "New reply". It is opened on this iPhone alone,
   by a part of the app that asks no relay and no server, and can reach no account's key. What cannot be opened says "New
@@ -2225,15 +2240,27 @@ The first thing after the first release. An account opened with an npub stays re
 - A tap opens the post as any other notification does: the app fetches and checks it itself. Nothing of a push becomes a
   post on screen or in the store.
 - **"Turn off" has the server forget the account**, without a signature, and so does choosing another way, and removing the
-  account from this device. When the server does not answer, the page says that it may go on.
+  account from this device. Nobody waits for the server: it is off here at once. When the server does not answer, the page
+  says that it may go on, and the app asks again each time it is opened. With the last account there the bridge forgets this
+  iPhone too, and hands nothing on from that server any more, whether the server answers or not.
 - An account that only reads cannot use one, and its page says so. One with a remote signer can while it is shown.
 
 **Chosen here:**
 
 - A relay's word alone is not enough: a server counts as watching a relay when each of the two names the other, or when it
   says that it opens any relay.
-- Direct messages and the posts of chosen people are not asked of a server yet, and a private mute is never told to one:
-  Astrenza goes on looking these up itself.
+- A private mute is never told to a server.
+- What goes on by itself happens when the app is opened, when it is left, and when iOS wakes it. The time is extended when
+  half of what the server gave is over. Once a day, with the app in front, it reads what the server says of itself and asks
+  the bridge whether it still has this iPhone. What does not go well there is tried again an hour later.
+- Before the account's own copy of a message goes to a relay, a server that announces messages is told not to announce it.
+  The copy waits three seconds for that at most, and the messages to others do not wait.
+- "Announce messages" turns messages on for the account, too. For them a server that opens any relay also watches those the
+  account takes messages on. The page says when it watches none of them.
+- The count is of what the account is told of now, by everybody it is told of, but without zaps, and a relay counts once the
+  app saw the event there itself.
+- Of an account that was removed only what is needed to end its registration stays, without its name, until the server has
+  confirmed it or has forgotten it by itself: after 30 days, or the time it gave.
 - The servers an account uses share nothing: each has an address of its own for this iPhone and keys of its own, so two of
   them cannot tell that it is the same iPhone. Accounts at the same server share them, which its page says.
 - One server is turned on at a time. Waiting for a signer does not count, and holds up nobody.

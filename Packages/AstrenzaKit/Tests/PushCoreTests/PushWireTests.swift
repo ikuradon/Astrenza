@@ -84,10 +84,14 @@ struct PushWireTests {
     var phone = try PushPhone(try PushFixtures.server(), me)
     try phone.begin()
     phone.record.name = "Example"
+    phone.record.take(.registration(phone.record.registrations[me.publicKey], TestSigner(label: "gone").publicKey))
+    let isLeft = phone.record.keepOnly([me.publicKey])
+    #expect(isLeft && phone.record.leaving.count == 1)
     let again = try #require(PushRecord(stored: phone.record.stored))
     #expect(again.server == phone.record.server && again.name == "Example")
     #expect(again.keys.json == phone.record.keys.json && again.handle == phone.record.handle)
     #expect(again.registrations == phone.record.registrations && again.isOn(for: me.publicKey))
+    #expect(again.leaving.count == 1 && again.leaving == phone.record.leaving)
     #expect(PushRecord(stored: Data("{}".utf8)) == nil)
   }
 
@@ -99,7 +103,7 @@ struct PushWireTests {
     let registration = try #require(phone.record.registrations[me.publicKey])
     let handle = try #require(phone.record.handle)
     let things: [Any] = [
-      phone.record, phone.record.keys, handle, registration, request,
+      phone.record, phone.record.keys, handle, registration, request, PushLeaving(id: "a", token: "b", until: 1),
       PushAnswer(status: 201, body: Data(#"{"token":"secret"}"#.utf8)),
     ]
     for thing in things {

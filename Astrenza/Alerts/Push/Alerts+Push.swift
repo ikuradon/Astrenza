@@ -34,12 +34,50 @@ extension Alerts {
       told: alerts.map { AlertLog.Entry(account: account, event: $0.event, date: $0.at, shownAt: now()) })
   }
 
-  /// One came while the app was in front, where the extension reads it all the same and nobody sees it.
+  /// One came while the app was in front, where the extension reads it all the same and nobody sees it. One without an
+  /// event is about the registration itself.
   func pushCame(_ link: AlertLink) {
     push.takeCodes()
-    guard let event = link.event else { return }
+    guard let event = link.event else {
+      Task { await keepUpPushes(mends: true) }
+      return
+    }
     push.parts.folder?.note(
       hidden: AlertLog.Entry(account: link.account, event: event, date: link.date, shownAt: now()))
+  }
+
+  // MARK: Keeping it up
+
+  /// What is due at the push servers, without anybody's signature (`PushServers.keepUp`).
+  func keepUpPushes(mends: Bool = false) async {
+    guard push.build != nil else { return }
+    // Another way was chosen, and the app ended before that was done. Nil says nothing: it may not be readable yet.
+    if let storedWay, storedWay != .push { push.leaveAll() }
+    guard !push.open().isEmpty else { return }
+    // Whose new posts an account wants to hear of.
+    readChoices()
+    await push.keepUp(mends: mends)
+  }
+
+  /// The same once the app was left: new lists and people are known to the servers before something comes from them.
+  func keepUpPushesAway() async {
+    guard !push.open().isEmpty else { return }
+    let upkeep = Task { await keepUpPushes() }
+    let time = UIApplication.shared.beginBackgroundTask(withName: "Push servers") { upkeep.cancel() }
+    await upkeep.value
+    UIApplication.shared.endBackgroundTask(time)
+  }
+
+  /// Another way was chosen. What pushes told of until now stays told.
+  func leavePushes() {
+    clearFolder()
+    push.leaveAll()
+    Task { await push.endLeft() }
+  }
+
+  private func clearFolder() {
+    for account in backend.accounts { learnPushed(to: account) }
+    push.parts.folder?.clear()
   }
 
   // MARK: Names
@@ -53,7 +91,7 @@ extension Alerts {
   /// The app was left: from now on the extension says who somebody is, and opens no store for it.
   func leaveNames() async {
     guard let folder = push.parts.folder, let accounts = pushedAccounts else { return }
-    guard !accounts.isEmpty else { return folder.clear() }
+    guard !accounts.isEmpty else { return clearFolder() }
     let time = UIApplication.shared.beginBackgroundTask(withName: "Names for notifications")
     defer { UIApplication.shared.endBackgroundTask(time) }
     let before = folder.names()

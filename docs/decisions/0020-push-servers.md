@@ -1,7 +1,6 @@
 # 0020: Push servers: any of them, chosen by the user
 
-Status: accepted (docs/spec.md, "Push servers"). Finding one, registering, and the extension that opens what arrives are
-built. Renewing and direct messages follow.
+Status: accepted (docs/spec.md, "Push servers").
 Date: 2027-01-02.
 
 iOS wakes the app when it likes (decision 0017). A notification within seconds needs a server that watches the relays while
@@ -74,8 +73,61 @@ signature, the server's answer.
 - **A refused signature is made anew once**, with the server's clock where it says it, and never in a loop.
 - **One registration at a time has the phone's part.** The silent push does not say which handle it is for. Who waits for a
   signer is past that, and a signer may take hours.
-- **Nothing is asked of a signer but by a tap**: "Turn on", "Save", "Try again". So a change of what an account is told of
-  waits for Save on the server's page, though it counts for the app itself at once.
+- **Nothing is asked of a signer but by a tap**: "Turn on", "Turn on again", "Save", "Try again". So a change of what an
+  account is told of waits for Save on the server's page, though it counts for the app itself at once.
+
+## What goes on without a signature
+
+A server gives each registration a token that can do everything but read and change its settings, so that no signer is
+asked for what is routine. A remote signer would light up another device, at night too. `PushServers+Upkeep.swift` has all
+of it in one place and holds no way to sign.
+
+- **What is due is decided by `PushRegistration.upkeep`**, from what the record says and what the store has: the time is
+  extended at half of it, each of the account's lists goes when it is newer than the server's, and the chosen people go when
+  they are others. The record notes only a hash of these people, as the server does not say whom it has. An answer that
+  says nothing for good (a silence, an error of something in between) leaves it due for the next time.
+- **When**: the app is opened, left, or woken by iOS. Nothing is asked when nothing is due.
+- **The way to this phone is looked after in front alone** (`PushRun.Purpose.mend`), once a day, since it may need the silent
+  push. The bridge forgets a handle it does not hear of for 90 days, Apple may name the phone otherwise, and a server may
+  change its key. Where the address is another one in the end, the server gets it with `PUT /endpoint`, which also revives a
+  registration it gave up on. That run is the same machine as for registering, without the steps that ask somebody. It makes
+  room for whatever the user taps, and no page shows it.
+- **What needs a signature ends there**: `not_found` and `invalid_token` mean that the server has no such registration, or not
+  for this phone. The registration stays in the record as `ended`, so that the page can say so. So does one whose server
+  would now have to tell the bridge whose phone it is, which its page has to say before.
+- **A server's answer counts only by the protocol's own word.** A bare 404 may come from a page in between, and would end
+  what works.
+
+## How it ends
+
+Off is off at once. The registration leaves the record, so that the extension shows nothing of it any more, and what is
+left is a `PushLeaving`: the registration's id, its token, and the day the server forgets it by itself. It does not say whose
+it was. At each launch the app tries again until the server confirmed it or that day is over, 30 days at most where the
+server named none. So removing an account waits for nobody, and nothing of it stays but that.
+
+**The handle goes back to the bridge as soon as no account uses it**, whether the server answers or not: then the bridge
+hands nothing on from there, whatever the server still sends. The keys go last.
+
+Waiting for the server before the account's store goes was the other way. It needs a time limit, and after that the same
+record; and the token needs nothing of the store.
+
+## What needs a yes of its own
+
+Two things tell a server more than its page says for everything else, so each has a switch there that is off until it is
+tapped. Nothing about them is kept on this phone but what the server stored: that is what was signed for.
+
+- **Messages.** A server sees them closed, and by the protocol it announces each one addressed to the account, so the
+  account's own copies too. Before the app gives its own copy to a relay it tells the server its id (`/suppress`,
+  `QuietCarrier`), and waits three seconds at most. One written on another device rings, which the switch says. The app
+  cannot keep that back: the extension cannot open messages, since it has no account's key.
+- **New posts of chosen people.** The list goes to `PUT /authors` with the token, so a bell in a profile costs no signature.
+  Servers that do not offer this, and those nobody allowed it, never see it: the looks go on for them.
+
+## The honest number
+
+"Its relays had 93 of your last 100 notifications." The store knows which relays it saw each event on, so the app can say
+it without asking anybody, before a server is turned on too. It counts the relays the server watches now, whether it was
+there then or not. Below 20 it says nothing. Zaps are left out, since each would have to be checked again for it.
 
 ## The extension
 
@@ -151,4 +203,8 @@ closed by force on some days and not on others. The app cannot tell silence from
   notification centre yet when it looks for it.
 - A push about something a look told of in one line with others ("Alice and 3 others liked your post", "8 more") stands beside
   that line, without a sound.
-- A registration is not renewed yet and ends when the server says. One that could not be ended is not tried again by itself.
+- **None of it met a real server, bridge or Apple yet**: the protocol's own examples and made-up servers stand in for them.
+- A registration is extended only when the app runs. Who neither opens it for the whole time nor is given a look by iOS gets
+  the server's "ends soon" first.
+- A registration whose answer was still on its way when the account was removed is not known here and cannot be ended. With
+  the handle given back nothing of it arrives, and its server forgets it in time.

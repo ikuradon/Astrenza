@@ -39,7 +39,7 @@ extension PushHandle {
   }
 
   /// Nil when the answer holds none for what was asked: the push server would be told to send somewhere else.
-  init?(_ answer: PushAnswer, for key: PushPoint, _ build: PushBuild, device: String) {
+  init?(_ answer: PushAnswer, for key: PushPoint, _ build: PushBuild, device: String, at now: Int64) {
     guard answer.status == 201, let json = answer.json, let id = json["handle"]?.text,
       let secret = json["handle_secret"]?.text,
       let endpoint = json["endpoint"]?.text, json["vapid_public_key"]?.text.flatMap(PushPoint.init) == key,
@@ -49,7 +49,7 @@ extension PushHandle {
     else { return nil }
     self.init(
       id: id, secret: secret, endpoint: endpoint, key: key, bridge: build.bridge, environment: build.environment,
-      device: Self.fingerprint(device))
+      device: Self.fingerprint(device), checkedAt: now)
   }
 
   static func fingerprint(_ device: String) -> String { PushHash.hex(Array(device.utf8)) }
@@ -80,7 +80,8 @@ extension PushServerDocument {
     var body: [String: PushJSON] = [
       "endpoint": .text(place.handle.endpoint), "keys": place.keys.json, "vapid_public_key": .text(key.text),
       // The app's name says no more than the bridge in the endpoint does.
-      "label": "Astrenza", "create_id": .text(registration.createID), "preferences": wish.json, "relays": relays,
+      "label": "Astrenza", "create_id": .text(registration.createID), "preferences": wish.json,
+      "relays": relays(for: wish),
     ]
     if !lists.isEmpty { body["lists"] = .list(lists.compactMap(Self.list)) }
     if let proof = place.proof { body["bridge_proof"] = proof.json }
@@ -89,13 +90,39 @@ extension PushServerDocument {
 
   func change(_ registration: PushRegistration, to wish: PushWish) -> PushRequest? {
     registration.id.flatMap { url("/subscriptions/\($0)") }.map {
-      PushRequest(.patch, $0, ["generation": .number(registration.generation + 1), "preferences": wish.json])
+      PushRequest(
+        .patch, $0,
+        [
+          "generation": .number(registration.generation + 1), "preferences": wish.json, "relays": relays(for: wish),
+        ])
     }
   }
 
-  func send(_ list: Event, for registration: PushRegistration) -> PushRequest? {
-    guard let list = Self.list(list) else { return nil }
-    return bearer(.post, "/lists", registration, ["lists": .list([list])])
+  /// Another address of this phone, in the place of the one the server has.
+  func move(_ registration: PushRegistration, to place: PushPlace) -> PushRequest? {
+    var body: [String: PushJSON] = [
+      "endpoint": .text(place.handle.endpoint), "keys": place.keys.json, "vapid_public_key": .text(key.text),
+    ]
+    if let proof = place.proof { body["bridge_proof"] = proof.json }
+    return bearer(.put, "/endpoint", registration, .object(body))
+  }
+
+  /// What keeps a registration going.
+  public func request(_ upkeep: PushUpkeep, for registration: PushRegistration) -> PushRequest? {
+    switch upkeep {
+    case .renew: bearer(.post, "/renew", registration, [:])
+    case .code: test(registration)
+    case .list(let list): Self.list(list).flatMap { bearer(.post, "/lists", registration, ["lists": .list([$0])]) }
+    case .people(let people):
+      bearer(
+        .put, "/authors", registration,
+        ["authors": .list(people.prefix(maximumPeople).map { PushJSON.text($0.hex) })])
+    }
+  }
+
+  /// The account's own copy of a message it wrote on this phone, before a relay has it: it is no news here.
+  public func keepQuiet(about copy: EventID, _ registration: PushRegistration) -> PushRequest? {
+    bearer(.post, "/suppress", registration, ["ids": .list([.text(copy.hex)])])
   }
 
   /// Gives the server the code back that it sent by push.
@@ -107,7 +134,9 @@ extension PushServerDocument {
   func test(_ registration: PushRegistration) -> PushRequest? { bearer(.post, "/test", registration) }
 
   /// The server forgets the registration and everything it had with it.
-  public func end(_ registration: PushRegistration) -> PushRequest? { bearer(.delete, "", registration) }
+  public func end(_ leaving: PushLeaving) -> PushRequest? {
+    url("/subscriptions/\(leaving.id)").map { PushRequest(.delete, $0, token: leaving.token) }
+  }
 
   private func bearer(
     _ method: PushRequest.Method, _ path: String, _ registration: PushRegistration, _ body: PushJSON? = nil
@@ -116,10 +145,12 @@ extension PushServerDocument {
     return url("/subscriptions/\(id)\(path)").map { PushRequest(method, $0, body, token: token) }
   }
 
-  /// The relays it stands beside, and where it may open others those the account reads.
-  private var relays: PushJSON {
+  /// The relays it stands beside, and where it may open others those the account reads, and with messages those its
+  /// messages come to.
+  private func relays(for wish: PushWish) -> PushJSON {
     [
       "attached": .flag(!attachedRelays.isEmpty), "nip65_read": .flag(watchesAnyRelay),
+      "dm_relays": .flag(watchesAnyRelay && wish.kinds.contains(.message)),
       "fallback": .flag(watchesAnyRelay && hasFallback),
     ]
   }

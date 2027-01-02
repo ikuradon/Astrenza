@@ -227,8 +227,7 @@ final class AppModel {
 
   private func makeTabs(_ session: AccountSession) -> AccountTabsModel {
     let made = AccountTabsModel(session: session)
-    made.mentions.wasRead = { [alerts] in alerts.read(upTo: $0, in: $1, of: session.account) }
-    made.messages.wasSeen = { [alerts] in alerts.readMessages(of: session.account) }
+    alerts.hear(from: made)
     return made
   }
 
@@ -286,6 +285,7 @@ final class AppModel {
     guard tabs?.session.account != account, closing[account] == nil, senders[account] == nil,
       backend.accounts.contains(account), let sender = try? OutboxSender(account: account, backend: backend)
     else { return }
+    sender.beforeOwnCopy = { [alerts] in await alerts.push.keepQuiet(about: $0, of: account) }
     senders[account] = sender
     Task {
       await sender.run()

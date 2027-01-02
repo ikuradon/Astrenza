@@ -30,6 +30,14 @@ extension Alerts {
     return told.count > 1 ? await backend.entry(for: account).title : nil
   }
 
+  /// What the screens of an account let the notifications know.
+  func hear(from tabs: AccountTabsModel) {
+    let account = tabs.session.account
+    tabs.mentions.wasRead = { [weak self] in self?.read(upTo: $0, in: $1, of: account) }
+    tabs.messages.wasSeen = { [weak self] in self?.readMessages(of: account) }
+    tabs.messages.beforeOwnCopy = { [weak self] in await self?.push.keepQuiet(about: $0, of: account) }
+  }
+
   /// The Mentions tab showed up to this second what it lists: `shown`.
   func read(upTo second: Int64, in shown: MentionsShown = .everything, of account: PublicKey) {
     takeAway { card in
@@ -45,7 +53,8 @@ extension Alerts {
   func removed(_ account: PublicKey) {
     takeAway { $0.target.account == account }
     forgetPushes(to: account)
-    Task { await push.removed(account) }
+    push.leave(account)
+    Task { await push.endLeft() }
   }
 
   private func takeAway(where isOver: @escaping (ShownAlert) -> Bool) {

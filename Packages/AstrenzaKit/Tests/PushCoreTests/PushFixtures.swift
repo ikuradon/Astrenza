@@ -53,11 +53,12 @@ enum PushFixtures {
   }
 
   static func offer(
-    _ server: PushServerDocument, _ choices: AlertChoices = AlertChoices(), readRelays: [RelayURL] = [relay]
+    _ server: PushServerDocument, _ choices: AlertChoices = AlertChoices(), readRelays: [RelayURL] = [relay],
+    agreed: Set<AlertKind> = []
   ) -> PushOffer {
     PushOffer(
-      of: server, by: bridge, for: choices, readRelays: readRelays,
-      named: Dictionary(uniqueKeysWithValues: readRelays.map { ($0, server.origin) }))
+      of: server, by: bridge, for: choices, readRelays: readRelays, messageRelays: readRelays,
+      named: Dictionary(uniqueKeysWithValues: readRelays.map { ($0, server.origin) }), agreed: agreed)
   }
 
   struct Missing: Error {}
@@ -79,6 +80,8 @@ struct PushPhone {
   var waitsForSigner = false
   /// What the made-up server has for the account, as the status of the next registration says.
   var created = 201
+  /// What time it is.
+  var now: Int64 = 1_764_720_000
   private(set) var sent: [PushRequest] = []
   private(set) var signed: [EventDraft] = []
   private(set) var phases: [PushRun.Phase] = []
@@ -86,12 +89,15 @@ struct PushPhone {
   init(
     _ server: PushServerDocument, _ signer: TestSigner, record: PushRecord? = nil,
     choices: AlertChoices = AlertChoices(),
-    lists: [Event] = [], changesOnly: Bool = false
+    lists: [Event] = [], agreed: Set<AlertKind> = [], purpose: PushRun.Purpose = .register
   ) throws {
-    let order = try #require(
-      PushRun.Order(
-        server, PushFixtures.offer(server, choices), build: PushFixtures.build, account: signer.publicKey, lists: lists,
-        changesOnly: changesOnly))
+    let order =
+      purpose == .mend
+      ? PushRun.Order(mending: signer.publicKey, at: server, build: PushFixtures.build)
+      : try #require(
+        PushRun.Order(
+          server, PushFixtures.offer(server, choices, agreed: agreed), build: PushFixtures.build,
+          account: signer.publicKey, lists: lists, purpose: purpose))
     let record = record ?? PushRecord(server: server.origin)
     (self.record, self.signer) = (record, signer)
     run = PushRun(order, record)
@@ -108,7 +114,7 @@ struct PushPhone {
   mutating func step(_ input: PushRun.Input) throws {
     var inputs = [input]
     while !inputs.isEmpty {
-      for command in run.step(inputs.removeFirst(), now: 1_764_720_000) {
+      for command in run.step(inputs.removeFirst(), now: now) {
         switch command {
         case .askPermission: inputs.append(.permission(mayNotify))
         case .askDevice: inputs.append(.device(device))
@@ -135,12 +141,19 @@ struct PushPhone {
     if let place = odd.firstIndex(where: { request.url.path.hasSuffix($0.path) }) {
       return odd.remove(at: place).answer
     }
+    return if request.url.path.hasPrefix("/v1/handles") { try bridge(request) } else { server(request) }
+  }
+
+  private func bridge(_ request: PushRequest) throws -> PushAnswer? {
+    // Another handle than the one that is registered already answers alike.
     let handle = "/v1/handles/h-test-0001"
-    switch "\(request.method.rawValue) \(request.url.path)" {
+    let path = request.url.path.replacingOccurrences(of: "h-test-0002", with: "h-test-0001")
+    switch "\(request.method.rawValue) \(path)" {
     case "POST /v1/handles":
       // For the key it was asked for, as a bridge does.
       guard case .object(var members)? = try PushFixtures.answer("bridge", "POST /v1/handles").json else { return nil }
       members["vapid_public_key"] = request.body.flatMap(PushJSON.init)?["vapid_public_key"]
+      if !record.registrations.values.allSatisfy({ $0.id == nil }) { members["handle"] = "h-test-0002" }
       return PushAnswer(status: 201, body: PushJSON.object(members).data)
     case "POST \(handle)/verify":
       if request.body.flatMap(PushJSON.init)?["code"]?.text != "right" {
@@ -149,10 +162,15 @@ struct PushPhone {
       return try PushFixtures.answer("bridge", "POST /v1/handles/h-test-0001/verify")
     case "POST \(handle)/proof": return try PushFixtures.answer("bridge", "POST /v1/handles/h-test-0001/proof")
     case "PUT \(handle)/token": return try PushFixtures.answer("bridge", "PUT /v1/handles/h-test-0001/token", 1)
-    case "POST /v1/subscriptions": return registered(request)
-    case let path where path.hasPrefix("PATCH "): return registered(request)
     default: return PushAnswer(status: 204, body: Data())
     }
+  }
+
+  private func server(_ request: PushRequest) -> PushAnswer {
+    if request.method == .patch || request.url.path == "/v1/subscriptions" { return registered(request) }
+    guard request.url.path.hasSuffix("/endpoint") else { return PushAnswer(status: 204, body: Data()) }
+    return PushAnswer(
+      status: 200, body: PushJSON.object(["status": "active", "expires_at": .number(now + 2_592_000)]).data)
   }
 
   /// A server stores what it is asked for and says so.
@@ -160,7 +178,7 @@ struct PushPhone {
     let body = request.body.flatMap(PushJSON.init)
     var members: [String: PushJSON] = [
       "id": "c3Vic2NyaXB0aW9u", "status": "active", "generation": body?["generation"] ?? .number(1),
-      "expires_at": .number(1_767_312_000),
+      "expires_at": .number(now + 2_592_000),
       "preferences": created == 200 ? ["categories": .list(["reply"])] : body?["preferences"] ?? .null,
     ]
     if request.method == .post { members["token"] = .text("token-\(sent.count)") }

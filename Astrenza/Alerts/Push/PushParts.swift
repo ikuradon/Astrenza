@@ -66,7 +66,7 @@ extension PushEnvironment {
 }
 
 extension PushParts {
-  /// At a launch: nothing of accounts that are not on this device any more.
+  /// At a launch: nothing of accounts that are not on this device any more, but what ends their registrations.
   func forgetOthers(than accounts: [PublicKey]) {
     records.forgetOthers(than: accounts)
     folder?.keepOnly(accounts)
@@ -74,10 +74,10 @@ extension PushParts {
 }
 
 extension PushRecordStore {
-  /// The Keychain outlives the app, so what an earlier installation left is found here, too.
+  /// The Keychain outlives the app, so what an earlier installation left is found here, too: its servers still send.
   func forgetOthers(than accounts: [PublicKey]) {
     guard let records = try? records() else { return }
-    for var record in records where !record.registrations.keys.allSatisfy(accounts.contains) || accounts.isEmpty {
+    for var record in records where record.hasOthers(than: accounts) {
       if record.keepOnly(accounts) { try? save(record) } else { try? remove(record.server) }
     }
   }

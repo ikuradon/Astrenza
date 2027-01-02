@@ -23,7 +23,7 @@ struct PushServerView: View {
     .navigationTitle(Text(verbatim: push.name(of: place.server)))
     .navigationBarTitleDisplayMode(.inline)
     .task {
-      await app.alerts.readState()
+      app.alerts.readChoices()
       if push.readRelays[place.account] == nil { await push.look(for: place.account) }
       await push.read(place.server)
     }
@@ -42,12 +42,18 @@ struct PushServerView: View {
       if let document, let offer = push.offer(at: place) {
         let isFirst = isOn || offer.obstacle != nil
         if isFirst { PushActionSection(place: place, offer: offer, app: app) }
+        // What needs its own yes stands by the button that tells the server of it.
+        if isOn { PushConsentSections(place: place, offer: offer, app: app) }
         PushWatchedSection(offer: offer)
         PushKindsSection(offer: offer)
         PushLearnsSection(place: place, document: document, offer: offer, app: app)
+        if !isFirst { PushConsentSections(place: place, offer: offer, app: app) }
         if !isFirst { PushActionSection(place: place, offer: offer, app: app) }
-      } else if isOn {
-        Section { PushOffButton(place: place, push: push) }
+      } else {
+        Section {
+          if isOn { PushOffButton(place: place, push: push) }
+          PushEndingRow(server: place.server, push: push)
+        }
       }
     }
   }
@@ -74,159 +80,6 @@ private struct PushPageRow: View {
         .accessibilityIdentifier("push.trouble")
       Button("Ask again") { Task { await push.read(place.server) } }.accessibilityIdentifier("push.ask")
     }
-  }
-}
-
-// MARK: - On and off
-
-private struct PushActionSection: View {
-  let place: PushServers.Place
-  let offer: PushOffer
-  let app: AppModel
-
-  private var push: PushServers { app.alerts.push }
-  private var registration: PushRegistration? { push.registration(at: place) }
-
-  var body: some View {
-    Section {
-      if let registration { PushStateRow(registration: registration) }
-      if let run = push.runs[place], run.machine.phase != .idle {
-        PushRunRows(place: place, run: run, push: push, isChange: registration != nil)
-      } else if let obstacle = offer.obstacle {
-        Label(obstacle.line, systemImage: "exclamationmark.triangle")
-          .accessibilityElement(children: .combine)
-          .accessibilityIdentifier("push.obstacle")
-      } else if registration == nil || push.isUnsaved(place) {
-        begin
-      }
-      if registration != nil { PushOffButton(place: place, push: push) }
-    } footer: {
-      if let footer { Text(verbatim: footer).accessibilityIdentifier("push.footer") }
-    }
-  }
-
-  @ViewBuilder private var begin: some View {
-    switch app.pushSigning(of: place.account) {
-    case .signs:
-      if registration != nil {
-        Button("Save") { Task { await push.save(place) } }.accessibilityIdentifier("push.save")
-      } else {
-        Button("Turn on") { Task { await push.turnOn(place) } }
-          .disabled(push.isPhoneBusy)
-          .accessibilityIdentifier("push.turnOn")
-      }
-    case .never:
-      Text(
-        """
-        This account is read-only, and a push server wants its signature. Add its private key or connect a signer to \
-        use one.
-        """
-      )
-      .accessibilityIdentifier("push.readOnly")
-    case .whenShown:
-      Text("This account signs with a remote signer. Switch to this account first, then come back here.")
-        .accessibilityIdentifier("push.otherAccount")
-    }
-  }
-
-  private var footer: String? {
-    if push.notEnded.contains(place) {
-      return String(localized: "The server did not confirm that it was turned off, so it may go on. Try again later.")
-    }
-    if registration != nil {
-      // What it was told holds until it hears otherwise.
-      guard push.isUnsaved(place) else { return nil }
-      return offer.obstacle == nil
-        ? String(localized: "The server does not know yet what you changed. Your account signs the change.")
-        : String(localized: "It still sends what you chose before, until you turn it off.")
-    }
-    guard offer.obstacle == nil, push.runs[place] == nil, app.pushSigning(of: place.account) == .signs else {
-      return nil
-    }
-    return push.isPhoneBusy
-      ? String(localized: "Another server is being turned on. One at a time.")
-      : String(localized: "Your account signs once. You can turn it off here at any time.")
-  }
-}
-
-private struct PushStateRow: View {
-  let registration: PushRegistration
-
-  var body: some View {
-    let isOn = registration.status == .active
-    Label(words, systemImage: isOn ? "checkmark.circle.fill" : "exclamationmark.triangle")
-      .accessibilityElement(children: .combine)
-      .accessibilityIdentifier("push.state")
-  }
-
-  private var words: LocalizedStringResource {
-    switch registration.status {
-    case .active: "This server is on"
-    case .waiting: "The server’s first push did not arrive yet"
-    case .gone: "Its pushes do not reach this iPhone any more"
-    }
-  }
-}
-
-/// A registration on its way or stopped on it: which step, and what can be done.
-private struct PushRunRows: View {
-  let place: PushServers.Place
-  let run: PushServers.Run
-  let push: PushServers
-  let isChange: Bool
-
-  var body: some View {
-    switch run.machine.phase {
-    case .working(let step):
-      HStack(spacing: 10) {
-        Text(step.now)
-        Spacer(minLength: 0)
-        ProgressView()
-      }
-      .accessibilityElement(children: .combine)
-      .accessibilityIdentifier("push.step")
-      if run.isLate {
-        Text(
-          """
-          Nothing came yet. iOS may hold a silent push back, above all in Low Power Mode. Keep waiting, or stop and try \
-          again later.
-          """
-        )
-        .foregroundStyle(.secondary)
-        .accessibilityIdentifier("push.late")
-      }
-      // Once the server was told, only its answer says whether it is on.
-      if step != .registration {
-        Button("Stop", role: .cancel) { push.stop(place) }.accessibilityIdentifier("push.stop")
-      }
-    case .failed(let step, let problem):
-      Label(problem.line(at: step, unsigned: run.unsigned), systemImage: "xmark.octagon")
-        .foregroundStyle(.red)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("push.failed")
-      Button("Try again") { Task { if isChange { await push.save(place) } else { await push.turnOn(place) } } }
-        .disabled(!isChange && push.isPhoneBusy)
-        .accessibilityIdentifier("push.again")
-    case .idle, .done: EmptyView()
-    }
-  }
-}
-
-private struct PushOffButton: View {
-  let place: PushServers.Place
-  let push: PushServers
-
-  var body: some View {
-    Button(role: .destructive) {
-      Task { await push.turnOff(place) }
-    } label: {
-      HStack(spacing: 10) {
-        Text("Turn off")
-        if push.ending.contains(place) { ProgressView() }
-      }
-    }
-    .disabled(push.ending.contains(place))
-    .accessibilityIdentifier("push.turnOff")
   }
 }
 
@@ -272,14 +125,8 @@ private struct PushKindsSection: View {
       } header: {
         Text("What it tells you of")
       } footer: {
-        VStack(alignment: .leading, spacing: 8) {
-          if !offer.missing.isEmpty {
-            Text("Astrenza looks these up itself: \(Self.names(offer.missing)).").accessibilityIdentifier(
-              "push.missing")
-          }
-          if offer.offersMessages {
-            Text("It could announce direct messages too. Astrenza does not ask it to.")
-          }
+        if !offer.missing.isEmpty {
+          Text("Astrenza looks these up itself: \(Self.names(offer.missing)).").accessibilityIdentifier("push.missing")
         }
       }
     }

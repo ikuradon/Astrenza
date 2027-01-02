@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     return true
   }
 
-  // The token is asked for when somebody registers at a push server, and at no other time.
+  // The token is asked for when somebody registers at a push server, and while somebody is registered, as it may change.
 
   func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
     AppParts.alerts.push.deviceCame(token)

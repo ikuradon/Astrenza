@@ -28,7 +28,7 @@ extension Alerts {
   func choose(_ chosen: AlertWay) async {
     guard chosen != way else { return }
     // No server sends anything once another way is chosen.
-    if way == .push { Task { await push.turnOffAll() } }
+    if way == .push { leavePushes() }
     (way, wasRefused) = (chosen, false)
     if chosen == .off {
       keepWay()
@@ -73,7 +73,12 @@ extension Alerts {
 
   /// All that the pages show.
   func readState() async {
+    readChoices()
     await readPermission()
+  }
+
+  /// What the accounts chose, which waits for nothing: iOS may take long to say what it allows.
+  func readChoices() {
     let kept = backend.accounts.compactMap { account in books.book(of: account, at: now()).map { (account, $0) } }
     choices = Dictionary(uniqueKeysWithValues: kept.map { ($0, $1.choices) })
     lastLook = kept.compactMap(\.1.askedAt).max()

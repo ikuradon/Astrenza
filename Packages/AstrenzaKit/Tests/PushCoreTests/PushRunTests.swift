@@ -48,7 +48,7 @@ struct PushRunTests {
       body["preferences"] == [
         "categories": ["quote", "reply"], "from": ["quote": "follows", "reply": "follows"], "public_mute_list": true,
       ])
-    #expect(body["relays"] == ["attached": true, "nip65_read": false, "fallback": false])
+    #expect(body["relays"] == ["attached": true, "nip65_read": false, "dm_relays": false, "fallback": false])
     #expect(body["private_mutes"] == nil)
     // Nothing for zaps and messages, which it was not asked for.
     #expect(body["lists"]?.list?.compactMap { $0["kind"]?.number } == [3, 10_000, 10_002])
@@ -234,20 +234,26 @@ struct PushRunTests {
     #expect(again.paths.map { $0.split(separator: "/").last } == ["token", "verify", "proof", "subscriptions"])
   }
 
-  /// A follow list of thousands does not fit beside the rest: each list goes by itself, without another signature.
+  /// A follow list of thousands does not fit beside the rest: each list goes by itself afterwards, without another
+  /// signature.
   @Test func listsThatAreTooLargeGoAlone() throws {
     let lists = [list(3, String(repeating: "x", count: 3_000)), list(10_002)]
     let server = try PushFixtures.server { $0["limits"] = ["max_body_bytes": .number(4_096)] }
     var phone = try PushPhone(server, me, lists: lists)
     try phone.begin()
     #expect(phone.run.phase == .done && phone.signed.count == 1)
-    #expect(phone.bodies("/subscriptions").first?["lists"] == nil && phone.bodies("/lists").count == 2)
-    #expect(phone.sent.last?.headers["Authorization"] == "Bearer token-4")
+    #expect(phone.bodies("/subscriptions").first?["lists"] == nil)
+    let registration = try #require(phone.record.registrations[me.publicKey])
+    #expect(registration.upkeep(lists: lists, people: [], at: phone.now) == lists.map(PushUpkeep.list))
+    let alone = try #require(server.request(.list(lists[0]), for: registration))
+    #expect(alone.url.path == "/v1/subscriptions/c3Vic2NyaXB0aW9u/lists")
+    #expect(alone.headers["Authorization"] == "Bearer token-4")
 
     var surprised = try PushPhone(try PushFixtures.server(), me, lists: lists)
     surprised.odd = [("/subscriptions", refusal(413, "too_large"))]
     try surprised.begin()
-    #expect(surprised.run.phase == .done && surprised.bodies("/lists").count == 2)
+    #expect(surprised.run.phase == .done && surprised.signed.count == 2)
+    #expect(surprised.bodies("/subscriptions").map { $0["lists"] != nil } == [true, false])
   }
 
   /// A server that does not know the bridge sends a code first, by a push somebody else opens.
@@ -276,23 +282,18 @@ struct PushRunTests {
     try phone.begin()
     var choices = AlertChoices()
     choices.kinds = [.reaction]
-    var save = try PushPhone(server, me, record: phone.record, choices: choices, changesOnly: true)
+    var save = try PushPhone(server, me, record: phone.record, choices: choices, purpose: .change)
     try save.begin()
     #expect(save.run.phase == .done && save.paths == ["PATCH /v1/subscriptions/c3Vic2NyaXB0aW9u"])
     #expect(save.signed.count == 1 && save.sent.first?.body.flatMap(PushJSON.init)?["generation"] == .number(2))
     let registration = try #require(save.record.registrations[me.publicKey])
     #expect(registration.stored?.kinds == [.reaction] && registration.token == "token-4")
 
-    var gone = try PushPhone(server, me, record: save.record, changesOnly: true)
+    // The server forgot the account: nothing is made anew without another tap.
+    var gone = try PushPhone(server, me, record: save.record, purpose: .change)
     gone.odd = [("/c3Vic2NyaXB0aW9u", refusal(404, "not_found"))]
     try gone.begin()
-    #expect(!gone.record.isOn(for: me.publicKey))
+    #expect(!gone.record.isOn(for: me.publicKey) && gone.record.registrations[me.publicKey]?.hasStopped == true)
   }
 
-  /// An account that left the phone leaves nothing of itself in a record.
-  @Test func aRecordForgetsAccounts() throws {
-    var phone = try PushPhone(try PushFixtures.server(), me)
-    try phone.begin()
-    #expect(!phone.record.keepOnly([other.publicKey]) && phone.record.registrations.isEmpty)
-  }
 }

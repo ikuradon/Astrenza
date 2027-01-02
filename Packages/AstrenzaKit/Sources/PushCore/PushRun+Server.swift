@@ -7,13 +7,12 @@ extension PushRun {
   mutating func register() -> [Command] {
     guard let handle else { return fail(.nonsense) }
     let place = PushPlace(handle: handle, keys: record.keys, proof: proof)
+    if order.purpose == .mend { return send(.registration, order.server.move(registration, to: place)) }
     func request(_ lists: [Event]) -> PushRequest? {
       order.server.register(registration, at: place, wish: order.wish, lists: lists)
     }
-    var wanted = later.isEmpty ? request(order.lists) : request([])
-    if let size = wanted?.body?.count, size > order.server.maximumBody {
-      (later, wanted) = (order.lists, request([]))
-    }
+    var wanted = leavesOutLists ? request([]) : request(order.lists)
+    if let size = wanted?.body?.count, size > order.server.maximumBody { wanted = request([]) }
     return [.keep(.registration(registration, order.account))] + ask(wanted)
   }
 
@@ -30,10 +29,13 @@ extension PushRun {
     if answer.status == 200 || answer.status == 201 {
       // A 200 to a new registration is one the server had already: what it has stored counts, and the page shows where
       // that is something else than the account wants.
-      guard let new = PushRegistration(answer.json, after: registration) else { return fail(.nonsense) }
+      let moved = order.purpose == .change ? nil : handle
+      guard let new = PushRegistration(answer.json, after: registration, to: moved, at: now) else {
+        return fail(.nonsense)
+      }
       registration = new
       let kept = Command.keep(.registration(new, order.account))
-      return [kept] + sendLists(asksAgain: answer.status == 200)
+      return [kept] + awaitActivation(asksAgain: answer.status == 200)
     }
     let refusal = answer.refusal
     switch refusal.reason {
@@ -42,32 +44,23 @@ extension PushRun {
       hasSignedAgain = true
       if let time = refusal.time { ahead = time - now }
       return ask(waiting?.request)
-    case .tooLarge where later.isEmpty && !order.changesOnly && !order.lists.isEmpty:
-      later = order.lists
+    case .tooLarge where !leavesOutLists && order.purpose == .register && !order.lists.isEmpty:
+      leavesOutLists = true
       return register()
-    case .generation where order.changesOnly:
+    case .generation where order.purpose == .change:
       guard let generation = refusal.generation, !hasSignedAgain else { return fail(.refused(refusal)) }
       hasSignedAgain = true
       registration.generation = generation
       return ask(order.server.change(registration, to: order.wish))
-    case .gone where order.changesOnly:
+    case .gone where order.purpose == .change:
       phase = .failed(.registration, .refused(refusal))
-      return [.keep(.registration(nil, order.account))]
+      registration.status = .ended
+      return [.keep(.registration(registration, order.account))]
     default: return fail(.refused(refusal))
     }
   }
 
-  /// One after the other, without asking the account again. One that is not taken is sent again some other time.
-  mutating func sendLists(asksAgain: Bool = false) -> [Command] {
-    while !later.isEmpty {
-      let list = later.removeFirst()
-      guard let request = order.server.send(list, for: registration),
-        request.body.map({ $0.count <= order.server.maximumBody }) ?? true
-      else { continue }
-      isSendingLists = true
-      return send(.registration, request)
-    }
-    isSendingLists = false
+  private mutating func awaitActivation(asksAgain: Bool) -> [Command] {
     guard registration.status == .waiting else { return finish() }
     phase = .working(.activation)
     if activation?.id == registration.id { return activate() }
@@ -88,6 +81,26 @@ extension PushRun {
     isActivating = false
     guard answer.status == 204 else { return fail(.refused(answer.refusal)) }
     registration = registration.activated()
+    return [.keep(.registration(registration, order.account))] + finish()
+  }
+
+  // MARK: Another address
+
+  /// The server has the address with the registration's token, or does not have the registration any more.
+  mutating func moved(_ answer: PushAnswer) -> [Command] {
+    let status = answer.json?["status"]?.text.flatMap(PushRegistration.Status.init)
+    if answer.status == 200, let status {
+      (registration.status, registration.handle, registration.renewedAt) = (status, handle?.id, now)
+      registration.expiresAt = PushRegistration.date(answer.json?["expires_at"]) ?? registration.expiresAt
+      // A code it may wait for now comes to the notification extension, and goes back from there.
+      return [.keep(.registration(registration, order.account))] + finish()
+    }
+    return answer.needsSignature ? end() : fail(.refused(answer.refusal))
+  }
+
+  /// Nothing goes on here before the user's next tap.
+  mutating func end() -> [Command] {
+    registration.status = .ended
     return [.keep(.registration(registration, order.account))] + finish()
   }
 

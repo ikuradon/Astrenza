@@ -8,7 +8,8 @@ import RelayCore
 
 /// The push servers of all accounts (docs/spec.md, "Notifications"; decision 0020): which ones there are, what each says
 /// of itself, and what is registered there. Nothing is asked of one before a page that lists it is opened, and nothing is
-/// registered without a tap. `PushServers+Runs.swift` carries a registration out.
+/// registered without a tap. `PushServers+Runs.swift` carries a registration out, and `PushServers+Upkeep.swift` keeps
+/// it going and ends it.
 @MainActor @Observable
 final class PushServers {
   /// One account at one server.
@@ -46,6 +47,8 @@ final class PushServers {
     var isLate = false
     /// Why the account did not sign, in the signer's case.
     var unsigned: WriteProblem?
+    /// Nobody tapped for it, and no page tells of it: it only looks after what is on (`PushServers+Upkeep.swift`).
+    var isQuiet = false
   }
 
   /// What the account writes and signs with.
@@ -65,13 +68,28 @@ final class PushServers {
   /// The push server each relay names in its own page.
   private(set) var named: [RelayURL: PushOrigin] = [:]
   private(set) var readRelays: [PublicKey: [RelayURL]] = [:]
+  /// Those its messages come to.
+  private(set) var messageRelays: [PublicKey: [RelayURL]] = [:]
+  /// The relays each of the last things an account was told of was seen on.
+  private(set) var lastSeen: [PublicKey: [Set<RelayURL>]] = [:]
   /// The accounts whose relays are being asked.
   private(set) var looking: Set<PublicKey> = []
   private var typed: [PublicKey: [PushOrigin]] = [:]
   var runs: [Place: Run] = [:]
-  /// Registrations being ended, and those that could not be.
-  var ending: Set<Place> = []
-  var notEnded: Set<Place> = []
+  /// What the user said yes or no to on a server's page, and the server does not know yet.
+  private var drafts: [Place: Set<AlertKind>] = [:]
+  /// What a server is being told that it is over.
+  var ending: Set<PushLeaving> = []
+  /// The servers being looked after, and those to look after once more when that is done.
+  @ObservationIgnored var upkeeps: Set<PushOrigin> = []
+  @ObservationIgnored var owed: Set<PushOrigin> = []
+  /// The bridge is being asked to take back the handle for them.
+  @ObservationIgnored var handingBack: Set<PushOrigin> = []
+  /// Apple's name for this phone, as iOS said it last.
+  @ObservationIgnored var device: String?
+  /// When the way from a server to this phone was last looked at, whatever came of it.
+  @ObservationIgnored var mendedAt: [Place: Int64] = [:]
+  @ObservationIgnored var isMending = false
   /// Their code is on its way back to the server, with no page open.
   @ObservationIgnored var activating: Set<Place> = []
   @ObservationIgnored var tasks: [Place: [Task<Void, Never>]] = [:]
@@ -123,8 +141,10 @@ final class PushServers {
     guard build != nil, looking.insert(account).inserted else { return }
     defer { looking.remove(account) }
     open()
-    let relays = await PushLists.readRelays(of: account, in: backend)
-    readRelays[account] = relays
+    let (relays, forMessages) = await PushLists.relays(of: account, in: backend)
+    (readRelays[account], messageRelays[account]) = (relays, forMessages)
+    lastSeen[account] = await PushLists.relaysOfLast(
+      100, for: choices(account) ?? AlertChoices(), of: account, in: backend, now: now())
     await withTaskGroup(of: (RelayURL, PushOrigin?).self) { group in
       for relay in relays {
         group.addTask { [page = parts.page] in (relay, await page(relay)?.pushGateway.flatMap(PushOrigin.init)) }
@@ -136,6 +156,11 @@ final class PushServers {
         group.addTask { await self.read(one.server) }
       }
     }
+  }
+
+  /// The account is not on this phone any more.
+  func forgetFound(for account: PublicKey) {
+    (readRelays[account], messageRelays[account], lastSeen[account], typed[account]) = (nil, nil, nil, nil)
   }
 
   /// Asks the servers the account uses what they are now, and nobody else.
@@ -178,13 +203,54 @@ final class PushServers {
   func offer(at place: Place) -> PushOffer? {
     guard let build, let document = document(of: place.server), let choices = choices(place.account) else { return nil }
     return PushOffer(
-      of: document, by: build.bridge, for: choices, readRelays: readRelays[place.account] ?? [], named: named)
+      of: document, by: build.bridge, for: choices, readRelays: readRelays[place.account] ?? [],
+      messageRelays: messageRelays[place.account] ?? [], named: named, agreed: agreed(at: place))
+  }
+
+  /// Of messages and new posts, those the user lets the server tell of: as they chose on its page, or as it has it.
+  func agreed(at place: Place) -> Set<AlertKind> {
+    drafts[place] ?? registration(at: place)?.stored?.kinds.intersection([.message, .post]) ?? []
+  }
+
+  /// Nothing leaves this phone for it: the server hears of it when the account signs.
+  func agree(to kind: AlertKind, _ isAgreed: Bool, at place: Place) {
+    var kinds = agreed(at: place)
+    if isAgreed { kinds.insert(kind) } else { kinds.remove(kind) }
+    drafts[place] = kinds
+  }
+
+  /// The server knows by now, or nobody wants it any more.
+  func forgetDraft(at place: Place) { drafts[place] = nil }
+
+  /// How many of the account's last notifications the server could have told of; nil: too few to say.
+  func share(at place: Place) -> PushOffer.Share? {
+    lastSeen[place.account].flatMap { offer(at: place)?.share(of: $0) }
   }
 
   // MARK: What is registered
 
   func registration(at place: Place) -> PushRegistration? {
     records?[place.server]?.registrations[place.account].flatMap { $0.id == nil ? nil : $0 }
+  }
+
+  /// One of them sends nothing any more.
+  var hasStopped: Bool {
+    records?.values.contains { $0.registrations.values.contains { $0.id != nil && $0.hasStopped } } ?? false
+  }
+
+  /// A server was given the list of people whose new posts the account wants to hear of.
+  func knowsPeople(of account: PublicKey) -> Bool {
+    records?.values.contains { $0.registrations[account]?.stored?.kinds.contains(.post) == true } ?? false
+  }
+
+  /// The server was told that an account of this phone does not want it any more, and did not confirm it.
+  func isUnconfirmed(_ server: PushOrigin) -> Bool {
+    records?[server]?.leaving.contains { !ending.contains($0) } ?? false
+  }
+
+  /// It is being told.
+  func isEnding(_ server: PushOrigin) -> Bool {
+    records?[server]?.leaving.contains(where: ending.contains) ?? false
   }
 
   /// Other accounts of this phone there: whoever runs the server can tell that they are together.
@@ -194,7 +260,9 @@ final class PushServers {
 
   /// The account is told of something else than the server knows.
   func isUnsaved(_ place: Place) -> Bool {
-    guard let registration = registration(at: place), let offer = offer(at: place) else { return false }
+    guard let registration = registration(at: place), !registration.hasStopped, let offer = offer(at: place) else {
+      return false
+    }
     return offer.differs(from: registration)
   }
 

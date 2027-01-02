@@ -14780,16 +14780,6 @@
       },
       "comment" : "Settings, notifications: the heading over the people chosen on their profiles"
     },
-    "Choose up to %lld people with “Notify me of new posts” in the menu of their profile. Replies and reposts are left out. The list stays on this device: relays only see whose posts they are asked for." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プロフィールのメニューの「新しい投稿を通知」で、最大%lld人まで選べます。返信とリポストは通知しません。リストはこのiPhoneにだけ保存します。リレーに伝わるのは、だれの投稿を問い合わせたかだけです。"
-          }
-        }
-      }
-    },
     "Notify me of new posts" : {
       "localizations" : {
         "ja" : {
@@ -19508,16 +19498,6 @@
         }
       }
     },
-    "It could announce direct messages too. Astrenza does not ask it to." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ダイレクトメッセージも通知できるサーバですが、Astrenzaは依頼しません。"
-          }
-        }
-      }
-    },
     "It did not understand what Astrenza asked." : {
       "localizations" : {
         "ja" : {
@@ -19834,16 +19814,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "このサーバと中継サーバは管理者が同じため、両方の情報を合わせて見ることもできます。"
-          }
-        }
-      }
-    },
-    "The server did not confirm that it was turned off, so it may go on. Try again later." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サーバから応答がなく、オフにできたか分かりません。まだ通知が届くかもしれません。しばらくしてからお試しください。"
           }
         }
       }
@@ -20339,6 +20309,166 @@
         }
       },
       "comment" : "A notification: a registration at a push server ends. The name of the server"
+    },
+    "Its relays had %lld of your last %lld notifications" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近の通知%2$lld件のうち、%1$lld件はこのサーバが見張るリレーにありました"
+          }
+        }
+      }
+    },
+    "Stopped" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止中"
+          }
+        }
+      }
+    },
+    "Turn on again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度オンにする"
+          }
+        }
+      }
+    },
+    "The server does not send to this iPhone any more" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバは、このiPhoneへの通知をやめています"
+          }
+        }
+      }
+    },
+    "Telling the server that it is over…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバに終了を伝えています…"
+          }
+        }
+      }
+    },
+    "The server did not confirm yet that it was turned off, so it may go on. Astrenza asks again each time you open it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフにしましたが、サーバからまだ応答がありません。通知が続くことがあります。Astrenzaを開くたびに、もう一度伝えます。"
+          }
+        }
+      }
+    },
+    "Announce messages" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メッセージを通知"
+          }
+        }
+      }
+    },
+    "It watches none of the relays your messages come to, so little or nothing may come." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メッセージが届くリレーを1件も見張らないサーバです。通知がほとんど、またはまったく届かないことがあります。"
+          }
+        }
+      }
+    },
+    "Announce new posts of people you chose" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選んだ人の新しい投稿を通知"
+          }
+        }
+      }
+    },
+    "For that the server gets the list of them, and whoever runs it learns whose posts you want to hear of. You choose people with “Notify me of new posts” in the menu of their profile." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知のために、選んだ人のリストをサーバに渡します。だれの投稿を通知してほしいかが管理者に分かります。人は、プロフィールのメニューの「新しい投稿を通知」で選びます。"
+          }
+        }
+      }
+    },
+    "A push server sends nothing any more" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プッシュサーバからの通知が止まっています"
+          }
+        }
+      }
+    },
+    "Only a push server can tell you that one came, if you allow it on its page." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メッセージが届いたことを通知できるのは、プッシュサーバだけです。サーバのページで許可すると使えます。"
+          }
+        }
+      }
+    },
+    "Choose up to %lld people with “Notify me of new posts” in the menu of their profile. Replies and reposts are left out." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールのメニューの「新しい投稿を通知」で、最大%lld人まで選べます。返信とリポストは通知しません。"
+          }
+        }
+      }
+    },
+    "The list stays on this device: relays only see whose posts they are asked for." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストはこのiPhoneにだけ保存します。リレーに伝わるのは、だれの投稿を問い合わせたかだけです。"
+          }
+        }
+      }
+    },
+    "A push server you allowed it has this list. Relays only see whose posts they are asked for." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可したプッシュサーバに、このリストを渡しています。リレーに伝わるのは、だれの投稿を問い合わせたかだけです。"
+          }
+        }
+      }
+    },
+    "The notification only says “New message”. For that the server gets your messages, which it cannot open, and whoever runs it learns that somebody writes to you, and when. Nobody but you can see who wrote them, so those of strangers, of people you muted and your own from another device come too." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知には「新しいメッセージが届きました」とだけ表示します。そのために、サーバは暗号化されたままのメッセージを受け取ります。内容は読めませんが、メッセージが届いたことと時刻は管理者に分かります。送った人はサーバには分からないため、知らない人やミュートした人からのメッセージ、別のデバイスから自分が送ったメッセージも通知されます。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

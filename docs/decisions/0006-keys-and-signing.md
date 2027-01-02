@@ -210,8 +210,12 @@ its registration. Whoever had them could read the notifications of that server a
   too, readable from the first unlock on like these keys: the vaults that hold such things otherwise need an unlocked phone.
 - **Printed it says "hidden"**, as do the requests to both servers and their answers. Nothing of them goes into a log or a
   message: an error names the step, and never an address, a token or a code.
-- **A launch forgets who is not on this device** (`forgetOthers`), and without any account everything: the Keychain outlives
-  the app.
+- **A launch forgets who is not on this device** (`forgetOthers`): the Keychain outlives the app. What stays of an account that
+  went, in whatever way, is what ends its registration: an id, its token and a day, without the account's key
+  (`PushLeaving`; decision 0020, "How it ends"). That and the server's keys go when the server confirmed it, or when it
+  forgot it by itself, after 30 days where it named no day.
+- **The tokens are used without asking anybody**: what they can do is extend, feed and end a registration, and give it
+  another address of this phone. The code for that (`PushServers+Upkeep.swift`) has no way to a signer.
 - **What the account signs is one request** (kind 27235, NIP-98), with its address, its method, the hash of its body and a
   random mark, by a tap. It goes into the header of that request, never into the store or to a relay. A remote signer is
   asked for that kind by name when it is connected (`SignerPermissions`).

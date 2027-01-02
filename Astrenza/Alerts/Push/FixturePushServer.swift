@@ -14,6 +14,8 @@
   final class FixturePushServer {
     /// What was asked, as "POST push.example.com/v1/subscriptions".
     private(set) var asked: [String] = []
+    /// What each of them was sent last.
+    private(set) var bodies: [String: [String: Any]] = [:]
     /// Another answer than the usual one, by what was asked. Nil as the answer: nobody is there.
     var instead: [String: PushAnswer?] = [:]
     /// Whether Apple names the phone, and the bridge's silent push arrives.
@@ -23,11 +25,14 @@
     var phone: @MainActor () -> PushServers? = { AppParts.alerts.push }
     let records = InMemoryPushRecordStore()
     let folder = PushFolder(URL.temporaryDirectory.appending(path: "Push \(UUID())", directoryHint: .isDirectory))
-    private let pause: Duration
+    /// Before every answer.
+    var pause: Duration
     private var registered = 0
+    private var handles = 0
+    /// The account's lists it was given, with their dates.
+    private var lists: [[String: Any]] = []
     private let pair = P256.KeyAgreement.PrivateKey()
 
-    /// `pause`: before every answer.
     init(pause: Duration = .milliseconds(300)) { self.pause = pause }
 
     func parts(patience: Duration = .seconds(30)) -> PushParts {
@@ -53,34 +58,42 @@
       let (host, path) = (request.url.host() ?? "", request.url.path())
       let asked = "\(request.method.rawValue) \(host)\(path)"
       self.asked.append(asked)
+      let body = request.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+      bodies[asked] = body
       if pause > .zero { try? await Task.sleep(for: pause) }
       if let other = instead[asked] { return other }
-      let body = request.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
       if host == "bridge.example.org" { return bridge(request.method, path, body) }
       guard ["push", "closed", "paid"].contains(host.prefix { $0 != "." }) else { return nil }
       switch (request.method, path) {
       case (.get, "/.well-known/nostr-push.json"): return Self.json(200, document(of: host))
+      case (_, _) where path.hasSuffix("/renew") || path.hasSuffix("/endpoint"):
+        return Self.json(200, ["status": "active", "expires_at": 4_000_000_000])
       case (.post, "/v1/subscriptions"), (.patch, _):
         registered += 1
+        if let sent = body["lists"] as? [[String: Any]] {
+          lists = sent.map { ["kind": $0["kind"] ?? 0, "created_at": $0["created_at"] ?? 0] }
+        }
         return Self.json(
           request.method == .post ? 201 : 200,
           [
             "id": "c3Vic2NyaXB0aW9u", "token": "token-\(registered)", "status": "active",
-            "generation": body["generation"] ?? 1, "preferences": body["preferences"] ?? [:],
+            "generation": body["generation"] ?? 1, "preferences": body["preferences"] ?? [:], "lists": lists,
           ])
       default: return PushAnswer(status: 204, body: Data())
       }
     }
 
     private func bridge(_ method: PushRequest.Method, _ path: String, _ body: [String: Any]) -> PushAnswer {
-      let endpoint = "https://bridge.example.org/v1/apns/sandbox/handle-1"
+      let handle = path.split(separator: "/").dropFirst(2).first.map(String.init) ?? "handle-\(handles + 1)"
+      let endpoint = "https://bridge.example.org/v1/apns/sandbox/\(handle)"
       switch (method, path.split(separator: "/").last) {
       case (.post, "handles"):
+        handles += 1
         if bringsCode { phone()?.codeCame("code") }
         return Self.json(
           201,
           [
-            "handle": "handle-1", "handle_secret": "secret", "endpoint": endpoint,
+            "handle": handle, "handle_secret": "secret", "endpoint": endpoint,
             "vapid_public_key": body["vapid_public_key"] ?? "", "verification": "pending",
           ])
       case (.post, "proof"):
@@ -106,7 +119,7 @@
         "attached_relays": isSuggested ? [] : FixtureData.relays.prefix(1).map(\.string),
         "preferences": [
           "categories": ["reply", "mention", "zap", "repost", "reaction"] + (isSuggested ? ["quote", "dm"] : []),
-          "from": ["all", "follows"],
+          "opt_in_categories": isSuggested ? ["post"] : [], "from": ["all", "follows"],
         ],
         "features": ["bridges", "blinded_proof"],
       ]

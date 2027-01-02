@@ -81,9 +81,17 @@ struct AlertSettingsLink: View {
   let alerts: Alerts
 
   var body: some View {
-    SettingsLink(.alerts, "Notifications", systemImage: "bell.badge", notice: alerts.trouble?.line) {
+    SettingsLink(.alerts, "Notifications", systemImage: "bell.badge", notice: notice) {
       Text(alerts.way == .off ? "Off" : "On").foregroundStyle(.secondary)
     }
+  }
+}
+
+extension AlertSettingsLink {
+  private var notice: String? {
+    if let trouble = alerts.trouble { return trouble.line }
+    guard alerts.way == .push, alerts.push.hasStopped else { return nil }
+    return String(localized: "A push server sends nothing any more")
   }
 }
 
@@ -251,9 +259,16 @@ private struct MessageAlertsSection: View {
         if entry.signsRemotely {
           VStack(alignment: .leading, spacing: 2) {
             Text("Messages")
-            Text("Not possible this way: only your signer can open them.")
-              .font(.footnote)
-              .foregroundStyle(.secondary)
+            Group {
+              // It only says that there is one.
+              if app.alerts.way == .push {
+                Text("Only a push server can tell you that one came, if you allow it on its page.")
+              } else {
+                Text("Not possible this way: only your signer can open them.")
+              }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
           }
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("alerts.noMessages")
@@ -302,12 +317,18 @@ private struct PostAlertsSection: View {
     } header: {
       Text("New posts of")
     } footer: {
-      Text(
-        """
-        Choose up to \(AlertChoices.peopleLimit) people with “Notify me of new posts” in the menu of their profile. \
-        Replies and reposts are left out. The list stays on this device: relays only see whose posts they are asked \
-        for.
-        """)
+      VStack(alignment: .leading, spacing: 8) {
+        Text(
+          """
+          Choose up to \(AlertChoices.peopleLimit) people with “Notify me of new posts” in the menu of their profile. \
+          Replies and reposts are left out.
+          """)
+        if alerts.push.knowsPeople(of: account) {
+          Text("A push server you allowed it has this list. Relays only see whose posts they are asked for.")
+        } else {
+          Text("The list stays on this device: relays only see whose posts they are asked for.")
+        }
+      }
     }
     .task(id: people) { profiles = await alerts.profiles(of: people, storedFor: account) }
   }

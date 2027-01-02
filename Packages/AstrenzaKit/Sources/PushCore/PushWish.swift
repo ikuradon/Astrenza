@@ -1,5 +1,6 @@
 import AlertCore
 import Foundation
+import NostrKit
 import RelayCore
 
 extension AlertKind {
@@ -39,6 +40,22 @@ public struct PushWish: Hashable, Sendable {
 
   static let follows = "follows"
 
+  /// The kinds of the account's lists a server needs for it: the follows and the public mutes for its filters, the relay
+  /// list for where to look, the profile for where zaps are paid to, and the relays for messages only with messages.
+  /// Never what is muted privately.
+  var listKinds: Set<Int> {
+    var needed: Set<Int> = [RelayLists.contactListKind, Self.muteListKind, RelayLists.relayListKind]
+    if kinds.contains(.zap) { needed.insert(0) }
+    if kinds.contains(.message) { needed.insert(RelayLists.messageRelayKind) }
+    return needed
+  }
+
+  /// All a server may be handed.
+  public static let allListKinds = [
+    0, RelayLists.contactListKind, muteListKind, RelayLists.relayListKind, RelayLists.messageRelayKind,
+  ]
+  private static let muteListKind = 10_000
+
   var json: PushJSON {
     [
       "categories": .list(categories.sorted().map(PushJSON.text)),
@@ -69,35 +86,46 @@ public struct PushOffer: Hashable, Sendable {
   /// What the account wants to be told of and the server does not do: Astrenza looks these up itself, as for
   /// everything the relays it does not watch have.
   public let missing: Set<AlertKind>
-  /// It could tell of messages too, which it may only do once the user agreed.
+  /// It could tell of messages too, and of new posts of chosen people, each of which it may only do once the user agreed
+  /// to what it learns by that.
   public let offersMessages: Bool
+  public let offersPosts: Bool
+  /// Whether it watches a relay messages of the account come to.
+  public let seesMessages: Bool
   /// It may sign in to the account's relays as the account (a personal gateway).
   public let signsInAsUser: Bool
   /// The bridge learns the account's public key, as the server takes no blinded proof.
   public let tellsBridge: Bool
   let wish: PushWish
 
-  /// `readRelays`: the account's, in the order of its list. `named`: the push server each of them names in its own
-  /// page. `agreedToMessages`: the user said yes to what the server learns by them.
+  /// `readRelays`: the account's, in the order of its list. `messageRelays`: those its messages come to. `named`: the
+  /// push server each of them names in its own page. `agreed`: of messages and posts, what the user said yes to.
   public init(
     of server: PushServerDocument, by bridge: PushOrigin, for choices: AlertChoices, readRelays: [RelayURL],
-    named: [RelayURL: PushOrigin], agreedToMessages: Bool = false
+    messageRelays: [RelayURL] = [], named: [RelayURL: PushOrigin], agreed: Set<AlertKind> = []
   ) {
-    let attached = Set(readRelays.filter { named[$0] == server.origin && server.attachedRelays.contains($0) })
+    func isAttached(_ relay: RelayURL) -> Bool {
+      named[relay] == server.origin && server.attachedRelays.contains(relay)
+    }
+    let attached = Set(readRelays.filter(isAttached))
     let asked = server.watchesAnyRelay ? Set(readRelays.prefix(server.maximumReadRelays ?? .max)) : []
     watched = readRelays.filter { attached.contains($0) || asked.contains($0) }
     unwatched = readRelays.filter { !attached.contains($0) && !asked.contains($0) }
 
     let wanted = choices.isOn ? choices.kinds : []
     let offered = server.categories.union(server.optional)
-    let has = wanted.filter { kind in
-      // Whose new posts are told of is a list the server would have to be sent, which nothing does yet.
-      kind != .post && offered.contains(kind.pushCategory) && (kind != .message || agreedToMessages)
+    var has = wanted.filter { kind in
+      kind != .post && offered.contains(kind.pushCategory) && (kind != .message || agreed.contains(.message))
     }
     offersMessages = offered.contains(AlertKind.message.pushCategory)
-    missing = wanted.subtracting(has).union(choices.isOn && !choices.people.isEmpty ? [.post] : [])
+    // Only where it has to be asked for by name does a server know the way to say whose.
+    offersPosts = server.optional.contains(AlertKind.post.pushCategory)
+    // Also while nobody is chosen: whoever is chosen later needs no signature.
+    if choices.isOn, offersPosts, agreed.contains(.post) { has.insert(.post) }
+    seesMessages = server.watchesAnyRelay || messageRelays.contains(where: isAttached)
+    missing = wanted.union(choices.isOn && !choices.people.isEmpty ? [.post] : []).subtracting(has)
     signsInAsUser = server.features.contains("user_auth")
-    tellsBridge = server.wantsProof(from: bridge) && !server.takesBlindedProof
+    tellsBridge = server.tells(bridge)
     wish = PushWish(kinds: has, from: choices.from)
     obstacle =
       if server.access == .paid {
@@ -115,6 +143,18 @@ public struct PushOffer: Hashable, Sendable {
 
   /// What it is going to tell of.
   public var kinds: Set<AlertKind> { wish.kinds }
+
+  /// Of the account's last notifications, each with the relays it was seen on, how many this server could have told of.
+  /// Nil: too few to say anything by.
+  public func share(of last: [Set<RelayURL>]) -> Share? {
+    guard last.count >= 20 else { return nil }
+    return Share(seen: last.count { !$0.isDisjoint(with: watched) }, all: last.count)
+  }
+
+  public struct Share: Hashable, Sendable {
+    public let seen: Int
+    public let all: Int
+  }
 
   /// Whether `registration` was made for something else than the account is told of now: "Save" changes it.
   public func differs(from registration: PushRegistration) -> Bool { registration.stored.map { $0 != wish } ?? false }

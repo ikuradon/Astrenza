@@ -2,6 +2,7 @@ import AlertCore
 import Dispatch
 import HomeTimeline
 import NostrKit
+import RelayCore
 import StoreCore
 
 /// What a look for news asks the store (docs/spec.md, "Notifications").
@@ -57,10 +58,21 @@ extension MentionsFeed {
     let named = AlertReader.postsNamed(by: news)
     let posts = named.isEmpty ? [] : try store.events(matching: Filter(ids: named.sorted()))
     let reader = AlertReader(account: account, posts: posts, names: try names(in: news + posts, question.petnames))
-    return news.compactMap(reader.alert(for:)).filter { alert in
-      book.choices.kinds.contains(alert.kind)
-        && (book.choices.from == .everyone || question.follows?.contains(alert.person) == true)
-    }
+    return news.compactMap(reader.alert(for:)).filter { book.choices.wants($0, follows: question.follows) }
+  }
+
+  /// Where the last `limit` things the account is told of were seen, the newest first: what a push server could have told
+  /// of, had it watched some of these relays. No zaps, whose receipts nobody checks for this, and nothing of others'
+  /// posts.
+  public func relaysOfLast(
+    _ limit: Int, for choices: AlertChoices, follows: Set<PublicKey>?, now: Int64
+  ) throws -> [Set<RelayURL>] {
+    let last = try newEntries(after: .above(second: 0), now: now, cap: Self.newsLimit)
+    let named = AlertReader.postsNamed(by: last)
+    let posts = named.isEmpty ? [] : try store.events(matching: Filter(ids: named.sorted()))
+    let reader = AlertReader(account: account, posts: posts, names: [:])
+    return try last.compactMap(reader.alert(for:)).filter { choices.wants($0, follows: follows) }
+      .prefix(limit).map { try store.relays(seen: $0.event) }
   }
 
   /// Posts of the chosen people, whether the account follows them or not: no answers and no reposts. What it mutes holds
@@ -122,5 +134,12 @@ extension MentionsFeed {
       ProfileMetadata(event: event)?.shownName.map { (event.pubkey, $0) }
     }
     return Dictionary(given + names) { first, _ in first }
+  }
+}
+
+extension AlertChoices {
+  /// Of what names the account. `follows`: nil when it is not known, and then nobody is followed.
+  fileprivate func wants(_ alert: Alert, follows: Set<PublicKey>?) -> Bool {
+    kinds.contains(alert.kind) && (from == .everyone || follows?.contains(alert.person) == true)
   }
 }

@@ -6,6 +6,8 @@ import NostrKit
 /// "Notifications"; decision 0020). Sans-I/O: it says what to do and is told what came of it. Every step that fails is
 /// named, and `begin` starts again with what was reached: a handle stays, and so does the id of a registration whose
 /// answer got lost.
+///
+/// It also mends the way from the server to this phone (`Purpose.mend`), by itself and without a signature.
 public struct PushRun: Sendable {
   public enum Step: Int, Hashable, Sendable, CaseIterable, Comparable {
     /// iOS asks the user whether notifications may come.
@@ -76,6 +78,16 @@ public struct PushRun: Sendable {
     case keep(PushRecord.Change)
   }
 
+  public enum Purpose: Hashable, Sendable {
+    /// The account is not registered there, or not any more.
+    case register
+    /// Only what it is told of changes.
+    case change
+    /// Pushes find this phone again: the bridge hears of the device token, and where the server needs another address it
+    /// gets one with the registration's token. Nobody is asked for anything.
+    case mend
+  }
+
   /// What is registered.
   public struct Order: Sendable {
     let server: PushServerDocument
@@ -85,35 +97,26 @@ public struct PushRun: Sendable {
     let tellsBridge: Bool
     /// The account's newest signed lists (`PushRun.listKinds`).
     let lists: [Event]
-    let changesOnly: Bool
+    let purpose: Purpose
 
-    /// Nil when the server cannot be used. `changesOnly`: the account is registered, and only what it is told of changes.
+    /// Nil when the server cannot be used.
     public init?(
       _ server: PushServerDocument, _ offer: PushOffer, build: PushBuild, account: PublicKey, lists: [Event],
-      changesOnly: Bool = false
+      purpose: Purpose = .register
     ) {
       guard offer.obstacle == nil else { return nil }
-      (self.server, self.build, self.account, self.changesOnly) = (server, build, account, changesOnly)
+      (self.server, self.build, self.account, self.purpose) = (server, build, account, purpose)
       (wish, tellsBridge) = (offer.wish, offer.tellsBridge)
-      let kinds = Self.kinds(for: offer.wish)
-      self.lists = lists.filter { $0.pubkey == account && kinds.contains($0.kind) }
+      self.lists = lists.filter { $0.pubkey == account && offer.wish.listKinds.contains($0.kind) }
     }
 
-    /// The follows and the public mutes for its filters, the relay list for where to look, the profile for where zaps
-    /// are paid to, and the relays for messages only with messages. Never what is muted privately.
-    private static func kinds(for wish: PushWish) -> Set<Int> {
-      var kinds: Set<Int> = [RelayLists.contactListKind, PushRun.muteListKind, RelayLists.relayListKind]
-      if wish.kinds.contains(.zap) { kinds.insert(0) }
-      if wish.kinds.contains(.message) { kinds.insert(RelayLists.messageRelayKind) }
-      return kinds
+    /// To mend what is registered.
+    public init(mending account: PublicKey, at server: PushServerDocument, build: PushBuild) {
+      (self.server, self.build, self.account, purpose) = (server, build, account, .mend)
+      (wish, tellsBridge, lists) = (PushWish(nil), server.tells(build.bridge), [])
     }
   }
 
-  /// The kinds of an account's lists a server may be handed.
-  public static let listKinds = [
-    0, RelayLists.contactListKind, muteListKind, RelayLists.relayListKind, RelayLists.messageRelayKind,
-  ]
-  private static let muteListKind = 10_000
   /// A code of an earlier try may arrive late, and is no reason to give up. The bridge takes five.
   private static let codeTries = 3
 
@@ -136,9 +139,8 @@ public struct PushRun: Sendable {
   var proof: PushProof?
   var blind: String?
   var waiting: (request: PushRequest, draft: EventDraft)?
-  /// Lists that go after the registration, each by itself: together they were too large.
-  var later: [Event] = []
-  var isSendingLists = false
+  /// The lists stay out, as they were too large beside the rest: each goes by itself afterwards (`PushUpkeep`).
+  var leavesOutLists = false
   var activation: (code: String, id: String)?
   var isActivating = false
 
@@ -187,10 +189,13 @@ public struct PushRun: Sendable {
 
   mutating func begin() -> [Command] {
     (code, isVerifying, isActivating) = (nil, false, false)
-    (proof, blind, later, isSendingLists) = (nil, nil, [], false)
+    (proof, blind, leavesOutLists) = (nil, nil, false)
     (hasNewHandle, hasNewProof, hasSignedAgain) = (false, false, false)
-    if order.changesOnly { return ask(order.server.change(registration, to: order.wish)) }
-    return go(.permission, [.askPermission])
+    return switch order.purpose {
+    case .register: go(.permission, [.askPermission])
+    case .change: ask(order.server.change(registration, to: order.wish))
+    case .mend: go(.device, [.askDevice])
+    }
   }
 
   mutating func go(_ step: Step, _ commands: [Command]) -> [Command] {
@@ -214,8 +219,6 @@ public struct PushRun: Sendable {
     isVerifying = false
     // Nobody sent the code again: it may still come.
     if phase == .working(.activation), !isActivating { return [] }
-    // The registration stands: a list that did not arrive is sent again some other time.
-    if isSendingLists { return sendLists() }
     return fail(.silence)
   }
 
@@ -224,7 +227,7 @@ public struct PushRun: Sendable {
     case .handle: handled(answer)
     case .code: verified(answer)
     case .proof: proven(answer)
-    case .registration: if isSendingLists { sendLists() } else { registered(answer) }
+    case .registration: if order.purpose == .mend { moved(answer) } else { registered(answer) }
     case .activation: activated(answer)
     case .permission, .device, .signature: []
     }
@@ -232,10 +235,12 @@ public struct PushRun: Sendable {
 
   // MARK: The bridge
 
-  /// A verified handle with the same device token is as good as new.
+  /// A verified handle with the same device token is as good as new. Whoever mends asks the bridge all the same, once a
+  /// day.
   mutating func askForHandle() -> [Command] {
     guard let handle, handle.isFor(order.server.key, order.build) else { return makeHandle() }
-    if handle.isVerified, handle.device == PushHandle.fingerprint(device) { return prove() }
+    let isKnown = handle.isVerified && handle.device == PushHandle.fingerprint(device)
+    if isKnown, order.purpose != .mend || handle.wasChecked(at: now) { return prove() }
     return send(.handle, .token(handle, device: device))
   }
 
@@ -249,7 +254,7 @@ public struct PushRun: Sendable {
       switch (answer.status, answer.refusal.reason) {
       case (200, _), (202, _):
         known.device = PushHandle.fingerprint(device)
-        known.isVerified = answer.status == 200
+        (known.isVerified, known.checkedAt) = (answer.status == 200, now)
         handle = known
         let kept = Command.keep(.handle(known))
         return [kept] + (known.isVerified ? prove() : awaitCode())
@@ -262,7 +267,7 @@ public struct PushRun: Sendable {
       }
     }
     guard answer.status == 201 else { return fail(.refused(answer.refusal)) }
-    guard let new = PushHandle(answer, for: order.server.key, order.build, device: device) else {
+    guard let new = PushHandle(answer, for: order.server.key, order.build, device: device, at: now) else {
       return fail(.nonsense)
     }
     handle = new
@@ -296,6 +301,12 @@ public struct PushRun: Sendable {
 
   mutating func prove() -> [Command] {
     guard let handle else { return fail(.nonsense) }
+    if order.purpose == .mend {
+      // The server sends to it already, and has not given this way up.
+      if registration.handle == handle.id, registration.status != .gone { return finish() }
+      // The bridge would learn whose phone it is, which the server's page has to say before the user's next tap.
+      if order.tellsBridge { return end() }
+    }
     guard order.server.wantsProof(from: order.build.bridge) else { return register() }
     let isBlinded = !order.tellsBridge
     blind = isBlinded ? PushProof.newBlind() : nil

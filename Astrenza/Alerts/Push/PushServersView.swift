@@ -116,7 +116,7 @@ struct PushServersView: View {
     .navigationBarTitleDisplayMode(.inline)
     .onChange(of: address) { isNoAddress = false }
     .task {
-      await app.alerts.readState()
+      app.alerts.readChoices()
       await push.look(for: account)
     }
   }
@@ -148,6 +148,12 @@ private struct PushServerLink: View {
           Text(verbatim: push.name(of: place.server))
           if detail != push.name(of: place.server) {
             Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary)
+          }
+          if let share = push.share(at: place) {
+            Text("Its relays had \(share.seen) of your last \(share.all) notifications")
+              .font(.footnote)
+              .foregroundStyle(.secondary)
+              .accessibilityIdentifier("push.share")
           }
           if isLarge { state }
         }
@@ -186,7 +192,7 @@ extension PushServers.Offered {
 extension PushServers {
   /// In one or two words.
   enum State {
-    case off, on, unsaved, working, unusable, silent
+    case off, on, unsaved, working, stopped, unusable, silent
 
     var name: LocalizedStringResource {
       switch self {
@@ -194,6 +200,7 @@ extension PushServers {
       case .on: "On"
       case .unsaved: "Not saved"
       case .working: "Being turned on"
+      case .stopped: "Stopped"
       case .unusable: "Not usable"
       case .silent: "No answer"
       }
@@ -201,8 +208,9 @@ extension PushServers {
   }
 
   func state(at place: Place) -> State {
-    if isWorking(at: place) { return registration(at: place) == nil ? .working : .unsaved }
-    if registration(at: place) != nil { return isUnsaved(place) ? .unsaved : .on }
+    let registration = registration(at: place)
+    if isWorking(at: place) { return registration?.hasStopped == false ? .unsaved : .working }
+    if let registration { return registration.hasStopped ? .stopped : isUnsaved(place) ? .unsaved : .on }
     return switch pages[place.server] {
     case .silent: .silent
     case .unreadable: .unusable
@@ -213,7 +221,7 @@ extension PushServers {
   /// Of all its servers together.
   func state(of account: PublicKey) -> State {
     let states = used(by: account).map { state(at: Place(server: $0, account: account)) }
-    return [.working, .unsaved, .on].first(where: states.contains) ?? .off
+    return [.working, .stopped, .unsaved, .on].first(where: states.contains) ?? .off
   }
 
   /// A relay of the account names one.
