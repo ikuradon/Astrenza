@@ -36,6 +36,19 @@ struct FilterDraftTests {
     #expect(draft.filter == nil, "a word that is no hashtag is not left out silently")
   }
 
+  /// The keyboard's curly quotes are made straight where they stand for the marks of the JSON. Within a value, as a
+  /// pasted filter may have them, they belong to it.
+  @Test func quotesWithinAValueStayAsTheyAre() {
+    let (address, draft) = ("https://example.com/“cats”", FilterDraft(account: Self.account))
+    for text in [##"{"kinds":[1],"#r":["\##(address)"]}"##, #"{"kinds":[1],"search":"\#(address)"}"#] {
+      var draft = draft
+      draft.relays = [Self.relay]
+      draft.write(text)
+      #expect(draft.problem == nil)
+      #expect(draft.filter?.posts.search == address || draft.filter?.posts.tagValues["r"] == [address])
+    }
+  }
+
   /// A form that was changed meanwhile is not saved for the person it asked for before.
   @Test func whoWasAskedForBeforeTheFormChangedIsNotFound() async {
     let backend = FakeBackend()

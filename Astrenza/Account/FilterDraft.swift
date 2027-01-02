@@ -109,8 +109,15 @@ struct FilterDraft: Hashable {
     return PostFilter.LeftOut.allCases.filter(found.contains)
   }
 
+  /// As it stands first: curly quotes within a value belong to it. They become straight only in a text that is no JSON
+  /// with them.
   private static func read(_ text: String) throws(PostFilter.Problem) -> PostFilter.Reading {
-    try PostFilter.read(straight(text))
+    do throws(PostFilter.Problem) {
+      return try PostFilter.read(text)
+    } catch {
+      guard error == .unreadable else { throw error }
+      return try PostFilter.read(straight(text))
+    }
   }
 
   private static func text(of posts: Filter) -> String {

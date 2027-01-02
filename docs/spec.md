@@ -1745,7 +1745,8 @@ The first thing after the first release. An account opened with an npub stays re
   user is not asked for such a timeline alone. Index relays hold no posts and are refused.
 - A filter can name up to 500 people and tags together. Kinds other than posts (1) and reposts (6) are left out of it,
   and so are times and a limit, since the timeline pages by itself; the form says each. A filter for certain posts
-  (`ids`) or for other kinds alone is refused with the reason.
+  (`ids`) or for other kinds alone is refused with the reason. Curly quotation marks become straight where the JSON needs
+  them; within a value they stay as they are.
 - A search is kept with the relays it goes to when it is saved: a search list that changes later does not change it. One
   kept from the Search tab has no reposts, as the results there. Quotation marks the keyboard made curly go out
   straight. Words too long for a relay are not cut; the relay's refusal is shown.
