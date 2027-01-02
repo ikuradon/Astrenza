@@ -42,8 +42,8 @@ final class MessagesHarness {
   var signer: FixtureSigner { backend.remoteSigner }
 
   /// `namesInbox`: the account's kind 10050 is on this device. `hasSigner`: its key is with a remote signer instead.
-  /// `waitsForAll`: once a relay answered the others are waited for.
-  init(namesInbox: Bool = true, hasSigner: Bool = false, waitsForAll: Bool = false) throws {
+  /// `hasKey`: false for an account that only reads. `waitsForAll`: once a relay answered the others are waited for.
+  init(namesInbox: Bool = true, hasSigner: Bool = false, hasKey: Bool = true, waitsForAll: Bool = false) throws {
     store = try GRDBStore()
     backend.timelineStore = store
     backend.messageStore = store
@@ -54,7 +54,7 @@ final class MessagesHarness {
         clientKey: TestSigner(label: "messages-model-client").accountKey, signer: FixtureSigner.own.publicKey,
         relays: [RelayURL("wss://relay.example.com/signer")])
       try backend.connections.save(connection, for: me.publicKey)
-    } else {
+    } else if hasKey {
       try backend.keys.save(me.accountKey, for: me.publicKey)
     }
     session = try AccountSession(account: me.publicKey, backend: backend)

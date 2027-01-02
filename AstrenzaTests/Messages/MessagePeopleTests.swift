@@ -77,6 +77,25 @@ struct MessagePeopleTests {
     #expect(sites.asked == ["https://media.example.com/writer.png": 1])
   }
 
+  /// An account without a key has no messages, but it has lists of people too: whom nothing is stored of is looked up, and
+  /// a profile that comes later shows.
+  @Test func anAccountThatOnlyReadsGetsTheNamesOfPeople() async throws {
+    let world = try MessagesHarness(hasKey: false)
+    let (people, alice, bob) = (world.model.people, world.alice.publicKey, world.bob.publicKey)
+    let sync = try await world.launch()
+    let run = Task { await world.model.run() }
+    defer { run.cancel() }
+    people.show([alice])
+    await eventually { await sync.profileLookups.asked.joined().contains(alice) }
+    // Shown once the relays are known, and found by another look.
+    people.show([bob])
+    await eventually { await sync.profileLookups.asked.joined().contains(bob) }
+    await sync.store([world.bob.sign(createdAt: 1_700_000_000, kind: 0, content: #"{"name":"Bob"}"#)])
+    await eventually { people.name(of: bob) == "Bob" }
+    #expect(!world.session.writer.canWrite && world.model.box == nil)
+    #expect(await !sync.queries.contains { [4, 1059].contains($0.spec.kinds.first) })
+  }
+
   private func profile(of person: TestSigner, with picture: String) -> Event {
     person.sign(createdAt: 1_700_000_000, kind: 0, tags: [], content: #"{"picture":"\#(picture)"}"#)
   }

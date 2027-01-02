@@ -300,12 +300,13 @@ struct MessagesModelTests {
 
     func asked() async -> Int { await sync.queries.count { [4, 1059].contains($0.spec.kinds.first) } }
     let before = await asked()
-    await world.model.run()
+    let without = Task { await world.model.run() }
     await world.model.look(.deep)
     #expect(await asked() == before && world.model.box == nil)
     #expect(await !world.model.send("hello", to: screen.conversation))
     #expect(world.session.writer.problem == .readOnly)
 
+    without.cancel()
     try await world.session.writer.addKey(world.me.accountKey)
     let again = await world.running(sync)
     defer { again.cancel() }
