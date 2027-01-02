@@ -1047,6 +1047,8 @@ The first thing after the first release. An account opened with an npub stays re
 - A whole private key leaves the entry field at once: the screen then says that one was entered, for which account, with a
   button to forget it. While it is typed, or when it is damaged, dots stand for it. It is saved only when the account is
   confirmed, and another entry drops it. When the Keychain refuses it, the account can still be opened read-only.
+- Dots also stand for an address with a secret in it, such as most `bunker://` addresses: while it is in the field, while
+  its signer is asked, and when that came to nothing. The field of "Connect a signer" never shows what is in it.
 - Only "Remove private key" in Settings and removing the account delete the key, each after a question. Without the key
   the account's messages leave this device too, with their drafts and those that were not sent yet, and the question says
   so. The encrypted ones that were received stay, so with the key they can be read again. Disconnecting a signer does the

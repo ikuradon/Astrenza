@@ -1635,6 +1635,16 @@
         }
       }
     },
+    "Address with a secret, hidden" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シークレットを含むアドレス（非表示）"
+          }
+        }
+      }
+    },
     "Addresses" : {
       "localizations" : {
         "ja" : {
@@ -2297,6 +2307,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "消去"
+          }
+        }
+      }
+    },
+    "Clear the address" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アドレスを消去"
           }
         }
       }
