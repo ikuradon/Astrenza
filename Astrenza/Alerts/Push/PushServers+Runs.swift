@@ -32,6 +32,7 @@ extension PushServers {
     else { return }
     var record = open()[place.server] ?? PushRecord(server: place.server)
     record.name = document.name
+    record.renewKeys()
     // Without a place for its keys nothing is begun.
     let isKept = keep(record)
     guard !isWorking(at: place), isChange || !isPhoneBusy else { return }

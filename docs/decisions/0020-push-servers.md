@@ -61,6 +61,10 @@ handle. Accounts at the same server share the record. A handle for each account 
 one phone, but the times of their registrations would tell it all the same, and the bridge would count phones that are not
 there. So the page says it.
 
+Who comes after the last of them left is a stranger to the server, also while it did not confirm that end: the record gets
+new keys before it registers again (`renewKeys`), and the address the others had is never used once more. A registration
+whose answer got lost is still there, so the next try sends the same keys.
+
 **The server's `api` has to be at its own origin.** The protocol does not ask for that. But a document could name the API of
 another server, have the account register there, name its own address the next day, and be handed the other server's token
 with the next list. The reference server always serves both from one origin. One that does not counts as no push server.

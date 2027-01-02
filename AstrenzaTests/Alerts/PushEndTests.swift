@@ -77,4 +77,21 @@ struct PushEndTests {
     #expect(!server.asked.contains { $0.hasSuffix("/authors") || $0.hasSuffix("/suppress") })
     #expect(push.agreed(at: place).isEmpty && push.state(at: place) == .unsaved && !push.knowsPeople(of: place.account))
   }
+
+  /// Neither the server nor the bridge answered when the first account was turned off. The next one there is a stranger.
+  @Test func theNextAccountIsNotKnownByTheOneThatLeft() async throws {
+    await begin()
+    await eventually { push.state(at: place) == .on }
+    let first = server.bodies[Self.register]
+    server.instead["DELETE \(Self.registration)"] = .some(nil)
+    server.instead[Self.handle] = .some(nil)
+    await push.turnOff(place)
+    #expect(push.isUnconfirmed(place.server))
+    let next = PushServers.Place(server: place.server, account: FixtureSigner.own.publicKey)
+    await push.turnOn(next)
+    await eventually { push.state(at: next) == .on }
+    let second = server.bodies[Self.register]
+    #expect(first?["keys"] as? [String: String] != second?["keys"] as? [String: String])
+    #expect(first?["endpoint"] as? String != second?["endpoint"] as? String && second?["endpoint"] != nil)
+  }
 }

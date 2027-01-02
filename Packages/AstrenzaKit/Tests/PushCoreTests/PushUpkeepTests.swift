@@ -216,8 +216,9 @@ struct PushUpkeepTests {
   /// What is not wanted any more is ended with its token, and says nobody's name until then.
   @Test func anAccountLeavesOnlyTheTokenToEndItWith() throws {
     var record = try registered().record
+    let handle = try #require(record.handle)
     let isLeft = record.keepOnly([other.publicKey])
-    #expect(isLeft && record.registrations.isEmpty && record.unused.first == record.handle)
+    #expect(isLeft && record.registrations.isEmpty && record.unused == [handle])
     let kept = try #require(String(data: record.stored, encoding: .utf8))
     #expect(!kept.contains(me.publicKey.hex))
     let leaving = try #require(record.leaving.first)
@@ -225,7 +226,7 @@ struct PushUpkeepTests {
     #expect(request.method == .delete && request.headers["Authorization"] == "Bearer token-4")
     #expect(!leaving.isOver(at: 1_764_720_000 + 30 * Self.day - 1) && leaving.isOver(at: 1_764_720_000 + 30 * Self.day))
     record.take(.left(leaving))
-    record.take(.givenBack(try #require(record.handle)))
+    record.take(.givenBack(handle))
     let isStillLeft = record.keepOnly([other.publicKey])
     #expect(!isStillLeft)
   }

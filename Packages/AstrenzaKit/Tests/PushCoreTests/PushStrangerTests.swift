@@ -138,4 +138,23 @@ struct PushStrangerTests {
     let leaving = try #require(record.leaving.first)
     #expect(!leaving.isOver(at: phone.now + 364 * 86_400) && leaving.isOver(at: phone.now + 365 * 86_400))
   }
+
+  /// A server that did not confirm the end still has the keys and the address of the account that left.
+  @Test func whoComesAfterAnAccountThatLeftIsNotKnownByItsKeys() throws {
+    var record = try phone([registered()]).record
+    let (keys, handle) = (record.keys.json, try #require(record.handle))
+    record.renewKeys()
+    #expect(record.keys.json == keys)
+    record.take(.registration(nil, me.publicKey))
+    record.renewKeys()
+    #expect(record.handle == nil && record.unused == [handle] && record.leaving.count == 1)
+    var next = try PushPhone(try server(), other, record: record)
+    // Its answer gets lost: the server may have the new ones by now, and the next try sends the same.
+    next.odd = [("/subscriptions", nil)]
+    try next.begin()
+    let sent = try #require(next.bodies("/subscriptions").first?["keys"])
+    #expect(sent != keys && next.paths.first == "POST /v1/handles")
+    next.record.renewKeys()
+    #expect(next.record.keys.json == sent)
+  }
 }

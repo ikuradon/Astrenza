@@ -13,7 +13,7 @@ public struct PushRecord: Sendable {
   public let server: PushOrigin
   /// What the server called itself when it was asked last.
   public var name: String?
-  let keys: PushKeys
+  private(set) var keys: PushKeys
   public internal(set) var handle: PushHandle?
   /// Those before it, until the bridge took them back: whoever has the key one was made for could still send to it.
   private var former: [PushHandle] = []
@@ -24,6 +24,10 @@ public struct PushRecord: Sendable {
   public init(server: PushOrigin) { self.init(server: server, keys: PushKeys()) }
 
   init(server: PushOrigin, keys: PushKeys) { (self.server, self.keys) = (server, keys) }
+
+  /// Before an account registers. Where nobody is registered it gets keys of its own, and the handle of those that left
+  /// is gone already (`take`): the server cannot tell by them that it is the same phone.
+  public mutating func renewKeys() { if registrations.isEmpty { keys = PushKeys() } }
 
   /// Takes what a registration came to, and leaves what another one did meanwhile.
   public mutating func take(_ change: Change) {
@@ -40,6 +44,10 @@ public struct PushRecord: Sendable {
       // The server has it again, under a new token.
       if let id = registration?.id { leaving.removeAll { $0.id == id } }
       if let old, old.id != registration?.id, let leaving = PushLeaving(old) { self.leaving.append(leaving) }
+      if old != nil, registrations.isEmpty, let handle {
+        former.append(handle)
+        self.handle = nil
+      }
     case .name(let name): self.name = name
     case .left(let one): leaving.removeAll { $0 == one }
     }
