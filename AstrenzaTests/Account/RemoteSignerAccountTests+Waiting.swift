@@ -41,6 +41,20 @@ extension RemoteSignerAccountTests {
     #expect(signer.asked.filter { $0 == "sign_event" }.count == 4)
   }
 
+  /// A relay hands out nothing before the signer signed who asks, and the signer's user did not say yes yet: the lists
+  /// tell of it. A sheet does not, where it would look like the sheet's own work.
+  @Test func aRelayThatWaitsForTheSignerIsToldOf() async throws {
+    let writer = try await writer()
+    signer.answers { _ in .nothing }
+    let signer = try #require(await sync.signer)
+    let signing = Task { try await signer.sign(EventDraft(kind: 22_242, content: "", createdAt: 1_700_000_000)) }
+    await eventually { writer.remote.relayWaits }
+    #expect(!writer.remote.isWaiting && !writer.remote.wantsBanner)
+    signing.cancel()
+    _ = await signing.result
+    #expect(!writer.remote.relayWaits)
+  }
+
   /// The next account shows at once, and the signer still has some seconds for the tap. Going back does not wait for one
   /// that says nothing.
   @Test func whatWasTappedRightBeforeASwitchIsStillSigned() async throws {

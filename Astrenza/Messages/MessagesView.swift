@@ -70,6 +70,8 @@ struct MessagesView: View {
         if let problem = model.problem {
           BottomBanner(problem, systemImage: "exclamationmark.triangle")
             .accessibilityIdentifier("messages.problem")
+        } else if model.session.writer.remote.relayWaits {
+          SignerBanner(remote: model.session.writer.remote)
         }
       }
     }

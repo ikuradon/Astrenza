@@ -3,7 +3,8 @@ import RelayPool
 import SwiftUI
 
 /// The bottom of Home, over the list: the button that opens the composer, and beside it one banner at a time: the remote
-/// signer's, a problem, a relay's question, the preview server's, what the relays of a search do otherwise.
+/// signer's, a problem, a relay's question, a relay that waits for the signer, the preview server's, what the relays of a
+/// search do otherwise.
 struct HomeBottomBar: View {
   let session: AccountSession
   let problem: String?
@@ -28,6 +29,8 @@ struct HomeBottomBar: View {
         .accessibilityIdentifier("home.problem")
       } else if let question = session.relayQuestion {
         RelayQuestionBanner(question: question).id(question.id)
+      } else if session.writer.remote.relayWaits {
+        SignerBanner(remote: session.writer.remote)
       } else if let trouble = session.mediaServer.trouble, !session.mediaServer.isLineRead {
         MediaServerBanner(model: session.mediaServer, trouble: trouble)
       } else if let notice {

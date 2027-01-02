@@ -1085,6 +1085,9 @@ The first thing after the first release. An account opened with an npub stays re
   that the length may be why: not every signer and relay takes that.
 - Cancel works while the signer is waited for: in the composer the text stays as the draft, in the profile's editor what
   was typed stays in the fields.
+- A relay that wants to know who reads or writes there (AUTH) waits for the signer too, and sends and takes nothing
+  before. When that takes longer than five seconds, "Waiting for your signer" shows over the lists, after a problem or a
+  question that stands there already. Sheets do not show it.
 - The signer is asked for its account once when the account opens, so Settings can say whether it answers. "Ask it
   again" asks once more.
 - When the signer wants to be reached on other relays, the app follows, to public `wss` relays only. An address of this

@@ -154,7 +154,7 @@ struct ConversationView: View {
   private var bottom: some View {
     VStack(spacing: 8) {
       // Above the field, not over it as on other screens.
-      if remote.wantsBanner { SignerBanner(remote: remote).padding(.horizontal, 12) }
+      if remote.wantsBanner || remote.relayWaits { SignerBanner(remote: remote).padding(.horizontal, 12) }
       if model.held > 0 {
         Button {
           Task { await model.showNewest() }
