@@ -801,7 +801,8 @@ Opened full screen, both fade in and out.
 
 The website and the lightning address share one line; with the largest text sizes each has its own, and so have the
 follow count and the bio's "more". Until the header may change its height, a longer bio is drawn in the room there is,
-with "more", and one that comes where there was none waits. One's own profile changes at once: its owner just wrote it.
+with "more", and one that comes where there was none waits. One's own profile changes at once when it was edited here:
+its owner just wrote it. What another app wrote, or the name of somebody in the bio that comes late, waits there too.
 The other three lists of a profile take the header over as it stands. Only a web address counts as a website, and one
 written without `https://` gets it. Of a bio at most 20 people are looked up, by name only: no picture of theirs is
 loaded. An opened bio keeps the names it opened with until "less". A bio of more than 4,000 characters is cut there,

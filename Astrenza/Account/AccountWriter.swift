@@ -36,10 +36,11 @@ final class AccountWriter {
   var unfollowing: ListedPerson?
   /// The person whose follow is being changed: their relays are asked for the newest list first, which takes a moment.
   private(set) var changingFollow: PublicKey?
-  /// The post being pinned or unpinned, for the same reason, and the last list of pinned posts written here, which a
-  /// profile shows at once.
+  /// The post being pinned or unpinned, for the same reason, and the last list of pinned posts and the last profile
+  /// written here, which the account's profile shows at once.
   @ObservationIgnored var changingPin: EventID?
   @ObservationIgnored var writtenPins: EventID?
+  @ObservationIgnored var writtenProfile: EventID?
   /// The taps on bookmarks to carry out, and whether that is under way.
   @ObservationIgnored var bookmarkTaps: [BookmarkTap] = []
   @ObservationIgnored var isBookmarking = false

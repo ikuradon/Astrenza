@@ -177,6 +177,15 @@ extension ProfileTimelineModel {
     }
   }
 
+  /// The account's own profile, written here just now, is in `batch`: whoever wrote it looks for it, so the header has its
+  /// height at once. What another app wrote waits.
+  func showWrittenProfile(_ batch: [Event]) {
+    guard author == session.account, let profile = session.writer.writtenProfile,
+      batch.contains(where: { $0.id == profile })
+    else { return }
+    shown?.askForRoom()
+  }
+
   /// Whether they write to other relays than was known.
   private func takeRelays(_ stored: [Event], of author: PublicKey) -> Bool {
     let relays = QueryPlanner.writeRelays(of: author, lists: stored)

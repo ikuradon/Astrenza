@@ -2667,8 +2667,11 @@ row opens a thread.
   draws the newest bio into the room it has, whatever that was made for, so a profile that arrives changes no height by
   itself. `fitRoom(_:)` gives the header the room of what is known now, in a batch that declares it
   (`heightChanges[header] = nil`), by the rule of a pin that comes late: at once until the reader has moved the list, then
-  only while the header is off the screen or at a pull, and never while the list decelerates or a bio is open. On one's
-  own profile at once. The list of another tab takes the room over with the header's place (`takeHeader(asIn:)`).
+  only while the header is off the screen or at a pull, and never while the list decelerates or a bio is open. So it is
+  on one's own profile, where what the relays bring comes late too: a first profile on a new phone, one written with
+  another app, the name of somebody in the bio. Only one written here just now (`AccountWriter.writtenProfile`) asks for
+  its room at once (`askForRoom()`). The list of another tab takes the room over with the header's place
+  (`takeHeader(asIn:)`).
 - **The banner and the avatar are no part of the row.** They reach beyond it, under the bar and into it, so the row only
   keeps their room and the buttons that open them (`ProfileTopRoom`), and two views of the list's screen draw them
   (`ProfileTop`): the banner behind the rows and the planet of a pull, inside the collection view, from the top of the

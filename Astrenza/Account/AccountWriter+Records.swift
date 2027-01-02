@@ -94,7 +94,9 @@ extension AccountWriter {
         async let others: Void = Self.ask(sync, for: further)
         let newest = try await newest(record)
         await others
-        try await publish { createdAt throws(ComposeRefusal) in try change(newest, createdAt) }
+        try await publish(
+          willSend: { if record == .profile { writtenProfile = $0 } },
+          { createdAt throws(ComposeRefusal) in try change(newest, createdAt) })
       }
     } catch {
       // The account was left meanwhile, and the screen that would say it is gone.

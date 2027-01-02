@@ -21,8 +21,8 @@ public enum ProfileRoom: Hashable, Sendable {
 
 /// A profile that came gives its header the height it needs, but not under the eyes of who reads below it.
 extension HomeTimelineSource {
-  /// A pull: the header has the height it needs, on screen too.
-  func askForRoom() {
+  /// A pull, or the account wrote its own profile here just now: the header has the height it needs, on screen too.
+  public func askForRoom() {
     if let row = profile?.row, row.room != ProfileRoom(for: row.header) { profile?.roomAsked = true }
   }
 
@@ -45,9 +45,9 @@ extension HomeTimelineSource {
   }
 
   /// As a pin that comes late (`takePins()`): at once until the reader has touched the list, at a pull, and while the header
-  /// is off the screen. And on one's own profile, which changes because its owner just wrote it.
+  /// is off the screen. One's own profile is no exception: what the relays bring for it comes unasked too.
   private func mayFit(_ state: ProfileListState) -> Bool {
-    guard let growthHold, state.moved, !state.roomAsked, state.row?.header.isOwn != true else { return true }
+    guard let growthHold, state.moved, !state.roomAsked else { return true }
     return state.shown && !growthHold.isOnScreen(.row(ProfileListState.headerRowID))
   }
 }

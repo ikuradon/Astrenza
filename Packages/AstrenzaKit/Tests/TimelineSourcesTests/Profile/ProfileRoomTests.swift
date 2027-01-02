@@ -29,8 +29,8 @@ struct ProfileRoomTests {
   }
 
   /// Alice's profile with the header on screen, as it opens while the relays are asked.
-  private func open(_ stored: [Event], tab: ProfileListTab = .posts) -> Profile {
-    var known = ProfileHeader(author: alice)
+  private func open(_ stored: [Event], tab: ProfileListTab = .posts, by reader: PublicKey? = nil) -> Profile {
+    var known = ProfileHeader(author: alice, reader: reader)
     _ = known.ingest(stored)
     known.isAwaited = true
     let profile = Profile(list: HomeTimelineSource(profile: known, tab: tab))
@@ -99,18 +99,25 @@ struct ProfileRoomTests {
     #expect(other.room == fitting)
   }
 
-  /// Nobody waits for what they just wrote.
-  @Test func onesOwnBioShowsAtOnce() {
-    var known = ProfileHeader(author: alice, reader: alice)
-    _ = known.ingest([named(10)])
-    let profile = Profile(list: HomeTimelineSource(profile: known, tab: .posts))
-    profile.hold.onScreen = true
-    profile.list.growthHold = profile.hold
-    profile.list.start([], cut: false)
-    profile.tick()
-    profile.list.restoredReferenceEnded(.touch)
-    profile.list.receive([named(20, #","about":"On the moon""#)])
-    profile.tick()
-    #expect(profile.room == .fitting(ProfileBio("On the moon"), facts: 0))
+  /// One's own profile changes under the eyes of its owner when they just wrote it, and not for what the relays bring:
+  /// the name of somebody in the bio, a first profile on a new phone, one written with another app.
+  @Test func ofOnesOwnOnlyWhatIsAskedForShowsAtOnce() throws {
+    let bob = Fix.key(2)
+    let bio = "With \(try NostrURI.uri(for: .npub(bob)))"
+    for (stored, late) in [
+      ([named(10, #","about":"\#(bio)""#)], Fix.profile(bob, 5, name: "Bob")), ([], named(10)),
+      ([named(10)], named(20, #","about":"On the moon""#)),
+    ] {
+      let profile = open(stored, by: alice)
+      let room = profile.room
+      profile.list.restoredReferenceEnded(.touch)
+      profile.list.receive([late])
+      profile.list.headerAnswered([])
+      profile.tick()
+      #expect(profile.room == room && !profile.isDeclared)
+      profile.list.askForRoom()
+      profile.tick()
+      #expect(profile.room != room && profile.isDeclared)
+    }
   }
 }

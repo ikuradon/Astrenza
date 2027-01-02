@@ -79,7 +79,7 @@ public struct ProfileListState {
   /// What is pinned now, until it may show (`HomeTimelineSource.takePins()`), and whether a pull asked for it.
   var waitingPins: ProfilePins?
   var pinsAsked = false
-  /// A pull asked for the room the header needs.
+  /// A pull, or whoever just wrote the profile, asked for the room the header needs.
   var roomAsked = false
   /// Where a tap in the header or on the end row goes (the profile's model).
   public var actions: ((ProfileListAction) -> Void)?
