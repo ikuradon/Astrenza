@@ -83,12 +83,17 @@ public enum PageText {
 
   /// Text in another encoding is nearly never UTF-8 by chance.
   private static func isUTF8(_ bytes: [UInt8]) -> Bool {
-    // The end of a load can cut a character: its bytes say nothing.
-    var end = bytes.count
-    while end > 0, bytes.count - end < 3, bytes[end - 1] >= 0x80 { end -= 1 }
-    let whole = bytes[..<end]
+    let whole = bytes[..<endOfWholeCharacters(bytes)]
     return String(validating: whole, as: UTF8.self) != nil
       || Share(HTMLText.utf8(whole)).wrong <= fewWrong
+  }
+
+  /// The end of a load can cut a character, whose bytes say nothing then. Its first one is among the last three, and says
+  /// how many it has.
+  private static func endOfWholeCharacters(_ bytes: [UInt8]) -> Int {
+    guard let first = bytes.suffix(3).lastIndex(where: { $0 >= 0xC0 }) else { return bytes.count }
+    let length = bytes[first] >= 0xF0 ? 4 : bytes[first] >= 0xE0 ? 3 : 2
+    return bytes.count - first < length ? first : bytes.count
   }
 
   /// How much of a text beyond ASCII is wrong and how much of it is kana, each from 0 to 1. Halfwidth kana are wrong:
