@@ -147,6 +147,30 @@ struct MentionNewsTests {
     #expect(try await news(events, book: off) == [])
   }
 
+  /// Who wrote the post it answers is the stranger's word while that post is not stored. It is no way around a kind that
+  /// is off.
+  @Test func aReplyOnlyItsTagsSpeakOfIsNoWayAroundTheChoice() async throws {
+    let unknown = World.note(50, by: Self.me).id.hex
+    let claimed = World.note(
+      4_000, by: Self.bob, to: [Self.me], tags: [["e", unknown, "", "root", Self.me.publicKey.hex]])
+    let real = Self.reply(3_000)
+    #expect(try await news([claimed, real], book: book(kinds: [.reply])).map(\.event) == [real.id])
+    #expect(try await news([claimed, real], book: book(kinds: [.mention])).isEmpty)
+    let both = try await news([claimed, real], book: book(kinds: [.reply, .mention]))
+    #expect(both.map(\.event) == [claimed.id, real.id] && both.map(\.kind) == [.reply, .reply])
+  }
+
+  /// However much came since of what is switched off, a reply below it is told.
+  @Test(arguments: [true, false]) func aReplyBelowManyOfAKindThatIsOffIsTold(areReactions: Bool) async throws {
+    let reply = Self.reply(2_000)
+    let others = (0..<510).map { number in
+      areReactions
+        ? World.reaction(3_000 + Int64(number), by: Self.bob, to: Self.mine)
+        : World.note(3_000 + Int64(number), by: Self.bob, to: [Self.me])
+    }
+    #expect(try await news(others + [reply], book: book(kinds: [.reply])).map(\.event) == [reply.id])
+  }
+
   /// What a push server's page counts: where the last ones were seen, and only those the account is told of.
   @Test func saysWhereTheLastOnesWereSeen() async throws {
     let (one, two) = (RelayURL("wss://one.example.com"), RelayURL("wss://two.example.com"))
@@ -159,7 +183,7 @@ struct MentionNewsTests {
     try add(Self.reply(1_000), from: one)
     try add(Self.reply(2_000, by: Self.bob), from: two)
     try add(World.reaction(3_000, by: Self.alice, to: Self.mine), from: one, two)
-    let feed = MentionsFeed(store: store, account: Self.me.publicKey, mutes: .none)
+    var feed = MentionsFeed(store: store, account: Self.me.publicKey, mutes: .none)
     var choices = AlertChoices()
     choices.kinds.insert(.reaction)
     func last(_ limit: Int) async throws -> [Set<RelayURL>] {
@@ -170,6 +194,12 @@ struct MentionNewsTests {
     choices.from = .follows
     #expect(try await last(100) == [[one, two], [one]])
     choices.kinds = [.reply]
+    #expect(try await last(100) == [[one]])
+    // Nobody chose these, and they are not among the last ones then.
+    for number in 0..<510 {
+      try add(World.reaction(3_100 + Int64(number), by: Self.alice, to: Self.mine), from: two)
+    }
+    feed = MentionsFeed(store: store, account: Self.me.publicKey, mutes: .none)
     #expect(try await last(100) == [[one]])
   }
 

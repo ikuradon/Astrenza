@@ -2170,6 +2170,10 @@ The first thing after the first release. An account opened with an npub stays re
 - "From" is about what Mentions lists. A message is told of as the badge of Messages counts it, and a chosen person's
   posts whether the account follows them or not.
 - The first one of a look makes a sound. Reposts and reactions make none and do not light up the screen.
+- Whose post somebody answers or quotes is known only when that post is on this device. Until then the tags say it, and
+  anybody can write those: what is a reply or a quote by its tags alone is told only when mentions are chosen too.
+- A look goes through the newest 2,000 entries of the kinds that are chosen, so an older reply is not lost below many
+  mentions or reactions that are off.
 - What the timelines fold as spam is not told, though Mentions shows it. Something dated later than now is told when its
   time has come, and a post past its end is not.
 - A look asks three of the first eight relays the account reads on, the first two always and the others in turn, for one

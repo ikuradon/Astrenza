@@ -41,10 +41,23 @@ struct AlertNoticeTests {
     #expect(found.map(\.kind) == [.reply, .mention, .quote, .mention, .reaction])
     #expect(found.map(\.post) == [answer.id, elsewhere.id, quote.id, greeting.id, Self.mine.id])
     #expect(found.last?.text == .text("my post") && found.last?.name == "Bob" && found.last?.isForOwnPost == true)
-    #expect(AlertReader.postsNamed(by: [answer, quote, reaction]) == [Self.mine.id])
-    // Not stored yet: the tags are all there is.
+    #expect(found.allSatisfy { $0.otherwise == nil })
+    #expect(AlertReader.postsNamed(by: [answer, quote, reaction]) == [.id(Self.mine.id)])
+    // Not stored yet: the tags are all there is, and anybody can write those.
     let unknown = alerts([answer, elsewhere, quote], posts: [])
     #expect(unknown.map(\.kind) == [.mention, .reply, .quote])
+    #expect(unknown.map(\.otherwise) == [nil, .mention, .mention])
+  }
+
+  /// The address of an article names the account, whether there is such an article or not.
+  @Test func anArticleThatIsNotStoredMayNotExist() throws {
+    let article = me.sign(createdAt: 90, kind: PostKinds.article, tags: [["d", "harbour"]], content: "An article")
+    let address = try #require(article.articleAddress)
+    let quote = Self.note(3, tags: [["q", address.description]])
+    #expect(AlertReader.postsNamed(by: [quote]) == [.address(address)])
+    let (known, unknown) = (alerts([quote], posts: [article]), alerts([quote], posts: []))
+    #expect((known + unknown).map(\.kind) == [.quote, .quote])
+    #expect((known + unknown).map(\.otherwise) == [nil, .mention])
   }
 
   @Test(arguments: [(1, [1]), (4, [1, 1, 1, 1]), (9, [5, 1, 1, 1, 1])])

@@ -44,7 +44,7 @@ public actor MentionsFeed {
     var (cursor, cut) = (below, true)
     // Not every event that names the account counts, and a page without any would look like the end.
     while cut, entries.count < Self.pageLimit {
-      let read = try events(below: cursor, since: since)
+      let read = try events(of: listed, below: cursor, since: since)
       cursor = read.last.map { TimelineCursor($0) }
       cut = read.count == Self.pageLimit
       entries += try members(read)
@@ -93,14 +93,17 @@ public actor MentionsFeed {
 
   /// The entries after `seen`, the newest first, `cap` at most: those the list shows, so not the muted ones and not
   /// those their authors deleted. The one rule for the badge and for what a notification tells (`news`). One dated after
-  /// `now` counts once its time came: nobody could see past it until then.
-  func newEntries(after seen: MentionsSeen, now: Int64, cap: Int) throws -> [Event] {
+  /// `now` counts once its time came: nobody could see past it until then. `chosen`: of these kinds alone.
+  func newEntries(
+    after seen: MentionsSeen, now: Int64, cap: Int, of chosen: Set<Int> = Set(MentionsFeed.kinds)
+  ) throws -> [Event] {
     dispatchPrecondition(condition: .notOnQueue(.main))
     var cursor: TimelineCursor?
     var (new, more): ([Event], Bool) = ([], true)
-    let since = seen.oldest(of: listed).createdAt
+    let kinds = listed.filter(chosen.contains)
+    let since = seen.oldest(of: kinds).createdAt
     while more, new.count < cap {
-      let read = try events(below: cursor, since: since, until: now)
+      let read = try events(of: kinds, below: cursor, since: since, until: now)
       cursor = read.last.map { TimelineCursor($0) }
       more = read.count == Self.pageLimit
       let entries = try members(read.filter { TimelineCursor($0).lists(before: seen[$0.kind]) })
@@ -112,8 +115,10 @@ public actor MentionsFeed {
     return Array(new.prefix(cap))
   }
 
-  private func events(below: TimelineCursor?, since: Int64?, until: Int64? = nil) throws -> [Event] {
-    let kinds = listed.filter { $0 != ZapReceipt.kind || zaps != nil }
+  private func events(
+    of kinds: [Int], below: TimelineCursor?, since: Int64?, until: Int64? = nil
+  ) throws -> [Event] {
+    let kinds = kinds.filter { $0 != ZapReceipt.kind || zaps != nil }
     let filter = Filter(kinds: kinds, tagValues: ["p": [account.hex]], since: since, until: until)
     return try store.timelinePage(
       matching: filter, from: below, direction: .older, inclusive: false, limit: Self.pageLimit)
