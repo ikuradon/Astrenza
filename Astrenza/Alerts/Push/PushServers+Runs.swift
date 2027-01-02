@@ -23,9 +23,10 @@ extension PushServers {
 
   private func begin(_ place: Place, _ purpose: PushRun.Purpose) async {
     let isChange = purpose == .change
+    let lists = await PushLists.newest(of: place.account, in: backend)
+    // From here on nothing is waited for: what begins is what is chosen now.
     guard !isWorking(at: place), isChange || !isPhoneBusy, let build else { return }
     guard let document = document(of: place.server), let offer = offer(at: place) else { return }
-    let lists = await PushLists.newest(of: place.account, in: backend)
     guard
       let order = PushRun.Order(
         document, offer, build: build, account: place.account, lists: lists, purpose: purpose)
@@ -35,7 +36,6 @@ extension PushServers {
     record.renewKeys()
     // Without a place for its keys nothing is begun.
     let isKept = keep(record)
-    guard !isWorking(at: place), isChange || !isPhoneBusy else { return }
     for (other, run) in runs where run.isQuiet || other == place { forget(other) }
     var machine = PushRun(order, record)
     if !isKept {
@@ -54,7 +54,7 @@ extension PushServers {
   func isWorking(at place: Place) -> Bool { run(at: place).map { $0.step != nil } ?? false }
 
   /// What a page tells of.
-  func run(at place: Place) -> Run? { runs[place].flatMap { $0.isQuiet ? nil : $0 } }
+  func run(at place: Place) -> Run? { runs[place].flatMap { $0.isQuiet || $0.isUnwanted ? nil : $0 } }
 
   /// Stops waiting, for a signer above all. What was reached stays for the next try.
   func stop(_ place: Place) { forget(place) }
@@ -75,9 +75,16 @@ extension PushServers {
     for command in commands {
       if case .keep(let change) = command {
         if !keep(change, at: place.server) { return step(place, .notKept) }
-      } else {
+      } else if !run.isUnwanted {
         carryOut(command, at: place)
       }
+    }
+    if run.isUnwanted, !run.machine.isBeingRegistered {
+      // The answer came, and with it what the registration is ended with. Nobody signs for it again, and it is not on for
+      // a moment: the app may be ended in it.
+      leave(place)
+      Task { await endLeft(at: place.server) }
+      return
     }
     guard run.step == nil else { return }
     if run.isQuiet {

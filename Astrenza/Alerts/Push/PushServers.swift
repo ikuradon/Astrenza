@@ -49,6 +49,8 @@ final class PushServers {
     var unsigned: WriteProblem?
     /// Nobody tapped for it, and no page tells of it: it only looks after what is on (`PushServers+Upkeep.swift`).
     var isQuiet = false
+    /// Nobody wants it any more. The server was told already, so its answer is waited for and ends it (`step`).
+    var isUnwanted = false
   }
 
   /// What the account writes and signs with.

@@ -2249,9 +2249,10 @@ The first thing after the first release. An account opened with an npub stays re
   post on screen or in the store.
 - **"Turn off" has the server forget the account**, without a signature, and so does choosing another way, switching off
   "Notify me about this account", and removing the account from this device. Nobody waits for the server: it is off here at
-  once. Turning a server on again takes a signature, which stands beside that switch. When the server does not answer, the
-  page says that it may go on, and the app asks again each time it is opened. With the last account there the bridge forgets
-  this iPhone too, and hands nothing on from that server any more, whether the server answers or not.
+  once. Turning a server on again takes a signature, which stands beside that switch. When the server does not confirm it,
+  the page says that it may go on, and the app asks again each time it is opened. With the last account there the bridge
+  forgets this iPhone too, and hands nothing on from that server any more, whether the server answers or not. A server that
+  is being turned on at that moment stops there too: nothing is signed any more, and what it took already is ended.
 - An account that only reads cannot use one, and its page says so. One with a remote signer can while it is shown.
 
 **Chosen here:**

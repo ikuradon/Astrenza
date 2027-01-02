@@ -4,6 +4,9 @@ import NostrKit
 
 /// The push server's part of a registration, and the only one the account signs for.
 extension PushRun {
+  /// The server was sent what the account signed, and only its answer brings what a new registration is ended with.
+  public var isBeingRegistered: Bool { phase == .working(.registration) && order.purpose == .register }
+
   /// A yes that is taken back counts from the tap on, whatever becomes of it at the server.
   mutating func change() -> [Command] {
     registration.agreed.formIntersection(order.wish.agreed)

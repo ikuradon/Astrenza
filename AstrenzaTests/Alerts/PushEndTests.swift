@@ -60,6 +60,34 @@ struct PushEndTests {
     }
   }
 
+  /// The bridge's silent push comes after the user changed their mind: nobody signs, and the bridge forgets this iPhone.
+  @Test(arguments: WayOut.allCases)
+  func nothingIsSignedAfterTheWayOut(_ way: WayOut) async throws {
+    server.bringsCode = false
+    await begin()
+    await eventually { push.runs[place]?.machine.phase == .working(.code) }
+    try leave(by: way)
+    push.codeCame("code")
+    await eventually { push.runs.isEmpty }
+    try #require(signatures.made == 0)
+    await eventually { server.records.records().isEmpty && push.handingBack.isEmpty }
+    #expect(count(Self.handle) == 1 && count(Self.register) == 0)
+  }
+
+  /// The server was told already. What its answer brings ends the registration, and no refusal is signed for again.
+  @Test(arguments: WayOut.allCases, [201, 401])
+  func aLateAnswerIsOnlyUsedToEndIt(_ way: WayOut, _ status: Int) async throws {
+    if status == 401 {
+      server.instead[Self.register] = PushAnswer(status: 401, body: Data(#"{"error":"auth"}"#.utf8))
+    }
+    server.wasAsked = { asked in if asked == Self.register { try? leave(by: way) } }
+    await begin()
+    await eventually { count(Self.register) > 0 && push.runs.values.allSatisfy { $0.step == nil } }
+    try #require(signatures.made == 1 && push.used(by: place.account).isEmpty)
+    await eventually { push.ending.isEmpty && server.records.records().isEmpty }
+    #expect(count("DELETE \(Self.registration)") == (status == 201 ? 1 : 0) && count(Self.handle) == 1)
+  }
+
   /// It says that it announces messages and has a list of people, and nobody asked for either.
   @Test func aServerThatStoresMoreIsHandedNothing() async throws {
     let answer: [String: Any] = [

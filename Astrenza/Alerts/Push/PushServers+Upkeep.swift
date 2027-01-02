@@ -30,9 +30,9 @@ extension PushServers {
     defer { upkeeps.remove(server) }
     repeat {
       owed.remove(server)
-      // Switched off while this server was being told of it.
+      // Switched off, and the Keychain did not take that.
       for account in accounts(at: server) where choices(account)?.isOn == false {
-        silence(Place(server: server, account: account))
+        leave(Place(server: server, account: account))
       }
       await endLeft(at: server)
       for account in accounts(at: server) { await keepUp(Place(server: server, account: account)) }
@@ -107,8 +107,10 @@ extension PushServers {
     forgetFound(for: account)
   }
 
-  /// Another way was chosen: no server is to send anything any more.
+  /// Another way was chosen: no server is to send anything any more, and nothing that was begun goes on.
   func leaveAll() {
+    // Before the account signs there is no registration to find it by.
+    for place in Array(runs.keys) { leave(place) }
     for server in open().keys {
       for account in accounts(at: server) { leave(Place(server: server, account: account)) }
     }
@@ -116,23 +118,22 @@ extension PushServers {
 
   /// The account is to be told of nothing: that counts at once for its servers too, and nobody signs for it.
   func silence(_ account: PublicKey) {
-    for server in open().keys { silence(Place(server: server, account: account)) }
+    for server in open().keys { leave(Place(server: server, account: account)) }
     Task { await endLeft() }
   }
 
-  private func silence(_ place: Place) {
-    // Only its answer brings what a new registration is ended with. It is, as soon as that came (`keepUp`).
-    guard registration(at: place) != nil || runs[place]?.step != .registration else { return }
-    leave(place)
-  }
-
-  private func leave(_ place: Place) {
+  /// Every way out comes by here. Nothing is signed from now on, and the bridge gets its handle back (`endLeft`).
+  func leave(_ place: Place) {
     forgetDraft(at: place)
+    guard runs[place]?.machine.isBeingRegistered != true else {
+      runs[place]?.isUnwanted = true
+      return
+    }
     forget(place)
     guard open()[place.server]?.registrations[place.account] != nil else { return }
     _ = keep(.registration(nil, place.account), at: place.server)
     // It stays in the list, also where only its address was typed once.
-    _ = add(place.server.name, for: place.account)
+    if backend.accounts.contains(place.account) { _ = add(place.server.name, for: place.account) }
   }
 
   /// Everything that is left to be ended, at all servers.
@@ -142,7 +143,7 @@ extension PushServers {
     }
   }
 
-  private func endLeft(at server: PushOrigin) async {
+  func endLeft(at server: PushOrigin) async {
     for one in open()[server]?.leaving ?? [] where ending.insert(one).inserted {
       defer { ending.remove(one) }
       if await isEnded(one, at: server) { _ = keep(.left(one), at: server) }

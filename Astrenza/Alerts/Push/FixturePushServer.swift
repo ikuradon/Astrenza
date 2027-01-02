@@ -18,6 +18,8 @@
     private(set) var bodies: [String: [String: Any]] = [:]
     /// Another answer than the usual one, by what was asked. Nil as the answer: nobody is there.
     var instead: [String: PushAnswer?] = [:]
+    /// Called with what is asked, before it is answered.
+    var wasAsked: (String) -> Void = { _ in }
     /// Whether Apple names the phone, and the bridge's silent push arrives.
     var namesPhone = true
     var bringsCode = true
@@ -61,6 +63,7 @@
       self.asked.append(asked)
       let body = request.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
       bodies[asked] = body
+      wasAsked(asked)
       if pause > .zero { try? await Task.sleep(for: pause) }
       if let other = instead[asked] { return other }
       if host == "bridge.example.org" { return bridge(request.method, path, body) }

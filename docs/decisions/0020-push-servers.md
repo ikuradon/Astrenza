@@ -86,6 +86,10 @@ signature, the server's answer.
 - **What a stranger wrote is bounded before it counts**: JSON nested deeper than 32 levels is none (`PushJSON`), since each
   level takes stack and a thread in the background has little of it; and a number that is counted with is cut to what a
   date can be (`counted`).
+- **Every way out ends a run** (`PushServers.leave`): "Turn off", another way, the account switched off or removed. Before the
+  server was asked it is dropped at once, and a signature that still comes is not sent. After that only the answer has the
+  token that ends the registration, so the run stays for it, without a page, and does nothing else any more: it signs
+  no refused request again and waits for no push.
 - **Nothing is asked of a signer but by a tap**: "Turn on", "Turn on again", "Save", "Try again". So a change of what an
   account is told of waits for Save on the server's page, though it counts for the app itself at once.
 
@@ -236,5 +240,5 @@ closed by force on some days and not on others. The app cannot tell silence from
 - **None of it met a real server, bridge or Apple yet**: the protocol's own examples and made-up servers stand in for them.
 - A registration is extended only when the app runs. Who neither opens it for the whole time nor is given a look by iOS gets
   the server's "ends soon" first.
-- A registration whose answer was still on its way when the account was removed is not known here and cannot be ended. With
-  the handle given back nothing of it arrives, and its server forgets it in time.
+- A registration whose answer never came, when its account leaves or is turned off after that, is not known here and cannot be
+  ended. With the handle given back nothing of it arrives, and its server forgets it in time.
