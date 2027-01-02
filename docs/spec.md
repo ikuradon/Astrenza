@@ -1174,9 +1174,9 @@ The first thing after the first release. An account opened with an npub stays re
 - A post deleted with another app is not sent any more to the relays that did not have it yet. A delete goes to every
   relay that may have the post, those it was sent on to included. Those that another account of this device sent it on to
   are not among them: an account knows only what it sent itself.
-- The button that opens the composer is a round one at the bottom right of Home, Mentions, a profile, a hashtag's list
-  and the user's timelines, always at the same place, in the glass and the size of the buttons at the top. Messages have
-  it too, for a new message. On a read-only account it says what is missing and leads to "Private key or signer".
+- The button that opens the composer is a round one over Home, Mentions, a profile, a hashtag's list and the user's
+  timelines, always at the same place, which the user chooses ("The compose button"). Messages have one too, for a new
+  message. On a read-only account it says what is missing and leads to "Private key or signer".
 - A draft is kept when the composer closes, when the app leaves the screen, and at every pause in the writing, so a
   crash loses little. The app never stands still for it: the text goes to the store behind the screen, the last one
   always, and the app asks iOS for the time to finish when it is left. A post that failed leaves the composer open with
@@ -2542,9 +2542,9 @@ below the one for the whole app, since one looks for all of it in one place.
   data" (where posts are read from, how many relays, mobile data mode, the bootstrap relays), "Mutes and spam",
   "Timelines", "Custom emoji", "Preview server", "Upload server", "Wallet and zaps", and "Remove from this device". The
   page of an account that is not shown has "Show this account" and the removal.
-- **General**: "Display", "App icon", "Tabs", "Notifications" (with a page for each account, whether it is shown or
-  not), "Writing posts" (whether a quote tells whose post it is, the reminder to describe pictures, the app's name in
-  posts), "Gestures and feedback", "Links", "Language", "Storage" and "Data use".
+- **General**: "Display", "App icon", "Tabs", "Compose button", "Notifications" (with a page for each account, whether
+  it is shown or not), "Writing posts" (whether a quote tells whose post it is, the reminder to describe pictures, the
+  app's name in posts), "Gestures and feedback", "Links", "Language", "Storage" and "Data use".
 - **About**: "Advanced" with the relay diagnostics and "Developer mode", and "About Astrenza" with the version, where
   the source is, the licences of the code by others in the app, and something to find ("The far side of the moon").
 - **What is chosen counts at once.** Only a change that connects the relays anew or publishes something, and the address
@@ -2603,6 +2603,8 @@ keeps its width.
   **in the default browser**. It is the same for a link in a post, in a message and on a card.
 - **A swipe from the left edge goes back a page**, and at the first page it closes them, with what lies below in sight on
   the way. The button at the top closes at once from any page. A signer's page is the same.
+- **Closed by its button, the page shrinks back into the card it was opened from**, as a picture does. Without that card
+  in sight it gets a little smaller and fades. With "Reduce Motion" it only fades. The swipe draws it away as before.
 - **"Open links in their apps"**, off by default, gives a link to the app on this iPhone it belongs to first.
 - **A long press on a post** offers to open its link the other way, and "Copy link". With several links each of the two
   asks which. The menu of a message has them too. One on a link's card is about that link ("Long press").
@@ -2616,6 +2618,9 @@ way leaves the page. A pull down does not close it. With the default browser the
 gives them their links by itself then. The menu names 20 links at most and none of a covered text. A post's own page
 ("Open in browser"), the page of a signer and a video that cannot be played are no links in a text and open as they did.
 
+- The way back into the card takes a third of a second, and a tap meanwhile does nothing. A link in a text has no place
+  of its own to go back to: its page goes into the card with the same address, when one is in sight. A notification that
+  is tapped while a page is open closes it at once. A post's page leaves as iOS lets it leave, sideways.
 - An address of one's own gets the post's code at its end, where `%s` stands, or in place of a code that is in it
   already, as in an address copied from that site. Until it is valid, njump.me opens. There is no Save, and the address
   stays while another site is chosen. What could be a private key leaves the field and is not kept.
@@ -2856,7 +2861,8 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 
 - Settings have "Tabs", a list of the tabs to drag into the wanted order. It is one order for the whole app, whatever
   account is shown.
-- Every tab can be moved, and none can be hidden. The order starts as Home, Mentions, Messages, Search, Profile.
+- Every tab can be moved, and none can be lost: one can make room for the button for a new post ("The compose button"),
+  and is then in the menu of the account's picture. The order starts as Home, Mentions, Messages, Search, Profile.
 - **A tap on the tab that is shown** goes back to the tab's first screen. There it takes the list to its top, and at the
   top back to where the reader was, with what was unread there. It is the same in every tab.
 - **Home's tab has a dot** while another tab is shown and posts wait above the place in Home. It has no number: Home's pill
@@ -2873,6 +2879,56 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
   words in its field too.
 - The dot is there for posts by others alone, and for the timeline that Home shows, also one the user made. It stays until
   Home is shown.
+
+### The compose button
+
+- It is a filled circle in the accent colour with a white pencil, 56 points wide, and no larger with large text: the
+  system shows it large while a finger rests on it. The end of a list keeps room for it, so that it never covers the last
+  post's buttons where it stands to begin with.
+- "Compose button" in the settings chooses between **Floating**, which is the default, and **In the tab bar**. It counts
+  for every list and every account on this device.
+- **Floating**, it stands at the bottom right until it is moved. "Move it" shows it over a sample list: dragged and let
+  go, it goes to the nearer edge of the screen, at that height. It is never in the middle, where it would cover the posts,
+  never under a bar, and never over the unread pill. "Put it back" returns it to the bottom right. VoiceOver moves it up,
+  down and to the other edge with actions. Only there does a drag move it.
+- **A drag from it, up or to the side, opens its fan**: round buttons in an arc on the free side of the screen, for photos,
+  the camera, the drafts and the last draft. The one the finger slides onto grows, shows its word and is felt, and
+  lifting the finger opens it. Lifted anywhere else, the fan closes and nothing happens. A tap stays "new post".
+- **Held, it opens the same as a menu**, for whoever cannot drag, and VoiceOver has them as actions of the button.
+- **From the right edge of the screen**, for whoever turns that on: a swipe that begins in the outermost 20 points of a
+  timeline, in the lower half of the screen, opens the fan at the height of the finger. No post is swiped from that strip
+  then, and the list scrolls from it as before.
+- **In the tab bar**, it is the left, the middle or the right one of the five places the bar has. A tap opens the composer,
+  and the tab that is shown stays. One tab makes room, Profile until another is chosen. It is then the first entry in the
+  menu of the account's picture on Home, with its dot or number, and opens over Home with a way back, at the place where
+  it was left as in the bar. Whatever leads to that tab leads there: a tapped notification, a link, "Requests" in
+  Messages.
+
+**Chosen here:**
+
+- Kept is the edge and the share of the height between the pill's place and the bar below, so the place holds with
+  another text size, on another phone and held sideways. At the left edge it goes no higher than at the right one.
+- A banner at the bottom has the whole width, and stays on the free side of the button only where the two would meet.
+- Home cannot make room: its menu leads to the tab that did. "Tabs" goes on listing that tab, with a line that says
+  where it is, and remembers its place in the order.
+- In the bar the button is a disc of 44 points without a word under it. Messages keep the floating one, which writes a
+  message and no post.
+- The room at the end of a list is the same whatever is chosen, so that choosing moves nothing in an open list.
+- Whoever has the tab open that makes room finds Home in its place. Any other tab stays open when the bar changes, and
+  each timeline, profile and list of posts stays where it was. Messages and Search begin at their top then, and also each
+  time they are opened over Home.
+- The fan has only what leads somewhere: no drafts where there are none, no camera on a device without one, and nothing
+  at all on a read-only account. Photos and the camera begin with the new post a tap would open, and the camera asks for
+  its permission only when it is chosen. "Drafts" are all of them, and the last one is the one written last, of any
+  kind. A picture that was added, described or taken away counts as writing.
+- The fan stands above the hand, which comes from below. Only near the top of the screen does it turn downwards, as far as
+  it must. A finger that slips less than 16 points and is lifted was a tap. With Reduce Motion the buttons are at their
+  places at once.
+- In the tab bar the button has the tap alone: iOS gives a tab on the iPhone no menu and no drag. From the right edge the
+  fan opens there too.
+- The switch for the right edge is off at first, and is beside the button's place in the settings. It counts for Home,
+  Mentions, profiles, hashtags and an opened post, the lists whose swipes are the app's own, and not for Search and
+  Messages. On a phone held sideways it is the edge of the list.
 
 ## Language
 

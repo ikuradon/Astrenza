@@ -23,8 +23,8 @@ extension XCUIApplication {
   /// The pages on the way to one of them, itself last, as `openSettings` names them.
   private static func way(to page: String) -> [String] {
     let first = [
-      "unsent", "account", "display", "links", "gestures", "tabs", "alerts", "appIcon", "writing", "storage", "dataUse",
-      "advanced", "about",
+      "unsent", "account", "display", "links", "gestures", "tabs", "composeButton", "alerts", "appIcon", "writing",
+      "storage", "dataUse", "advanced", "about",
     ]
     if first.contains(page) { return [page] }
     let above =

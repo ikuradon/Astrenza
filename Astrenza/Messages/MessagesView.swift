@@ -63,8 +63,9 @@ struct MessagesView: View {
     .overlay { if isEmpty { nothing.allowsHitTesting(!canWrite) } }
     // The last conversation can be scrolled out from under the button.
     .contentMargins(.bottom, canWrite ? ComposeButton.size + 16 : 0, for: .scrollContent)
-    .overlay(alignment: .bottom) {
+    .overlay {
       ListBottomBar(
+        // Floating whatever was chosen: the one in the tab bar writes a post.
         button: canWrite ? ComposeButton("New message", identifier: "messages.new") { isWritingNew = true } : nil,
         writer: model.session.writer
       ) {

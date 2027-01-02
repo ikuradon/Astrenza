@@ -63,6 +63,24 @@ final class PressAnchorView: UIView {
     }
   }
 
+  /// Where a link's card is on the screen of `window`, whatever lies over that window; nil when none is there. Only what is
+  /// in front is searched, which is a sheet when one is open.
+  static func frame(ofLink url: URL, in window: UIWindow) -> CGRect? {
+    guard var top = window.rootViewController else { return nil }
+    while let next = top.presentedViewController { top = next }
+    for card in all(in: top.view) where card.isShown {
+      guard case .link(let address) = card.part, TextLink.page(at: address) == url else { continue }
+      let place = card.convert(card.bounds, to: window)
+      if !place.isEmpty, place.intersects(window.bounds) { return place }
+    }
+    return nil
+  }
+
+  /// Not in a cell the list hides until it needs it again, nor in one that only measures a row.
+  private var isShown: Bool {
+    window != nil && sequence(first: self as UIView, next: \.superview).allSatisfy { !$0.isHidden }
+  }
+
   private static func all(in view: UIView) -> [PressAnchorView] {
     if let found = view as? PressAnchorView { return [found] }
     return view.subviews.flatMap(all)

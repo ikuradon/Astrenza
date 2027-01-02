@@ -92,16 +92,8 @@ final class ViewerPage: UIView {
 
   /// As a list's box shows it: the middle of the picture fills `box`, and the rest is cut off.
   func put(into box: CGRect, shown: CGRect, radius: CGFloat) {
-    let scale = max(box.width / shown.width, box.height / shown.height)
-    transform = CGAffineTransform(
-      translationX: box.midX - bounds.midX - scale * (shown.midX - bounds.midX),
-      y: box.midY - bounds.midY - scale * (shown.midY - bounds.midY)
-    ).scaledBy(x: scale, y: scale)
-    let size = CGSize(width: box.width / scale, height: box.height / scale)
-    cut(
-      to: CGRect(
-        x: shown.midX - size.width / 2, y: shown.midY - size.height / 2, width: size.width, height: size.height),
-      radius: radius / scale)
+    let (held, scale) = stand(in: box, showing: shown)
+    cut(to: held, radius: radius / scale)
   }
 }
 

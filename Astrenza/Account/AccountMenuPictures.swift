@@ -30,10 +30,16 @@ final class AccountMenuPictures {
   /// A finger is on the button of the menu.
   func menuOpens() { touched = .now }
 
-  func draw(_ entries: [AccountListEntry], from pictures: AccountPictures, scale: CGFloat) async {
+  /// Waits until the menu is closed. False: whoever waited is gone.
+  func closes() async -> Bool {
     while let wait = touched.map({ ContinuousClock.now.duration(to: $0 + open) }), wait > .zero {
-      guard (try? await Task.sleep(for: wait)) != nil else { return }
+      guard (try? await Task.sleep(for: wait)) != nil else { return false }
     }
+    return true
+  }
+
+  func draw(_ entries: [AccountListEntry], from pictures: AccountPictures, scale: CGFloat) async {
+    guard await closes() else { return }
     var images = images.filter { image in entries.contains { $0.account == image.key } }
     for entry in entries {
       let look = Look(

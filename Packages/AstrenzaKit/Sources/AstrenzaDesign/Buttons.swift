@@ -57,6 +57,8 @@ public enum ButtonForm: String, CaseIterable, Sendable {
   case wide
   /// A sign on a disc.
   case round
+  /// The same over a list, larger: it is alone there, and the thumb looks for it.
+  case floating
 }
 
 /// A button of one of the four kinds: `.buttonStyle(.main)`, `.quiet`, `.sign`, each also in another form, as
@@ -65,7 +67,6 @@ public struct KindButtonStyle: PrimitiveButtonStyle {
   let kind: ButtonKind
   let form: ButtonForm
   var isChosen = false
-  var showsOff = true
 
   public func makeBody(configuration: Configuration) -> some View {
     let kind = configuration.role == .destructive ? .destroys : kind
@@ -76,7 +77,18 @@ public struct KindButtonStyle: PrimitiveButtonStyle {
     } label: {
       configuration.label
     }
-    .buttonStyle(KindLook(kind: kind, form: form, isChosen: isChosen, showsOff: showsOff && form != .row))
+    .buttonStyle(KindLook(kind: kind, form: form, isChosen: isChosen))
+  }
+}
+
+/// The look of a sign in a line (`.sign(.inLine)`) without its tap, and as strong while it is off: for the bar under every
+/// post, where a button within each button made a row a tenth dearer to draw. Whoever uses it gives the tap in the
+/// button's action (`ButtonKind.feel`).
+public struct BareSignStyle: ButtonStyle {
+  public init() {}
+
+  public func makeBody(configuration: Configuration) -> some View {
+    configuration.label.contentShape(.rect).opacity(configuration.isPressed ? ButtonKind.pressed : 1)
   }
 }
 
@@ -89,10 +101,8 @@ extension PrimitiveButtonStyle where Self == KindButtonStyle {
     Self(kind: .quiet, form: form, isChosen: isChosen)
   }
   public static var sign: Self { .sign(.inLine) }
-  /// In another form it stands over a picture. `showsOff`: false where the whole bar is off because it is a sample of one.
-  public static func sign(_ form: ButtonForm, showsOff: Bool = true) -> Self {
-    Self(kind: .sign, form: form, showsOff: showsOff)
-  }
+  /// In another form it stands over a picture.
+  public static func sign(_ form: ButtonForm) -> Self { Self(kind: .sign, form: form) }
 }
 
 /// How high the buttons are that have a ground of their own.
@@ -101,18 +111,18 @@ public enum ButtonSize {
   public static let capsule: CGFloat = 34
   public static let wide: CGFloat = 50
   public static let round = Tap.usual.side
+  public static let floating: CGFloat = 56
 }
 
 private struct KindLook: ButtonStyle {
   let kind: ButtonKind
   let form: ButtonForm
   let isChosen: Bool
-  let showsOff: Bool
   @Environment(\.isEnabled) private var isEnabled
 
   func makeBody(configuration: Configuration) -> some View {
     shaped(configuration.label)
-      .opacity(configuration.isPressed ? ButtonKind.pressed : isEnabled || !showsOff ? 1 : ButtonKind.off)
+      .opacity(configuration.isPressed ? ButtonKind.pressed : isEnabled || form == .row ? 1 : ButtonKind.off)
   }
 
   @ViewBuilder private func shaped(_ label: Configuration.Label) -> some View {
@@ -140,16 +150,22 @@ private struct KindLook: ButtonStyle {
         .foregroundStyle(words)
         .background(ground, in: .rect(cornerRadius: ButtonSize.wide / 2))
         .contentShape(.rect(cornerRadius: ButtonSize.wide / 2))
-    case .round:
-      // Its size does not follow the text's, as that of the buttons in the system's bars.
-      label
-        .labelStyle(.iconOnly)
-        .font(.system(size: 18, weight: .semibold))
-        .frame(width: ButtonSize.round, height: ButtonSize.round)
-        .foregroundStyle(words)
-        .background(ground, in: .circle)
-        .contentShape(.circle)
+    case .round: disc(label, side: ButtonSize.round, sign: 18)
+    case .floating:
+      // Apart from the posts that pass under it.
+      disc(label, side: ButtonSize.floating, sign: 22).shadow(color: .black.opacity(0.2), radius: 5, y: 2)
     }
+  }
+
+  /// Its size does not follow the text's, as that of the buttons in the system's bars.
+  private func disc(_ label: Configuration.Label, side: CGFloat, sign: CGFloat) -> some View {
+    label
+      .labelStyle(.iconOnly)
+      .font(.system(size: sign, weight: .semibold))
+      .frame(width: side, height: side)
+      .foregroundStyle(words)
+      .background(ground, in: .circle)
+      .contentShape(.circle)
   }
 
   /// A bare sign has the colour of the bar it stands in, which `.foreground` is not: that is the system's black or white.
@@ -157,7 +173,7 @@ private struct KindLook: ButtonStyle {
     if kind == .sign { label } else { label.foregroundStyle(words) }
   }
 
-  private var hasGround: Bool { [.capsule, .wide, .round].contains(form) }
+  private var hasGround: Bool { [.capsule, .wide, .round, .floating].contains(form) }
 
   private var words: AnyShapeStyle {
     switch (kind, hasGround) {

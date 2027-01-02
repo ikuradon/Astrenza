@@ -1,5 +1,6 @@
 import AstrenzaDesign
 import SwiftUI
+import UIKit
 
 /// The one pill above the list (spec H7, decision 0002 "Unread badge"): "↑ N" at the top right, N being every unread post
 /// above the reader, posts that just arrived included (`TimelineSource.unreadCount`), up to 999, then "↑ 999+". Past 999
@@ -32,6 +33,13 @@ struct TimelineUnreadPill: View {
       }
     }
     .animation(Motion.fade.animation, value: hidden)
+  }
+
+  /// How far down from the top of the list it takes taps. SwiftUI may lay out away from the main thread (`BesideButton`).
+  nonisolated static func height(_ text: DynamicTypeSize) -> CGFloat {
+    let size = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(text))
+    let line = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: size).lineHeight
+    return (line + Space.pill.top + Space.pill.bottom + Space.overlay.bottom + Tap.reach).rounded(.up)
   }
 
   /// The most the pill names; above it, "999+" (the source keeps the exact count).

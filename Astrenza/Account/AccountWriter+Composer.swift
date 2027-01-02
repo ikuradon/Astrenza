@@ -12,6 +12,8 @@ struct ComposerRequest: Identifiable, Hashable {
   let place: DraftPlace
   /// Whom it begins with.
   var person: ComposedPerson?
+  /// Where it picks pictures from at once.
+  var source: ComposerPictureSource?
   var id: DraftPlace { place }
 }
 
@@ -24,12 +26,14 @@ struct ComposedPerson: Hashable {
 /// The texts of the account (docs/spec.md, "Posting"), and the drafts of them.
 extension AccountWriter {
   /// Opens the composer, or says why the account cannot write.
-  func compose(at place: DraftPlace, mentioning person: ComposedPerson? = nil) {
+  func compose(
+    at place: DraftPlace, mentioning person: ComposedPerson? = nil, from source: ComposerPictureSource? = nil
+  ) {
     guard canWrite else {
       problem = .readOnly
       return
     }
-    composing = ComposerRequest(place: place, person: person)
+    composing = ComposerRequest(place: place, person: person, source: source)
   }
 
   /// Opens the composer for an answer to `post`. Before anything is written it says that a picture post or a comment

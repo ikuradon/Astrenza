@@ -191,7 +191,7 @@ Every change that moves rows goes through the container's batches. The rules (de
   `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView` other
   than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late UIKit pan
   begin. A `Menu` in a row is one too: a drag that begins on it after a rest of 0.2 s does not scroll the list at all,
-  so a row's button opens a dialog. Five exceptions. The lists SwiftUI draws, the search's, the quotes' and the pinned
+  so a row's button opens a dialog. Six exceptions. The lists SwiftUI draws, the search's, the quotes' and the pinned
   posts', are screens of their own, with no list the probe judges: each has one menu interaction on the collection view
   behind it (`Timeline/Row/ListedPostMenus.swift`), as a `List` keeps no second `.contextMenu` in a row and tells nobody
   of a tap on what one lifted. A post is dragged out of them with `.onDrag` (`ListedPost.swift`): a `List` never asks a
@@ -203,8 +203,10 @@ Every change that moves rows goes through the container's batches. The rules (de
   suggestions scrolls sideways (`Account/ComposerTools.swift`), its pictures are moved with SwiftUI's
   `reorderContainer`, and it changes its text and takes what is pasted through the text view
   (`Account/ComposerTextEdit.swift`, decisions 0013 and 0014). Two pans on the whole sheet move and close it
-  (`Account/ComposerSheetPull.swift`, decision 0016). The last is the text of an event
-  (`Account/Events/EventText.swift`, decision 0015), in a sheet of its own. `scripts/tests/test_gesture_sources.py`
+  (`Account/ComposerSheetPull.swift`, decision 0016). A fifth is the text of an event
+  (`Account/Events/EventText.swift`, decision 0015), in a sheet of its own. The button for a new post
+  (`Account/ComposeButton.swift`) lies over the lists and in none: a drag from it opens its fan, a long press a menu.
+  `scripts/tests/test_gesture_sources.py`
   fails on any other use (the app and `TimelineSources`). A media box opens the full-screen viewer through a plain
   `Button`; the viewer is an overlay above the tabs, not a cover, so the list stays mounted and opening or closing it
   sends nothing to the source. AVKit's player is such a cover: its controls always have a button that presents one
@@ -273,6 +275,13 @@ The testing rule, verbatim:
   opening of the composer in thirty) says that one begins which runs already or is over, and one too many is counted
   until the app is started anew. Nothing runs in the app then. On the fixture account the app puts the count right
   (`FixtureAnimations`): a test that still waits there has met an animation without an end, so look for that one.
+- **The home replay can fail at the lift of a fling without a post having moved.** In a Debug build a tall row takes most of a
+  frame to draw. Where one comes into view just before the finger lifts, UIKit hears of the lift late and the first step
+  of the momentum is short, now and then by more than the point that is allowed; seed 5 has such a row. In the report
+  (`uitest-home-replay.json`) every visible row then moves by the same amount, no sample near the lift has a batch or a
+  changed height, and the gesture has no `listAtLiftUpdate`. Anything else there is a real fault.
+- **What stands in every row is counted, not timed.** Times on a busy Mac differ by more than what is looked for; the
+  instructions of the process (`proc_pid_rusage`) do not, to a hundredth.
 - **What lies under a bar of a sheet counts as hittable** (`safeAreaBar`), and a tap on it does nothing. Bring a row out
   from under the bar before tapping it; the emoji have their index for that.
 - **A paste handed to a text view in a unit test says nothing of a phone**: `paste(itemProviders:)` worked for a picture
@@ -297,6 +306,10 @@ The testing rule, verbatim:
 - **Two files of entitlements** (`Config/`), chosen by `ASTRENZA_PUSH` (decision 0020). The one without push stays as it is
   for a free team, which cannot sign `aps-environment`. In the other the app's own Keychain group stands first: items
   without a group go into the first one.
+- **Never change the tabs of a `TabView` that is there**, not even their order: iOS 27 hangs, ends the app or shows one
+  tab's screen under another. Another choice is another `TabView` (`AccountTabBar`, decision 0021).
+- **A tab of SwiftUI's that must not be chosen** is refused by a delegate before the bar's own. Refused in the binding, its
+  screen flashes, and choosing a tab with `.hidden(true)` ends the app (decision 0021).
 - **The notification extension has its own pair of them**, and no group of the app's own keys may ever be in it. Look at what was
   built, not at the files: `codesign -d --entitlements - <app>/PlugIns/NotificationService.appex` for a device; a simulator build
   says `[Dict]` there and keeps them in the `.appex-Simulated.xcent` of the intermediates.

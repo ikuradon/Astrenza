@@ -23,8 +23,8 @@ extension AccountTabsModel.Tab {
   }
 }
 
-/// The order of the tabs (`AppPreferences.tabs`; docs/spec.md, "Tabs"). Every tab is in it: none can be hidden, so Home,
-/// where the settings are opened, is always there.
+/// The order of the tabs (`AppPreferences.tabs`; docs/spec.md, "Tabs"). Every tab is in it, also the one that makes room
+/// for the button for a new post (`ComposePlace`): it has its place again when it comes back.
 enum TabOrder {
   typealias Tab = AccountTabsModel.Tab
 
@@ -50,8 +50,17 @@ struct TabOrderView: View {
     List {
       Section {
         ForEach(preferences.tabs, id: \.self) { tab in
-          Label(tab.title, systemImage: tab.symbol)
-            .accessibilityIdentifier("tabs.\(tab.rawValue)")
+          Label {
+            VStack(alignment: .leading, spacing: Space.hair) {
+              Text(tab.title)
+              if tab == preferences.composePlace.missing {
+                Text("In the menu of your picture on Home").font(.role(.detail)).foregroundStyle(.textSecondary)
+              }
+            }
+          } icon: {
+            Image(systemName: tab.symbol)
+          }
+          .accessibilityIdentifier("tabs.\(tab.rawValue)")
         }
         .onMove { preferences.tabs.move(fromOffsets: $0, toOffset: $1) }
       } note: {

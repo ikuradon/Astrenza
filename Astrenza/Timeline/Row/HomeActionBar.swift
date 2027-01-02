@@ -52,6 +52,7 @@ private struct HomeActionButtons: View {
   var body: some View {
     PostBarLayout {
       Button {
+        ButtonKind.sign.feel()
         writer?.answer(post)
       } label: {
         HomeActionIcon(symbol: "bubble.left")
@@ -62,6 +63,7 @@ private struct HomeActionButtons: View {
       HomeReactButton(post: post.id, writer: writer)
       zap
       Button {
+        ButtonKind.sign.feel()
         Task { await writer?.share(post) }
       } label: {
         HomeActionIcon(symbol: "square.and.arrow.up")
@@ -71,7 +73,7 @@ private struct HomeActionButtons: View {
       HomeMenuButton(post: post.id, writer: writer, menu: menu, anchor: anchor)
     }
     .background { PostBarAnchorArea(anchor: anchor) }
-    .buttonStyle(.sign(.inLine, showsOff: false))
+    .buttonStyle(BareSignStyle())
     .disabled(writer == nil)
     .font(HomeActionBar.font)
     .imageScale(.medium)
@@ -90,6 +92,7 @@ private struct HomeActionButtons: View {
     // Without a writer nobody can say that the post is not the account's own.
     if ZapFeature.isOn, writer != nil, !isOwn, post.profile?.takesZaps == true {
       Button {
+        ButtonKind.sign.feel()
         writer?.zap(post.author, for: post.id)
       } label: {
         HomeActionIcon(symbol: "bolt")
@@ -126,6 +129,7 @@ private struct HomeRepostButton: View {
     let isReposted = writer?.activity.isReposted(post) ?? false
     let isRefused = isProtected && !isReposted
     Button {
+      ButtonKind.sign.feel()
       if writer?.canWrite == true { asked = post } else { writer?.problem = .readOnly }
     } label: {
       HomeActionIcon(symbol: "arrow.2.squarepath")
@@ -186,6 +190,7 @@ private struct HomeReactButton: View {
   var body: some View {
     let isReacted = writer?.activity.isReacted(post) ?? false
     Button {
+      ButtonKind.sign.feel()
       guard !RowPress.wasLong else { return }
       if writer?.canWrite == true {
         taps += 1

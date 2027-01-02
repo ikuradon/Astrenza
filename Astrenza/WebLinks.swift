@@ -41,8 +41,9 @@ struct WebLinks {
     (WebViewer.isArticle(code) ? preferences.articlePages : preferences.postPages).page(of: code)
   }
 
-  /// Closes the page open over the app.
-  static func closePage() { PageWindow.shown?.close() }
+  /// Closes the page open over the app, and at once: something else is being opened below, and the card the page would fly
+  /// into is on its way out (`AppModel.closeSheets`).
+  static func closePage() { PageWindow.shown?.close(animated: false) }
 
   /// Over whatever is on the screen, a sheet too. Opened here and not by a view: a cell of the timeline has none of
   /// SwiftUI's environment, and a menu of UIKit's no view at all.

@@ -65,6 +65,25 @@ drawn away.
 - VoiceOver would go through both windows. The page's is modal for it, answers the two-finger scrub, and hands VoiceOver
   back to where it was.
 
+**Closed by its button the page flies back into its card** (`PageFlight`), as the viewer's picture does (decision 0009).
+The page is a subclass, `WebPage`, for its `dismiss(animated:completion:)` alone: iOS calls that for the button and for
+the swipe, and the app for everything else.
+
+- UIKit's way is a `transitioningDelegate` of one's own. Setting it takes the swipe from the left edge away, as another
+  style does, because the swipe asks iOS's. So the page asks iOS's too: that one has an interaction controller only
+  while a finger swipes, and then the page leaves the closing to iOS. It does the same when no animation is asked for,
+  while it comes or goes already, and while something is open over it.
+- The page's own view flies, scaled and masked, in the page's window, and is dismissed without an animation once nobody
+  sees it. Home is not laid out for it, and the empty view controller and the window go the way described above.
+- While it flies the page takes no touch, and its window takes them all. Safari's button stands over the accounts' menu
+  of Home: the second tap of a double one would open that.
+- Where the card is, is asked when the page closes and not when it opens, of the view behind it that a long press finds
+  it by (decision 0008): the list below may have got new posts meanwhile.
+
+A post's page keeps iOS's slide. UIKit's zoom for a pushed page can leave its source hidden after a swipe back on a
+phone, which would be a post missing in the list, and the pull down that closes such a page is the pull for new answers
+here.
+
 Without a window of its own the page can only be `pageSheet`, which a pull down closes, or `overFullScreen`, which only
 the button does: both ignore the swipe. A browser of our own on `WKWebView` would have neither the user's content
 blockers nor the reader, and the app could see what somebody does on a page.

@@ -3,7 +3,7 @@ import RelayCore
 import RelayPool
 import SwiftUI
 
-/// The bottom of Home, over the list: the button that opens the composer, and beside it one banner at a time: what
+/// What lies over Home's list: the button that opens the composer, and at the bottom one banner at a time: what
 /// writing has to say (`WriterBanner`), a problem, a relay's question, a relay that waits for the signer, the preview
 /// server's, what the relays of a search do otherwise.
 struct HomeBottomBar: View {
@@ -14,11 +14,7 @@ struct HomeBottomBar: View {
   let putAway: (SearchTimelineNotice) -> Void
 
   var body: some View {
-    ListBottomBar(
-      // On a read-only account too, where the writer says what is missing.
-      button: ComposeButton(identifier: "home.compose") { session.writer.compose(at: .newPost) },
-      writer: session.writer
-    ) {
+    ListBottomBar(button: ComposeButton(writing: session.writer, identifier: "home.compose"), writer: session.writer) {
       if let problem {
         Button(action: openDiagnostics) {
           Banner(problem, systemImage: "exclamationmark.triangle")

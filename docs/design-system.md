@@ -66,7 +66,7 @@ while off (0.4), and its tap for the finger, which it gives by itself when "Hapt
 
 | Kind | For | Style |
 | --- | --- | --- |
-| Main | What the screen is there for, once on it | `.main` a capsule, `.main(.wide)` at the end of a page, `.main(.round)` a sign on a disc, `MainBarButton` in the bar of a sheet |
+| Main | What the screen is there for, once on it | `.main` a capsule, `.main(.wide)` at the end of a page, `.main(.round)` a sign on a disc, `.main(.floating)` a larger one over a list, `MainBarButton` in the bar of a sheet |
 | Quiet | Everything else | `.quiet` words alone, `.quiet(.inLine)` between other lines, `.quiet(.row)` a row that loads, `.quiet(.capsule)` and `.quiet(.wide)` beside others or a main one; `isChosen:` the one of several that counts |
 | Destroys | It takes something away | `role: .destructive` on any of them; no style is named for it |
 | Sign | A sign in a bar of ours or over a picture | `.sign` bare, in the colour of its place, `.sign(.round)` and `.sign(.capsule)` white over a picture |
@@ -77,8 +77,10 @@ while off (0.4), and its tap for the finger, which it gives by itself when "Hapt
   wrapper at every place.
 - What opens something by being itself (a row, a name, a picture, a card) is no button of these kinds: `.plain`.
 - What cannot have the style, as a menu or a key that is held, calls `ButtonKind.quiet.feel()` itself.
+- A style that hears of the tap makes a button within the button, which doubles what it costs. The bar under every post
+  takes the look alone (`BareSignStyle`) and calls `ButtonKind.sign.feel()` in its actions. Nothing else needs that.
 - What only says something is no button that is off: it is a text in `.textSecondary`, as a follow count of nothing. A bar
-  that is off because it is a sample of one keeps its look (`.sign(_:showsOff:)`).
+  that is off because it is a sample of one keeps its look, as `BareSignStyle` does.
 
 ## Lists that can be edited
 
@@ -105,6 +107,7 @@ while off (0.4), and its tap for the finger, which it gives by itself when "Hapt
 | Part | For |
 | --- | --- |
 | `Banner` | Something to say over the bottom of a screen that moves nothing under it: a sign, whole sentences, answers (`BannerAnswers`) and a cross that puts it away |
+| `ListBottomBar`, `composesOverList` | In the app: the button for a new post over a list, where the user wants it, and the banner beside it |
 | `UndoBanner` | What was just done and the button that takes it back |
 | `FloatingPill` | A few words over a list that come and go |
 | `LoadRow` | The row of a list that loads, offers to, or says why it does not. One height whatever it says |

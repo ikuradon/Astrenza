@@ -15,6 +15,12 @@ final class AppPreferences {
   /// What each value is stored under. Another name would lose what was chosen before.
   enum Name: String {
     case tabOrder
+    case composeInBar
+    case composeEdge
+    case composeHeight
+    case composeSlot
+    case composeReplaces
+    case composeFromEdge
     case absoluteTimes
     case tellsQuoted
     case remindsOfDescriptions
@@ -44,6 +50,24 @@ final class AppPreferences {
   var tabs: [AccountTabsModel.Tab] {
     // Nothing is stored for the default, so a later version's default reaches who never changed it.
     didSet { keep(tabs == TabOrder.standard ? nil : tabs.map(\.rawValue), as: .tabOrder) }
+  }
+  /// Where the button for a new post stands.
+  var composePlace: ComposePlace {
+    didSet {
+      let usual = ComposePlace()
+      func kept<Value: Equatable>(_ part: KeyPath<ComposePlace, Value>) -> Value? {
+        composePlace[keyPath: part] == usual[keyPath: part] ? nil : composePlace[keyPath: part]
+      }
+      keep(kept(\.isInBar), as: .composeInBar)
+      keep(kept(\.spot.edge)?.rawValue, as: .composeEdge)
+      keep(kept(\.spot.height), as: .composeHeight)
+      keep(kept(\.slot)?.rawValue, as: .composeSlot)
+      keep(kept(\.replaced)?.rawValue, as: .composeReplaces)
+    }
+  }
+  /// A finger that comes in over the right edge of a list opens the fan of that button (`TimelineSwipe`).
+  var composesFromEdge: Bool {
+    didSet { keep(composesFromEdge, as: .composeFromEdge) }
   }
   /// Posts say their date and time instead of their age (`PostTime`).
   var absoluteTimes: Bool {
@@ -133,6 +157,12 @@ final class AppPreferences {
       WebPages(viewer: choice(viewer) ?? .njump, address: stored(address) ?? "")
     }
     tabs = TabOrder.complete(stored(.tabOrder) ?? [])
+    composePlace = ComposePlace(
+      isInBar: stored(.composeInBar) ?? false,
+      spot: ComposeSpot(edge: choice(.composeEdge) ?? .right, height: stored(.composeHeight) ?? 1),
+      slot: choice(.composeSlot) ?? .middle,
+      replaced: choice(.composeReplaces).flatMap { ComposePlace.replaceable.contains($0) ? $0 : nil } ?? .profile)
+    composesFromEdge = stored(.composeFromEdge) ?? false
     absoluteTimes = stored(.absoluteTimes) ?? false
     tellsQuoted = stored(.tellsQuoted) ?? true
     remindsOfDescriptions = stored(.remindsOfDescriptions) ?? false

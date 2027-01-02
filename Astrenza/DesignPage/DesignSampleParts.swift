@@ -151,6 +151,7 @@ struct ButtonSamples: View {
           words(.main(.wide))
           words(.quiet(.wide))
           HStack(spacing: Space.usual) {
+            sign(.main(.floating))
             sign(.main(.round))
             sign(.quiet(.round))
             sign(.sign(.round))

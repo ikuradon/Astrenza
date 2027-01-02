@@ -91,8 +91,8 @@ final class PostRowUITests: XCTestCase {
   }
 
   /// Reading a page is no way out of Home: a post the reader uncovered stays so, and what is below it stands where it
-  /// stood, whether the page is closed by its button or with a swipe from the left edge. One that is given up half way
-  /// leaves the page. A tap on the status bar is for the page.
+  /// stood, whether the page is closed by its button or with a swipe from the left edge, and whether a link in the text
+  /// opened it or the card. A swipe that is given up half way leaves the page. A tap on the status bar is for the page.
   @MainActor
   func testAPageLeavesHomeAsItWas() {
     let app = launch()
@@ -107,8 +107,10 @@ final class PostRowUITests: XCTestCase {
     // On its right: on its left iOS shows the way back to the app before, when a test before this one opened one.
     let statusBar = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0))
       .withOffset(CGVector(dx: -60, dy: 35))
-    for bySwipe in [false, true] {
-      link.tap()
+    let card = app.cells.containing(NSPredicate(format: "label == %@", link.label)).buttons["row.link"]
+    let cardPlace = card.frame
+    for (opener, bySwipe) in [(link, false), (link, true), (card, false)] {
+      opener.tap()
       app.closePage(bySwipe: bySwipe) {
         statusBar.tap()
         Thread.sleep(forTimeInterval: 1)
@@ -120,6 +122,7 @@ final class PostRowUITests: XCTestCase {
       attach("post-revealed-after-the-page-\(bySwipe ? "swiped" : "closed")")
       XCTAssertTrue(cover.waitForNonExistence(timeout: 5), "the post is covered again")
       XCTAssertEqual(link.frame, place)
+      XCTAssertEqual(card.frame, cardPlace)
       XCTAssertEqual(next.frame, below)
     }
     let newest = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Synthetic note 39:")).firstMatch

@@ -37,9 +37,12 @@ final class ComposerAuthor {
   }
 
   /// As the list of accounts has it, on one line.
-  var name: String {
+  var name: String { ownName ?? HomeKeyLabel.short(writer.account) }
+
+  /// Nil: it has none, and its key stands for it.
+  var ownName: String? {
     let entry = home.others?.signingAccounts.first { $0.account == writer.account }
-    return NotSentSection.line(entry?.title ?? profile?.name ?? HomeKeyLabel.short(writer.account))
+    return (entry?.shownName ?? profile?.name).map(NotSentSection.line)
   }
 
   /// False: it cannot be opened or cannot sign, and nothing changed; or the composer closed meanwhile. The profile is to

@@ -48,11 +48,12 @@ private struct Bed {
       try WalletConnection(fake.address(on: relays.map(\.url.string))), environment: environment)
   }
 
-  /// Lets time pass, a second at a time, until `condition` holds.
+  /// Lets time pass, a second at a time, until `condition` holds. Each second leaves the keys' real work a moment: without
+  /// it a request's whole time limit passes before its answer is made, again and again.
   func advance(until condition: () async -> Bool) async {
     while !(await condition()), !Task.isCancelled {
       await host.advance(by: .seconds(1))
-      for _ in 0..<50 { await Task.yield() }
+      try? await Task.sleep(for: .milliseconds(2))
     }
   }
 }

@@ -2,15 +2,31 @@ import AstrenzaDesign
 import NostrKit
 import SwiftUI
 
-/// The picture at the top left of Home: a menu of this device's accounts, the one shown checked, adding one, and the
-/// settings. Its badge counts what the account wrote and no relay took, which the settings list.
+/// The picture at the top left of Home: a menu of the tab that is not in the bar, when there is one, this device's
+/// accounts, the one shown checked, adding one, and the settings. Its badge counts what the account wrote and no relay
+/// took, which the settings list.
 struct AccountSwitcher: View {
   let app: AppModel
   let tabs: AccountTabsModel
   @State private var drawn = AccountMenuPictures()
+  /// What is new in the tab that is not in the bar.
+  @State private var news: Text?
 
   var body: some View {
+    let missing = tabs.missing
     Menu {
+      if let missing {
+        Button {
+          tabs.show(missing)
+        } label: {
+          // Not in a `Label`: the second line does not show in one.
+          Text(missing.title)
+          if let news { news }
+          Image(systemName: missing.symbol)
+        }
+        .accessibilityIdentifier("home.tab")
+        Divider()
+      }
       AccountChoice(title: "Accounts", entries: app.accounts, pictures: drawn.images, selection: shown)
       Button("Add an account", systemImage: "plus") { app.add() }
         .accessibilityIdentifier("home.addAccount")
@@ -37,6 +53,10 @@ struct AccountSwitcher: View {
       }
     }
     .drawsPictures(drawn, of: app.accounts, from: app.pictures)
+    // Not while the menu is open, which another number would make anew.
+    .task(id: missing.map { [$0.rawValue, tabs.badge(of: $0)] }) {
+      if await drawn.closes() { news = missing.flatMap { tabs.spokenBadge(of: $0) } }
+    }
     .badge(notSent)
     // A large number would cover the picture it stands on.
     .grows(to: .control)

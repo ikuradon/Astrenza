@@ -57,6 +57,13 @@ begin). What keeps that true:
   A batch that arrives during a swipe is compensated as ever (TL-1). When the row leaves the list or its cell draws
   another one, the swipe ends without doing anything.
 
+**The fan of the button for a new post from the right edge** is the same recognizer, for whoever turns it on
+(docs/spec.md, "The compose button"). When UIKit asks whether it begins, it knows where the finger came down, and decides
+there and then: in the outermost 20 points of the list and in its lower half a movement clearly to the left is the fan's,
+and any other is none of its own, so the list scrolls. A second recognizer would have to be waited for by the swipe or to
+wait for it. With the switch off the strip is not asked about. The drag from the button itself is a SwiftUI gesture on the
+button, which lies over the lists and in none.
+
 ## Why not
 
 - **`.swipeActions`, a list layout's swipe actions:** they belong to `List` and to `UICollectionViewCompositionalLayout`

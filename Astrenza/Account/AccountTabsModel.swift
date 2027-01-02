@@ -25,6 +25,8 @@ struct PushedRoute: Hashable {
     case timelineSearch
     case diagnostics
     case unrouted(UnroutedPeople)
+    /// The first screen of a tab that is not in the bar.
+    case tab(AccountTabsModel.Tab)
   }
 
   let target: Target
@@ -34,6 +36,7 @@ struct PushedRoute: Hashable {
   var hasWriterBanner: Bool {
     switch target {
     case .conversation, .profile, .hashtag, .narrowed: true
+    case .tab(let tab): tab != .search
     case .post, .messageRequests, .messageRelays, .page, .quotes, .timelineSearch, .diagnostics, .unrouted: false
     }
   }
@@ -102,6 +105,8 @@ final class AccountTabsModel {
   }
 
   var selection = Tab.home
+  /// What the tab bar holds, from the left (`barChanged()`).
+  var bar = TabOrder.bar(AppPreferences.shared.tabs, AppPreferences.shared.composePlace)
   /// The list on the first screen of each.
   @ObservationIgnored let taps = Dictionary(uniqueKeysWithValues: Tab.allCases.map { ($0, TabTaps()) })
   /// The settings are open, in a sheet over the tabs. Their model stays when it closes, with every change not saved yet.
@@ -163,7 +168,7 @@ final class AccountTabsModel {
   /// A tap on `tab`. On the one that is shown, its list goes to its top or back (`TabTaps`); a screen pushed on it is left,
   /// which iOS does itself.
   func tapped(_ tab: Tab) {
-    if tab == selection, self[keyPath: Self.path(of: tab)].isEmpty { taps[tab]?.list?.tabTapped() }
+    if tab == selection, self[keyPath: path(of: tab)].isEmpty { taps[tab]?.list?.tabTapped() }
     selection = tab
   }
 
@@ -337,24 +342,13 @@ final class AccountTabsModel {
     }
   }
 
-  func top(of tab: Tab) -> PushedRoute.Target? { self[keyPath: Self.path(of: tab)].last?.target }
-
-  func push(_ target: PushedRoute.Target, _ screen: PushedScreen, on tab: Tab) {
+  /// `screen`: nil for one that lives with the tabs.
+  func push(_ target: PushedRoute.Target, _ screen: PushedScreen?, on tab: Tab) {
     routes += 1
     let route = PushedRoute(target: target, number: routes)
     pushed[route.number] = screen
     if pushedRun != nil { startRun(route.number) }
-    self[keyPath: Self.path(of: tab)].append(route)
-  }
-
-  private static func path(of tab: Tab) -> ReferenceWritableKeyPath<AccountTabsModel, [PushedRoute]> {
-    switch tab {
-    case .home: \.homePath
-    case .mentions: \.mentionsPath
-    case .messages: \.messagesPath
-    case .search: \.searchPath
-    case .profile: \.profilePath
-    }
+    self[keyPath: path(of: tab)].append(route)
   }
 
   /// The model of a pushed screen while its route is on a stack.

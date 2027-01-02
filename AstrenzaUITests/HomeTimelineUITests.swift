@@ -42,8 +42,8 @@ final class HomeTimelineUITests: XCTestCase {
   }
 
   /// Another tab and back: the post being read is at the same place within 1 pt, each time, and the pill counts the
-  /// same unread posts. A list rebuilt on the same source fails here; a Home model rebuilt with its run would restore
-  /// the same place, so `AccountTabsModelTests` checks that the tabs keep the model and start no run.
+  /// same unread posts. A list or a Home model made anew would come back to the same place, so `AccountTabsModelTests`
+  /// checks that the tabs keep the model and start no run.
   @MainActor
   func testSwitchingTabsKeepsTheReadingPosition() throws {
     let app = launch("account")

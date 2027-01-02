@@ -13,6 +13,8 @@ struct ComposerToolBar: View {
   let model: ComposerModel
   let focus: FocusState<ComposerField?>.Binding
   let editor: ComposerEditor
+  /// Where pictures are picked from once the draft is here, without a tap.
+  @Binding var source: ComposerPictureSource?
   /// Goes on with another draft; nil: the composer is there for one reply.
   let openDraft: ((DraftPlace) -> Void)?
   /// Where pictures are being picked.
@@ -73,6 +75,11 @@ struct ComposerToolBar: View {
     // The keyboard of the other side is of another height.
     .onChange(of: verticalSizeClass) { editor.showLetters() }
     .tapFeedback(panels, ofButton: false)
+    .onChange(of: model.isOpen, initial: true) {
+      guard model.isOpen, let wanted = source else { return }
+      source = nil
+      if canAddPictures { pick(wanted) } else { model.refuse(.tooManyPictures) }
+    }
     .picksPictures(for: model, from: $picking)
     .sheet(isPresented: $isChoosingEmoji, onDismiss: writeChosen) {
       EmojiPicker(

@@ -13,6 +13,7 @@ struct HomeMenuButton: View {
   var body: some View {
     let delivery = writer?.deliveries.posts[post]
     Button {
+      ButtonKind.sign.feel()
       if let menu { anchor.open(PostMenuItem.menu(menu.more)) }
     } label: {
       Group {

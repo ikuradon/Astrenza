@@ -86,9 +86,11 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
 
 - `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), `AccountWriter` (what the
   account writes) and the composer, Home, profile, diagnostics; `TabTaps`, what a tap on the tab that is shown does with
-  its list; `AccountMenuPictures`, which keeps the accounts' menu as it is while it is open; `SettingsView`, the
-  settings' first page, and `Account/Settings/`, their pages (`SettingsPage` names them all) and rows; `AppPreferences`,
-  what is chosen for the whole app, with `WindowLook` for the appearance, the text size and the accent colour (decision
+  its list; `AccountTabBar`, the tab bar, and `ComposePlace`, where the button for a new post stands, in the bar or over
+  the lists (decision 0021); `ComposeWays`, where that button leads besides an empty post, and `ComposeFan`, what a drag
+  from it opens; `AccountMenuPictures`, which keeps the accounts' menu as it is while it is open;
+  `SettingsView`, the settings' first page, and `Account/Settings/`, their pages (`SettingsPage` names them all) and
+  rows; `AppPreferences`, what is chosen for the whole app, with `WindowLook` for the appearance, the text size and the accent colour (decision
   0015); `Account/Events/`: "Show event"; `Account/Reactions/`: who reacted to a post (`PostPeople` opens that list from
   a row), the emoji to choose from, in a sheet and in the keyboard's place (`EmojiBoardModel`), with the file of all
   emoji and their names (`scripts/emoji_list.py` makes it), and the account's custom ones; `Account/Lists/`: the
@@ -123,6 +125,7 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   (`Timeline/Row/PictureMenu.swift` is the menu that asks for it).
 - `ActionSound.swift`: the sounds of what was done, computed by the app, and the one place that plays them.
 - `WebLinks.swift`: the one place that opens web links; `PageWindow.swift`: the window of a page over the app;
+  `PageFlight.swift`: the page's way back into its card;
   `Account/OutsideLinks.swift`: the `nostr:` links other apps open (`NostrLink` in `TimelineSources` reads them).
 - `Launch/`: the start screen. `LaunchShows.swift` alone says what it can show, how often and for how long,
   `LaunchPlan` chooses, `LaunchStage` turns each drawing in `Drawings/` into Core Animation layers (decision 0011), and
