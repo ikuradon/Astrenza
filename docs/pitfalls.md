@@ -297,6 +297,14 @@ The testing rule, verbatim:
 - **Two files of entitlements** (`Config/`), chosen by `ASTRENZA_PUSH` (decision 0020). The one without push stays as it is
   for a free team, which cannot sign `aps-environment`. In the other the app's own Keychain group stands first: items
   without a group go into the first one.
+- **The notification extension has its own pair of them**, and no group of the app's own keys may ever be in it. Look at what was
+  built, not at the files: `codesign -d --entitlements - <app>/PlugIns/NotificationService.appex` for a device; a simulator build
+  says `[Dict]` there and keeps them in the `.appex-Simulated.xcent` of the intermediates.
+- **`simctl push` does not start the notification extension**, so a push sent that way shows what the bridge wrote and proves
+  nothing. Its parts are tested in `PushCardTests` and `PushedTests`, and `-AstrenzaAccountFixture account-pushes` shows what each
+  sort of push looks like once the app was left.
+- **A file both the app and the extension need** stands in the exceptions of the folder `Astrenza` in the project
+  (`membershipExceptions`). What it imports the extension links too, and iOS gives it some 24 MB (decision 0020, "Memory").
 - **Never run Keychain code in a package test.** Those run on a developer's Mac and would write to its keychain, so
   `KeychainKeyStore` compiles for iOS only; its tests are app unit tests (`AccountKeyStoreTests`).
 - **One DerivedData per workspace, reused** (`make` uses `./DerivedData`); each fresh one costs several GB. After a
@@ -309,8 +317,8 @@ The testing rule, verbatim:
   instead.
 - **The app target never links a test or debug module,** in any configuration. `#if DEBUG` alone is not a boundary,
   because Swift type metadata keeps a linked module alive through dead stripping. `make check-release-symbols`
-  searches the Release app bundle (file bytes and names, `nm` and `otool` of every Mach-O slice) and the app target's
-  link file lists for `NostrTestSupport`, `FakeRelay`, `RelayWorld` and `DebugTimelineWorld`, and for the spike
+  searches the Release app bundle (file bytes and names, `nm` and `otool` of every Mach-O slice), the extension in it, and the
+  link file lists of both targets for `NostrTestSupport`, `FakeRelay`, `RelayWorld` and `DebugTimelineWorld`, and for the spike
   harness, probe and home replay names, and fails closed when it cannot inspect them in full. Release leaves out the
   sources its `EXCLUDED_SOURCE_FILE_NAMES` names (`DevIcon`, `Timeline/Harness`, `Timeline/Probe`, `Timeline/Naive`,
   `Timeline/SwiftUI`, `TimelineSpikeScreen`, `TimelineListView`, `TimelineImplementation`, `HomeReplayFeed`); in the

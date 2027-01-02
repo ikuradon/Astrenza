@@ -1,7 +1,7 @@
 # 0020: Push servers: any of them, chosen by the user
 
-Status: accepted (docs/spec.md, "Push servers"). Finding one and registering is built. The extension that opens what
-arrives, renewing, and direct messages follow.
+Status: accepted (docs/spec.md, "Push servers"). Finding one, registering, and the extension that opens what arrives are
+built. Renewing and direct messages follow.
 Date: 2027-01-02.
 
 iOS wakes the app when it likes (decision 0017). A notification within seconds needs a server that watches the relays while
@@ -77,6 +77,66 @@ signature, the server's answer.
 - **Nothing is asked of a signer but by a tap**: "Turn on", "Save", "Try again". So a change of what an account is told of
   waits for Save on the server's page, though it counts for the app itself at once.
 
+## The extension
+
+`NotificationService` is a target of its own, which iOS starts for each push before it is shown. It is a hull: `PushCore`
+opens and reads (`PushKeys.open`, `PushMessage`, `PushReader`) and says what to show (`PushCard`), `PushStore` has the files
+(`PushFolder`), and the words are the app's (`AlertWords` and `PushCardWords`, built into both, with the String Catalog). It
+links no database, no SwiftUI, nothing that connects to a relay and nothing that reads the accounts' keys. It asks nobody, so
+nobody learns when a phone got a push.
+
+- **The key that opens a push says who sent it.** Each server has a pair of keys of its own, so they are tried in turn. What
+  the push says of its account and its registration counts only when that very server has that registration.
+- **Something is shown for everything**: iOS would otherwise show what the bridge wrote. What is not understood is "New
+  notification". So it is for a newer version of the protocol, for a kind of event this version does not tell of, and for bytes
+  that no key opens.
+- **Words, names and dates are a stranger's.** A text goes through the same filter as a post's (`ShownText`), a date cannot be
+  later than now, and a relay the server names is not asked: the app asks the account's own.
+- **Nothing of the push stays in the notification** but the account, the event and the registration (`AlertLink`), which a tap
+  needs. The sealed body is dropped.
+- **It is in every build**, also in one without push and in the Release app. There its entitlements are empty and it is never
+  started. A target that is there only sometimes would be a second project to keep working.
+
+## What the app and the extension leave each other
+
+Three files in the group's folder (`PushFolder`). The app writes two and the extension one, so neither overwrites the other,
+and no lock is held that iOS would end a sleeping app for. They are written whole and moved into place, readable from the
+first unlock on (`completeUntilFirstUserAuthentication`, as a push comes to a locked phone), and in no backup. They go when no
+account is registered any more, and what is in them of an account goes with it.
+
+| File | Written by | What is in it |
+| --- | --- | --- |
+| `names.json` | the app, when it is left | for each registered account: names, whom it muted, and its own name where there are several |
+| `told.json` | the app | the events its looks told of, and those that came by push while it was in front |
+| `pushed.json` | the extension | the events it showed, and the codes of servers that wait for one |
+
+No message, list of follows, draft or post is in them. The names are of people followed, mixed with those of the last
+notifications and not marked, and the user's own names for people are among them.
+
+**Whom the account muted privately is in `names.json`** as readable as the rest. Without it a push would name just those people
+on the lock screen. A phone that is locked when the app is left cannot read the private part of the list: the people of the
+last time stay then.
+
+## Told once
+
+Each side asks the other's log before it makes a sound.
+
+- **The extension** makes no sound for what is in `told.json` or in its own file, and takes away the notification of the same
+  event or, for messages, of any message of the account. iOS gives a push an id nobody can choose here, so the new one takes the
+  place of the old one and not the other way round.
+- **A look** takes what `pushed.json` has into the account's `AlertBook` right before it tells of anything, and is silent about
+  it.
+- **In front** the extension runs all the same and notes the push, but iOS shows nothing. The app then writes the event down as
+  hidden. Until it is shown after that, it counts as not told.
+
+## Memory
+
+iOS ends an extension of this sort at some 24 MB. A Release build of the code that opens a push, run on a Mac with the largest
+files there can be and the largest push, took 9.4 MB after sixty pushes in a row. Most of that are the names: with those of one
+account it was 7.3 MB, and with ten accounts of 1,000 people each 17 after three. So all accounts share the room of three
+(`PushNames.limit`). What the Keychain and the notification centre take on a phone comes on top and was not measured. Measure
+again before more goes into a file, or a picture into a notification.
+
 ## Why the looks go on
 
 A server may watch one of five relays, may know no zaps, may be gone tomorrow, and iOS drops pushes of an app that was
@@ -85,8 +145,10 @@ closed by force on some days and not on others. The app cannot tell silence from
 
 ## Known limits
 
-- Until the extension is there, a push that arrives shows the text the bridge puts on it, and the look tells of the same
-  thing again.
-- A server that first sends a code of its own (`activation`) stays at "the first push did not arrive yet": only the
-  extension can read that code.
+- **The extension has not run on a phone yet.** The simulator starts none without Apple, and `simctl push` shows a push as it
+  is. Everything it calls is tested, the hull around it only built, signed and read.
+- Two servers that send the same at the same moment can both be seen: the second makes no sound, but the first is not in the
+  notification centre yet when it looks for it.
+- A push about something a look told of in one line with others ("Alice and 3 others liked your post", "8 more") stands beside
+  that line, without a sound.
 - A registration is not renewed yet and ends when the server says. One that could not be ended is not tried again by itself.

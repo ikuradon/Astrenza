@@ -200,11 +200,14 @@ its registration. Whoever had them could read the notifications of that server a
 - **One Keychain item for each server** (`PushStore`, `KeychainPushRecordStore`) holds all of it as one `PushRecord`, so
   none of it is ever there without the rest. The app alone writes it.
 - **In a Keychain group of its own** (`<the app's id>.push`), which the app shares with its notification extension and
-  nothing else. That extension opens what comes while the app does not run. The accounts' keys, connections and vaults stay
+  nothing else. That extension opens what comes while the app does not run, and its own entitlements name this group and the
+  one for files alone (`Config/NotificationServicePush.entitlements`). The accounts' keys, connections and vaults stay
   in the app's own group, which the extension has no part in: a fault in the code that reads strangers' bytes reaches none
   of them. So that new items without a group still land in the app's own, that one is the first in the entitlements.
 - **Readable from the first unlock on, on this device only** (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), where the
   accounts' keys need an unlocked phone: a push comes to a locked one.
+- **Files beside them** (`PushFolder`, decision 0020) hold no key and no token. One has the people an account muted, privately
+  too, readable from the first unlock on like these keys: the vaults that hold such things otherwise need an unlocked phone.
 - **Printed it says "hidden"**, as do the requests to both servers and their answers. Nothing of them goes into a log or a
   message: an error names the step, and never an address, a token or a code.
 - **A launch forgets who is not on this device** (`forgetOthers`), and without any account everything: the Keychain outlives

@@ -2213,6 +2213,17 @@ The first thing after the first release. An account opened with an npub stays re
   page says so, and goes on waiting until "Stop".
 - **A change of what the account is told of reaches a server only by "Save"** on its page, since it needs a signature. Until
   then "Not saved" stands on its row. A signer is asked at such a tap and never otherwise.
+- **What a push server sends says the same as the app's own notifications**, with the name the account knows somebody by and
+  the text the server sent along. Where it names nobody it says what came: "New reply". It is opened on this iPhone alone,
+  by a part of the app that asks no relay and no server, and can reach no account's key. What cannot be opened says "New
+  notification" and nothing else, as until the iPhone was unlocked for the first time after a start.
+- **Somebody the account muted stays quiet**, in whatever way they are muted: "Something from a person you muted", without a
+  name, a text and a sound. iOS shows something for every push, so it cannot be left out.
+- **Nothing rings twice**, whoever tells of it first. When a second server sends the same, or one sends what the app told of
+  itself, the new one takes the place of the old one without a sound, and the app is silent about what a push showed. What
+  the Mentions tab showed leaves the notification centre, whoever brought it.
+- A tap opens the post as any other notification does: the app fetches and checks it itself. Nothing of a push becomes a
+  post on screen or in the store.
 - **"Turn off" has the server forget the account**, without a signature, and so does choosing another way, and removing the
   account from this device. When the server does not answer, the page says that it may go on.
 - An account that only reads cannot use one, and its page says so. One with a remote signer can while it is shown.
@@ -2226,6 +2237,16 @@ The first thing after the first release. An account opened with an npub stays re
 - The servers an account uses share nothing: each has an address of its own for this iPhone and keys of its own, so two of
   them cannot tell that it is the same iPhone. Accounts at the same server share them, which its page says.
 - One server is turned on at a time. Waiting for a signer does not count, and holds up nobody.
+- A server that holds several back says how many: "8 more". One whose registration ends soon says that Astrenza has to be
+  opened. Reposts, reactions, "8 more" and whatever came before make no sound.
+- Some servers begin only once the app sent a code back. It goes back by itself, also when their page was left; while the app
+  is closed a notification asks for it to be opened.
+- The names come from a list that the app writes each time it is left: the chosen people, those of the last notifications and
+  those followed last, up to 1,000 for an account, and with more than three accounts 3,000 for all of them. Anybody else is
+  named by a piece of their key. With two accounts or more that are told of, a push names its account too, but for a message.
+- A server knows only the public mutes. Muted words, conversations and hashtags that are private or on this device alone
+  cannot hold back what it sends, and it does not fold spam as Astrenza does. It does not say with what somebody reacted.
+- What came by push while the app was in front is not shown, and the next look tells of it if the tab was not looked at.
 - Nothing of the server's own words is shown but its name and how to reach whoever runs it.
 
 ## Search and hashtags
