@@ -88,6 +88,11 @@ struct AccountTabBarTests {
       find(in: bar?.selectedViewController) { $0.source === source && $0.heightCache != nil }
     }
 
+    /// A screen comes or goes over the first one of the tab that is shown.
+    var isMoving: Bool {
+      find(in: bar?.selectedViewController) { (_: UINavigationController) in true }?.transitionCoordinator != nil
+    }
+
     private func find<Found: UIViewController>(in controller: UIViewController?, _ isIt: (Found) -> Bool) -> Found? {
       if let found = controller as? Found, isIt(found) { return found }
       for child in controller?.children ?? [] { if let found = find(in: child, isIt) { return found } }
@@ -154,7 +159,8 @@ struct AccountTabBarTests {
     let place = try await read({ tabs.mentions.source }, in: screens)
     #expect(await Self.soon { tabs.mentions.newestShown == nil })
     tabs.homePath = []
-    #expect(await Self.soon { screens.list(of: tabs.mentions.source) == nil })
+    // No finger is faster: SwiftUI loses what is opened in the very frame in which the one before begins to go.
+    #expect(await Self.soon { screens.list(of: tabs.mentions.source) == nil && !screens.isMoving })
     tabs.show(.mentions)
     try await expect(tabs.mentions.source, at: place, in: screens)
     #expect(tabs.mentions.newestShown == nil)
