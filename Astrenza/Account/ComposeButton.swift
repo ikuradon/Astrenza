@@ -1,15 +1,15 @@
 import AstrenzaDesign
 import SwiftUI
 
-/// The button that writes something new, at the bottom right of a list: the glass and the size of the buttons in the
-/// top bar, only its symbol in the app's colour (docs/spec.md, "Writing").
+/// The button that writes something new, at the bottom right of a list: a white pencil on the app's deeper colour
+/// (docs/spec.md, "Writing").
 struct ComposeButton: View {
   let title: LocalizedStringKey
   let identifier: String
   let action: () -> Void
 
-  /// A button of the top bar, which does not grow with the text either.
-  static let size: CGFloat = 44
+  /// It does not grow with the text, as the buttons of the top bar do not.
+  nonisolated static let size = ButtonSize.floating
 
   init(_ title: LocalizedStringKey = "New post", identifier: String = "list.compose", action: @escaping () -> Void) {
     (self.title, self.identifier, self.action) = (title, identifier, action)
@@ -17,16 +17,10 @@ struct ComposeButton: View {
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: "square.and.pencil")
-        .font(.system(size: 19, weight: .medium))
-        // The symbol's own middle is lower than what the eye takes for it.
-        .offset(y: -1)
-        .foregroundStyle(.tint)
-        .frame(width: Self.size, height: Self.size)
-        .contentShape(.circle)
+      // The symbol's own middle is lower than what the eye takes for it.
+      Image(systemName: "square.and.pencil").offset(y: -1)
     }
-    .buttonStyle(.plain)
-    .glassEffect(.regular.interactive(), in: .circle)
+    .buttonStyle(.main(.floating))
     .accessibilityShowsLargeContentViewer { Label(title, systemImage: "square.and.pencil") }
     .accessibilityLabel(Text(title))
     .accessibilityIdentifier(identifier)

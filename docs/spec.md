@@ -1175,7 +1175,7 @@ The first thing after the first release. An account opened with an npub stays re
   relay that may have the post, those it was sent on to included. Those that another account of this device sent it on to
   are not among them: an account knows only what it sent itself.
 - The button that opens the composer is a round one at the bottom right of Home, Mentions, a profile, a hashtag's list
-  and the user's timelines, always at the same place, in the glass and the size of the buttons at the top. Messages have
+  and the user's timelines, always at the same place, a white pencil on a circle in the accent colour. Messages have
   it too, for a new message. On a read-only account it says what is missing and leads to "Private key or signer".
 - A draft is kept when the composer closes, when the app leaves the screen, and at every pause in the writing, so a
   crash loses little. The app never stands still for it: the text goes to the store behind the screen, the last one

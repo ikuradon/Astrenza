@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import TimelineSources
 import UIKit
 
@@ -55,6 +56,6 @@ extension CollectionTimelineController {
   /// lies above the rows.
   private var middleOfBar: CGFloat {
     guard let bar = navigationController?.navigationBar, let collectionView else { return barInsets.top / 2 }
-    return bar.convert(bar.bounds, to: view).minY - collectionView.frame.minY + ComposeButton.size / 2
+    return bar.convert(bar.bounds, to: view).minY - collectionView.frame.minY + ButtonSize.round / 2
   }
 }

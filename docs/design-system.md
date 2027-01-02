@@ -66,7 +66,7 @@ while off (0.4), and its tap for the finger, which it gives by itself when "Hapt
 
 | Kind | For | Style |
 | --- | --- | --- |
-| Main | What the screen is there for, once on it | `.main` a capsule, `.main(.wide)` at the end of a page, `.main(.round)` a sign on a disc, `MainBarButton` in the bar of a sheet |
+| Main | What the screen is there for, once on it | `.main` a capsule, `.main(.wide)` at the end of a page, `.main(.round)` a sign on a disc, `.main(.floating)` a larger one over a list, `MainBarButton` in the bar of a sheet |
 | Quiet | Everything else | `.quiet` words alone, `.quiet(.inLine)` between other lines, `.quiet(.row)` a row that loads, `.quiet(.capsule)` and `.quiet(.wide)` beside others or a main one; `isChosen:` the one of several that counts |
 | Destroys | It takes something away | `role: .destructive` on any of them; no style is named for it |
 | Sign | A sign in a bar of ours or over a picture | `.sign` bare, in the colour of its place, `.sign(.round)` and `.sign(.capsule)` white over a picture |
