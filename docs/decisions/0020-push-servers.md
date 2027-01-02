@@ -207,6 +207,12 @@ private part cannot be read, as on a phone that is locked when the app is left, 
 they are marked in the file for that, so that somebody who was muted for everybody to see and is not any more does not
 stay with them. Somebody whose mute is paused here keeps the mark, and counts as muted again when the pause is over.
 
+**There is room for 5,000 muted people of an account**, and with more than three accounts for 15,000 of all of them: a list of
+so many is larger than most relays take. What is beyond that is not in the file, and the file says that something is missing
+(`isCut`). The muted people who have a name there are the first to be kept, so that a name is never one of a muted person.
+Whoever has no name there then counts as muted: no name, no text, no sound. That keeps strangers quiet who are not muted,
+which is the smaller harm. While the private part cannot be read after that, nobody gets a name who had none before.
+
 ## Told once
 
 Each side asks the other's log before it makes a sound.
@@ -222,10 +228,12 @@ Each side asks the other's log before it makes a sound.
 ## Memory
 
 iOS ends an extension of this sort at some 24 MB. A Release build of the code that opens a push, run on a Mac with the largest
-files there can be and the largest push, took 9.4 MB after sixty pushes in a row. Most of that are the names: with those of one
-account it was 7.3 MB, and with ten accounts of 1,000 people each 17 after three. So all accounts share the room of three
-(`PushNames.limit`). What the Keychain and the notification centre take on a phone comes on top and was not measured. Measure
-again before more goes into a file, or a picture into a notification.
+files there can be and the largest push, took 10 MB after sixty pushes in a row, and 8 with one account. Most of that are the
+names: ten accounts of 1,000 people each took 17 after three. So all accounts share the room of three (`PushNames.limit`).
+Whom they muted is kept as bytes, one key after the other, and looked up as it stands (`PushPeople`): 5,000 take less than
+2,000 did as words in a dictionary. Twice as many would be 17 MB with three accounts. What the Keychain and the
+notification centre take on a phone comes on top and was not measured. Measure again before more goes into a file, or a
+picture into a notification.
 
 ## Why the looks go on
 

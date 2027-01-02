@@ -2259,7 +2259,8 @@ The first thing after the first release. An account opened with an npub stays re
 - **Somebody the account muted stays quiet**, in whatever way they are muted: "Something from a person you muted", without a
   name, a text and a sound. iOS shows something for every push, so it cannot be left out. While the private part of the
   account's list cannot be read, as on a locked iPhone or before a signer answered, whom it named the last time still
-  counts, unless that mute is paused here.
+  counts, unless that mute is paused here. An account that muted more than 5,000 people hears the same of everybody the
+  app has no name for, since not all of them fit in what the app leaves for a push.
 - **Nothing rings twice**, whoever tells of it first. When a second server sends the same, or one sends what the app told of
   itself, the new one takes the place of the old one without a sound, and the app is silent about what a push showed. What
   the Mentions tab showed leaves the notification centre, whoever brought it.
