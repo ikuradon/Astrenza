@@ -99,12 +99,12 @@ public struct PushRun: Sendable {
     let lists: [Event]
     let purpose: Purpose
 
-    /// Nil when the server cannot be used.
+    /// Nil when the server cannot be used, or cannot be told of the change.
     public init?(
       _ server: PushServerDocument, _ offer: PushOffer, build: PushBuild, account: PublicKey, lists: [Event],
       purpose: Purpose = .register
     ) {
-      guard offer.obstacle == nil else { return nil }
+      guard purpose == .change ? offer.takesChange : offer.obstacle == nil else { return nil }
       (self.server, self.build, self.account, self.purpose) = (server, build, account, purpose)
       (wish, tellsBridge) = (offer.wish, offer.tellsBridge)
       self.lists = lists.filter { $0.pubkey == account && offer.wish.listKinds.contains($0.kind) }

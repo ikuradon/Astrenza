@@ -93,7 +93,9 @@ extension Alerts {
       change(&choices)
       book.choose(choices, at: time)
     }
-    if let book { choices[account] = book.choices }
+    guard let book else { return }
+    choices[account] = book.choices
+    if !book.choices.isOn { push.silence(account) }
   }
 
   /// Shows one now, in front too.

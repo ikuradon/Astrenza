@@ -19277,16 +19277,6 @@
       },
       "comment" : "Why a link from another app was not opened"
     },
-    "A push server does not know yet what you changed here. Open it and tap Save." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ここで変えた内容は、まだプッシュサーバに届いていません。サーバのページを開いて「保存」をタップしてください。"
-          }
-        }
-      }
-    },
     "A push server watches relays for you, and has Apple deliver what is new to this iPhone. Open one to see what it watches and what whoever runs it learns. Nothing is sent before you turn it on." : {
       "localizations" : {
         "ja" : {
@@ -20466,6 +20456,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "通知には「新しいメッセージが届きました」とだけ表示します。そのために、サーバは暗号化されたままのメッセージを受け取ります。内容は読めませんが、メッセージが届いたことと時刻は管理者に分かります。送った人はサーバには分からないため、知らない人やミュートした人からのメッセージ、別のデバイスから自分が送ったメッセージも通知されます。"
+          }
+        }
+      }
+    },
+    "A push server does not know yet what you changed here. Open it to save the change or to turn it off." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここで変えた内容は、まだプッシュサーバに届いていません。サーバのページを開いて、保存するかオフにしてください。"
+          }
+        }
+      }
+    },
+    "Notifications about this account are off. Turn them on first." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントの通知はオフになっています。先に通知をオンにしてください。"
+          }
+        }
+      }
+    },
+    "Switching this off turns its push servers off too. Each needs a signature to be turned on again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフにすると、このアカウントのプッシュサーバもオフになります。サーバをもう一度オンにするには、署名が必要です。"
           }
         }
       }

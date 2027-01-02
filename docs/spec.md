@@ -2207,13 +2207,15 @@ The first thing after the first release. An account opened with an npub stays re
   - the bridge, which hands everything on to Apple and cannot read it. When the same operator runs both, the page says so,
     and also when the server cannot keep from the bridge whose iPhone it is.
 - **One that cannot be used says why**: it costs something, it does not send to this app's bridge, it cannot keep to the
-  people one follows though that was chosen, it has nothing of what the account is told of, it speaks a newer version, or
-  it does not answer.
+  people one follows though that was chosen, it has nothing of what the account is told of, the account's notifications
+  are off, it speaks a newer version, or it does not answer.
 - **"Turn on" takes one signature of the account** and a few steps, each named while it goes on. One that fails says
   which it was and why, and "Try again" goes on from there. iOS may hold the bridge's silent push back: after 30 seconds the
   page says so, and goes on waiting until "Stop".
 - **A change of what the account is told of reaches a server only by "Save"** on its page, since it needs a signature. Until
-  then "Not saved" stands on its row. A signer is asked at such a tap and never otherwise.
+  then "Not saved" stands on its row, and the account's page says so. When nothing is left that the server tells of,
+  "Save" tells it that, and it sends nothing. When it cannot do what was chosen now, its page says that it goes on with what
+  was chosen before until it is turned off. A signer is asked at such a tap and never otherwise.
 - **Messages and new posts of chosen people need a yes of their own**, on the page of a server that can do them. Each has a
   switch that is off at first, and beside it stands what it gives away:
   - "Announce messages": the notification only says "New message". The server gets the messages, which it cannot open, and
@@ -2239,10 +2241,11 @@ The first thing after the first release. An account opened with an npub stays re
   the Mentions tab showed leaves the notification centre, whoever brought it.
 - A tap opens the post as any other notification does: the app fetches and checks it itself. Nothing of a push becomes a
   post on screen or in the store.
-- **"Turn off" has the server forget the account**, without a signature, and so does choosing another way, and removing the
-  account from this device. Nobody waits for the server: it is off here at once. When the server does not answer, the page
-  says that it may go on, and the app asks again each time it is opened. With the last account there the bridge forgets this
-  iPhone too, and hands nothing on from that server any more, whether the server answers or not.
+- **"Turn off" has the server forget the account**, without a signature, and so does choosing another way, switching off
+  "Notify me about this account", and removing the account from this device. Nobody waits for the server: it is off here at
+  once. Turning a server on again takes a signature, which stands beside that switch. When the server does not answer, the
+  page says that it may go on, and the app asks again each time it is opened. With the last account there the bridge forgets
+  this iPhone too, and hands nothing on from that server any more, whether the server answers or not.
 - An account that only reads cannot use one, and its page says so. One with a remote signer can while it is shown.
 
 **Chosen here:**

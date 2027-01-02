@@ -27,6 +27,7 @@ extension PushOffer.Obstacle {
           """)
     case .follows:
       String(localized: "You chose to hear only from people you follow, and this server cannot keep to that.")
+    case .off: String(localized: "Notifications about this account are off. Turn them on first.")
     case .nothing: String(localized: "This server has nothing of what this account is told of.")
     }
   }

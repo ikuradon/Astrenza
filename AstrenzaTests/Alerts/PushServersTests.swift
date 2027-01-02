@@ -161,9 +161,13 @@ struct PushServersTests {
     await push.save(place)
     await eventually { !push.isUnsaved(place) }
     #expect(server.asked.last == "PATCH push.example.com/v1/subscriptions/c3Vic2NyaXB0aW9u")
-    // Nothing is left to be told of: it still sends, and the page says so.
-    choices.isOn = false
-    #expect(push.offer(at: place)?.obstacle == .nothing && push.isUnsaved(place))
+    // Nothing is left to be told of: the server hears that, too, and sends nothing from then on.
+    choices.kinds = []
+    #expect(push.offer(at: place)?.obstacle == .nothing && push.state(at: place) == .unsaved)
+    await push.save(place)
+    await eventually { push.state(at: place) == .on }
+    let preferences = server.bodies["PATCH push.example.com/v1/subscriptions/c3Vic2NyaXB0aW9u"]?["preferences"]
+    #expect((preferences as? [String: Any])?["categories"] as? [String] == [])
   }
 
   /// Another way was chosen: no server goes on.
@@ -180,6 +184,29 @@ struct PushServersTests {
     await alerts.choose(.wake)
     await eventually { server.records.records().isEmpty }
     #expect(server.asked.contains("DELETE push.example.com/v1/subscriptions/c3Vic2NyaXB0aW9u"))
+  }
+
+  /// "Notify me about this account" is off: its servers stop at once, with no tap and no signature, and the other
+  /// account's goes on.
+  @Test func anAccountThatIsSwitchedOffIsSilentAtItsServers() async {
+    backend.push = server.parts()
+    let alerts = Alerts(backend: backend, center: center, isInFront: { false }, now: { 1_800_000_000 })
+    let push = alerts.push
+    server.phone = { push }
+    await alerts.choose(.push)
+    push.sign = { account, draft throws(WriteProblem) in
+      let key = account == FixtureData.writerKey.publicKey ? FixtureData.writerKey : FixtureSigner.own
+      do { return try key.sign(draft) } catch { throw .notSigned }
+    }
+    for account in [first, second] { await turnOn(place(found, account), push) }
+    push.sign = nil
+    alerts.change(first) { $0.isOn = false }
+    #expect(push.used(by: first).isEmpty && push.used(by: second) == [found])
+    await eventually { server.records.records().first?.leaving.isEmpty == true }
+    #expect(server.asked.contains("DELETE push.example.com/v1/subscriptions/c3Vic2NyaXB0aW9u"))
+    #expect(push.offer(at: place(found, first))?.obstacle != nil && push.state(at: place(found, first)) == .off)
+    // Its page can still be found.
+    #expect(push.offered(to: first).contains { $0.server == found })
   }
 
   /// At a launch: what an earlier installation left in the Keychain is ended, and so are accounts that are not here any

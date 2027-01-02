@@ -150,7 +150,9 @@ struct PushServerDocumentTests {
       try obstacle(follows) { $0["preferences"] = ["categories": .list(["reply"]), "from": .list(["all"])] } == .follows
     )
     var nothing = AlertChoices()
-    nothing.isOn = false
+    nothing.kinds = []
     #expect(try obstacle(nothing) { _ in } == .nothing)
+    nothing.isOn = false
+    #expect(try obstacle(nothing) { _ in } == .off)
   }
 }

@@ -17,12 +17,13 @@ struct PushActionSection: View {
       if let registration { PushStateRow(registration: registration) }
       if let run = push.run(at: place), run.machine.phase != .idle {
         PushRunRows(place: place, run: run, push: push, isChange: isOn)
-      } else if let obstacle = offer.obstacle {
-        Label(obstacle.line, systemImage: "exclamationmark.triangle")
-          .accessibilityElement(children: .combine)
-          .accessibilityIdentifier("push.obstacle")
-      } else if !isOn || push.isUnsaved(place) {
-        begin
+      } else {
+        if let obstacle = offer.obstacle {
+          Label(obstacle.line, systemImage: "exclamationmark.triangle")
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("push.obstacle")
+        }
+        if isOn ? offer.takesChange && push.isUnsaved(place) : offer.obstacle == nil { begin }
       }
       if registration != nil { PushOffButton(place: place, push: push) }
     } footer: {
@@ -62,7 +63,7 @@ struct PushActionSection: View {
     if isOn {
       // What it was told holds until it hears otherwise.
       guard push.isUnsaved(place) else { return nil }
-      return offer.obstacle == nil
+      return offer.takesChange
         ? String(localized: "The server does not know yet what you changed. Your account signs the change.")
         : String(localized: "It still sends what you chose before, until you turn it off.")
     }

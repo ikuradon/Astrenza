@@ -175,6 +175,11 @@ struct AccountAlertsView: View {
     Form {
       Section {
         Toggle("Notify me about this account", isOn: binding(\.isOn)).accessibilityIdentifier("alerts.isOn")
+      } footer: {
+        if !app.alerts.push.used(by: account).isEmpty {
+          Text("Switching this off turns its push servers off too. Each needs a signature to be turned on again.")
+            .accessibilityIdentifier("alerts.offAtServers")
+        }
       }
       if choices.isOn {
         Section {

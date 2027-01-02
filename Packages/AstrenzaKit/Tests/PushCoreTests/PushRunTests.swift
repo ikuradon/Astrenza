@@ -273,9 +273,11 @@ struct PushRunTests {
     #expect(phone.run.phase == .done && phone.bodies("/activate") == [["code": "code"]])
     #expect(phone.record.registrations[me.publicKey]?.status == .active)
   }
+}
 
-  // MARK: Save
+// MARK: - Save
 
+extension PushRunTests {
   @Test func saveChangesOnlyWhatIsToldOf() throws {
     let server = try PushFixtures.server()
     var phone = try PushPhone(server, me)
@@ -296,4 +298,17 @@ struct PushRunTests {
     #expect(!gone.record.isOn(for: me.publicKey) && gone.record.registrations[me.publicKey]?.hasStopped == true)
   }
 
+  /// Nothing is left that it could tell of. It hears that too, or it would go on with what was chosen before.
+  @Test func saveSaysThatNothingIsLeft() throws {
+    let server = try PushFixtures.server()
+    var phone = try PushPhone(server, me)
+    try phone.begin()
+    var choices = AlertChoices()
+    choices.kinds = []
+    var save = try PushPhone(server, me, record: phone.record, choices: choices, purpose: .change)
+    try save.begin()
+    #expect(save.sent.first?.body.flatMap(PushJSON.init)?["preferences"]?["categories"] == [])
+    let registration = try #require(save.record.registrations[me.publicKey])
+    #expect(save.run.phase == .done && !PushFixtures.offer(server, choices).differs(from: registration))
+  }
 }

@@ -255,9 +255,11 @@ final class PushServers {
     records?[server]?.leaving.contains(where: ending.contains) ?? false
   }
 
+  func accounts(at server: PushOrigin) -> [PublicKey] { (records?[server]?.registrations.keys).map(Array.init) ?? [] }
+
   /// Other accounts of this phone there: whoever runs the server can tell that they are together.
   func others(at place: Place) -> [PublicKey] {
-    (records?[place.server]?.registrations.keys).map { $0.filter { $0 != place.account } } ?? []
+    accounts(at: place.server).filter { $0 != place.account }
   }
 
   /// The account is told of something else than the server knows.

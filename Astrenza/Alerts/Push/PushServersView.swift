@@ -26,7 +26,7 @@ struct PushAccountsSection: View {
   }
 }
 
-/// On the page of what an account is told of: the servers it uses hear of a change there only by "Save".
+/// On the page of what an account is told of: the servers it uses hear of a change there only on their own page.
 struct UsedPushServersSection: View {
   let account: PublicKey
   let app: AppModel
@@ -43,7 +43,8 @@ struct UsedPushServersSection: View {
       if !places.isEmpty { Text("Push servers") }
     } footer: {
       if places.contains(where: push.isUnsaved) {
-        Text("A push server does not know yet what you changed here. Open it and tap Save.")
+        // Not every change can be saved there.
+        Text("A push server does not know yet what you changed here. Open it to save the change or to turn it off.")
           .accessibilityIdentifier("push.unsaved")
       }
     }
@@ -214,7 +215,7 @@ extension PushServers {
     return switch pages[place.server] {
     case .silent: .silent
     case .unreadable: .unusable
-    case .read, .asking, nil: offer(at: place).map { $0.obstacle == nil ? .off : .unusable } ?? .off
+    case .read, .asking, nil: [nil, .off].contains(offer(at: place)?.obstacle) ? .off : .unusable
     }
   }
 

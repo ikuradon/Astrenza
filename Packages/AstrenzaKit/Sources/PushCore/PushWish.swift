@@ -73,10 +73,12 @@ public struct PushOffer: Hashable, Sendable {
     case paid
     /// It does not send to the bridge of this build. Its operator can change that.
     case bridge
-    /// It cannot keep to the people the account follows, as the user chose.
-    case follows
+    /// The account is not to be told of anything.
+    case off
     /// It has nothing of what the account is told of.
     case nothing
+    /// It cannot keep to the people the account follows, as the user chose.
+    case follows
   }
 
   public let obstacle: Obstacle?
@@ -132,10 +134,12 @@ public struct PushOffer: Hashable, Sendable {
         .paid
       } else if !server.takes(bridge) {
         .bridge
-      } else if choices.from == .follows, !server.senders.contains(PushWish.follows) {
-        .follows
+      } else if !choices.isOn {
+        .off
       } else if has.isEmpty {
         .nothing
+      } else if choices.from == .follows, !server.senders.contains(PushWish.follows) {
+        .follows
       } else {
         nil
       }
@@ -143,6 +147,9 @@ public struct PushOffer: Hashable, Sendable {
 
   /// What it is going to tell of.
   public var kinds: Set<AlertKind> { wish.kinds }
+
+  /// A server that is on can be told what was chosen since: also that it has nothing of it, and then it sends nothing.
+  public var takesChange: Bool { obstacle == nil || obstacle == .nothing }
 
   /// Of the account's last notifications, each with the relays it was seen on, how many this server could have told of.
   /// Nil: too few to say anything by.

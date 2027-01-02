@@ -30,19 +30,19 @@ extension PushServers {
     defer { upkeeps.remove(server) }
     repeat {
       owed.remove(server)
-      await endLeft(at: server)
-      for account in (records?[server]?.registrations.keys).map(Array.init) ?? [] {
-        await keepUp(Place(server: server, account: account))
+      // Switched off while this server was being told of it.
+      for account in accounts(at: server) where choices(account)?.isOn == false {
+        silence(Place(server: server, account: account))
       }
+      await endLeft(at: server)
+      for account in accounts(at: server) { await keepUp(Place(server: server, account: account)) }
     } while owed.contains(server)
   }
 
   private func keepUp(_ place: Place) async {
     guard let registered = registration(at: place), !registered.hasStopped, !isWorking(at: place) else { return }
     let lists = await PushLists.newest(of: place.account, in: backend)
-    // An account that is told of nothing now wants to hear of nobody either.
-    let people = choices(place.account).map { $0.isOn ? $0.people : [] }
-    let due = registered.upkeep(lists: lists, people: people, at: now())
+    let due = registered.upkeep(lists: lists, people: choices(place.account)?.people, at: now())
     guard !due.isEmpty, let document = await known(place.server) else { return }
     for one in due {
       guard let sent = registration(at: place), !sent.hasStopped, !isWorking(at: place),
@@ -109,16 +109,30 @@ extension PushServers {
 
   /// Another way was chosen: no server is to send anything any more.
   func leaveAll() {
-    for (server, record) in open() {
-      for account in record.registrations.keys { leave(Place(server: server, account: account)) }
+    for server in open().keys {
+      for account in accounts(at: server) { leave(Place(server: server, account: account)) }
     }
+  }
+
+  /// The account is to be told of nothing: that counts at once for its servers too, and nobody signs for it.
+  func silence(_ account: PublicKey) {
+    for server in open().keys { silence(Place(server: server, account: account)) }
+    Task { await endLeft() }
+  }
+
+  private func silence(_ place: Place) {
+    // Only its answer brings what a new registration is ended with. It is, as soon as that came (`keepUp`).
+    guard registration(at: place) != nil || runs[place]?.step != .registration else { return }
+    leave(place)
   }
 
   private func leave(_ place: Place) {
     forgetDraft(at: place)
-    guard open()[place.server]?.registrations[place.account] != nil else { return }
     forget(place)
+    guard open()[place.server]?.registrations[place.account] != nil else { return }
     _ = keep(.registration(nil, place.account), at: place.server)
+    // It stays in the list, also where only its address was typed once.
+    _ = add(place.server.name, for: place.account)
   }
 
   /// Everything that is left to be ended, at all servers.

@@ -108,6 +108,11 @@ server named none. So removing an account waits for nobody, and nothing of it st
 **The handle goes back to the bridge as soon as no account uses it**, whether the server answers or not: then the bridge
 hands nothing on from there, whatever the server still sends. The keys go last.
 
+**"Notify me about this account" ends the registrations too**, where other choices wait for Save. A switch that says off while
+notifications go on would be a lie, and telling the server by its settings needs a signature, perhaps of another device. The
+price is a signature for turning the server on again. The kinds are different: with all of them off, Save stores an empty
+list, and the registration stays.
+
 Waiting for the server before the account's store goes was the other way. It needs a time limit, and after that the same
 record; and the token needs nothing of the store.
 
