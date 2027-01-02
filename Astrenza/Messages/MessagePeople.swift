@@ -98,7 +98,8 @@ final class MessagePeople {
     self.sync = sync
     let missing = Array(nameless)
     nameless = []
-    show(missing)
+    // By name: whose picture is wanted too is in `pictured` already, and the others may only be named in a text.
+    show(missing, onlyNames: true)
   }
 
   private func read(_ people: [PublicKey]) async {

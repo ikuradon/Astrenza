@@ -54,6 +54,29 @@ struct MessagePeopleTests {
     #expect(people.pictures.loaded[addresses[0]] != nil)
   }
 
+  /// Anybody can name anybody in a message, with a picture on a server of their own, which would learn who reads it and
+  /// when. Nor is it loaded when the person is asked for again, once there are relays. The one the conversation is with
+  /// gets theirs.
+  @Test func whoIsOnlyNamedHasNoPictureLoadedWhenTheRelaysAreAskedAgain() async throws {
+    let world = try MessagesHarness()
+    let (sites, sync) = (PictureSites(), FakeSync())
+    let people = MessagePeople(session: world.session, images: sites.cache())
+    let (writer, named) = (world.alice, world.bob)
+    people.look(with: sync)
+    people.show([writer.publicKey])
+    people.show([named.publicKey], onlyNames: true)
+    await eventually { await sync.profileLookups.asked.joined().count == 2 }
+    try world.keep([
+      profile(of: writer, with: "https://media.example.com/writer.png"),
+      profile(of: named, with: "https://media.example.com/named.png"),
+    ])
+    people.look(with: sync)
+    await eventually {
+      people.profile(of: named.publicKey) != nil && people.pictures.ready > 0 && people.pictures.loading.isEmpty
+    }
+    #expect(sites.asked == ["https://media.example.com/writer.png": 1])
+  }
+
   private func profile(of person: TestSigner, with picture: String) -> Event {
     person.sign(createdAt: 1_700_000_000, kind: 0, tags: [], content: #"{"picture":"\#(picture)"}"#)
   }
