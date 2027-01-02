@@ -5,15 +5,17 @@ import SwiftUI
 import TimelineSources
 import TimelineSpikeKit
 
-/// A profile list's header (decision 0002, "Profiles"), every box reserved from its first frame (TL-1 a): the room of the
-/// banner's lower end and of the avatar (`ProfileTopRoom`), the name line, the line of the address, the bio's four
-/// lines whatever the bio holds (`lineLimit(_:reservesSpace:)`), the line of the website and the lightning address
-/// (`ProfileFacts`), the line of "more" and the follow count, the entries of one's own (`CollectedEntries`), the tab bar.
-/// The profile, the address's check, the follow count and the pictures arriving change what the boxes draw, never their
-/// size, and what comes later than the header fades in alone (`Later`). A box of which nothing is stored is grey while it
-/// may still come. Only the user changes the height, which the list declares (`HomeTimelineSource+Profile`): with "more"
-/// and "less", where an open bio keeps the text it opened with (`ProfileHeaderRow.openedBio`), and by giving the person a
-/// name or taking it back: the one they chose has a line under it.
+/// A profile list's header (decision 0002, "Profiles"): the room of the banner's lower end and of the avatar
+/// (`ProfileTopRoom`), the name line, the line of the address, the bio's first four lines, the line of the website and the
+/// lightning address (`ProfileFacts`), the line of "more" and the follow count, the entries of one's own
+/// (`CollectedEntries`), the tab bar. What arrives changes what the lines draw, never their size, and what comes later than
+/// the header fades in alone (`Later`). A box of which nothing is stored is grey while it may still come.
+///
+/// The bio and the facts have the room of `ProfileHeaderRow.room`, which the list gives them and declares (TL-1;
+/// `HomeTimelineSource+Profile`): what they need, or as much as they can need while nothing of the person is known. The
+/// user changes the height too: with "more" and "less", where an open bio keeps the text it opened with
+/// (`ProfileHeaderRow.openedBio`), and by giving the person a name or taking it back: the one they chose has a line under
+/// it.
 struct ProfileHeaderRowContent: View {
   let row: ProfileHeaderRow
   @Environment(\.timelineRowActions) private var actions
@@ -49,7 +51,7 @@ struct ProfileHeaderRowContent: View {
           addressLine
         }
         bio
-        ProfileFacts(header: header)
+        ProfileFacts(header: header, room: row.room)
         moreLine
         if header.isOwn { CollectedEntries() }
         ProfileTabBar(shown: row.tab, height: tabsHeight)
@@ -116,30 +118,39 @@ struct ProfileHeaderRowContent: View {
     }
   }
 
-  /// Four lines that each hold an emoji glyph, the tallest four lines of the bio can be: the box of a closed bio, and
-  /// the least an open one takes. Not the bio itself with `lineLimit(_:reservesSpace:)`: an empty bio reserved no line,
-  /// and a line with an emoji is taller than a line of text, so a profile or a newer bio arriving changed the height.
-  private var reservedBio: some View {
+  /// Four lines that each hold an emoji glyph, the tallest four lines a bio can be: what is kept for one that may come.
+  private var tallestBio: some View {
     let line: [HomeTextRun] = [.text("\u{2007}"), .emoji(shortcode: "", url: "")]
     let lines = Array(
       Array(repeating: line, count: TimelineLayoutPolicy.profileBioLines).joined(separator: [.text("\n")]))
     return HomeRichText.text(lines, style: .subheadline, size: dynamicTypeSize) { _ in nil }
       .fixedSize(horizontal: false, vertical: true)
-      .hidden()
   }
 
-  /// Four lines closed, whatever the bio holds (drawn over the reserved box and clipped to it); open, the whole bio it
-  /// opened with, at least the reserved box.
+  /// Nobody wrote one, as far as the height goes: there is no box, and no space round it.
+  private var hasBioRoom: Bool {
+    if case .fitting(let bio, _) = row.room { return !bio.text.isEmpty }
+    return true
+  }
+
+  /// The box of a closed bio. What is drawn in it may be newer than what it was made for.
+  @ViewBuilder private var bioRoom: some View {
+    switch row.room {
+    case .kept: tallestBio
+    case .fitting(let bio, _):
+      bioText(bio).lineLimit(TimelineLayoutPolicy.profileBioLines).fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  /// Closed, as much of the bio as its box holds; open, all of the one it opened with.
   @ViewBuilder private var bio: some View {
     let current = header.bio
     Group {
       if let opened = row.openedBio {
-        ZStack(alignment: .topLeading) {
-          reservedBio
-          bioText(opened).fixedSize(horizontal: false, vertical: true)
-        }
-      } else {
-        reservedBio
+        bioText(opened).fixedSize(horizontal: false, vertical: true)
+      } else if hasBioRoom {
+        bioRoom
+          .hidden()
           .frame(maxWidth: .infinity, alignment: .leading)
           .onGeometryChange(for: CGFloat.self) {
             $0.size.height
@@ -174,17 +185,16 @@ struct ProfileHeaderRowContent: View {
     .accessibilityIdentifier("profile.bio")
   }
 
-  /// "more" and the follow count beside each other, and below each other where the count would be cut: then both lines are
-  /// there from the first frame, as everything here.
+  /// "more" and the follow count beside each other, and below each other where the count would be cut: then the line of
+  /// "more" is there with the bio's room, whether there is more or not.
   private var moreLine: some View {
     Group {
       if dynamicTypeSize.isAccessibilitySize {
         VStack(alignment: .leading, spacing: 0) {
-          bioSwitch.frame(height: moreHeight)
+          if row.openedBio != nil || hasBioRoom { bioSwitch.frame(height: moreHeight) }
           followCount.frame(height: moreHeight)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: TimelineLayoutPolicy.profileLinesOfLargeText * moreHeight)
       } else {
         HStack(spacing: 8) {
           bioSwitch
@@ -204,7 +214,7 @@ struct ProfileHeaderRowContent: View {
       Color.clear.frame(width: 0)
       if row.openedBio != nil {
         lineButton(Text("less")) { actions.perform(.expandBio(false)) }.accessibilityIdentifier("profile.less")
-      } else if bioHeight > boxHeight + 0.5 {
+      } else if hasBioRoom, bioHeight > boxHeight + 0.5 {
         lineButton(Text("more")) { actions.perform(.expandBio(true)) }.accessibilityIdentifier("profile.more")
       }
     }

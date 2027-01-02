@@ -7,10 +7,10 @@ import TimelineRows
 /// screen that counts no unread posts, with the profile's header as its first row and the end row as its last. Every
 /// timeline rule holds unchanged; what differs:
 /// - the header and the end row apply with the first tick; the header's resolves (its kind 0 and kind 3, its address's
-///   check, its pictures) and the end row's states are content-only;
+///   check, its pictures) draw in the room it has, and the end row's states are content-only;
 /// - the bio's "more" and "less" change the header's height, declared and measured in the batch that applies
 ///   it (`heightChanges[header] = nil`), never during a momentum; so is the line more it has for somebody the user gave a
-///   name (`setPetnames(_:)`);
+///   name (`setPetnames(_:)`), and the room it has for what they write of themselves (`ProfileRoom`);
 /// - a post newer than every shown post lands between the header and the first post, a boundary between two shown
 ///   rows, so it is a late insert (R11) instead of a top insert (the bounded rule), and nothing counts as new or unread
 ///   (the screen's);
@@ -228,6 +228,7 @@ extension HomeTimelineSource {
     }
     work.profileInsert = !state.shown
     let isHeld = growthHold?.holdsStructure() ?? false
+    if !isHeld, fitRoom(&state) { profile = state }
     work.headerChanged = state.headerChanged && !(isHeld && state.row.map(resizesHeader) == true)
     work.endChanged = state.endChanged
     if let change = state.bioRequest, mutant == .bioIgnoresHold || !isHeld {
@@ -276,17 +277,18 @@ extension HomeTimelineSource {
     let open = change == .open
     row.header.expanded = open
     row.openedBio = open ? row.header.bio : nil
+    if !open { (row.room, state.roomAsked) = (ProfileRoom(for: row.header), false) }
     state.row = row
     state.bioRequest = nil
     state.headerChanged = true
     if mutant != .bioUndeclared { builder.heightChanges.updateValue(nil, forKey: ProfileListState.headerRowID) }
   }
 
-  /// Whether `row` has another height than the header shown, apart from its bio: the user gave the person a name or took it
-  /// back.
+  /// Whether `row` has another height than the header shown, apart from an opened bio: the user gave the person a name or
+  /// took it back, or the header has the room for what came.
   private func resizesHeader(_ row: ProfileHeaderRow) -> Bool {
     guard case .profileHeader(let shown) = modelsByID[ProfileListState.headerRowID]?.content else { return false }
-    return shown.header.hasPetname != row.header.hasPetname
+    return shown.header.hasPetname != row.header.hasPetname || shown.room != row.room
   }
 
   /// The header's jobs, when its row is in the resolvers' window: on screen (`visible`) or within a few screens.

@@ -53,10 +53,10 @@ Every change that moves rows goes through the container's batches. The rules (de
   card's layout, the size learned of a single picture without `dim` changes its media box's layout, a
   reposted note stored or deleted after it showed changes what the repost draws under its strip, and a quoted note
   stored or deleted after it showed, its picture's learned size and a tap's reveal change the quote card's layout,
-  declared. A blurhash is content and changes no height. Only the user's own preview server is asked for sizes (0010,
-  "Facts ahead"): no picture is fetched only to learn its size, and no other site is asked. While the list moves only
-  pictures and profiles start (`ResolveJob.waitsForRest`). A new resolver gets a
-  case in `HomeResolverLayoutTests` (it keeps the height to the pixel, or its layout changes and the timeline declares
+  declared. The header of a profile draws a newer bio into the room it has, and the list declares another room
+  (`ProfileRoom`). A blurhash is content and changes no height. Only the user's own preview server is asked for sizes
+  (0010, "Facts ahead"): no picture is fetched only to learn its size, and no other site is asked. While the list moves
+  only pictures and profiles start (`ResolveJob.waitsForRest`). A new resolver gets a case in `HomeResolverLayoutTests` (it keeps the height to the pixel, or its layout changes and the timeline declares
   it) and a path in the home workload's scripted resolvers; one that changes height also gets a path in the home
   replay (`HomeReplayPreviews`), so the gate's real-data mode grows real rows.
 - **Compensate in the same update.** A height change, insert or removal above or inside the viewport carries its

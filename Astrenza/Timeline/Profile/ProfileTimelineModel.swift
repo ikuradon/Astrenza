@@ -331,6 +331,7 @@ final class ProfileTimelineModel {
     tab = next
     for list in lists { list.setTab(next) }
     guard let showing = shown else { return }
+    showing.takeHeader(asIn: leaving)
     if let offset {
       showing.requestRestore(
         TimelineAnchor(rowID: ProfileListState.headerRowID, offset: offset), holdsPosition: false)

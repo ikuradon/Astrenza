@@ -759,7 +759,11 @@ or name, and as a tab for the account itself.
 - **It does not change before one's eyes.** The relays are asked at the tap, beside reading what is stored. A stored
   profile is held back until they answered, 0.3 seconds after the tap at most, while the screen slides in. What comes
   later fades in where it stands, and only the parts that changed: the name, the address, the bio, the follow count and
-  the pictures, each for itself. A picture stays until the newer one is there. Nothing changes its height.
+  the pictures, each for itself. A picture stays until the newer one is there.
+- **The header is as high as what is known of the person.** Whoever wrote no bio has no gap there, and whoever names
+  neither a website nor a lightning address no empty line. When a newer profile brings more or less than the one shown,
+  the height follows at once until a finger has moved the list; after that only while the header is off the screen or at
+  a pull, so that nothing moves under who reads.
 - **The bio is read as a post is.** Links, hashtags, people, posts and articles in it have the accent colour, and a tap
   opens them as in a post. People show by name. On the card of a long press they have the colour too, and open nothing.
 - **The website** opens where "Links" in the settings says. A tap on somebody's lightning address opens the zap sheet.
@@ -774,7 +778,8 @@ or name, and as a tab for the account itself.
   is gone once the account is removed. Emptied, or with "Remove the name", the public one is back.
 - The menu has "Copy npub" and "Share", on the own profile too, and "Search these posts" ("Search and hashtags").
 - When nothing is stored of somebody, the screen shows at once, with grey boxes in the places of the name, the address,
-  the bio and the follow count, in their sizes, until something comes or the relays have answered.
+  the bio and the follow count, until something comes or the relays have answered. Only then is room kept for a bio of
+  four lines and the line after it, and what the profile does not need of it goes as it comes.
 - The list of the pins is asked for with the person's profile, and a post the device lacks by its id, like a quoted one,
   once for each opening and pull.
 - **The account's own profile opens what it collected**, in two lists of their own: **"Bookmarks"**, the one added last
@@ -794,12 +799,13 @@ rows go under the bar, which covers them as in every other list. With Reduce Mot
 under the bar with the list, and a small one fades in in the bar. The avatar grows with the text size up to 104 points.
 Opened full screen, both fade in and out.
 
-The website and the lightning address have one line that is there for everybody, so nothing below moves when one comes;
-with the largest text sizes it is two lines, and so is the one with the follow count and the bio's "more". Only a web
-address counts as a website, and one written without `https://` gets it. Of a bio at most 20 people are looked up, by
-name only: no picture of theirs is loaded. An opened bio keeps the names it opened with until "less". A bio of more than
-4,000 characters is cut there, before the word it would end in. A bare `npub1…` without `nostr:` stays text, as in a
-post.
+The website and the lightning address share one line; with the largest text sizes each has its own, and so have the
+follow count and the bio's "more". Until the header may change its height, a longer bio is drawn in the room there is,
+with "more", and one that comes where there was none waits. One's own profile changes at once: its owner just wrote it.
+The other three lists of a profile take the header over as it stands. Only a web address counts as a website, and one
+written without `https://` gets it. Of a bio at most 20 people are looked up, by name only: no picture of theirs is
+loaded. An opened bio keeps the names it opened with until "less". A bio of more than 4,000 characters is cut there,
+before the word it would end in. A bare `npub1…` without `nostr:` stays text, as in a post.
 
 A name of one's own is one line of at most 100 characters and draws no custom emoji. It shows at once, in texts that name
 the person too: the user asked for it, so it does not wait for the next list as the name of a newer profile does, and the
