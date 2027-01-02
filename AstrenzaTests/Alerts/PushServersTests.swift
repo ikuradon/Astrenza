@@ -170,6 +170,23 @@ struct PushServersTests {
     #expect((preferences as? [String: Any])?["categories"] as? [String] == [])
   }
 
+  /// It has nothing but messages: the page waits for the yes that makes it of use, and then it can be turned on.
+  @Test func aServerOfMessagesAloneCanBeTurnedOn() async {
+    server.preferences = ["categories": ["dm"]]
+    let (push, place) = (opened(), place(found, first))
+    await push.read(found)
+    #expect(push.offer(at: place)?.needsYes == true && push.state(at: place) == .off)
+    push.choices = { _ in
+      var choices = AlertChoices()
+      choices.kinds.insert(.message)
+      return choices
+    }
+    push.agree(to: .message, true, at: place)
+    await turnOn(place, push)
+    let sent = server.bodies["POST push.example.com/v1/subscriptions"]?["preferences"] as? [String: Any]
+    #expect(sent?["categories"] as? [String] == ["dm"] && push.state(at: place) == .on)
+  }
+
   /// A server that is being started again is still one. What it said before holds, and so does what it does not know yet.
   @Test func aServerInTroubleForAMomentKeepsItsPage() async {
     let (push, place) = (opened(), place(found, first))

@@ -2224,7 +2224,8 @@ The first thing after the first release. An account opened with an npub stays re
     bridge whose iPhone it is.
 - **One that cannot be used says why**: it costs something, it does not send to this app's bridge, it cannot keep to the
   people one follows though that was chosen, it has nothing of what the account is told of, the account's notifications
-  are off, it speaks a newer version, or it does not answer.
+  are off, it speaks a newer version, or it does not answer. One that has nothing but messages or new posts of chosen
+  people asks for the yes these need, and "Turn on" comes with it.
 - **"Turn on" takes one signature of the account** and a few steps, each named while it goes on. One that fails says
   which it was and why, and "Try again" goes on from there. iOS may hold the bridge's silent push back: after 30 seconds the
   page says so, and goes on waiting until "Stop".

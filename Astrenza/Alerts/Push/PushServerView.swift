@@ -41,7 +41,8 @@ struct PushServerView: View {
       }
       .id(Self.top)
       if let document, let offer = push.offer(at: place) {
-        let isFirst = isOn || offer.obstacle != nil
+        // Where a yes is all it waits for, the switches for that come before the button, and stay in their place.
+        let isFirst = isOn || offer.obstacle != nil && !offer.needsYes
         if isFirst { PushActionSection(place: place, offer: offer, app: app) }
         // What needs its own yes stands by the button that tells the server of it.
         if isOn { PushConsentSections(place: place, offer: offer, app: app) }

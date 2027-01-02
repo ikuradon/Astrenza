@@ -11,6 +11,8 @@ struct PushActionSection: View {
   private var registration: PushRegistration? { push.registration(at: place) }
   /// It sends, so that a change is all there is to sign for.
   private var isOn: Bool { registration?.hasStopped == false }
+  /// One of the switches above has to be on first. Who cannot sign cannot tap those, and is told why instead.
+  private var waitsForYes: Bool { registration == nil && offer.needsYes }
 
   var body: some View {
     Section {
@@ -18,12 +20,15 @@ struct PushActionSection: View {
       if let run = push.run(at: place), run.machine.phase != .idle {
         PushRunRows(place: place, run: run, push: push, isChange: isOn)
       } else {
-        if let obstacle = offer.obstacle {
-          Label(obstacle.line, systemImage: "exclamationmark.triangle")
+        let canSign = app.pushSigning(of: place.account) == .signs
+        if let obstacle = offer.obstacle, canSign || !waitsForYes {
+          Label(waitsForYes ? PushOffer.needsYesLine : obstacle.line, systemImage: "exclamationmark.triangle")
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("push.obstacle")
+        } else if !isOn {
+          begin
         }
-        if isOn ? offer.takesChange && push.isUnsaved(place) : offer.obstacle == nil { begin }
+        if isOn, offer.takesChange, push.isUnsaved(place) { begin }
       }
       if registration != nil { PushOffButton(place: place, push: push) }
     } footer: {

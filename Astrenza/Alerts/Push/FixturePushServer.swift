@@ -20,6 +20,8 @@
     var instead: [String: PushAnswer?] = [:]
     /// Called with what is asked, before it is answered.
     var wasAsked: (String) -> Void = { _ in }
+    /// What the servers tell of, in the place of the usual.
+    var preferences: [String: Any]?
     /// Whether Apple names the phone, and the bridge's silent push arrives.
     var namesPhone = true
     var bringsCode = true
@@ -121,7 +123,7 @@
         "contact": "mailto:operator@example.com", "api": "https://\(host)/v1", "vapid_public_key": key,
         "access": access, "watches_external": isSuggested, "limits": ["max_read_relays": 1],
         "attached_relays": isSuggested ? [] : FixtureData.relays.prefix(1).map(\.string),
-        "preferences": [
+        "preferences": preferences ?? [
           "categories": ["reply", "mention", "zap", "repost", "reaction"] + (isSuggested ? ["quote", "dm"] : []),
           "opt_in_categories": isSuggested ? ["post"] : [], "from": ["all", "follows"],
         ],

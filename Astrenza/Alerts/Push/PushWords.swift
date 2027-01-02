@@ -16,6 +16,13 @@ extension PushServers.Page {
   }
 }
 
+extension PushOffer {
+  /// While it `needsYes`.
+  static var needsYesLine: String {
+    String(localized: "This server has nothing else for this account. Switch on something above first.")
+  }
+}
+
 extension PushOffer.Obstacle {
   var line: String {
     switch self {

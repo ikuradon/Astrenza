@@ -131,6 +131,21 @@ struct PushServerDocumentTests {
     #expect(offer.share(of: last.dropLast().map(Set.init)) == nil)
   }
 
+  /// A server that has nothing else is of use once the user said yes, whoever the account wants to hear from.
+  @Test(arguments: [AlertKind.message, .post])
+  func messagesOrNewPostsAloneWaitForAYes(_ kind: AlertKind) throws {
+    let place = kind == .post ? "opt_in_categories" : "categories"
+    let server = try PushFixtures.server { $0["preferences"] = [place: .list([.text(kind.pushCategory)])] }
+    var choices = AlertChoices()
+    (choices.from, choices.kinds) = (.follows, [.reply, .message])
+    let offer = PushFixtures.offer(server, choices)
+    #expect(offer.needsYes && offer.obstacle == .nothing)
+    let agreed = PushFixtures.offer(server, choices, agreed: [kind])
+    #expect(!agreed.needsYes && agreed.obstacle == nil && agreed.kinds == [kind])
+    let other = try PushFixtures.server { $0["preferences"] = ["categories": .list(["reaction"])] }
+    #expect(!PushFixtures.offer(other, choices).needsYes)
+  }
+
   @Test func saysWhyItCannotBeUsed() throws {
     func obstacle(_ choices: AlertChoices = AlertChoices(), _ change: (inout [String: PushJSON]) -> Void) throws
       -> PushOffer.Obstacle?

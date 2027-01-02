@@ -19989,6 +19989,16 @@
         }
       }
     },
+    "This server has nothing else for this account. Switch on something above first." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントに通知できるものが、ほかにありません。先に上のスイッチをオンにしてください。"
+          }
+        }
+      }
+    },
     "This server has nothing of what this account is told of." : {
       "localizations" : {
         "ja" : {

@@ -141,12 +141,16 @@ public struct PushOffer: Hashable, Sendable {
         .off
       } else if has.isEmpty {
         .nothing
-      } else if choices.from == .follows, !server.senders.contains(PushWish.follows) {
+      } else if !wish.fromFollows.isEmpty, !server.senders.contains(PushWish.follows) {
         .follows
       } else {
         nil
       }
   }
+
+  /// It is of use once the user says yes to messages or to new posts, and not before: it has nothing else of what the
+  /// account is told of.
+  public var needsYes: Bool { obstacle == .nothing && (offersMessages || offersPosts) }
 
   /// What it is going to tell of.
   public var kinds: Set<AlertKind> { wish.kinds }
