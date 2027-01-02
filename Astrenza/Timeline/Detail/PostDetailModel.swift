@@ -60,6 +60,9 @@ final class PostDetailModel {
   @ObservationIgnored var reactionsKnownUntil: Int64 = 0
   /// The reactions of which relays were asked whether they were taken back.
   @ObservationIgnored var deletionsAsked: Set<EventID> = []
+  /// The zaps are to be added up, and the count that runs.
+  @ObservationIgnored var zapsAreDue = false
+  @ObservationIgnored var counting: Task<Void, Never>?
   /// Stored batches that came while the conversation was read.
   @ObservationIgnored private var unread: [Event] = []
   @ObservationIgnored private var isReading = false
@@ -199,6 +202,7 @@ final class PostDetailModel {
         await feed?.learn(batch)
         source.takeProfiles(in: batch)
         if source.reactions.touches(batch) { await readReactions() }
+        if hasReceipt(batch) { start { await self.countZaps() } }
         guard source.touches(batch) else { continue }
         source.noteDeletions(in: batch)
         await reload()

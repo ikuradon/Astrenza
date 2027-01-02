@@ -2,6 +2,7 @@ import DebugTimelineWorld
 import Foundation
 import NostrKit
 import Testing
+import ZapCore
 
 @testable import Astrenza
 @testable import TimelineSources
@@ -70,5 +71,30 @@ struct PostDetailNewsTests {
     isOn = false
     model.lowPower.look()
     await eventually { await sync.postQueries.count > asked }
+  }
+
+  /// Mentions or another screen brings a receipt for the post while it is open: the sum grows without a pull.
+  @Test func aZapThatComesWhileThePostIsOpenIsCounted() async throws {
+    let opened = alice.sign(createdAt: 100, kind: 1, content: "a zapped post")
+    let profile = alice.sign(createdAt: 99, kind: 0, content: #"{"lud16":"alice@example.com"}"#)
+    let receiver = ZapReceiver(
+      alice.publicKey, address: try #require(LightningAddress("alice@example.com")),
+      receiptKey: FixtureZapServers.key.publicKey)
+    func receipt(_ satoshis: Int64, at time: Int64) throws -> Event {
+      try ZapReceipt.madeUp(
+        satoshis: satoshis, for: opened, to: receiver, at: time, sender: bob.accountKey.sign,
+        provider: FixtureZapServers.key.sign)
+    }
+    let store = RecordingStore([opened, profile, try receipt(21, at: 200)])
+    let (session, sync) = try await session(store)
+    let model = PostDetailModel(session: session, post: opened.id)
+    let run = Task { await model.run() }
+    defer { run.cancel() }
+    await eventually { model.zaps?.satoshis == 21 && model.source.reactions.zapsAsked != .running }
+    let new = try receipt(100, at: 300)
+    store.add([new])
+    await sync.store([new])
+    await eventually { model.zaps?.satoshis == 121 }
+    #expect(model.source.reactions.zaps.first?.satoshis == 121)
   }
 }

@@ -2118,7 +2118,8 @@ The first thing after the first release. An account opened with an npub stays re
   address has said which key signs its receipts. That is asked at a launch, at a pull and for a new profile, and kept.
   When the profile has another address or none any more, the zaps to the old one leave the list as deleted posts do.
 - What a post got stands among the reactions under it, and a tap lists who zapped and how much. The receipts are asked as
-  the replies are, and the server of the author's address only when there are any.
+  the replies are, and the server of the author's address only when there are any. One that comes while the post is open
+  is added to the sum.
 - Several receipts for one payment are one zap, in Mentions, in its badge and in a post's total.
 - A known limit: a receipt is the word of the address's server. Whoever has an account with the same provider can make it
   write receipts for sums that this account never got, and NIP-57 has no check against it.
