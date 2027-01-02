@@ -1,5 +1,6 @@
 import AstrenzaDesign
 import SwiftUI
+import TimelineSources
 
 /// In the title's place when more than one account can post: what is written, and from whom, which a tap changes
 /// (docs/spec.md, "The composer").
@@ -12,7 +13,7 @@ struct ComposerAccountPill: View {
       VStack(spacing: 0) {
         title.font(.role(.smallest)).foregroundStyle(.textSecondary)
         HStack(spacing: 4) {
-          Text(verbatim: name).font(.role(.rowName)).foregroundStyle(Color.primary)
+          shownName.font(.role(.rowName)).foregroundStyle(Color.primary)
           Image(systemName: "chevron.up.chevron.down")
             .font(.role(.smallest).weight(.semibold))
             .foregroundStyle(.textSecondary)
@@ -40,6 +41,21 @@ struct ComposerAccountPill: View {
   }
 
   private var name: String { model.author.name }
+
+  /// A key brings its own dots: one that has no room is a shorter one, and not cut with more of them behind.
+  @ViewBuilder private var shownName: some View {
+    if let name = model.author.ownName {
+      Text(verbatim: name)
+    } else {
+      let key = model.writer.account
+      let end = HomeKeyLabel.end(key)
+      ViewThatFits(in: .horizontal) {
+        ForEach([HomeKeyLabel.short(key), HomeKeyLabel.shortest(key), end, "…\(end.suffix(4))"], id: \.self) {
+          Text(verbatim: $0)
+        }
+      }
+    }
+  }
 }
 
 /// Beside the text: who posts it. With more than one account that can, a tap has the menu of the pill at the top.
