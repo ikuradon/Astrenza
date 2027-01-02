@@ -42,6 +42,17 @@ struct DisplaySettingsView: View {
       AccentSection(accent: $preferences.accent)
       postsSection
       Section {
+        Toggle("Show people as planets", isOn: $preferences.masksPeople)
+          .accessibilityIdentifier("settings.masksPeople")
+      } note: {
+        Text(
+          """
+          Everybody gets a planet and its name in place of their own, always the same ones. Their profile says who they \
+          are. What people write and the pictures they post stay as they are. Messages, zaps, mutes, notifications and \
+          the page where you write a post show real names.
+          """)
+      }
+      Section {
         Toggle("Always open content warnings", isOn: $preferences.opensWarnings)
           .accessibilityIdentifier("settings.opensWarnings")
       } note: {

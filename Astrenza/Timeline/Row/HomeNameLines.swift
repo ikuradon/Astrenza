@@ -164,7 +164,8 @@ struct NameAndHandleLayout: Layout {
 }
 
 /// The line under a name, on a post, on a profile and in an opened post: the NIP-05 address with what its server says
-/// of it, else the short key, or nothing where the short key stands in for the name already.
+/// of it, else the short key, or nothing where the short key stands in for the name already. Under a planet's name it is
+/// the key's end: two planets can have one name, and how a key begins is often chosen to say whose it is.
 struct HomeAddressLine: View {
   let author: PublicKey
   let profile: HomeProfile?
@@ -192,7 +193,8 @@ struct HomeAddressLine: View {
   private var text: String {
     if let address = profile?.nip05 { return address.shown }
     if profile?.name == nil { return "" }
-    return isBesideTime ? HomeKeyLabel.end(author) : HomeKeyLabel.fitting(author, dynamicTypeSize)
+    return isBesideTime || profile?.isMasked == true
+      ? HomeKeyLabel.end(author) : HomeKeyLabel.fitting(author, dynamicTypeSize)
   }
 
   /// It says where the address points, never who somebody is.

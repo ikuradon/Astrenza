@@ -32,6 +32,7 @@ final class AppPreferences {
     case rowDensity
     case pictureSize
     case postButtons
+    case masksPeople
     case opensWarnings
     case linkPlace
     case linksOpenTheirApps
@@ -107,6 +108,11 @@ final class AppPreferences {
       keep(rows.buttons.rawValue, as: .postButtons)
     }
   }
+  /// Everybody but the phone's own accounts is a planet with its name (`PeopleMask`): `PetnamesModel` gives it to whatever
+  /// shows people.
+  var masksPeople: Bool {
+    didSet { keep(masksPeople, as: .masksPeople) }
+  }
   /// What a content warning covers is open in the posts a list takes from now on.
   var opensWarnings: Bool {
     didSet { keep(opensWarnings, as: .opensWarnings) }
@@ -178,6 +184,7 @@ final class AppPreferences {
     rows = RowLook(
       density: choice(.rowDensity) ?? .normal, pictures: choice(.pictureSize) ?? .large,
       buttons: choice(.postButtons) ?? .shown)
+    masksPeople = stored(.masksPeople) ?? false
     opensWarnings = stored(.opensWarnings) ?? false
     linkPlace = choice(.linkPlace) ?? .app
     linksOpenTheirApps = stored(.linksOpenTheirApps) ?? false

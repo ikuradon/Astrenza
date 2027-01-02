@@ -57,9 +57,10 @@ final class TimelinesModel {
   private(set) var listed: [UserTimeline] = []
   /// The one in Home's place; `nil`: Home.
   private(set) var shown: UserTimeline?
-  /// The names of the people a timeline is named after, from the user or their stored profiles, and the lists shown.
+  /// The names of the people a timeline is named after, from the user or their stored profiles, and the lists shown. In a
+  /// title their mask stands for them (`name(of:)`).
   private(set) var names: [PublicKey: String] = [:]
-  @ObservationIgnored private var petnames = Petnames.none
+  private(set) var petnames = Petnames.none
   private(set) var shownLists: [EventCoordinate: PeopleList] = [:]
   /// The account's search list (kind 10007), once a form asked for it.
   private var searchList: Event?
@@ -121,8 +122,8 @@ final class TimelinesModel {
   func readName(of person: PublicKey) {
     let profile = try? events?.events(matching: Filter(authors: [person], kinds: [0], limit: 1)).first
     let name = profile.flatMap(ProfileMetadata.init(event:))?.shownName
-    let shown = petnames.profile(HomeProfile(name: name, picture: nil), of: person)?.name
-    names[person] = shown.map(NotSentSection.line)
+    let known = petnames.profile(HomeProfile(name: name, picture: nil), of: person)?.unmasked.name
+    names[person] = known.map(NotSentSection.line)
   }
 
   /// Also of a list that was deleted since: its timeline shows the people it named.

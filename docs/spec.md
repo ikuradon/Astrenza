@@ -781,6 +781,7 @@ or name, and as a tab for the account itself.
   beside a post the `@name` says what they call themselves. What is written or sent always has the public name.
 - **A name of one's own stays on this device**, for each account apart. Nobody else sees it, it is in no backup, and it
   is gone once the account is removed. Emptied, or with "Remove the name", the public one is back.
+- **The profile has the real name and pictures** while people are shown as planets ("Display"): this is where one looks.
 - The menu has "Copy npub" and "Share", on the own profile too, and "Search these posts" ("Search and hashtags").
 - When nothing is stored of somebody, the screen shows at once, with grey boxes in the places of the name, the address,
   the bio and the follow count, until something comes or the relays have answered. Only then is room kept for a bio of
@@ -2592,6 +2593,18 @@ below the one for the whole app, since one looks for all of it in one place.
 - **Spacing**, the room between posts and in them: roomy, normal or compact. **Picture size**: large, medium or small.
   **Buttons under posts**: shown, or hidden ("A post in a list"). All three count in every list, whatever account is
   shown.
+- **"Show people as planets"**, off unless switched on: everybody but the accounts of this iPhone has the planet of their
+  key for a picture, its landscape for a header image, and a planet's name such as "Zephyron-418c", all of them always
+  the same for the same key. It holds wherever people are shown: in the rows of every list, the posts quoted and
+  answered, the names in a text, Mentions, what a search finds, the lists of people, the card of a long press, and the
+  title of a timeline named after somebody. Their `@name`, their address and what they say of themselves on that card go
+  too. VoiceOver says what is drawn.
+- **Who a planet is, their profile says**, one tap away: their page, their posts on it and a search in these have their
+  own name and picture.
+- **Nobody is a planet where a mistake would cost something**: in messages, zaps and who sent them, what is signed,
+  mutes, notifications and their settings, the composer and whom a post tells, the people a timeline is made of, and
+  "Show event". A menu that mutes, follows or lists somebody names the person. What people write and the pictures they
+  post stay as they are.
 - **Always open content warnings**: off, unless switched on ("A post in a list").
 - **Date format**: the age of a post, or its date and time.
 - **The post being read stays** where it is when any of this changes, though every row gets another height.
@@ -2603,6 +2616,13 @@ it stands in the picture's place. Smaller pictures keep their shape and stand at
 the opened post of a detail show them as large as ever. The picture of a link card gets lower instead, so that the card
 keeps its width. Without the buttons a post that some relays refused has no ring once the sending is over: "Relays" in
 its menu says it. With large letters "Not sent" is its sign alone.
+
+A planet's name is one of 64 invented words with a number and a letter, as the planets of other stars are named: no
+person is called so. In Japanese the words are written as they are spoken. Two people can have the same name, so it never
+stands for a key, and the line under it has the end of the key, which is hardly ever chosen to say whose it is. People are
+still found by their own names. The pictures of planets are drawn on the iPhone, and no picture of the person is loaded for
+a post. A name of one's own ("Give a name") is hidden with the rest. A quote among the words of a post that is read below
+its top waits with everything else that changes its height, but not with this.
 
 ### Links
 

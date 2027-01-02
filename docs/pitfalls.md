@@ -20,8 +20,8 @@ Every change that moves rows goes through the container's batches. The rules (de
   custom emoji is a fixed-size image, loaded or not, so it never rewraps the text, and a picture loading never resizes
   a box except as a declared layout change. Today the names of the people a text mentions (`HomeRowLayout.mentions`:
   text, not a fixed-size image as in the synthetic rows, which could not be a link; the short key stands in until the
-  profile is stored, and a newer profile's name waits for the next list, but a name the user gives somebody shows at
-  once), the link card (its page's preview, then its picture's size) and a single picture without `imeta
+  profile is stored, and a newer profile's name waits for the next list, but a name the user gives somebody, and the
+  planet's that "Show people as planets" gives everybody, shows at once), the link card (its page's preview, then its picture's size) and a single picture without `imeta
   dim` (the first size learned of it: from the user's preview server ahead, else from the picture once loaded; kept with
   the account, never read from the picture cache) size to what resolves; a picture with `dim`, a video and a grid keep
   the size the event gives at the first measure, media under a
@@ -43,9 +43,14 @@ Every change that moves rows goes through the container's batches. The rules (de
   Whether a text folds at ten lines depends on the text, the width and the Dynamic Type size alone, so it is known in
   the first measure once the names are. The two texts around a quote card are measured as two (`HomeTextAroundQuote`):
   each ends a line of its own, so one measure of the words joined is too low and cuts some. A change of the Dynamic Type
-  size, the width or the look of the rows (`RowLook`: spacing and picture size) and a user-started expand are declared,
+  size, the width or the look of the rows (`RowLook`: spacing, picture size, the buttons) and a user-started expand are declared,
   compensated changes as before. What a row's height depends on beside its own content is in `RowHeightCache.Key`, and
   handed to the cell and the sizing host alike.
+- **Without the buttons under a post what they tell has no row of its own.** `PostSigns` says it in the line of the name,
+  and comes late: nothing in it may be higher than that line, or the row grows under the reader.
+- **What shows people takes `PetnamesModel.shown`, by `follow(_:)` in a list; what acts on somebody takes `names`, or
+  `HomeProfile.unmasked` of a row's.** With the wrong one somebody has their own name in one place while they are a planet
+  everywhere else, or a mute, a zap or a message names a planet, which two people can be.
 - **Resolvers keep the height or declare the change.** A profile (except the first name of a person a text mentions), a
   NIP-05 verdict, a picture, a custom emoji, and a change between the states of a quote's small card or of a repost's
   placeholder (loading, deleted, an unsupported kind, not found, failed, and mobile data mode's load button in the

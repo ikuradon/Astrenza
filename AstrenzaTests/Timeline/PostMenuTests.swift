@@ -63,6 +63,15 @@ struct PostMenuTests {
     #expect(titles(zapped.more)?.contains(views + ["View zaps", "View details"]) == true)
   }
 
+  /// A mute is never for a planet: two people can have the name of one.
+  @Test func whoIsMutedIsNamedUnderAMaskToo() throws {
+    var (post, names) = (try post(by: alice), Petnames.none)
+    names.mask = PeopleMask()
+    post.profile = names.profile(post.profile, of: alice)
+    #expect(post.profile?.name != "Alice")
+    #expect(titles(menu(post).more)?.last == ["Mute @Alice"])
+  }
+
   /// The lists stand on the buttons they belong to, and in every menu nothing that opens none.
   @Test func theListsOfAPostStandOnItsButtons() throws {
     let post = try post(by: alice, zaps: true)

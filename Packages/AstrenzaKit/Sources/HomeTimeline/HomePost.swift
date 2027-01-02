@@ -28,25 +28,33 @@ public struct HomeProfile: Hashable, Sendable {
   public let publicName: String?
   /// What the user calls them, which is for nobody else to see (`Petnames`).
   public internal(set) var petname: String?
-  /// False: nothing is stored of them, there is only the petname, and their profile is looked up as if there were none.
+  /// The name of the planet that stands for them (`PeopleMask`): what would give them away is nil then.
+  var mask: String?
+  /// False: nothing is stored of them, there is only the petname or the mask, and their profile is looked up as if there
+  /// were none.
   public internal(set) var isStored = true
   /// The avatar URL as written.
-  public let picture: String?
-  public let banner: String?
+  public var picture: String? { isMasked ? nil : publicPicture }
+  public var banner: String? { isMasked ? nil : publicBanner }
+  private let publicPicture: String?
+  private let publicBanner: String?
   /// The kind 0's `name` when it shows a `display_name` too, cut like the name; `nil` when it has none, or one that says
   /// the same as the public name but for upper and lower case. Its custom emoji are not drawn.
   public let publicHandle: String?
   /// The NIP-05 address, when it parses (`NIP05Address`); whether its server names this author is the resolvers' to
   /// say.
-  public let nip05: NIP05Address?
+  public var nip05: NIP05Address? { isMasked ? nil : publicAddress }
+  private let publicAddress: NIP05Address?
   /// The profile names a lightning address (NIP-57): only then a row has a zap button.
   public let takesZaps: Bool
   /// The kind 0's custom emoji (NIP-30) that the public name draws, by shortcode (`HomeEmojiText.drawn`): an event can
   /// tag thousands, and every picture that becomes ready is matched against them.
   public let publicEmoji: [String: String]
   /// The pictures of the profile this one took the place of: each stands until the new one is there.
-  public private(set) var formerPicture: String?
-  public private(set) var formerBanner: String?
+  public var formerPicture: String? { isMasked ? nil : pictureBefore }
+  public var formerBanner: String? { isMasked ? nil : bannerBefore }
+  private var pictureBefore: String?
+  private var bannerBefore: String?
 
   public init(
     name: String?, picture: String?, banner: String? = nil, nip05: NIP05Address? = nil, emoji: [String: String] = [:],
@@ -56,9 +64,9 @@ public struct HomeProfile: Hashable, Sendable {
     let name = Self.cut(name)
     publicName = name
     publicHandle = Self.cut(handle).flatMap { $0.lowercased() == name?.lowercased() ? nil : $0 }
-    self.picture = picture
-    self.banner = banner
-    self.nip05 = nip05
+    publicPicture = picture
+    publicBanner = banner
+    publicAddress = nip05
     self.takesZaps = takesZaps
     publicEmoji = HomeEmojiText.drawn(in: name ?? "", emoji: emoji)
   }
@@ -67,8 +75,8 @@ public struct HomeProfile: Hashable, Sendable {
   func following(_ older: HomeProfile?) -> HomeProfile {
     guard let older else { return self }
     var profile = self
-    profile.formerPicture = older.picture == picture ? older.formerPicture : older.picture
-    profile.formerBanner = older.banner == banner ? older.formerBanner : older.banner
+    profile.pictureBefore = older.publicPicture == publicPicture ? older.pictureBefore : older.publicPicture
+    profile.bannerBefore = older.publicBanner == publicBanner ? older.bannerBefore : older.publicBanner
     return profile
   }
 

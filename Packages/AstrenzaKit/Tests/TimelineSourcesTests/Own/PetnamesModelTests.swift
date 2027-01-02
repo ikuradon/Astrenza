@@ -2,6 +2,7 @@ import Foundation
 import HomeTimeline
 import NostrKit
 import NostrTestSupport
+import Observation
 import Testing
 import TimelineRows
 
@@ -59,6 +60,42 @@ struct PetnamesModelTests {
     #expect(recorder.batches.last?.heightChanges[header] == .some(nil), "measured in the batch")
     #expect(shown() == [nil, nil])
   }
+
+  /// "Show people as planets" reaches every list when it is switched, and what was chosen for the people stays. Only the
+  /// person whose page a list is has their name there.
+  @Test func everyListFollowsTheMask() async throws {
+    let choice = Choice()
+    let names = PetnamesModel(read: { nil }, save: { _ in }, mask: { choice.masks ? PeopleMask() : nil })
+    await names.load()
+    #expect(names.give("Uncle Bob", to: bob))
+    let (everybody, page) = (Named(), Named())
+    names.follow(everybody)
+    names.follow(page, knowing: bob)
+    #expect(everybody.names.shownName(of: bob) == "Uncle Bob")
+
+    choice.masks = true
+    while names.shown.mask == nil { await Task.yield() }
+    let planet = try #require(PeopleMask().name(of: bob))
+    #expect(everybody.names.shownName(of: bob) == planet && names.shown.shownName(of: bob) == planet)
+    #expect(page.names.shownName(of: bob) == "Uncle Bob" && names.names.shownName(of: bob) == "Uncle Bob")
+    let alice = TestSigner(label: "petnames-model-alice").publicKey
+    #expect(page.names.shownName(of: alice) == PeopleMask().name(of: alice))
+
+    choice.masks = false
+    while names.shown.mask != nil { await Task.yield() }
+    #expect(everybody.names == names.names && page.names == names.names)
+  }
+}
+
+@MainActor @Observable
+private final class Choice {
+  var masks = false
+}
+
+@MainActor
+private final class Named: NamesPeople {
+  var names = Petnames.none
+  func setPetnames(_ petnames: Petnames) { names = petnames }
 }
 
 @MainActor

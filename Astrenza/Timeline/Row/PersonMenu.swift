@@ -21,7 +21,7 @@ enum PersonMenu {
     of person: PressedPerson, writer: AccountWriter, open: @escaping @MainActor (PublicKey) -> Void
   ) -> [[PostMenuItem]] {
     let key = person.key
-    let name = NotSentSection.line(person.profile?.name ?? HomeKeyLabel.short(key))
+    let name = NotSentSection.line(person.profile?.unmasked.name ?? HomeKeyLabel.short(key))
     let profile = PostMenuItem(title: String(localized: "Open profile"), symbol: "person.crop.circle") { open(key) }
     let share = PostMenuItem(title: String(localized: "Share"), symbol: "square.and.arrow.up") {
       Task { await writer.share(key) }

@@ -39,10 +39,14 @@ measures its rows anew around the post being read.
 
 ## The look of the rows is one more value of the height cache
 
-The spacing and the picture size (`RowLook`) go the way of the text size: from the environment into
-`CollectionTimelineController.update`, from there to the cells and the offscreen host that measures them, and into
-`RowHeightCache.Key`. A change is a rebuild that keeps the anchor, and waits while the list coasts. Nothing in how rows
-are placed, compensated or held changed for it.
+The spacing, the picture size and whether a post has its buttons (`RowLook`) go the way of the text size: from the
+environment into `CollectionTimelineController.update`, from there to the cells and the offscreen host that measures
+them, and into `RowHeightCache.Key`. A change is a rebuild that keeps the anchor, and waits while the list coasts.
+Nothing in how rows are placed, compensated or held changed for it.
+
+"Show people as planets" is no part of that look: which name somebody has is content. It goes the way of a name the user
+gives (`NamesPeople`): one batch declares the rows whose text breaks anew and keeps the anchor, and while the list
+coasts they wait.
 
 ## Links open in `SFSafariViewController`
 

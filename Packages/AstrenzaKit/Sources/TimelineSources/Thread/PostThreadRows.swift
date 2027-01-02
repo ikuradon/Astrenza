@@ -351,7 +351,7 @@ extension PostThreadRows {
   public func people(of part: PostReactionsPart) -> (first: [(person: PublicKey, profile: HomeProfile?)], count: Int) {
     guard let id = source.thread?.opened.id else { return ([], 0) }
     let people = source.reactions.people(of: part, on: id)
-    return (people.prefix(PostReactions.namedOfEach).map { ($0, source.profile(of: $0)) }, people.count)
+    return (people.prefix(PostReactions.namedOfEach).map { ($0, source.profile(of: $0, in: part)) }, people.count)
   }
 
   /// The set of emoji these reactions are from, when one of them says so, and its maker as far as they are known.

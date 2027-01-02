@@ -77,7 +77,7 @@ public struct PostGlance: Hashable, Sendable {
     lines = shown.map { line in
       Line(
         sign: line.sign, count: line.count,
-        names: line.named.map { petnames[$0] ?? names[$0] ?? shortKey($0) }, others: line.others)
+        names: line.named.map { petnames.shownName(of: $0) ?? names[$0] ?? shortKey($0) }, others: line.others)
     }
     others = all.count - shown.count
   }

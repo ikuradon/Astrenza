@@ -2,6 +2,7 @@ import AstrenzaDesign
 import Foundation
 import HomeTimeline
 import Testing
+import TimelineSources
 
 @testable import Astrenza
 
@@ -29,7 +30,7 @@ struct AppPreferencesTests {
     #expect(preferences.postPages == WebPages() && preferences.articlePages == WebPages())
     #expect(!preferences.remindsOfDescriptions && !preferences.namesApp)
     #expect(preferences.tellsQuoted && !preferences.sounds && preferences.composePlace == ComposePlace())
-    #expect(!preferences.composesFromEdge)
+    #expect(!preferences.composesFromEdge && !preferences.masksPeople)
   }
 
   /// "Haptics" was a switch: whoever had it off feels nothing after an update either.
@@ -52,6 +53,7 @@ struct AppPreferencesTests {
     chosen.textSize = .accessibility2
     (chosen.accent, chosen.avatars) = (.cherry, .square)
     chosen.rows = RowLook(density: .compact, pictures: .medium, buttons: .hidden)
+    chosen.masksPeople = true
     chosen.linkPlace = .browser
     chosen.linksOpenTheirApps = true
     chosen.postPages.viewer = .jumble
@@ -68,7 +70,7 @@ struct AppPreferencesTests {
     let next = AppPreferences(store: try files.backend().preferences)
     #expect(next.absoluteTimes && next.appearance == .dark && next.textSize == .accessibility2)
     #expect(next.accent == .cherry && next.avatars == .square)
-    #expect(next.rows == chosen.rows && next.swipes == chosen.swipes)
+    #expect(next.rows == chosen.rows && next.masksPeople && next.swipes == chosen.swipes)
     #expect(next.linkPlace == .browser && next.linksOpenTheirApps)
     #expect(next.postPages == chosen.postPages && next.articlePages == chosen.articlePages)
     #expect(next.haptics == .buttons && next.developerMode && next.remindsOfDescriptions && next.namesApp)
@@ -76,6 +78,18 @@ struct AppPreferencesTests {
     // The size follows iOS again.
     next.textSize = nil
     #expect(AppPreferences(store: try files.backend().preferences).textSize == nil)
+  }
+
+  /// "Show people as planets" is for everybody but the accounts of this phone, and what sends or mutes never asks it.
+  @Test func theAccountsOfThePhoneAreNoPlanets() {
+    let (own, other) = (HomeFixtures.key(1), HomeFixtures.key(2))
+    let backend = FakeBackend()
+    backend.accounts = [own, other]
+    // Nothing waits in here, so no other test sees it on.
+    AppPreferences.shared.masksPeople = true
+    defer { AppPreferences.shared.masksPeople = false }
+    let writer = AccountWriter(account: own, activity: OwnActivityModel(account: own), backend: backend)
+    #expect(writer.petnames.shown.mask == PeopleMask(besides: [own, other]) && writer.petnames.names.mask == nil)
   }
 
   /// What a later version wrote is no reason to lose the rest.

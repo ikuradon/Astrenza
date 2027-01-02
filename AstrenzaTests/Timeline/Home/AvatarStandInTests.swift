@@ -23,6 +23,10 @@ struct AvatarStandInTests {
     var petnames = Petnames()
     petnames.give("Captain", to: person)
     #expect(!display.standsIn(for: person, petnames.profile(nil, of: person)), "the user's name for them is no profile")
+    petnames.mask = PeopleMask()
+    #expect(display.standsIn(for: person, petnames.profile(named, of: person)), "everybody is a planet")
+    #expect(display.standsIn(for: person, petnames.profile(nil, of: person)), "whether they have a picture or not")
+    #expect(display.landscapeStandsIn(for: person, petnames.profile(nil, of: person)))
     #expect(display.standsIn(for: person, HomeProfile(name: "Example", picture: nil)))
     #expect(display.standsIn(for: person, HomeProfile(name: "Example", picture: "not a url")))
 

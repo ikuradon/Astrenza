@@ -80,7 +80,11 @@ public final class PostThreadSource: PostRowsSource {
   // MARK: The people who reacted
 
   /// The stored profile of somebody the list of them or a menu shows; `reactions.peopleReady` counts what comes.
-  public func profile(of person: PublicKey) -> HomeProfile? { materializer.profile(person) }
+  /// Who zapped the post is never masked: it is about money.
+  public func profile(of person: PublicKey, in part: PostReactionsPart? = nil) -> HomeProfile? {
+    let profile = materializer.profile(person)
+    return part == .zaps ? profile?.unmasked : profile
+  }
 
   /// Whether that profile's address names them, as far as it was asked before.
   public func addressVerdict(of person: PublicKey) -> NIP05Verdict? { materializer.addressVerdict(of: person) }

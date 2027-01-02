@@ -40,8 +40,17 @@ final class MessagePeople {
   }
 
   /// A person's name on one line, else their short key.
-  func name(of person: PublicKey) -> String {
-    profile(of: person)?.name.map(NotSentSection.line) ?? HomeKeyLabel.short(person)
+  func name(of person: PublicKey) -> String { Self.name(profile(of: person), of: person) }
+
+  /// The same where people are only listed: masked as in the timelines, which those a message is with never are.
+  func shownProfile(of person: PublicKey) -> HomeProfile? {
+    session.writer.petnames.shown.profile(profiles[person], of: person)
+  }
+
+  func shownName(of person: PublicKey) -> String { Self.name(shownProfile(of: person), of: person) }
+
+  private static func name(_ profile: HomeProfile?, of person: PublicKey) -> String {
+    profile?.name.map(NotSentSection.line) ?? HomeKeyLabel.short(person)
   }
 
   /// The name a group has, else everybody in it, or the first two of a larger group and how many more. Anybody in it can

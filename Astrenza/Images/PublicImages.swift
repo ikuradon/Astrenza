@@ -91,9 +91,11 @@ final class ResolverDisplay {
   /// Whether a relay said that it has no profile of them, and none came since.
   func hasNoProfile(_ person: PublicKey) -> Bool { unknown.contains(person) }
 
-  /// Whether somebody's planet stands for a picture that is not there: they have none, or it did not come. Not while it
+  /// Whether somebody's planet stands for a picture that is not there: they have none, or it did not come, or it stands
+  /// for everybody's (`PeopleMask`). Not while it
   /// or their profile (`nil`) may still arrive.
   func standsIn(for person: PublicKey, _ profile: HomeProfile?) -> Bool {
+    if profile?.isMasked == true { return true }
     guard let profile, profile.isStored else { return unknown.contains(person) }
     guard let picture = profile.picture, HomeTimelineSource.isLoadable(picture) else { return true }
     return failed.contains(Picture(url: picture, use: .avatar)) || (picturesWait && held.contains(picture))
@@ -102,6 +104,7 @@ final class ResolverDisplay {
   /// Whether the landscape on their planet stands for somebody's header image, as `standsIn(for:_:)` says it of the
   /// planet. Not while it waits for a tap: they have one.
   func landscapeStandsIn(for person: PublicKey, _ profile: HomeProfile?) -> Bool {
+    if profile?.isMasked == true { return true }
     guard let profile, profile.isStored else { return unknown.contains(person) }
     guard let banner = profile.banner, HomeTimelineSource.isLoadable(banner) else { return true }
     let use = ProfileHeader.bannerUse

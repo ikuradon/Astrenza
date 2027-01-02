@@ -266,7 +266,7 @@ struct PostMenu {
   }
 
   private var mutes: [PostMenuItem?] {
-    let name = NotSentSection.line(post.profile?.name ?? HomeKeyLabel.short(post.author))
+    let name = NotSentSection.line(post.profile?.unmasked.name ?? HomeKeyLabel.short(post.author))
     return PersonMenu.mutes(of: post.author, as: .named(name), writer: writer)
   }
 

@@ -6,6 +6,8 @@ struct SearchedList {
   let scope: SearchScope
   /// What the search's screen is called.
   let title: String
+  /// Whose posts alone are searched, from their profile: they are never masked there.
+  var person: PublicKey?
 }
 
 extension AccountTabsModel {
@@ -23,6 +25,7 @@ extension AccountTabsModel {
 extension SearchedList {
   /// What `person` wrote; `name`: what their profile shows.
   init(postsOf person: PublicKey, named name: String) {
-    self.init(scope: SearchScope(postsOf: person), title: String(localized: "Posts by \(name)"))
+    self.init(
+      scope: SearchScope(postsOf: person), title: String(localized: "Posts by \(name)"), person: person)
   }
 }

@@ -26,7 +26,8 @@ struct PostPeopleView: View {
           Section {
             ForEach(people, id: \.self) { person in
               PostPersonRow(
-                person: person, profile: source.profile(of: person), picturesReady: source.reactions.peopleReady,
+                person: person, profile: source.profile(of: person, in: part),
+                picturesReady: source.reactions.peopleReady,
                 verdict: source.addressVerdict(of: person), satoshis: satoshis(of: person, in: part)
               ) {
                 open(person)

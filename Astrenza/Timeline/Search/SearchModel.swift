@@ -100,7 +100,7 @@ final class SearchModel {
       ResolverDisplay.shared.image($0, $1) != nil
     }
     source.opensWarnings = { AppPreferences.shared.opensWarnings }
-    session.writer.petnames.follow(source)
+    session.writer.petnames.follow(source, knowing: list?.person)
   }
 
   // MARK: The field

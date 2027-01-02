@@ -13,7 +13,7 @@ struct EmojiSetRow: View {
   let pictures: AccountPictures
 
   var body: some View {
-    let maker = people.name(of: set.address.pubkey)
+    let maker = people.shownName(of: set.address.pubkey)
     VStack(alignment: .leading, spacing: 4) {
       Text(verbatim: Self.title(set.kept?.title ?? EmojiSet.title(of: set.address)))
       Group {

@@ -27,7 +27,7 @@ extension HomeMaterializer {
   /// `post` with the stored profile of its author and the names of the people its text mentions.
   func withKnownProfiles(_ post: HomePost) -> HomePost {
     var post = post
-    post.profile = profile(post.author)
+    post.profile = profile(ofAuthorOf: post)
     for key in post.mentions { post.mentionNames[key] = profile(key)?.mentionName }
     return post
   }
