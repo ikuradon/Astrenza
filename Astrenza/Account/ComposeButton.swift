@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// The button that writes something new, at the bottom right of a list: the glass and the size of the buttons in the
@@ -33,22 +34,21 @@ struct ComposeButton: View {
 }
 
 /// The bottom of a list, over its rows: the button, and beside it, so that it stays where it is, one banner at a time,
-/// the remote signer's or `banner`. The list's last row keeps room for both (`TimelineLayoutPolicy.endRowRoom`).
-struct ListBottomBar<Banner: View>: View {
+/// the writer's (`WriterBanner`) or `banner`. The list's last row keeps room for both (`TimelineLayoutPolicy.endRowRoom`).
+struct ListBottomBar<BannerView: View>: View {
   let button: ComposeButton?
-  let remote: RemoteSignerModel?
-  @ViewBuilder let banner: Banner
+  let writer: AccountWriter?
+  @ViewBuilder let banner: BannerView
 
   var body: some View {
     HStack(alignment: .bottom, spacing: 12) {
       ZStack(alignment: .bottom) {
         Color.clear.frame(height: 0)
-        if let remote, remote.wantsBanner { SignerBanner(remote: remote) } else { banner }
+        if let writer, writer.wantsBanner { WriterBanner(writer: writer) } else { banner }
       }
       button
     }
-    .padding(.horizontal, 12)
-    .padding(.bottom, 8)
+    .overPage()
   }
 }
 
@@ -68,10 +68,10 @@ private struct ComposesOverList: ViewModifier {
     content.overlay(alignment: .bottom) {
       ListBottomBar(
         // On a read-only account too, where the writer says what is missing.
-        button: writer.map { writer in ComposeButton { writer.compose(at: .newPost) } }, remote: writer?.remote
+        button: writer.map { writer in ComposeButton { writer.compose(at: .newPost) } }, writer: writer
       ) {
         if let problem {
-          BottomBanner(problem, systemImage: "exclamationmark.triangle").lineLimit(2)
+          Banner(problem, systemImage: "exclamationmark.triangle")
             .accessibilityIdentifier("\(identifier).problem")
         } else if let remote = writer?.remote, remote.relayWaits {
           SignerBanner(remote: remote)

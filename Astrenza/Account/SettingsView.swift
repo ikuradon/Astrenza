@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// The settings, a sheet over the tabs (docs/spec.md, "Settings"): first the accounts, each with a page for what belongs to
@@ -17,7 +18,7 @@ struct SettingsView: View {
 private struct SettingsFirstPage: View {
   let app: AppModel
   let model: SettingsModel
-  @State private var isEditing = false
+  @State private var editMode = EditMode.inactive
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
@@ -29,7 +30,7 @@ private struct SettingsFirstPage: View {
             .badge(writer.notSent.count)
         }
       }
-      AccountsSection(app: app, model: model, isEditing: isEditing)
+      AccountsSection(app: app, model: model, isEditing: editMode == .active)
       Section {
         SettingsLink(.display, "Display", systemImage: "textformat.size")
         AppIconLink()
@@ -43,7 +44,7 @@ private struct SettingsFirstPage: View {
         SettingsLink(.dataUse, "Data use", systemImage: "arrow.up.arrow.down")
       } header: {
         Text("General")
-      } footer: {
+      } note: {
         Text("For the whole app, whichever account is shown.")
       }
       Section {
@@ -55,29 +56,18 @@ private struct SettingsFirstPage: View {
             "settings.about", defaultValue: "About", comment: "The heading over Advanced and About Astrenza"))
       }
     }
-    .environment(\.editMode, .constant(isEditing ? .active : .inactive))
+    .environment(\.editMode, $editMode)
     .navigationTitle("Settings")
     .navigationBarTitleDisplayMode(.inline)
-    .signerBanner(writer.remote)
+    .writerBanner(writer)
     .task { await app.refreshAccounts() }
     .task { await model.findOwnRelays() }
     .toolbar {
-      // One "Done" at a time: while the accounts are edited it ends that.
-      if !isEditing {
-        ToolbarItem(placement: .topBarLeading) {
-          Button("Done") { dismiss() }
-            .accessibilityIdentifier("settings.done")
-        }
-      }
       // One alone has no order, and is removed on its page.
-      if app.accounts.count > 1 {
-        ToolbarItem(placement: .topBarTrailing) {
-          Button(isEditing ? "Done" : "Edit") { withAnimation { isEditing.toggle() } }
-            .accessibilityHint(isEditing ? Text(verbatim: "") : Text("Put the accounts in order, or remove one."))
-            .accessibilityIdentifier("settings.edit")
-        }
-      }
+      SheetEditButtons(
+        editMode: $editMode, identifier: "settings", canEdit: app.accounts.count > 1,
+        hint: Text("Put the accounts in order, or remove one."), close: { dismiss() })
     }
-    .onChange(of: app.accounts.count) { _, count in if count < 2 { isEditing = false } }
+    .onChange(of: app.accounts.count) { _, count in if count < 2 { editMode = .inactive } }
   }
 }

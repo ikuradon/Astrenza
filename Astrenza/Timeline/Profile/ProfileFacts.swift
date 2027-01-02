@@ -1,32 +1,42 @@
+import AstrenzaDesign
 import HomeTimeline
 import SwiftUI
 import TimelineSources
 import ZapCore
 
 /// The website and the lightning address of a profile, beside each other, and below each other at the largest text
-/// sizes. The line is there from the first frame, whether the profile names any: nothing below it moves when one comes.
+/// sizes, in the room there is for them: no line when the profile names neither.
 struct ProfileFacts: View {
   let header: ProfileHeader
+  let room: ProfileRoom
   @Environment(\.timelineRowActions) private var actions
   @Environment(\.accountWriter) private var writer
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @ScaledMetric(relativeTo: .subheadline) private var height = TimelineLayoutPolicy.profileFactLineHeight
 
+  private var isStacked: Bool { dynamicTypeSize.isAccessibilitySize }
+  private var lines: Int {
+    let facts = if case .fitting(_, let facts) = room { facts } else { 2 }
+    return isStacked ? facts : min(facts, 1)
+  }
+
   var body: some View {
     let layout =
-      dynamicTypeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))
-    return Later([header.website, header.lightning]) {
-      layout {
-        if let website = header.website { link(to: website) }
-        if let lightning = header.lightning { address(lightning) }
+      isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))
+    if lines > 0 {
+      Later([header.website, header.lightning]) {
+        layout {
+          if let website = header.website { link(to: website) }
+          // A second line that comes late waits for its room.
+          if let lightning = header.lightning, !isStacked || lines > 1 || header.website == nil { address(lightning) }
+        }
+        .font(.role(.rowText))
+        .lineLimit(1)
+        .buttonStyle(.quiet(.inLine))
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .font(.subheadline)
-      .lineLimit(1)
-      .buttonStyle(.borderless)
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(height: CGFloat(lines) * height, alignment: .top)
     }
-    .frame(height: dynamicTypeSize.isAccessibilitySize ? 2 * height : height, alignment: .top)
   }
 
   private func link(to website: HomeTextRun) -> some View {
@@ -49,7 +59,7 @@ struct ProfileFacts: View {
       .accessibilityHint("Zap")
       .accessibilityIdentifier("profile.lightning")
     } else {
-      fact(address, symbol: "bolt").foregroundStyle(.secondary).accessibilityIdentifier("profile.lightning")
+      fact(address, symbol: "bolt").foregroundStyle(.textSecondary).accessibilityIdentifier("profile.lightning")
     }
   }
 
@@ -67,15 +77,15 @@ struct ProfileFacts: View {
 struct FollowsYouMark: View {
   var body: some View {
     Text("Follows you")
-      .font(.caption)
-      .foregroundStyle(.secondary)
+      .font(.role(.note))
+      .foregroundStyle(.textSecondary)
       .lineLimit(1)
-      .minimumScaleFactor(0.7)
+      .shrinks(.note)
       .padding(.horizontal, 8)
       .padding(.vertical, 3)
-      .background(Color(.tertiarySystemFill), in: .capsule)
+      .background(.control, in: .capsule)
       // It stands between the avatar and the button, which grow no wider than that either.
-      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      .grows(to: .tool)
       .accessibilityIdentifier("profile.followsYou")
   }
 }

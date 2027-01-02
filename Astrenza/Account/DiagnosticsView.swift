@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import NostrKit
 import SwiftUI
@@ -23,7 +24,7 @@ struct DiagnosticsView: View {
     List {
       Section("Sync") {
         if let problem = session.syncProblem {
-          Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+          ProblemLine(problem)
         }
         LabeledContent("Discovery", value: status.discovery)
           .accessibilityIdentifier("diagnostics.discovery")
@@ -33,22 +34,22 @@ struct DiagnosticsView: View {
         if let filled = status.filled {
           LabeledContent("Filled by itself", value: filled).accessibilityIdentifier("diagnostics.filled")
         }
-        if let paused = status.paused { Text(paused).foregroundStyle(.orange) }
+        if let paused = status.paused { Text(paused).foregroundStyle(.warningText) }
       }
       Section("Plan") {
         Text(summary.coverage ?? String(localized: "No plan yet")).accessibilityIdentifier("diagnostics.coverage")
         ForEach(summary.relays) { row in
           VStack(alignment: .leading, spacing: 2) {
-            Text(row.relay).font(.callout.monospaced())
+            Text(row.relay).font(.role(.relayAddress))
             Text("\(row.authors) authors · \(row.link) · \(row.events) events · \(row.failures) failures")
-              .font(.caption)
-              .foregroundStyle(.secondary)
+              .font(.role(.note))
+              .foregroundStyle(.textSecondary)
           }
         }
       }
       if readsOwnRelays { unseen }
       Section("Authors without a usable route") {
-        if summary.unrouted.isEmpty { Text("None") }
+        if summary.unrouted.isEmpty { EmptyLine(Text("None")) }
         UnroutedRows(groups: summary.unrouted, open: open)
       }
       if let shown = timeline.own {
@@ -59,7 +60,7 @@ struct DiagnosticsView: View {
           .accessibilityIdentifier("diagnostics.refusing")
       }
       Section("Degraded relays") {
-        if summary.degraded.isEmpty { Text("None") }
+        if summary.degraded.isEmpty { EmptyLine(Text("None")) }
         until(summary.degraded)
       }
       // Everybody is read from the account's own relays then, whatever route they have.
@@ -69,11 +70,13 @@ struct DiagnosticsView: View {
         }
       }
       Section("Resume results") {
-        if summary.resumeResults.isEmpty { Text("None yet") }
+        if summary.resumeResults.isEmpty { EmptyLine(Text("No results yet")) }
         ForEach(summary.resumeResults) { relay in
           VStack(alignment: .leading, spacing: 2) {
-            Text(relay.relay).font(.callout.monospaced())
-            Text(relay.results.formatted(.list(type: .and, width: .narrow))).font(.caption).foregroundStyle(.secondary)
+            Text(relay.relay).font(.role(.relayAddress))
+            Text(relay.results.formatted(.list(type: .and, width: .narrow)))
+              .font(.role(.note))
+              .foregroundStyle(.textSecondary)
           }
         }
       }
@@ -86,9 +89,17 @@ struct DiagnosticsView: View {
       }
       if !summary.notes.isEmpty {
         Section("Notes") {
-          ForEach(Array(summary.notes.enumerated()), id: \.offset) { Text($0.element).font(.callout) }
+          ForEach(Array(summary.notes.enumerated()), id: \.offset) { Text($0.element).font(.role(.banner)) }
         }
       }
+      #if DEBUG
+        NavigationLink {
+          DesignSamples()
+        } label: {
+          Text(verbatim: "Design samples")
+        }
+        .accessibilityIdentifier("diagnostics.design")
+      #endif
     }
     .task { messageProblems = await session.messageProblems() }
     .task(id: session.state.discovery.account) { if readsOwnRelays { session.lookForUnseenFollows() } }
@@ -108,7 +119,7 @@ struct DiagnosticsView: View {
   private var unseen: some View {
     Section {
       if let people = session.unseen.people {
-        if people.isEmpty { Text("None") }
+        if people.isEmpty { EmptyLine(Text("None")) }
         ForEach(people, id: \.self) { person in
           Text(verbatim: names[person] ?? HomeKeyLabel.short(person)).lineLimit(1)
             .accessibilityIdentifier("diagnostics.unseen")
@@ -145,8 +156,8 @@ private struct OwnPostsSection: View {
         Text(summary.reach ?? String(localized: "No plan yet")).accessibilityIdentifier("diagnostics.timeline")
         ForEach(summary.leftOut) { relay in
           VStack(alignment: .leading, spacing: 2) {
-            Text(relay.relay).font(.callout.monospaced())
-            Text(relay.reason).font(.caption).foregroundStyle(.secondary)
+            Text(relay.relay).font(.role(.relayAddress))
+            Text(relay.reason).font(.role(.note)).foregroundStyle(.textSecondary)
           }
         }
       } header: {

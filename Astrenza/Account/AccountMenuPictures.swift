@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -22,6 +23,7 @@ final class AccountMenuPictures {
     let profile: HomeProfile?
     let isLoaded: Bool
     let hasPlanet: Bool
+    let form: AvatarForm
     let scale: CGFloat
   }
 
@@ -36,7 +38,7 @@ final class AccountMenuPictures {
     for entry in entries {
       let look = Look(
         profile: pictures.profile(of: entry), isLoaded: entry.picture.map { pictures.loaded[$0] != nil } ?? false,
-        hasPlanet: pictures.planets[entry.account] != nil, scale: scale)
+        hasPlanet: pictures.planets[entry.account] != nil, form: AppPreferences.shared.avatars, scale: scale)
       guard drawn[entry.account] != look || images[entry.account] == nil else { continue }
       let renderer = ImageRenderer(content: AccountPicture(entry: entry, pictures: pictures, size: 28))
       renderer.scale = scale
@@ -65,11 +67,13 @@ private struct DrawnMenu: ViewModifier {
   private struct Wanted: Equatable {
     let entries: [AccountListEntry]
     let ready: Int?
+    let form: AvatarForm
     let scale: CGFloat
   }
 
   func body(content: Content) -> some View {
-    content.task(id: Wanted(entries: entries, ready: pictures?.ready, scale: scale)) {
+    let form = AppPreferences.shared.avatars
+    content.task(id: Wanted(entries: entries, ready: pictures?.ready, form: form, scale: scale)) {
       if let pictures { await menu.draw(entries, from: pictures, scale: scale) }
     }
   }

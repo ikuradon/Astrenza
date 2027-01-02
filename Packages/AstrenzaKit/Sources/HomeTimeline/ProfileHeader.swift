@@ -5,8 +5,8 @@ import ZapCore
 /// What a profile's header shows (decision 0002, "Profiles"): the author's newest stored kind 0 (name, avatar, banner,
 /// NIP-05 address, bio, website, lightning address) and kind 3 (the follow count, and whether it names the reader), the
 /// names of the people the bio names, and what the resolvers brought for them. Content only: every part
-/// draws in a box the header reserved from its first frame, so nothing here changes its height but `expanded`, which
-/// only the user's "more" and "less" set.
+/// draws in the room the header's row has for it (`TimelineSources`' `ProfileRoom`), so nothing here changes its height but
+/// `expanded`, which only the user's "more" and "less" set, and the name they give the person.
 public struct ProfileHeader: Hashable, Sendable {
   public let author: PublicKey
   /// The newest stored kind 0 that is a profile, with the name the user gave them; `nil` until one is stored (the header

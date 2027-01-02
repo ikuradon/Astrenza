@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
@@ -19,9 +20,7 @@ struct SignerConnectView: View {
         }
         if let problem = model.problem {
           Section {
-            Label(problem, systemImage: "exclamationmark.triangle")
-              .foregroundStyle(.red)
-              .accessibilityElement(children: .combine)
+            ProblemLine(problem)
               .accessibilityIdentifier("signer.problem")
           }
         }
@@ -72,7 +71,7 @@ struct SignerConnectView: View {
         .accessibilityElement(children: .combine)
         if model.mayHaveMissedAnswer {
           Text("If your signer already agreed, open it again.")
-            .font(.callout)
+            .font(.role(.banner))
             .multilineTextAlignment(.center)
             .accessibilityIdentifier("signer.openAgain")
         }
@@ -88,7 +87,7 @@ struct SignerConnectView: View {
       }
     } header: {
       Text("Scan this code with your signer")
-    } footer: {
+    } note: {
       Text(
         """
         Astrenza and your signer meet on \(model.relays.map(\.shownHost).formatted(.list(type: .and))). Only the two \
@@ -113,7 +112,7 @@ struct SignerConnectView: View {
         .accessibilityIdentifier("signer.connect")
     } header: {
       Text("Or enter its address")
-    } footer: {
+    } note: {
       Text("Some signers show an address that starts with bunker:// instead.")
     }
   }
@@ -134,7 +133,7 @@ struct QRCode: View {
     }
     .aspectRatio(1, contentMode: .fit)
     .padding(16)
-    .background(.white, in: .rect(cornerRadius: 12))
+    .background(.white, in: .rect(cornerRadius: Corner.panel))
     .onChange(of: text, initial: true) { image = Self.image(of: text) }
   }
 

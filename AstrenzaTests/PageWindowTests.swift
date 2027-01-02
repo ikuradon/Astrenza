@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Foundation
 import Testing
 import UIKit
@@ -18,6 +19,7 @@ struct PageWindowTests {
     app.rootViewController = screen
     app.overrideUserInterfaceStyle = .dark
     app.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
+    app.traitOverrides.accent = .cherry
     app.makeKeyAndVisible()
     #expect(field.becomeFirstResponder())
 
@@ -27,6 +29,7 @@ struct PageWindowTests {
     let page = try #require(window.rootViewController?.presentedViewController)
     #expect(page.traitCollection.userInterfaceStyle == .dark)
     #expect(page.traitCollection.preferredContentSizeCategory == .accessibilityLarge)
+    #expect(page.traitCollection.accent == .cherry)
     #expect(window.isKeyWindow)
 
     #expect(window.accessibilityPerformEscape())

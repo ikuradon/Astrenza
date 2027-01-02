@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// What covers the app while it opens (docs/spec.md, "The start"), so that nobody sees the screen being put together. It
@@ -227,8 +228,8 @@ private struct PlainCover: View {
         Color.clear
         if look == .words {
           Text("Opening your posts")
-            .font(.callout)
-            .foregroundStyle(.secondary)
+            .font(.role(.banner))
+            .foregroundStyle(.textSecondary)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 24)
         }

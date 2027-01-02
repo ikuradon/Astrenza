@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Foundation
 import SwiftUI
 import UIKit
@@ -10,6 +11,8 @@ struct PostTime: DiscreteFormatStyle, Hashable, Codable, Sendable {
   enum Style: Hashable, Codable, Sendable {
     /// The age for a week, then the date.
     case relative
+    /// The same, and of a date in another year the year alone: for the largest letters, beside a name.
+    case short
     /// The age in words, for VoiceOver.
     case spoken
     /// The time of today, else the date and the time.
@@ -107,9 +110,11 @@ struct PostTime: DiscreteFormatStyle, Hashable, Codable, Sendable {
   private func written(_ now: Date) -> String {
     var format = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
     let isToday = calendar.isDate(date, inSameDayAs: now)
+    let isThisYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+    if style == .short, !isThisYear { return date.formatted(format.year()) }
     if style != .absolute || !isToday {
       format = format.month(.defaultDigits).day()
-      if !calendar.isDate(date, equalTo: now, toGranularity: .year) { format = format.year() }
+      if !isThisYear { format = format.year() }
     }
     if style == .absolute { format = format.hour().minute() }
     return date.formatted(format)
@@ -169,19 +174,23 @@ final class PostTimes {
 struct HomeRowTime: View {
   let createdAt: Int64
   var alignment = Alignment.trailing
+  /// A name stands on its line and has to be read: at the largest letters the time is as short as it can be.
+  var isBesideName = false
   @Environment(\.locale) private var locale
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
-    let isAbsolute = AppPreferences.shared.absoluteTimes
+    let isShort = isBesideName && dynamicTypeSize.isAccessibilitySize
+    let isAbsolute = AppPreferences.shared.absoluteTimes && !isShort
     ZStack(alignment: alignment) {
       if !isAbsolute { Text(verbatim: PostTimes.shared.widestAge(locale)).hidden() }
-      Text(.currentDate, format: PostTime(createdAt, style: isAbsolute ? .absolute : .relative))
+      Text(.currentDate, format: PostTime(createdAt, style: isAbsolute ? .absolute : isShort ? .short : .relative))
         .accessibilityLabel(Self.text(createdAt))
     }
-    .font(.footnote.monospacedDigit())
-    .foregroundStyle(.secondary)
+    .font(.role(.detail).monospacedDigit())
+    .foregroundStyle(.textSecondary)
     // A date of the largest text would leave no room for the name.
-    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    .grows(to: .overlay)
     .lineLimit(1)
     .layoutPriority(1)
   }

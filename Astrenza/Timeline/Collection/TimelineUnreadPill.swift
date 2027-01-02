@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// The one pill above the list (spec H7, decision 0002 "Unread badge"): "↑ N" at the top right, N being every unread post
@@ -17,27 +18,20 @@ struct TimelineUnreadPill: View {
     ZStack {
       if unread > 0, !hidden {
         Button(action: action) {
-          Text(Self.title(unread))
-            .font(.footnote.weight(.semibold))
-            .monospacedDigit()
-            .lineLimit(1)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(.regularMaterial, in: Capsule())
-            .foregroundStyle(.tint)
-            .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+          FloatingPill { Text(Self.title(unread)).monospacedDigit().lineLimit(1).foregroundStyle(.tint) }
             .landingPlaceOfMoon()
+            .reachesForTaps()
         }
-        .buttonStyle(.plain)
-        .padding(.top, 8)
-        .padding(.trailing, 12)
+        .buttonStyle(.sign)
+        .padding(.top, Space.overlay.bottom - Tap.reach)
+        .padding(.trailing, Space.overlay.trailing - Tap.reach)
         .accessibilityIdentifier("timeline.unreadPill")
         .accessibilityLabel(Self.accessibilityLabel(unread))
         .accessibilityHint("Jumps to the newest post")
         .transition(.opacity)
       }
     }
-    .animation(.easeInOut(duration: 0.2), value: hidden)
+    .animation(Motion.fade.animation, value: hidden)
   }
 
   /// The most the pill names; above it, "999+" (the source keeps the exact count).

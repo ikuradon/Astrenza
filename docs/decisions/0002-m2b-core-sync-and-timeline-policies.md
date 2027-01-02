@@ -1849,8 +1849,8 @@ on the profile, which draw resolved rows and so follow the resolvers.
   Japan) refuses no entry, since the list may be on its way to a usable one; it keeps Save off, with the reason listed
   under the relays and given as Save's VoiceOver hint. The last relay cannot be removed. "Restore the default relays"
   sets the R10 list. Saving goes through `AccountSession.apply`, whose rule decides what restarts (a changed mobile data
-  mode alone does not); Revert drops the draft. Each relay has a remove button rather than swipe to delete: it shows,
-  VoiceOver names its relay, and the app has no swipe gestures.
+  mode alone does not); Revert drops the draft. A relay is removed by a swipe or with "Edit", as in every list of
+  the app (spec, "Letters, colours and sheets").
 - **Layout.** SwiftUI forms only, no UIKit. At an accessibility text size the relay field and its add button stack;
   a refusal is one VoiceOver element. The relay editing must work at an accessibility text size on the smallest
   supported screen with the keyboard up: the reason, the field and the rows it changes stay reachable.
@@ -2643,26 +2643,35 @@ row opens a thread.
   tab the user tapped do not move; the list left stops its display-frame applies until it shows again. Each tab
   starts at its newest post; the profile list's position is not saved and does not survive a relaunch (it would need
   a position per author in the store).
-- **Header (TL-1 a).** A fixed size from its first frame, for a given width and Dynamic Type size: the room of the
+- **Header (TL-1 a).** A size that only the list changes, for a given width and Dynamic Type size: the room of the
   banner's lower end, a fifth of the width; under it the room of the lower half of the avatar, 72 pt at the default text
-  size, with the button beside it; the 28 pt name line; the 18 pt address line of a post; the bio box, four lines of its font whatever the bio holds (the
-  text is drawn over a hidden text of four lines that each hold a custom emoji glyph, the tallest a line can be, and
-  clipped to it: `lineLimit(4, reservesSpace: true)` on the bio itself reserved no line for an empty bio, and a line
-  with an emoji is taller than a line of text, so the kind 0 arriving changed the height); one 22 pt line with "more"
+  size, with the button beside it; the 28 pt name line; the 18 pt address line of a post; the bio box and the line of
+  the website and the lightning address, as high as `ProfileHeaderRow.room` says (below); one 22 pt line with "more"
   (shown only when the bio needs more than four lines) and the follow count; the 40 pt tab bar. The kind 0, the check of
   the address, the follow count (the `p` tags of the newest kind 3), the avatar and the banner are content-only resolves
   of the header row. Each part fades in by itself in its box (`Later`: a value and an opacity transition, so the parts
   whose value stays are not touched). While the lists query runs (`ProfileHeader.isAwaited`), the boxes of what is not
   stored are grey. A newer kind 0 that names other pictures keeps the addresses of those before
   (`HomeProfile.following(_:)`), in the rows too, and they are drawn from the cache for as long as the newer ones may
-  still come (`ResolverDisplay.formerImage`). What can still change its height: a Dynamic Type or width change, and the bio's "more" and "less",
-  which the user starts. The bio is untrusted and has no bound but a relay's message size, and the header lays it out at
-  every draw (to know whether "more" shows) and in full when open, so it is cut at its first 4,000 Unicode scalars
-  (scalars, not characters: one character can hold any number of combining marks), like the other caps on what an event
-  or a page brings ("Resolvers": 50 and 20 emoji, a 300-character title, 2,048-byte image URLs); "more" opens what is
-  kept. The name is cut at 256 bytes as in a row, and one with nothing left after the cut shows the short key; the
-  name's and the bio's emoji follow "Content parser" (no emoji inside a URL or where a `nostr:` URI begins, the parse
-  caps).
+  still come (`ResolverDisplay.formerImage`). What can still change its height: a Dynamic Type or width change, the
+  bio's "more" and "less" and a name the user gives, and the room. The bio is untrusted and has no bound but a relay's
+  message size, and the header lays it out at every draw (to know whether "more" shows) and in full when open, so it is
+  cut at its first 4,000 Unicode scalars (scalars, not characters: one character can hold any number of combining
+  marks), like the other caps on what an event or a page brings ("Resolvers": 50 and 20 emoji, a 300-character title,
+  2,048-byte image URLs); "more" opens what is kept. The name is cut at 256 bytes as in a row, and one with nothing left
+  after the cut shows the short key; the name's and the bio's emoji follow "Content parser" (no emoji inside a URL or
+  where a `nostr:` URI begins, the parse caps).
+- **The room of the bio (`ProfileRoom`).** `.fitting`: what the bio known takes, at most four lines, and a line for the
+  website and the lightning address, or nothing for what there is not. `.kept`, while nothing of the person is stored and
+  it may still come: four lines that each hold a custom emoji glyph, the tallest a bio can be, and that line. The row
+  draws the newest bio into the room it has, whatever that was made for, so a profile that arrives changes no height by
+  itself. `fitRoom(_:)` gives the header the room of what is known now, in a batch that declares it
+  (`heightChanges[header] = nil`), by the rule of a pin that comes late: at once until the reader has moved the list, then
+  only while the header is off the screen or at a pull, and never while the list decelerates or a bio is open. So it is
+  on one's own profile, where what the relays bring comes late too: a first profile on a new phone, one written with
+  another app, the name of somebody in the bio. Only one written here just now (`AccountWriter.writtenProfile`) asks for
+  its room at once (`askForRoom()`). The list of another tab takes the room over with the header's place
+  (`takeHeader(asIn:)`).
 - **The banner and the avatar are no part of the row.** They reach beyond it, under the bar and into it, so the row only
   keeps their room and the buttons that open them (`ProfileTopRoom`), and two views of the list's screen draw them
   (`ProfileTop`): the banner behind the rows and the planet of a pull, inside the collection view, from the top of the

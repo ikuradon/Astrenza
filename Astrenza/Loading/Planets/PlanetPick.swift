@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Foundation
 import QuartzCore
 
@@ -16,15 +17,16 @@ final class PlanetPick {
   private var wentAt = -Double.infinity
   /// The throw for the one after this. Kept as a throw and no kind: "How often" may be changed until that one turns.
   private lazy var thrown = dice()
-  private var films: [String: PlanetFilm] = [:]
+  private var films: [PlanetFilm.Key: PlanetFilm] = [:]
   /// Those that are there or being made.
-  private var kinds: Set<String> = []
+  private var kinds: Set<PlanetFilm.Key> = []
   private var making: Task<Void, Never>?
   private let clock: () -> Double
   private let dice: () -> Double
   /// Nil: what the far side of the moon says, which is by chance unless something was chosen there.
   private let only: SurpriseChoice<PlanetKind>?
   private let farSide: FarSide
+  private var accent: Accent { AppPreferences.shared.accent }
 
   /// `only`: this one from the first moment on, nil being today's. Nothing in a test hangs on chance.
   init(
@@ -39,7 +41,7 @@ final class PlanetPick {
   func begin() -> PlanetFilm? {
     turning += 1
     if case .only(let kind)? = only {
-      if film == nil { film = kind.map(PlanetFilm.init) }
+      if film?.key.accent != accent { film = kind.map { PlanetFilm($0, in: accent) } }
     } else if turning == 1, clock() - wentAt > Self.pause {
       pickAnew()
     }
@@ -62,17 +64,18 @@ final class PlanetPick {
 
   private func pickAnew() {
     let next = next
-    film = next.flatMap { films[$0.name] }
+    film = next.flatMap { films[PlanetFilm.Key(name: $0.name, accent: accent)] }
     if case .byChance = farSide.planet, next == nil || film != nil { thrown = dice() }
     prepare()
   }
 
   /// Makes the pictures of the next one, also when something else was chosen just now.
   func prepare() {
-    guard let kind = next, kinds.insert(kind.name).inserted else { return }
+    let accent = accent
+    guard let kind = next, kinds.insert(PlanetFilm.Key(name: kind.name, accent: accent)).inserted else { return }
     making = Task { [weak self] in
-      let film = await Task.detached(priority: .utility) { PlanetFilm(kind) }.value
-      self?.films[kind.name] = film
+      let film = await Task.detached(priority: .utility) { PlanetFilm(kind, in: accent) }.value
+      self?.films[film.key] = film
     }
   }
 
@@ -82,7 +85,8 @@ final class PlanetPick {
   /// Makes the pictures of the only one there is, so that it need not when it is to turn.
   func makeOnly() async {
     guard case .only(let kind?)? = only, film == nil else { return }
-    film = await Task.detached(priority: .userInitiated) { PlanetFilm(kind) }.value
+    let accent = accent
+    film = await Task.detached(priority: .userInitiated) { PlanetFilm(kind, in: accent) }.value
   }
 }
 

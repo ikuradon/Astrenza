@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Store
 import SwiftUI
 
@@ -17,11 +18,11 @@ struct MeasuredUseSection: View {
             .accessibilityIdentifier("dataUse.measured.days")
         }
       } else {
-        Text("Nothing yet").foregroundStyle(.secondary)
+        EmptyLine(Text("No measurements yet"))
       }
     } header: {
       Text("Measured by iOS")
-    } footer: {
+    } note: {
       Text(
         """
         Once a day iOS tells the app what it used in 24 hours, for everything it did. Those are other hours than above, \

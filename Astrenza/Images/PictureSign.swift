@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// What comes of copying, saving or sharing a picture (`PictureKeeper`): a small plate over the list or the full screen,
@@ -9,24 +10,24 @@ struct PictureSign: View {
     ZStack {
       switch keeper.state {
       case .loading(let share): loading(share)
-      case .copied: Label("Copied", systemImage: "checkmark").modifier(Plate())
-      case .saved: Label("Saved to Photos", systemImage: "checkmark").modifier(Plate())
+      case .copied: Label("Copied", systemImage: "checkmark").plate().transition(.opacity)
+      case .saved: Label("Saved to Photos", systemImage: "checkmark").plate().transition(.opacity)
       case .failed(let problem, let address):
         HStack(alignment: .top, spacing: 4) {
           OriginalProblemView(problem: problem, address: address) { keeper.close() }
           close("Close")
         }
-        .modifier(Plate())
+        .plate().transition(.opacity)
       case nil: EmptyView()
       }
     }
-    .font(.callout)
+    .font(.role(.banner))
     .foregroundStyle(.primary)
     .padding(.horizontal, 16)
     // Above the tabs, and above the buttons of the full screen.
     .padding(.bottom, 72)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-    .animation(.easeInOut(duration: 0.15), value: keeper.state)
+    .animation(Motion.answer.animation, value: keeper.state)
   }
 
   private func loading(_ share: LoadingShare?) -> some View {
@@ -39,31 +40,12 @@ struct PictureSign: View {
       .accessibilityValue(share)
       close("Cancel")
     }
-    .modifier(Plate())
+    .plate().transition(.opacity)
     .accessibilityIdentifier("picture.loading")
   }
 
   private func close(_ title: LocalizedStringKey) -> some View {
-    Button(title, systemImage: "xmark") { keeper.close() }
-      .labelStyle(.iconOnly)
-      .buttonStyle(.plain)
-      .foregroundStyle(.secondary)
-      .frame(width: 44, height: 44)
-      .contentShape(.rect)
-      // The plate has its own edge.
-      .padding(.vertical, -10)
-      .padding(.trailing, -10)
-      .accessibilityIdentifier("picture.close")
-  }
-
-  private struct Plate: ViewModifier {
-    func body(content: Content) -> some View {
-      content
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.thickMaterial, in: .rect(cornerRadius: 12))
-        .transition(.opacity)
-    }
+    BannerCloseButton(Text(title), identifier: "picture.close") { keeper.close() }
   }
 }
 
@@ -96,7 +78,7 @@ struct OriginalProblemView: View {
         left()
         openURL(url)
       }
-      .buttonStyle(.bordered)
+      .buttonStyle(.quiet(.capsule))
       .accessibilityIdentifier("picture.open")
     }
   }

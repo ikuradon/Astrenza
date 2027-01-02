@@ -1,4 +1,5 @@
 import AlertCore
+import AstrenzaDesign
 import PushCore
 import SwiftUI
 
@@ -18,7 +19,7 @@ struct PushConsentSections: View {
         Toggle("Announce messages", isOn: isAgreed(to: .message))
           .disabled(!canSign)
           .accessibilityIdentifier("push.messages")
-      } footer: {
+      } note: {
         VStack(alignment: .leading, spacing: 8) {
           Text(
             """
@@ -45,7 +46,7 @@ struct PushConsentSections: View {
         Toggle("Announce new posts of people you chose", isOn: isAgreed(to: .post))
           .disabled(!canSign)
           .accessibilityIdentifier("push.posts")
-      } footer: {
+      } note: {
         VStack(alignment: .leading, spacing: 8) {
           Text(
             """

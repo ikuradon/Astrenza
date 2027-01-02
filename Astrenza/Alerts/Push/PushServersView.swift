@@ -1,4 +1,5 @@
 import AlertCore
+import AstrenzaDesign
 import NostrKit
 import PushCore
 import RelayCore
@@ -19,7 +20,7 @@ struct PushAccountsSection: View {
       }
     } header: {
       Text("Push servers")
-    } footer: {
+    } note: {
       Text("Every account chooses its own. Until it has one, only iOS wakes Astrenza for it.")
     }
     .task { push.open() }
@@ -41,7 +42,7 @@ struct UsedPushServersSection: View {
       ForEach(places, id: \.self) { PushServerLink(place: $0, detail: $0.server.name, push: push) }
     } header: {
       if !places.isEmpty { Text("Push servers") }
-    } footer: {
+    } note: {
       if places.contains(where: push.isUnsaved) {
         // Not every change can be saved there.
         Text("A push server does not know yet what you changed here. Open it to save the change or to turn it off.")
@@ -74,13 +75,11 @@ struct PushServersView: View {
             Text("Asking your relays…")
             ProgressView()
           }
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.textSecondary)
         } else if !push.hasFound(for: account) {
-          Text("None of your relays names a push server.")
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("push.noneFound")
+          EmptyLine(Text("None of your relays names a push server.")).accessibilityIdentifier("push.noneFound")
         }
-      } footer: {
+      } note: {
         VStack(alignment: .leading, spacing: 8) {
           Text(
             """
@@ -105,8 +104,7 @@ struct PushServersView: View {
           .disabled(address.allSatisfy(\.isWhitespace))
           .accessibilityIdentifier("push.add")
         if isNoAddress {
-          Label("This is no address of a server.", systemImage: "xmark.octagon")
-            .foregroundStyle(.red)
+          ProblemLine(Text("This is no address of a server."), kind: .refused)
             .accessibilityIdentifier("push.noAddress")
         }
       } header: {
@@ -148,12 +146,12 @@ private struct PushServerLink: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: push.name(of: place.server))
           if detail != push.name(of: place.server) {
-            Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary)
+            Text(verbatim: detail).font(.role(.detail)).foregroundStyle(.textSecondary)
           }
           if let share = push.share(at: place) {
             Text("Its relays had \(share.seen) of your last \(share.all) notifications")
-              .font(.footnote)
-              .foregroundStyle(.secondary)
+              .font(.role(.detail))
+              .foregroundStyle(.textSecondary)
               .accessibilityIdentifier("push.share")
           }
           if isLarge { state }
@@ -169,7 +167,7 @@ private struct PushServerLink: View {
     if push.pages[place.server] == .asking {
       ProgressView()
     } else {
-      Text(push.state(at: place).name).foregroundStyle(.secondary)
+      Text(push.state(at: place).name).foregroundStyle(.textSecondary)
     }
   }
 }

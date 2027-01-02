@@ -184,7 +184,7 @@ pulled the same way and counts anew.
 - Whoever leaves Home before the pull ended, for another tab or another app, is told nothing when they come back.
 
 **These drawings are small surprises** (see there): with "Reduce Motion" or in Low Power Mode a pull shows the planet
-standing still, brighter the farther the finger is. The taps in the finger stay. They have a switch of
+standing still, brighter the farther the finger is. The taps in the finger stay. They have a choice of
 their own, "Haptics" ("Gestures and feedback").
 
 **Chosen here:**
@@ -404,12 +404,19 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - A link card says the day its page was published, behind the host, when the page tells it. It stands in the same line,
   so no card is higher for it. A page read before the app looked for the day has none until it is read again.
 
-**Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
-before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
-which may wrap that text again but moves no post being read. That happens once: when the person takes another name
-later, the text keeps the one it shows until the list is built again, so a newer profile changes the height of no post
-in any list. While the picture of a newer profile loads, the one before it stays. A name in a text is cut after 30
-characters. A revealed content warning stays open until the list is built again.
+**Chosen here:** with large letters the name has the room. At the accessibility text sizes the time stands in the second
+line with the shield, and one size earlier when it is the date and the time of day; the address beside it grows no
+larger than the time. In a quote, where a name has one line, it is as short as it can be there: of another year only the
+year. A short key has fewer letters then and keeps its last four, which tell two people apart. Who reposted is their
+name alone where "reposted" has no room, for the sign beside it says so. The reason of a content warning has two lines.
+The sign of a repost of one's own is green and bolder, so that not the colour alone says it.
+
+A link shows its host and the start of its path, 32 characters at most, never a user name written before the host. A
+person whose profile is not stored yet shows as a short key; their name replaces it when it arrives, which may wrap that
+text again but moves no post being read. That happens once: when the person takes another name later, the text keeps the
+one it shows until the list is built again, so a newer profile changes the height of no post in any list. While the
+picture of a newer profile loads, the one before it stays. A name in a text is cut after 30 characters. A revealed
+content warning stays open until the list is built again.
 The line that says what a post answers, and a notification, say the words of a warning only, also with the switch on. A
 tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
 empty place of a quote card the quoted post's.
@@ -569,8 +576,8 @@ tap on a lifted heart does not react. What is open already, and a button that li
   - Where a custom emoji says which set it is from, the long press has "Emoji set of …" too, with the name of whoever
     made the set: it opens the set, which can be added there ("Custom emoji").
   - **Somebody's picture can be an emoji**: `:npub1…:` with its address, as nostter and lumilumi write it, here and in
-    every text. It is round, as avatars are. The search in the sheet finds people by name too, those with a picture,
-    from this device.
+    every text. It has the outline of the avatars. The search in the sheet finds people by name too, those with a
+    picture, from this device.
   - The same lists open from the menus of the post's row in every list, over it: "View reposts", "View reactions" and
     "View zaps".
 - Below it, every reply, oldest first, with replies to replies under the one they answer. Lines lead from a post to the
@@ -615,8 +622,8 @@ under a finger, until a pull sorts them again. Up to 24 emoji show, and the acco
 mobile data a custom emoji that waits shows its name, and for somebody's picture their planet stands there.
 
 Somebody's picture is the one the post or the reaction names, also after that person took another. Mutes go by who wrote
-it, not by whose picture it is. It loads and waits as an avatar does; in a text a circle in that person's colour stands
-there until then. Without a tag it stays text. The key it is called by is read out to nobody: VoiceOver says "a person's
+it, not by whose picture it is. It loads and waits as an avatar does; in a text that person's colour stands there until
+then. Without a tag it stays text. The key it is called by is read out to nobody: VoiceOver says "a person's
 picture".
 
 Reactions are asked for from the relays the replies are asked from, 500 on each at most, 40 on mobile data, and new ones
@@ -752,7 +759,11 @@ or name, and as a tab for the account itself.
 - **It does not change before one's eyes.** The relays are asked at the tap, beside reading what is stored. A stored
   profile is held back until they answered, 0.3 seconds after the tap at most, while the screen slides in. What comes
   later fades in where it stands, and only the parts that changed: the name, the address, the bio, the follow count and
-  the pictures, each for itself. A picture stays until the newer one is there. Nothing changes its height.
+  the pictures, each for itself. A picture stays until the newer one is there.
+- **The header is as high as what is known of the person.** Whoever wrote no bio has no gap there, and whoever names
+  neither a website nor a lightning address no empty line. When a newer profile brings more or less than the one shown,
+  the height follows at once until a finger has moved the list; after that only while the header is off the screen or at
+  a pull, so that nothing moves under who reads.
 - **The bio is read as a post is.** Links, hashtags, people, posts and articles in it have the accent colour, and a tap
   opens them as in a post. People show by name. On the card of a long press they have the colour too, and open nothing.
 - **The website** opens where "Links" in the settings says. A tap on somebody's lightning address opens the zap sheet.
@@ -767,7 +778,8 @@ or name, and as a tab for the account itself.
   is gone once the account is removed. Emptied, or with "Remove the name", the public one is back.
 - The menu has "Copy npub" and "Share", on the own profile too, and "Search these posts" ("Search and hashtags").
 - When nothing is stored of somebody, the screen shows at once, with grey boxes in the places of the name, the address,
-  the bio and the follow count, in their sizes, until something comes or the relays have answered.
+  the bio and the follow count, until something comes or the relays have answered. Only then is room kept for a bio of
+  four lines and the line after it, and what the profile does not need of it goes as it comes.
 - The list of the pins is asked for with the person's profile, and a post the device lacks by its id, like a quoted one,
   once for each opening and pull.
 - **The account's own profile opens what it collected**, in two lists of their own: **"Bookmarks"**, the one added last
@@ -787,11 +799,14 @@ rows go under the bar, which covers them as in every other list. With Reduce Mot
 under the bar with the list, and a small one fades in in the bar. The avatar grows with the text size up to 104 points.
 Opened full screen, both fade in and out.
 
-The website and the lightning address have one line that is there for everybody, so nothing below moves when one comes;
-with the largest text sizes it is two lines. Only a web address counts as a website, and one written without `https://`
-gets it. Of a bio at most 20 people are looked up, by name only: no picture of theirs is loaded. An opened bio keeps the
-names it opened with until "less". A bio of more than 4,000 characters is cut there, before the word it would end in. A
-bare `npub1…` without `nostr:` stays text, as in a post.
+The website and the lightning address share one line; with the largest text sizes each has its own, and so have the
+follow count and the bio's "more". Until the header may change its height, a longer bio is drawn in the room there is,
+with "more", and one that comes where there was none waits. One's own profile changes at once when it was edited here:
+its owner just wrote it. What another app wrote, or the name of somebody in the bio that comes late, waits there too.
+The other three lists of a profile take the header over as it stands. Only a web address counts as a website, and one
+written without `https://` gets it. Of a bio at most 20 people are looked up, by name only: no picture of theirs is
+loaded. An opened bio keeps the names it opened with until "less". A bio of more than 4,000 characters is cut there,
+before the word it would end in. A bare `npub1…` without `nostr:` stays text, as in a post.
 
 A name of one's own is one line of at most 100 characters and draws no custom emoji. It shows at once, in texts that name
 the person too: the user asked for it, so it does not wait for the next list as the name of a newer profile does, and the
@@ -1397,9 +1412,9 @@ The first thing after the first release. An account opened with an npub stays re
 
 ### How a post went out
 
-- **While a post is sent, a ring around its "…" fills**, with "3/8" inside: three of eight relays took it. When all did, a
-  check stands there for a moment, then "…" again. When some did not, a thin grey arc stays around "…", as long as the
-  share that took it. When none did, the post says "Not sent".
+- **While a post is sent, a ring around its "…" fills** with the share of the relays that took it, and how many that are
+  stands inside. When all did, a check stands there for a moment, then "…" again. When some did not, a thin grey arc
+  stays around "…", as long as the share that took it. When none did, the post says "Not sent".
 - The ring is the same in every list and in the detail, on one's own posts and on others' that are sent on. It moves
   nothing. A post nothing is known about has none.
 - **"Relays" is the first entry of every post's menu**, with the number when it is known ("Relays, 6 of 8"). It opens one
@@ -1778,7 +1793,8 @@ The first thing after the first release. An account opened with an npub stays re
 - "Add to a list" in the menu of a profile shows the account's lists, ticked where the person is on them. A tap puts them
   on a list or takes them off. A new list can be made there, with that person on it.
 - "Your lists", at the end of "Edit timelines" and of "Timelines" in Settings, has all of them: how many people each
-  names, and on its page its name, the people, "Add to timelines", and "Delete list". People are taken off there too.
+  names, and on its page its name, the people, "Add to timelines", and "Delete list". People are taken off there too,
+  and can be put back for some seconds ("Letters, colours and sheets").
 - **A change never overwrites what another app wrote.** A list is replaced as a whole, so it is changed as the follow list
   is ("Writing"): only on its newest version, asked for from the account's relays at that moment, and not at all when
   fewer than half of the first five it writes to answer. Everything the app does not know in a list stays, its private
@@ -1849,7 +1865,8 @@ The first thing after the first release. An account opened with an npub stays re
 - The account's mute list from other apps (NIP-51: people, words, hashtags and conversations, its public and its private
   part) is read and applied as well, and never changed.
 - A person is muted from the menu of a post, on their picture ("Long press") or on their profile, the rest in Settings
-  under "Mutes and spam", which lists everything that is muted and removes what was muted here.
+  under "Mutes and spam", which lists everything that is muted and removes what was muted here. "Undo" brings a mute back
+  for some seconds after it was lifted ("Letters, colours and sheets").
 - What is muted leaves every list. Nothing on screen moves for it (H9): a new mute dims the posts shown, and they leave at
   the next pull or launch. Posts of a mute that ended, was paused or was removed come back then. A mute ends at its second
   while the app is open, at the next look at the app otherwise, and for the notifications at the next look for news, or
@@ -2560,7 +2577,13 @@ below the one for the whole app, since one looks for all of it in one place.
 - Two made-up posts on top show every choice at once, and stay there while the rest scrolls.
 - **Appearance**: light, dark, or as iOS has it, which is the default.
 - **Text size** follows iOS. When that is switched off, a slider sets the size of every text of the app, with the steps
-  iOS has.
+  iOS has. What has no room to grow, as a button in a row of buttons, stops at a size of its own ("Letters, colours and
+  sheets").
+- **Accent colour**, one of five: violet, which is the icon's, sea, forest, sunset and cherry, with a link, a reaction and
+  a button above them that show it ("Icon and colour").
+- **Profile pictures** are round, rounded or square, everywhere a person's picture stands: in the lists, the quotes, a
+  profile, messages, the accounts and the composer. They keep their size. A planet is as round as ever, and its sky fills
+  the outline.
 - **Spacing**, the room between posts and in them: roomy, normal or compact. **Picture size**: large, medium or small.
   Both count in every list, whatever account is shown.
 - **Always open content warnings**: off, unless switched on ("A post in a list").
@@ -2568,9 +2591,11 @@ below the one for the whole app, since one looks for all of it in one place.
 - **The post being read stays** where it is when any of this changes, though every row gets another height.
 
 **Chosen here:** the slider begins at the size iOS has, and while a finger holds it only the two posts follow: the page
-would move under the finger. Smaller pictures keep their shape and stand at the text's left edge. Full screen and the
-opened post of a detail show them as large as ever. The picture of a link card gets lower instead, so that the card keeps
-its width.
+would move under the finger. Rounded corners are a fifth of the side, square ones those of other small things, so that
+the two can be told apart at every size. The sign at the left of a muted or a missing post has the same outline, since
+it stands in the picture's place. Smaller pictures keep their shape and stand at the text's left edge. Full screen and
+the opened post of a detail show them as large as ever. The picture of a link card gets lower instead, so that the card
+keeps its width.
 
 ### Links
 
@@ -2602,9 +2627,10 @@ gives them their links by itself then. The menu names 20 links at most and none 
 
 - What the four swipes on a post do, short and long, to the right and to the left, is chosen among reply, repost, quote,
   react, choose an emoji, zap, share, open the conversation, translate and copy the address. The default is in W10.
-- **Haptics** can be switched off: the light tap of the iPhone when one reacts and when a swipe is far enough, the two
-  that a pull has ("A pull"), and the one that says that a repost or a reaction from another account is done
-  ("Writing").
+- **Haptics** are a choice of three. "None": the iPhone stays still. "Reactions and gestures", which is the default: a
+  light tap when one reacts and when a swipe is far enough, the two that a pull has ("A pull"), and the one that says
+  that a repost or a reaction from another account is done ("Writing"). "All buttons": those, and a tap for every button
+  of the app, another one for each of the four kinds ("Letters, colours and sheets").
 - **Sounds** are off until they are switched on: a short, soft one when a post or a message is sent, for a reaction, for
   a repost, and when a pull is far enough. They stop no music, and are silent when the iPhone is.
 
@@ -2612,6 +2638,9 @@ gives them their links by itself then. The menu names 20 links at most and none 
 right. What a post cannot do is left out: a long swipe does what the short one does then, and a side with nothing on it
 does not move the post. The app has no feedback for anything that did not happen under the finger, but for a repost or a
 reaction from another account: the buttons on the screen are not that account's, so nothing else says that it is done.
+Whoever had switched haptics off, when that was a switch, has "None". With "All buttons", what iOS draws itself gives no
+tap: the rows of the settings, menus, questions, and the buttons in the bars except the main one of a sheet. Rows, names
+and pictures that open something give none either. A reaction gives one tap and not two.
 
 A sound comes with the tap, like the filled heart, and not when a relay took what was written. Taking something back has
 none. The app computes the four itself, and iOS plays them like the sounds of its keyboard: as loud as the ringer, over
@@ -2793,10 +2822,11 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 - The numbers are of all accounts together, since accounts share relays and pictures. They stay on this device. Days
   older than 13 months go by themselves, and "Reset" deletes everything counted, after a question. There is nothing
   else to set.
-- **"Measured by iOS" is what iOS itself says the app used**, for the newest day it told of: Wi-Fi, mobile data, processor
-  time and time on the screen. "Earlier days" has the others. iOS tells once a day, of 24 hours that begin when it likes
-  and of everything the app did, so these numbers stand apart and do not add up with the others. What it did not say has
-  no row, and before its first report there is "Nothing yet". The app keeps them on this device and sends them to nobody.
+- **"Measured by iOS" is what iOS itself says the app used**, for the newest day it told of: Wi-Fi, mobile data,
+  processor time and time on the screen. "Earlier days" has the others. iOS tells once a day, of 24 hours that begin
+  when it likes and of everything the app did, so these numbers stand apart and do not add up with the others. What it
+  did not say has no row, and before its first report there is "No measurements yet". The app keeps them on this device
+  and sends them to nobody.
 - In Low Power Mode a line at the top says so, and what the app does less of.
 
 **Chosen here:**
@@ -2865,17 +2895,56 @@ its list; with another one than these two, the app speaks English.
 - "App icon" in Settings shows six to choose from, each with its name: that one, a striped planet, an A with a ring, a
   comet, a sunrise and a speech bubble with a ring. The one in use has a check, and a tap on another one changes it. iOS
   says so itself. It is one choice for the whole app, whatever account is shown.
-- The app's own colour is the icon's violet: links, people's names in a text, what can be tapped, what is chosen, and the
-  filled buttons. It is a dark one on light screens and a light one on dark screens, readable as text on all of them.
+- The app's own colour is the icon's violet, unless another one is chosen under "Display": links, people's names in a
+  text, what can be tapped, what is chosen, and the filled buttons. Each of the five is a dark one on light screens and
+  a light one on dark screens, readable as text on all of them. The choice counts at once in the whole app: in an open
+  sheet, for the planet that turns, for the start and for the drawings of a pull.
 
 **Chosen here:** what has a meaning of its own keeps its colour: green for a repost, orange for a zap and for a warning,
 pink for a like, red for what went wrong and for what deletes, and the system's green for switches. The signs of the
 swipes have the app's colour, but for the one that reposts, the one that reacts and the one that zaps. A filled button
-has a deeper violet on dark screens than a text, so that the words on it can be read. The bars of "Storage" and "Data use" begin with
-that violet; the other colours in them were picked so that every two can be told apart, by people who see few colours
-too, and every part has its name and its size below the bar. The planet that turns while something loads is
-the one of the app's own icon, whichever icon was chosen. The app that is built for working on the code is called
-"Astrenza Dev" and has the same planet in other colours, so that it stands beside the one for every day.
+has a deeper colour on dark screens than a text, so that the words on it can be read. The bars of "Storage" and "Data
+use" begin with the violet whichever colour is chosen; the others in them were picked so that every two can be told
+apart, by people who see few colours too, and every part has its name and its size below the bar. The planet that turns
+while something loads is the one of the app's own icon, whichever icon was chosen. The app that is built for working on
+the code is called "Astrenza Dev" and has the same planet in other colours, so that it stands beside the one for every
+day.
+
+### Letters, colours and sheets
+
+- **No text is smaller than 11 points** at the usual text size, and none shrinks below it to fit: a line with no room is
+  cut. Numbers in a small place, as in the ring of a sent post, are short instead.
+- **What is said beside something else is a grey that can be read**, darker than the system's on light screens and lighter
+  on dark ones. Words in a colour, as an error or a warning, have a darker one than the signs beside them, and with iOS'
+  "Increase Contrast" all of them stand out more. No colour says something alone: a sign or a word says it too.
+- **What can be tapped is at least 44 points high where it stands alone**, 32 where several stand beside each other, and
+  28 within a post.
+- **"Done" stands at the right on every sheet that only shows**, the settings and the drafts too; there "Edit" is at the
+  left, and while something is edited "Done" ends that first. A sheet that does something has "Cancel" at the left and
+  what it does at the right.
+- **There are four kinds of button and no more.** The main one is what the screen is there for: white words on the app's
+  deeper colour (Post, Save, Zap, Follow, the one that opens an account). A quiet one has words in the app's colour, or
+  a grey capsule where it stands beside others. One that takes something away is red. A sign stands in a bar or over a
+  picture, where it is white on a dark ground. Each looks the same everywhere, also while it is pressed and while it is
+  off. What iOS draws, as the buttons in a bar, menus, questions and the rows of a form, stays as iOS has it.
+- **Something is taken off a list as iOS does it**: a swipe to the left and "Delete", or "Edit", which shows a minus at
+  every row. No list shows a minus at rest. So it is with the account's relays and the bootstrap relays, the mutes, the
+  people on a list and those whose new posts are told, and the relays and people of a timeline. "Save" and "Revert" of
+  the relays stay as they are.
+- **"Undo" stands at the bottom for six seconds** after a mute was lifted and after somebody was taken off a list,
+  in place of a question before it. It puts back exactly what was there: a mute until when it was and paused if it was,
+  the person in their place on the list, which is written again on top of its newest version, whatever another app
+  changed meanwhile. Nothing is sent when it is not used. It goes with the next change of that kind. With VoiceOver on it
+  has no end of its own: it is read out, the next touch is on it, and it goes when that moves on.
+- **The same thing looks the same everywhere**: a banner at the bottom, a few words over a list, a row that loads, a card,
+  what went wrong, and a list with nothing in it. A banner says its whole sentence, however large the text is.
+
+**Chosen here:** an empty list says "No … yet" when it fills in time and "No … found" when it was looked for. What went
+wrong has a triangle, what was typed and is refused an octagon, what was not sent a circle. [design-system.md](design-system.md)
+has the measures and when to use what. On a page that has more than the one list, "Edit" stands in the heading of that
+list, since the bar has "Save" and "Revert" already. "Edit timelines" and the order of the tabs are there for nothing
+else, so they show their signs at once, and an account in the settings keeps its minus, which asks first. "Show again" of
+a hidden post has no "Undo": the post's menu hides it again.
 
 ## After the first release
 

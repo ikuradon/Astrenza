@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HTTPFetch
 import HomeTimeline
 import NostrKit
@@ -29,12 +30,15 @@ struct PressCardLook {
   let route: PictureRoute?
   let dynamicTypeSize: DynamicTypeSize
   let style: UIUserInterfaceStyle
+  let accent: Accent
 
   /// As large as it is now: a preview keeps the size it opened with.
   @MainActor func preview(_ card: some View) -> UIViewController {
     let screen = UIHostingController(
       rootView: card.environment(\.pictureRoute, route).environment(\.dynamicTypeSize, dynamicTypeSize))
     screen.overrideUserInterfaceStyle = style
+    screen.traitOverrides.accent = accent
+    screen.view.tintColor = .appAccent
     screen.preferredContentSize = screen.sizeThatFits(
       in: CGSize(width: PersonCard.width, height: .greatestFiniteMagnitude))
     return screen
@@ -74,7 +78,7 @@ struct PersonCard: View {
         HStack(alignment: .bottom) {
           SheetAvatar(author: person.key, profile: profile, size: side)
             .padding(Self.ring)
-            .background(Color(.secondarySystemGroupedBackground), in: .circle)
+            .background(Color(.secondarySystemGroupedBackground), in: .avatar(ring: Self.ring))
             .padding(.leading, -Self.ring)
           Spacer(minLength: 8)
           if header?.followsReader == true { FollowsYouMark() }
@@ -90,7 +94,7 @@ struct PersonCard: View {
     }
     .frame(width: Self.width, alignment: .leading)
     .background(Color(.secondarySystemGroupedBackground))
-    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    .grows(to: .overlay)
     .task { reading.begin() }
     .task(id: header?.bio.emoji) {
       for (shortcode, url) in header?.bio.emoji ?? [:] where HomeTimelineSource.isLoadable(url) {
@@ -109,7 +113,7 @@ struct PersonCard: View {
       HomeRichText.text(bio.runs, names: bio.names, style: .subheadline, size: dynamicTypeSize) {
         pictures.loaded[$0] ?? ResolverDisplay.shared.image($0, .emoji)
       }
-      .font(.subheadline)
+      .font(.role(.quotedText))
       .lineLimit(Self.bioLines, reservesSpace: keepsRoom)
     }
   }
@@ -125,14 +129,14 @@ struct PersonCard: View {
             Text("\(known.posts) or more posts")
           }
         }
-        .font(.footnote.weight(.semibold))
+        .font(.role(.detailStrong))
         .lineLimit(1)
-        Text("As far as this device knows").font(.caption).foregroundStyle(.secondary)
+        Text("As far as this device knows").font(.role(.note)).foregroundStyle(.textSecondary)
       }
     } else {
       VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: " ").font(.footnote.weight(.semibold))
-        Text(verbatim: " ").font(.caption)
+        Text(verbatim: " ").font(.role(.detailStrong))
+        Text(verbatim: " ").font(.role(.note))
       }
     }
   }
@@ -178,26 +182,28 @@ struct PostGlanceCard: View {
           picture(of: line.sign).frame(width: sign)
           Text(verbatim: Self.names(in: line)).lineLimit(2)
           Spacer(minLength: 8)
-          Text(line.count, format: .number).foregroundStyle(.secondary)
+          Text(line.count, format: .number).foregroundStyle(.textSecondary)
         }
-        .font(.subheadline)
+        .font(.role(.quotedText))
       }
-      if glance.others > 0 { Text("And \(glance.others) other emoji").font(.footnote).foregroundStyle(.secondary) }
-      Text("As far as this device knows").font(.caption).foregroundStyle(.secondary)
+      if glance.others > 0 {
+        Text("And \(glance.others) other emoji").font(.role(.detail)).foregroundStyle(.textSecondary)
+      }
+      Text("As far as this device knows").font(.role(.note)).foregroundStyle(.textSecondary)
     }
-    .padding(14)
+    .padding(Space.banner)
     .frame(width: PersonCard.width, alignment: .leading)
     .background(Color(.secondarySystemGroupedBackground))
-    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    .grows(to: .overlay)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("press.people")
   }
 
   @ViewBuilder private func picture(of sign: PostGlance.Sign) -> some View {
     switch sign {
-    case .repost: Image(systemName: "arrow.2.squarepath").foregroundStyle(.green)
-    case .quote: Image(systemName: "quote.bubble").foregroundStyle(.secondary)
-    case .emoji(.heart): Image(systemName: "heart.fill").foregroundStyle(.pink)
+    case .repost: Image(systemName: "arrow.2.squarepath").foregroundStyle(.doneSign)
+    case .quote: Image(systemName: "quote.bubble").foregroundStyle(.textSecondary)
+    case .emoji(.heart): Image(systemName: "heart.fill").foregroundStyle(.likeSign)
     case .emoji(let emoji):
       if let custom = emoji.custom {
         EmojiGlyph.text(

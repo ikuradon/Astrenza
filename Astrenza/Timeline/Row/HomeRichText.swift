@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HTTPFetch
 import HomeTimeline
 import NostrKit
@@ -39,7 +40,7 @@ enum HomeRichText {
     case .text, .emoji: return words
     case .link, .mention, .note, .hashtag: words.link = HomeTextLink.url(of: run)
     }
-    words.foregroundColor = .accentColor
+    words.foregroundColor = .appAccent
     return words
   }
 

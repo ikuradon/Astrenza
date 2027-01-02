@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import QuartzCore
 import SwiftUI
 import TimelineSources
@@ -29,7 +30,7 @@ private struct PullLine: View {
           .transition(.opacity)
       }
     }
-    .animation(.easeInOut(duration: 0.2), value: said)
+    .animation(Motion.fade.animation, value: said)
     .allowsHitTesting(false)
     .onChange(of: pulls.said) { _, said in
       if let said { AccessibilityNotification.Announcement(said.text).post() }
@@ -49,26 +50,23 @@ private struct PullLineText: View {
   var body: some View {
     // The words need the whole width at the large sizes, and the planet does not grow with them.
     let hasPlanet = moment == .linePlanet && said == .nothingNew && !dynamicTypeSize.isAccessibilitySize
-    Text(said.text)
-      .font(.footnote.weight(.semibold))
-      .multilineTextAlignment(.center)
-      .accessibilityIdentifier("list.pullLine")
-      .padding(.leading, hasPlanet ? Self.place : 0)
-      .padding(.horizontal, 12)
-      .padding(.vertical, 6)
-      .overlay(alignment: .leading) {
-        if hasPlanet {
-          HStack(spacing: 0) {
-            // From its left edge, 8.5 points of planet each way from the middle, 20 points in.
-            Surprise(.linePlanet, counts: .linePlanet).frame(width: 40)
-            Spacer(minLength: 0)
-          }
-          .clipShape(.rect(cornerRadius: 16))
-          .accessibilityHidden(true)
+    FloatingPill {
+      Text(said.text)
+        .multilineTextAlignment(.center)
+        .accessibilityIdentifier("list.pullLine")
+        .padding(.leading, hasPlanet ? Self.place : 0)
+    }
+    .overlay(alignment: .leading) {
+      if hasPlanet {
+        HStack(spacing: 0) {
+          // From its left edge, 8.5 points of planet each way from the middle, 20 points in.
+          Surprise(.linePlanet, counts: .linePlanet).frame(width: 40)
+          Spacer(minLength: 0)
         }
+        .clipShape(.rect(cornerRadius: Corner.bubble))
+        .accessibilityHidden(true)
       }
-      .background(.regularMaterial, in: .rect(cornerRadius: 16))
-      .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+    }
   }
 }
 

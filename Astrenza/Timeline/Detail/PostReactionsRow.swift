@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HTTPFetch
 import HomeTimeline
 import NostrKit
@@ -22,7 +23,7 @@ struct PostReactionsRow: View {
     ChipLines(spacing: 8) {
       ForEach(reactions.chips) { chip in
         let part = PostReactionsPart.reaction(chip.emoji)
-        ReactionChip(part: part, isOwn: chip.isOwn, tint: .accentColor) {
+        ReactionChip(part: part, isOwn: chip.isOwn) {
           guard !RowPress.wasLong else { return }
           if writer?.canWrite == true { taps += 1 }
           for post in chip.posts { Task { [writer] in await writer?.toggleReaction(to: post, with: chip.emoji) } }
@@ -41,35 +42,25 @@ struct PostReactionsRow: View {
         .accessibilityIdentifier("reaction.chip")
       }
       if reactions.others > 0, let first = reactions.chips.first {
-        Button(Self.others(reactions.others)) { show(.reaction(first.emoji)) }
-          .font(.subheadline)
-          .buttonStyle(.plain)
-          .foregroundStyle(.tint)
-          .padding(.horizontal, 4)
-          .frame(minHeight: 32)
+        more(Text(Self.others(reactions.others))) { show(.reaction(first.emoji)) }
           .accessibilityIdentifier("reaction.others")
       }
       if let counted = reactions.counted, let first = reactions.chips.first {
-        Button("\(counted) or more reactions") { show(.reaction(first.emoji)) }
-          .font(.subheadline)
-          .buttonStyle(.plain)
-          .foregroundStyle(.tint)
-          .padding(.horizontal, 4)
-          .frame(minHeight: 32)
+        more(Text("\(counted) or more reactions")) { show(.reaction(first.emoji)) }
           .accessibilityIdentifier("reaction.counted")
       }
       if reactions.reposts > 0 {
-        ReactionChip(part: .reposts, isOwn: reactions.isReposted, tint: .green) {
+        ReactionChip(part: .reposts, isOwn: reactions.isReposted, accent: .doneSign) {
           show(.reposts)
         } label: {
-          Image(systemName: "arrow.2.squarepath").foregroundStyle(.green)
+          Image(systemName: "arrow.2.squarepath").foregroundStyle(.doneSign)
           count(reactions.reposts, isCut: reactions.isCut)
         }
         .accessibilityLabel("Reposted by \(reactions.reposts) people")
         .accessibilityIdentifier("post.reposts")
       }
       if reactions.quotes > 0 {
-        ReactionChip(part: nil, isOwn: false, tint: .accentColor) {
+        ReactionChip(part: nil) {
           writer?.openList?(.quotes, reactions.post)
         } label: {
           Image(systemName: "quote.bubble").foregroundStyle(.tint)
@@ -79,22 +70,22 @@ struct PostReactionsRow: View {
         .accessibilityIdentifier("post.quotes")
       }
       if let satoshis = reactions.satoshis {
-        ReactionChip(part: .zaps, isOwn: false, tint: .orange) {
+        ReactionChip(part: .zaps) {
           show(.zaps)
         } label: {
-          Image(systemName: "bolt.fill").foregroundStyle(.orange)
-          Text(verbatim: ZapText.sats(satoshis)).foregroundStyle(.secondary)
+          Image(systemName: "bolt.fill").foregroundStyle(.zapSign)
+          Text(verbatim: ZapText.sats(satoshis)).foregroundStyle(.textSecondary)
         }
         .accessibilityLabel("\(ZapText.sats(satoshis)) in zaps")
         .accessibilityIdentifier("post.zaps")
       }
-      ReactionChip(part: nil, isOwn: false, tint: .accentColor) {
+      ReactionChip(part: nil) {
         actions.perform(.conversation(.chooseReaction))
       } label: {
         Image(systemName: "face.smiling").imageScale(.large)
         Image(systemName: "plus").imageScale(.small)
       }
-      .foregroundStyle(.secondary)
+      .foregroundStyle(.textSecondary)
       .accessibilityLabel("Add a reaction")
       .accessibilityIdentifier("reaction.add")
     }
@@ -112,40 +103,41 @@ struct PostReactionsRow: View {
       comment: "Under a post, after its reactions: how many more kinds of emoji there are; opens the list of people")
   }
 
+  /// Words between the chips, as high as they are.
+  private func more(_ title: Text, _ open: @escaping () -> Void) -> some View {
+    Button(action: open) {
+      title.font(.role(.rowText)).padding(.horizontal, Space.tight).takesTaps(.chip)
+    }
+    .buttonStyle(.quiet(.inLine))
+  }
+
   private func show(_ part: PostReactionsPart) { actions.perform(.conversation(.showPeople(part))) }
 
   /// With a "+" when the relays have more than was asked for.
   private func count(_ count: Int, isCut: Bool) -> some View {
     Text(verbatim: count.formatted(.number.notation(.compactName)) + (isCut ? "+" : ""))
       .monospacedDigit()
-      .foregroundStyle(.secondary)
+      .foregroundStyle(.textSecondary)
   }
 }
 
 private struct ReactionChip<Label: View>: View {
   let part: PostReactionsPart?
-  let isOwn: Bool
-  let tint: Color
+  var isOwn = false
+  /// Its colour when it is the account's own.
+  var accent: Color?
   let tap: () -> Void
   @ViewBuilder let label: Label
-  @ScaledMetric(relativeTo: .subheadline) private var height = 32.0
 
   var body: some View {
     Button(action: tap) {
-      HStack(spacing: 5) { label }
-        .font(.subheadline)
+      Chip(isOwn: isOwn, accent: accent) { HStack(spacing: Space.tight) { label } }
+        .font(.role(.rowText))
         .lineLimit(1)
-        .padding(.horizontal, 10)
-        .frame(minHeight: height)
-        .background(
-          isOwn ? AnyShapeStyle(tint.opacity(0.15)) : AnyShapeStyle(Color(.secondarySystemFill)), in: .capsule
-        )
-        .overlay { if isOwn { Capsule().strokeBorder(tint, lineWidth: 1) } }
         // The row's long press asks which chip is under the finger.
         .background { if let part { ReactionChipAnchor(part: part) } }
-        .contentShape(.capsule)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.sign)
     .accessibilityAddTraits(isOwn ? .isSelected : [])
   }
 }
@@ -165,7 +157,7 @@ struct ReactionGlyph: View {
 
   var body: some View {
     if emoji == .heart {
-      Image(systemName: "heart.fill").font(isLarge ? .title : .body).foregroundStyle(.pink)
+      Image(systemName: "heart.fill").font(isLarge ? .title : .body).foregroundStyle(.likeSign)
     } else if let custom = emoji.custom, let person = custom.person {
       HomeAvatarCircle(
         author: person, profile: HomeProfile(name: nil, picture: custom.imageURL), picturesReady: picturesReady,
@@ -173,7 +165,7 @@ struct ReactionGlyph: View {
     } else if let url = emoji.custom?.imageURL {
       let picture = pictures?.loaded[url] ?? ResolverDisplay.shared.image(url, .emoji)
       if picture == nil, ResolverDisplay.shared.picturesWait {
-        Text(verbatim: emoji.content).font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
+        Text(verbatim: emoji.content).font(.role(.note)).foregroundStyle(.textSecondary).truncationMode(.middle)
       } else {
         EmojiGlyph.text(url: url, picture: picture, style: isLarge ? .title1 : .body, size: dynamicTypeSize)
       }

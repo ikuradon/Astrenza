@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import DirectMessages
 import NostrKit
@@ -110,7 +111,7 @@ struct ConversationView: View {
   }
 
   private var people: MessagePeople { model.messages.people }
-  private var remote: RemoteSignerModel { model.messages.session.writer.remote }
+  private var writer: AccountWriter { model.messages.session.writer }
 
   // MARK: - Parts
 
@@ -154,18 +155,17 @@ struct ConversationView: View {
   private var bottom: some View {
     VStack(spacing: 8) {
       // Above the field, not over it as on other screens.
-      if remote.wantsBanner || remote.relayWaits { SignerBanner(remote: remote).padding(.horizontal, 12) }
+      if writer.wantsBanner || writer.remote.relayWaits {
+        WriterBanner(writer: writer, tellsOfRelays: true).padding(.horizontal, 12)
+      }
       if model.held > 0 {
         Button {
           Task { await model.showNewest() }
         } label: {
-          Label("\(model.held) new messages", systemImage: "arrow.down")
-            .font(.callout.weight(.medium))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(.regularMaterial, in: .capsule)
-            .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+          FloatingPill { Label("\(model.held) new messages", systemImage: "arrow.down") }.reachesForTaps()
         }
+        .buttonStyle(.quiet(.inLine))
+        .padding(-Tap.reach)
         .accessibilityIdentifier("conversation.newest")
       }
       if model.canWrite {
@@ -175,8 +175,8 @@ struct ConversationView: View {
           "This account is read-only. Reading and writing messages needs its private key or a signer.",
           systemImage: "lock"
         )
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .font(.role(.detail))
+        .foregroundStyle(.textSecondary)
         .frame(maxWidth: .infinity)
         .padding(12)
         .background(.bar)
@@ -196,15 +196,22 @@ private struct MessageField: View {
         .lineLimit(1...6)
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .background(.fill.tertiary, in: .rect(cornerRadius: 20))
+        .background(.control, in: .rect(cornerRadius: Corner.bubble))
         .accessibilityIdentifier("conversation.text")
-      Button("Send", systemImage: "arrow.up.circle.fill") { Task { await model.send() } }
-        .labelStyle(.iconOnly)
-        .font(.system(size: 32))
-        .symbolRenderingMode(.hierarchical)
-        .frame(width: 44, height: 40)
-        .disabled(!model.canSend)
-        .accessibilityIdentifier("conversation.send")
+      Button {
+        Task { await model.send() }
+      } label: {
+        // As high as the field is with one line.
+        Label("Send", systemImage: "arrow.up.circle.fill").labelStyle(.iconOnly)
+          .font(.system(size: 32))
+          .symbolRenderingMode(.palette)
+          .foregroundStyle(.white, .accentFill)
+          .frame(width: Tap.usual.side, height: 40)
+          .contentShape(.rect)
+      }
+      .buttonStyle(.main(.inLine))
+      .disabled(!model.canSend)
+      .accessibilityIdentifier("conversation.send")
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)

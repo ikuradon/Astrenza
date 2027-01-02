@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Foundation
 import HomeTimeline
 import Testing
@@ -22,11 +23,21 @@ struct AppPreferencesTests {
   @Test func withoutAChoiceNothingChanges() {
     let preferences = AppPreferences(store: MemoryPreferences())
     #expect(preferences.appearance == .system && preferences.textSize == nil && preferences.rows == RowLook())
-    #expect(preferences.haptics && !preferences.developerMode && !preferences.linksOpenTheirApps)
+    #expect(preferences.accent == .violet && preferences.avatars == .round)
+    #expect(preferences.haptics == .gestures && !preferences.developerMode && !preferences.linksOpenTheirApps)
     #expect(preferences.linkPlace == .app && preferences.swipes == SwipeChoices())
     #expect(preferences.postPages == WebPages() && preferences.articlePages == WebPages())
     #expect(!preferences.remindsOfDescriptions && !preferences.namesApp)
     #expect(preferences.tellsQuoted && !preferences.sounds)
+  }
+
+  /// "Haptics" was a switch: whoever had it off feels nothing after an update either.
+  @Test func theSwitchForHapticsBecomesAChoice() {
+    for (isOn, haptics) in [(false, Haptics.none), (true, .gestures)] {
+      let store = MemoryPreferences()
+      store.set(isOn, forKey: "haptics")
+      #expect(AppPreferences(store: store).haptics == haptics)
+    }
   }
 
   @Test func everyChoiceIsKept() throws {
@@ -38,6 +49,7 @@ struct AppPreferencesTests {
     chosen.namesApp = true
     chosen.appearance = .dark
     chosen.textSize = .accessibility2
+    (chosen.accent, chosen.avatars) = (.cherry, .square)
     chosen.rows = RowLook(density: .compact, pictures: .medium)
     chosen.linkPlace = .browser
     chosen.linksOpenTheirApps = true
@@ -45,16 +57,17 @@ struct AppPreferencesTests {
     chosen.articlePages = WebPages(viewer: .own, address: "example.com/read")
     chosen.swipes[.longRight] = .zap
     chosen.swipes[.shortLeft] = nil
-    chosen.haptics = false
+    chosen.haptics = .buttons
     chosen.sounds = true
     chosen.tellsQuoted = false
     chosen.developerMode = true
     let next = AppPreferences(store: try files.backend().preferences)
     #expect(next.absoluteTimes && next.appearance == .dark && next.textSize == .accessibility2)
+    #expect(next.accent == .cherry && next.avatars == .square)
     #expect(next.rows == chosen.rows && next.swipes == chosen.swipes)
     #expect(next.linkPlace == .browser && next.linksOpenTheirApps)
     #expect(next.postPages == chosen.postPages && next.articlePages == chosen.articlePages)
-    #expect(!next.haptics && next.developerMode && next.remindsOfDescriptions && next.namesApp)
+    #expect(next.haptics == .buttons && next.developerMode && next.remindsOfDescriptions && next.namesApp)
     #expect(next.sounds && !next.tellsQuoted)
     // The size follows iOS again.
     next.textSize = nil
@@ -66,11 +79,14 @@ struct AppPreferencesTests {
     let store = MemoryPreferences()
     store.set("sepia", forKey: "appearance")
     store.set("tiny", forKey: "rowDensity")
+    store.set("gold", forKey: "accent")
+    store.set("star", forKey: "avatarForm")
     store.set("another", forKey: "postViewer")
     store.set("example.com", forKey: "postAddress")
     store.set(["shortRight": "teleport", "shortLeft": "", "longLeft": "zap"], forKey: "swipes")
     let preferences = AppPreferences(store: store)
     #expect(preferences.appearance == .system && preferences.rows.density == .normal)
+    #expect(preferences.accent == .violet && preferences.avatars == .round)
     #expect(preferences.swipes[.shortRight] == .reply && preferences.swipes[.shortLeft] == nil)
     #expect(preferences.swipes[.longLeft] == .zap)
     #expect(preferences.postPages == WebPages(address: "example.com"))

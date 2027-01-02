@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import SwiftUI
 
@@ -37,6 +38,8 @@ struct AccountSwitcher: View {
     }
     .drawsPictures(drawn, of: app.accounts, from: app.pictures)
     .badge(notSent)
+    // A large number would cover the picture it stands on.
+    .grows(to: .control)
     // After the badge, which sets its bare number.
     .accessibilityValue(notSent > 0 ? Text("\(title), \(notSent) not sent") : Text(verbatim: title))
     .accessibilityIdentifier("home.accounts")
@@ -48,7 +51,7 @@ struct AccountSwitcher: View {
 
   private var waiting: some View {
     ZStack {
-      Circle().fill(.black.opacity(0.4))
+      Rectangle().fill(.overPicture).clipShape(.avatar)
       ProgressView().controlSize(.small).tint(.white)
     }
   }

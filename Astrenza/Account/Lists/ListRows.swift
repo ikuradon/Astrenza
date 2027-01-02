@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import SwiftUI
 
@@ -7,13 +8,13 @@ struct ListLines: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(verbatim: list.shownTitle).foregroundStyle(.primary)
+      Text(verbatim: list.shownTitle).foregroundStyle(Color.primary)
       HStack(spacing: 4) {
         Text("\(list.people.count) people")
         if list.hasPrivatePart { Image(systemName: "lock.fill").imageScale(.small).accessibilityLabel("Private") }
       }
-      .font(.footnote)
-      .foregroundStyle(.secondary)
+      .font(.role(.detail))
+      .foregroundStyle(.textSecondary)
     }
     .multilineTextAlignment(.leading)
   }
@@ -30,16 +31,16 @@ struct ListsState: View {
     if model.isAsking {
       HStack(spacing: 8) {
         LoadingPlanet(size: .small).accessibilityHidden(true)
-        Text("Asking your relays").foregroundStyle(.secondary)
+        Text("Asking your relays").foregroundStyle(.textSecondary)
       }
       .accessibilityElement(children: .combine)
     } else if model.lists.isEmpty {
-      Text("No lists yet").foregroundStyle(.secondary).accessibilityIdentifier("lists.empty")
+      EmptyLine(Text("No lists yet")).accessibilityIdentifier("lists.empty")
     }
     if !model.isAsking, model.isUnsure {
       Text("Not every relay answered. A list may be missing here.")
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .font(.role(.detail))
+        .foregroundStyle(.textSecondary)
         .accessibilityIdentifier("lists.unsure")
     }
   }
@@ -67,7 +68,7 @@ struct NewListField: View {
           ProgressView()
         } else {
           Button("Create", action: make)
-            .buttonStyle(.borderless)
+            .buttonStyle(.quiet)
             .disabled(PeopleListsModel.title(title) == nil)
             .accessibilityIdentifier("lists.make")
         }
@@ -82,18 +83,24 @@ struct NewListField: View {
 }
 
 extension View {
-  /// Why a change was not written, and what the signer wants, over the bottom of a screen with lists.
+  /// Why a change was not written, what the signer wants, and the way back from a change, over the bottom of a screen
+  /// with lists.
   func saysWhatListsNeed(_ model: PeopleListsModel) -> some View {
-    saysProblem(model.problem, as: "lists.problem").modifier(SignerInset(remote: model.remote))
+    saysProblem(model.problem, as: "lists.problem")
+      .safeAreaInset(edge: .bottom) {
+        if let undo = model.undo, let offer = undo.offer(on: .lists) {
+          UndoOffer(offers: undo, offer: offer).overPage()
+        }
+      }
+      .modifier(SignerInset(remote: model.remote))
   }
 
   /// Why a change was not written, over the bottom of the screen it was made on.
   func saysProblem(_ problem: WriteProblem?, as identifier: String) -> some View {
     safeAreaInset(edge: .bottom) {
       if let problem {
-        BottomBanner(problem.message, systemImage: "exclamationmark.triangle")
-          .padding(.horizontal, 12)
-          .padding(.bottom, 8)
+        Banner(problem.message, systemImage: "exclamationmark.triangle")
+          .overPage()
           .accessibilityIdentifier(identifier)
       }
     }

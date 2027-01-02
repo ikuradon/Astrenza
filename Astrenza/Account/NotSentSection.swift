@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import RelayCore
 import SwiftUI
@@ -31,7 +32,7 @@ struct NotSentSection: View {
         ForEach(items) { NotSentRow(notSent: $0, writer: writer) }
       } header: {
         if let owner { Text(verbatim: owner) }
-      } footer: {
+      } note: {
         Text("No relay took these. Trying again goes on for up to three days.")
       }
     }
@@ -51,22 +52,27 @@ private struct NotSentRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(alignment: .firstTextBaseline) {
-        Text(title).font(.headline)
+        Text(title).font(.role(.noticeTitle))
         Spacer(minLength: 8)
         HomeRowTime(createdAt: notSent.item.createdAt)
       }
-      if let text { Text(verbatim: text).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
-      Text(verbatim: reason).font(.footnote).foregroundStyle(.secondary).lineLimit(4)
-      HStack(spacing: 24) {
-        Button("Try again") { Task { await writer.retry(notSent.id) } }
-        Button("Discard", role: .destructive) {
+      if let text { Text(verbatim: text).font(.role(.noticeText)).foregroundStyle(.textSecondary).lineLimit(1) }
+      Text(verbatim: reason).font(.role(.detail)).foregroundStyle(.textSecondary).lineLimit(4)
+      HStack(spacing: Space.apart) {
+        Button {
+          Task { await writer.retry(notSent.id) }
+        } label: {
+          Text("Try again").takesTapsInLine(.usual)
+        }
+        Button(role: .destructive) {
           // A post has a text to lose, and what a deletion took away comes back.
           if [1, 5].contains(notSent.item.kind) { writer.discarding = notSent.id } else { discard() }
+        } label: {
+          Text("Discard").takesTapsInLine(.usual)
         }
       }
-      .buttonStyle(.borderless)
-      .font(.subheadline.weight(.medium))
-      .frame(minHeight: 44)
+      .buttonStyle(.quiet(.inLine))
+      .font(.role(.control))
       // The targets reach into the row's margin, which keeps the text as close as in the rows around it.
       .padding(.bottom, -8)
     }

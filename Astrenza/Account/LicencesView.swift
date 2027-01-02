@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Foundation
 import SwiftUI
 
@@ -49,14 +50,14 @@ struct LicencesView: View {
         rows(Licence.ported)
       } header: {
         Text("The planets")
-      } footer: {
+      } note: {
         Text("The pictures of people who have none are drawn by code that was ported from these.")
       }
       Section {
         rows(Licence.names)
       } header: {
         Text("Emoji")
-      } footer: {
+      } note: {
         Text("The list of emoji and the names the search knows come from here.")
       }
     }
@@ -80,7 +81,7 @@ private struct LicenceView: View {
   let licence: Licence
 
   var body: some View {
-    List(licence.texts, id: \.self) { Text(verbatim: $0).font(.footnote) }
+    List(licence.texts, id: \.self) { Text(verbatim: $0).font(.role(.detail)) }
       .navigationTitle(licence.name)
       .navigationBarTitleDisplayMode(.inline)
   }

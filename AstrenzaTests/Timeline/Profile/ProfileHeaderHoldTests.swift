@@ -1,4 +1,6 @@
+import Compose
 import HomeTimeline
+import NostrCrypto
 import NostrKit
 import SyncCore
 import Synchronization
@@ -78,5 +80,53 @@ struct ProfileHeaderHoldTests {
       await sync.finishQueries()
       await eventually { header(model)?.isAwaited == false }
     }
+  }
+
+  /// The account changes its bio while it reads its profile: whoever wrote it looks for it. What another app wrote moves
+  /// nothing under their eyes.
+  @Test func aProfileWrittenHereHasItsHeightAtOnce() async throws {
+    let key = FixtureData.writerKey
+    func profile(_ bio: String, at second: Int64) throws -> Event {
+      try key.sign(EventDraft(kind: 0, content: #"{"name":"Me","about":"\#(bio)"}"#, createdAt: second))
+    }
+    let store = RecordingStore([try profile("", at: 10)])
+    harness.backend.timelineStore = store
+    try harness.backend.keys.save(key, for: key.publicKey)
+    let session = try AccountSession(account: key.publicKey, backend: harness.backend)
+    await session.start()
+    let sync = try #require(harness.backend.lastSync)
+    await sync.setAnswerStore(store)
+    let model = ProfileTimelineModel(session: session, author: key.publicKey)
+    let task = Task { await model.run() }
+    defer { task.cancel() }
+    await eventually { model.shown != nil && model.endsHandled == 1 && !model.newestRunning }
+    let list = try #require(model.posts)
+    let hold = FakeHold()
+    hold.onScreen = true
+    list.growthHold = hold
+    func row() -> ProfileHeaderRow? {
+      list.tick(now: 1)
+      guard case .profileHeader(let row) = list.row(harness.header)?.content else { return nil }
+      return row
+    }
+    let empty = try #require(row()).room
+    list.restoredReferenceEnded(.touch)
+
+    let elsewhere = try profile("Written elsewhere", at: 20)
+    store.add([elsewhere])
+    await sync.store([elsewhere])
+    await eventually { row()?.header.about == "Written elsewhere" }
+    #expect(row()?.room == empty)
+
+    await sync.setNewest(.profile, .newest(elsewhere))
+    let shown = ProfileFields(elsewhere)
+    var edited = shown
+    edited[.about] = "Written here"
+    try await session.writer.saveProfile(edited, from: shown)
+    let written = try #require(await sync.published.last)
+    store.add([written])
+    await sync.store([written])
+    await eventually { row()?.room == .fitting(ProfileBio("Written here"), facts: 0) }
+    withExtendedLifetime(hold) {}
   }
 }

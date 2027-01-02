@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import TimelineSources
 
@@ -17,10 +18,11 @@ struct KeylessField<Field: View>: View {
     VStack(alignment: .leading, spacing: 8) {
       field.id(keysTaken)
       if tookKey {
-        Text("That could be a private key. It was taken out of the field and not kept. Never give it to anyone.")
-          .font(.footnote)
-          .foregroundStyle(.red)
-          .accessibilityIdentifier("timelines.keyRefused")
+        ProblemLine(
+          Text("That could be a private key. It was taken out of the field and not kept. Never give it to anyone."),
+          kind: .refused
+        )
+        .accessibilityIdentifier("timelines.keyRefused")
       }
     }
     .onChange(of: text) { _, new in

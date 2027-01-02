@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Foundation
 import HomeTimeline
 import Observation
@@ -20,6 +21,8 @@ final class AppPreferences {
     case namesApp
     case appearance
     case textSize
+    case accent
+    case avatarForm
     case rowDensity
     case pictureSize
     case opensWarnings
@@ -65,6 +68,13 @@ final class AppPreferences {
   var textSize: DynamicTypeSize? {
     didSet { keep(textSize.map { UIContentSizeCategory($0).rawValue }, as: .textSize) }
   }
+  var accent: Accent {
+    didSet { keep(accent.rawValue, as: .accent) }
+  }
+  /// The outline of every avatar (`AvatarShape`).
+  var avatars: AvatarForm {
+    didSet { keep(avatars.rawValue, as: .avatarForm) }
+  }
   var rows: RowLook {
     didSet {
       keep(rows.density.rawValue, as: .rowDensity)
@@ -95,9 +105,9 @@ final class AppPreferences {
   var swipes: SwipeChoices {
     didSet { keep(swipes.stored, as: .swipes) }
   }
-  /// The phone answers a tap on a heart, and a swipe and a pull under the finger (`tapFeedback`, `PullFeedback`).
-  var haptics: Bool {
-    didSet { keep(haptics, as: .haptics) }
+  /// What the finger feels: gestures (`tapFeedback`, `PullFeedback`, the swipes), and the buttons too if wanted.
+  var haptics: Haptics {
+    didSet { keep(haptics.rawValue, as: .haptics) }
   }
   /// What was done here sounds (`ActionSound`).
   var sounds: Bool {
@@ -131,6 +141,8 @@ final class AppPreferences {
     textSize = stored(.textSize, as: String.self).flatMap {
       DynamicTypeSize(UIContentSizeCategory(rawValue: $0))
     }
+    accent = choice(.accent) ?? .violet
+    avatars = choice(.avatarForm) ?? .round
     rows = RowLook(density: choice(.rowDensity) ?? .normal, pictures: choice(.pictureSize) ?? .large)
     opensWarnings = stored(.opensWarnings) ?? false
     linkPlace = choice(.linkPlace) ?? .app
@@ -138,7 +150,7 @@ final class AppPreferences {
     postPages = pages(.postViewer, .postAddress)
     articlePages = pages(.articleViewer, .articleAddress)
     swipes = SwipeChoices(stored: stored(.swipes) ?? [:])
-    haptics = stored(.haptics) ?? true
+    haptics = Haptics(stored: store.object(forKey: Name.haptics.rawValue)) ?? .gestures
     sounds = stored(.sounds) ?? false
     developerMode = stored(.developerMode) ?? false
   }

@@ -255,19 +255,21 @@ var targets: [Target] = [
         "NostrTestSupport",
       ]),
   ]
-#endif
 
-// The loader for untrusted URLs (avatars, images, NIP-05 and NIP-11 documents) runs on URLSession and decodes with ImageIO, so it
-// is Apple-only (R2); the rules it applies (public host names and addresses) are pure, in SyncCore.
-#if !os(Linux)
+  // The loader for untrusted URLs (avatars, images, NIP-05 and NIP-11 documents) runs on URLSession and decodes with
+  // ImageIO, so it is Apple-only (R2); the rules it applies (public host names and addresses) are pure, in SyncCore.
   products += [
     // HTTPS loads from public hosts only, every redirect refused, capped, no cookies or shared cache (decision 0002,
     // "Loads from untrusted URLs").
-    .library(name: "HTTPFetch", targets: ["HTTPFetch"])
+    .library(name: "HTTPFetch", targets: ["HTTPFetch"]),
+    // How the app looks (docs/design-system.md): SwiftUI, and no other module of ours.
+    .library(name: "AstrenzaDesign", targets: ["AstrenzaDesign"]),
   ]
   targets += [
     .target(name: "HTTPFetch", dependencies: ["RelayCore", "SyncCore"]),
     .testTarget(name: "HTTPFetchTests", dependencies: ["HTTPFetch", "RelayCore", "SyncCore"]),
+    .target(name: "AstrenzaDesign"),
+    .testTarget(name: "AstrenzaDesignTests", dependencies: ["AstrenzaDesign"]),
   ]
 
   // What an account has of its own, all Apple-only (R2). The Keychain code compiles for iOS only: package tests run on a
@@ -313,11 +315,9 @@ var targets: [Target] = [
         "SignerCore", "Store", "StoreCore", "SyncCore",
       ]),
   ]
-#endif
 
-// Signing with a key that is somewhere else (NIP-46), and zaps (NIP-57) with the user's wallet (NIP-47): SignerCore and
-// WalletCore, each over a RelayPool of its own, so Apple-only (R2).
-#if !os(Linux)
+  // Signing with a key that is somewhere else (NIP-46), and zaps (NIP-57) with the user's wallet (NIP-47): SignerCore
+  // and WalletCore, each over a RelayPool of its own, so Apple-only (R2).
   products += [
     .library(name: "RemoteSigner", targets: ["RemoteSigner"]),
     .library(name: "Zaps", targets: ["Zaps"]),

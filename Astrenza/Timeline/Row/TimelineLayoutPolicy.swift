@@ -64,8 +64,9 @@ enum TimelineLayoutPolicy {
   /// over it, not over the row's own button.
   static let endRowRoom: CGFloat = 128
   /// A profile header (decision 0002, "Profiles"; its top: `ProfileTopPlaces`): the avatar, the name line (the address
-  /// line is a row's), the bio's lines before "more", the line of the website and the lightning address, the line of
-  /// "more" and the follow count, and the tab bar.
+  /// line is a row's), the most lines of the bio before "more", the line of the website and the lightning address, the
+  /// line of "more" and the follow count, and the tab bar. The bio and the line after it are there for who has them
+  /// (`ProfileRoom`).
   static let profileAvatarSize: CGFloat = 72
   static let profileNameLineHeight: CGFloat = 28
   static let profileBioLines = 4

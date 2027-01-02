@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import ZapCore
 
@@ -12,7 +13,7 @@ struct GestureSettingsView: View {
         picker("Long", .longRight)
       } header: {
         Text("Swipe right")
-      } footer: {
+      } note: {
         Text("On a page that was opened from another one, a swipe to the right goes back.")
       }
       Section {
@@ -20,7 +21,7 @@ struct GestureSettingsView: View {
         picker("Long", .longLeft)
       } header: {
         Text("Swipe left")
-      } footer: {
+      } note: {
         Text("What a post cannot do, a swipe leaves out: not everybody can be zapped.")
       }
       Section {
@@ -29,21 +30,35 @@ struct GestureSettingsView: View {
           .accessibilityIdentifier("settings.restoreSwipes")
       }
       Section {
-        Toggle("Haptics", isOn: $preferences.haptics)
-          .accessibilityIdentifier("settings.haptics")
-      } footer: {
-        Text(
-          """
-          A light tap from the iPhone when you react to a post, when a swipe or a pull is far enough, and when a repost \
-          or a reaction from another account is done.
-          """)
+        Picker("Haptics", selection: $preferences.haptics) {
+          ForEach(Haptics.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .accessibilityIdentifier("settings.haptics")
+        // So that one feels what was chosen.
+        .onChange(of: preferences.haptics) { ButtonKind.main.feel() }
+      } note: {
+        switch preferences.haptics {
+        case .none: Text("The iPhone stays still, whatever you tap.")
+        case .gestures:
+          Text(
+            """
+            A light tap from the iPhone when you react to a post, when a swipe or a pull is far enough, and when a \
+            repost or a reaction from another account is done.
+            """)
+        case .buttons:
+          Text(
+            """
+            Also a tap for the app’s buttons. The buttons iOS draws in the bars and the rows of the settings have \
+            none.
+            """)
+        }
       }
       Section {
         Toggle("Sounds", isOn: $preferences.sounds)
           .accessibilityIdentifier("settings.sounds")
           // So that one hears what was switched on.
           .onChange(of: preferences.sounds) { ActionSound.sent.play() }
-      } footer: {
+      } note: {
         Text(
           """
           Short sounds when you send something, react or repost, and when a pull is far enough. They are silent when \
@@ -64,6 +79,16 @@ struct GestureSettingsView: View {
       }
     }
     .accessibilityIdentifier("settings.swipe.\(place.rawValue)")
+  }
+}
+
+extension Haptics {
+  fileprivate var title: LocalizedStringResource {
+    switch self {
+    case .none: LocalizedStringResource("haptics.none", defaultValue: "None", comment: "Haptics: nothing is felt")
+    case .gestures: "Reactions and gestures"
+    case .buttons: "All buttons"
+    }
   }
 }
 

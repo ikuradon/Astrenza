@@ -8,6 +8,18 @@ public enum HomeKeyLabel {
     return shortened(npub)
   }
 
+  /// The same for letters so large that the other one has no room.
+  public static func shortest(_ key: PublicKey) -> String {
+    let short = short(key)
+    return short.contains("…") ? String(short.prefix(8)) + "…" + String(short.suffix(4)) : short
+  }
+
+  /// Its last four alone, for the largest letters with something else on the line.
+  public static func end(_ key: PublicKey) -> String {
+    let short = short(key)
+    return short.contains("…") ? String(short.prefix(4)) + "…" + String(short.suffix(4)) : short
+  }
+
   public static func short(_ id: EventID) -> String {
     guard let note = try? NIP19Entity.note(id).bech32() else { return String(id.hex.prefix(12)) }
     return shortened(note)

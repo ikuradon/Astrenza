@@ -119,12 +119,14 @@ struct LaunchDrawingTests {
   /// The night of 24 December 2026 has a full moon, the one of the 17th a half one.
   @Test(arguments: [("2026-12-24T12:00:00Z", true), ("2026-12-17T12:00:00Z", false)])
   func theFullMoonHasItsHare(_ evening: String, _ isFull: Bool) throws {
-    let hare = UInt32(0xFFFF_EBED)
+    // In the accent's lightest tone.
+    let tone = colors(isDark: false).tint.mixed(0.9).hex
+    let hare = UInt32(0xFF00_0000) | (tone & 0xFF) << 16 | tone & 0xFF00 | tone >> 16
     let moon = SkyMoon(on: try Date(evening, strategy: .iso8601), in: .gmt)
     #expect((moon.name == .full) == isFull)
     let stage = stage(Self.sizes[0], at: 1)
     _ = TonightJoke(stage, moon: moon)
-    #expect(try colors(of: stage.layer, Self.sizes[0]).contains(hare) == isFull)
+    #expect(try colors(of: stage.layer, Self.sizes[0]).contains(hare) == isFull, "\(String(tone, radix: 16))")
   }
 
   @Test(arguments: LaunchJoke.allCases, sizes) func aJokeLeavesNothing(_ joke: LaunchJoke, _ size: CGSize) throws {

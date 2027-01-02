@@ -119,7 +119,9 @@ struct OwnPlanetJoke: LaunchDrawing {
       stretch.part(time).part(0.6, 1).soft.mix(Double(own.diameter), Double(own.avatar)) * pixel
     }
     stage.play(sky, "bounds.size", stretch) { CGSize(width: wide($0), height: wide($0)) }
-    stage.play(sky, "cornerRadius", stretch) { CGFloat(wide($0) / 2) }
+    // In the outline that one has there.
+    let corner = AppPreferences.shared.avatars.corner(of: picture.width) / max(picture.width, 1)
+    stage.play(sky, "cornerRadius", stretch) { CGFloat(wide($0)) * corner }
     let left = { (time: Double) in 1 - stretch.part(time).part(0.3, 0.7) }
     system.light(stretch) { time, _ in 0.45 * left(time) }
     stage.fade(system.moon, stretch, left)

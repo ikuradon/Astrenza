@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import TimelineRows
 import TimelineSources
@@ -45,7 +46,10 @@ struct CollectedPostsView: View {
       }
     }
     .overlay(alignment: .bottom) {
-      if let problem = model.problem { ListProblemLabel(problem).accessibilityIdentifier("\(name).problem") }
+      if let problem = model.problem {
+        Banner(problem, systemImage: "exclamationmark.triangle").overPage()
+          .accessibilityIdentifier("\(name).problem")
+      }
     }
     .listedPostActions(model.source)
     .navigationTitle(isBookmarks ? "Bookmarks" : "Reactions")
@@ -56,7 +60,8 @@ struct CollectedPostsView: View {
     if isBookmarks {
       ContentUnavailableView(
         "No bookmarks found", systemImage: "bookmark",
-        description: Text("Bookmark a post in its menu to find it again here. Everybody can see your bookmarks."))
+        description: Text("Bookmark a post in its menu to find it again here. Everybody can see your bookmarks.")
+          .foregroundStyle(.textSecondary))
     } else {
       ContentUnavailableView("No reactions found", systemImage: "heart")
     }
@@ -70,8 +75,8 @@ struct CollectedPostsView: View {
         Text("\(model.source.notShown) posts are not shown: no relay had them, or Astrenza cannot draw them.")
       }
     }
-    .font(.footnote)
-    .foregroundStyle(.secondary)
+    .font(.role(.detail))
+    .foregroundStyle(.textSecondary)
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 16)
     .padding(.bottom, 16)

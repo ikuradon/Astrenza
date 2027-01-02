@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import SwiftUI
 import TimelineSources
@@ -16,7 +17,7 @@ struct LinksSettingsView: View {
             Text("In the default browser").tag(LinkPlace.browser)
           }
           .accessibilityIdentifier("settings.linkPlace")
-        } footer: {
+        } note: {
           Text("A long press on a post opens its links the other way, or copies them.")
         }
         // The default browser gets no link that belongs to an app: iOS sees to that itself.
@@ -24,7 +25,7 @@ struct LinksSettingsView: View {
           Section {
             Toggle("Open links in their apps", isOn: $preferences.linksOpenTheirApps)
               .accessibilityIdentifier("settings.linksOpenTheirApps")
-          } footer: {
+          } note: {
             Text("A link that belongs to an app on this iPhone opens there, every other one in Astrenza.")
           }
         }
@@ -51,7 +52,7 @@ private struct WebPagesSection: View {
         identifier: "settings.articlePages", pages: $preferences.articlePages, scroll: scroll)
     } header: {
       Text("Where \"Open in browser\" leads")
-    } footer: {
+    } note: {
       VStack(alignment: .leading, spacing: 8) {
         Text(
           """
@@ -99,7 +100,7 @@ private struct WebPagesChoice: View {
 
   private var place: String { "\(identifier).address" }
 
-  private func bringUp() { withAnimation { scroll.scrollTo(place) } }
+  private func bringUp() { withAnimation(Motion.move.animation) { scroll.scrollTo(place) } }
 }
 
 /// The address of a site of one's own, and what it opens, new at every letter.
@@ -161,10 +162,10 @@ private struct OwnSiteField: View {
     if let page = WebPages.own(typed, of: sample) {
       let shown = page.absoluteString.replacing(sample, with: "\(code)…")
       Text(verbatim: String(localized: "Opens \(shown)", comment: "The address of a page that is opened"))
-        .font(.caption)
-        .foregroundStyle(.secondary)
+        .font(.role(.note))
+        .foregroundStyle(.textSecondary)
     } else if typed.allSatisfy(\.isWhitespace) {
-      Text(verbatim: untilThen).font(.caption).foregroundStyle(.secondary)
+      Text(verbatim: untilThen).font(.role(.note)).foregroundStyle(.textSecondary)
     } else {
       SettingsNotice(
         Sentences.joined(String(localized: "Enter a whole address that starts with https://."), untilThen))

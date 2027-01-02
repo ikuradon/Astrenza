@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import TimelineRows
 import TimelineSources
@@ -39,7 +40,10 @@ struct PostQuotesView: View {
       }
     }
     .overlay(alignment: .bottom) {
-      if let problem = model.problem { ListProblemLabel(problem).accessibilityIdentifier("quotes.problem") }
+      if let problem = model.problem {
+        Banner(problem, systemImage: "exclamationmark.triangle").overPage()
+          .accessibilityIdentifier("quotes.problem")
+      }
     }
     .listedPostActions(model.source)
     .navigationTitle("Quotes")

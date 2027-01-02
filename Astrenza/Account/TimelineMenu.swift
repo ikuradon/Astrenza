@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import SwiftUI
 import TimelineSources
@@ -40,14 +41,14 @@ struct TimelineMenu: View {
         // The bar gives a title all the room it wants, also what is behind the buttons beside it.
         UpToWidth(210) {
           Text(verbatim: title)
-            .font(.headline)
+            .font(.role(.noticeTitle))
             .lineLimit(1)
         }
         Image(systemName: "chevron.down")
-          .font(.caption2.weight(.bold))
-          .foregroundStyle(.secondary)
+          .font(.role(.smallest).weight(.bold))
+          .foregroundStyle(.textSecondary)
       }
-      .foregroundStyle(.primary)
+      .foregroundStyle(Color.primary)
       .contentShape(.rect)
       .accessibilityElement()
       .accessibilityLabel("Timeline")
@@ -129,7 +130,7 @@ struct TimelinesPage: View {
       Section {
         Button("Add a timeline", systemImage: "plus") { form = .new }
           .accessibilityIdentifier("timelines.add")
-      } footer: {
+      } note: {
         Text(
           """
           A timeline shows some of the posts of Home, somebody else’s Home, hashtags, the people on a list, what \
@@ -140,7 +141,7 @@ struct TimelinesPage: View {
         Section {
           Button("Your lists", systemImage: "person.2") { form = .lists }
             .accessibilityIdentifier("timelines.lists")
-        } footer: {
+        } note: {
           Text("Lists of people, which every Nostr app can read.")
         }
       }
@@ -215,7 +216,7 @@ private struct TimelineRow: View {
         KeylessField(text: $name, instead: timeline.name) { nameField }
         // What a name of its own hides.
         if !timeline.name.isEmpty {
-          Text(verbatim: timelines.contentsTitle(of: timeline)).font(.footnote).foregroundStyle(.secondary)
+          Text(verbatim: timelines.contentsTitle(of: timeline)).font(.role(.detail)).foregroundStyle(.textSecondary)
         }
         if isLarge { changeButton }
       }
@@ -252,7 +253,7 @@ private struct TimelineRow: View {
     Button("Change what \(timelines.title(of: timeline)) shows", systemImage: "slider.horizontal.3", action: change)
       .labelStyle(.iconOnly)
       // Its own tap: the row's would press every button in it.
-      .buttonStyle(.borderless)
+      .buttonStyle(.quiet)
       .accessibilityIdentifier("timelines.change")
   }
 

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import RelayCore
 import SwiftUI
@@ -33,18 +34,17 @@ struct PostRelaysView: View {
   private var relays: some View {
     let lines = model.lines
     return Section {
-      if lines.isEmpty { Text("No relay is known for this post.").foregroundStyle(.secondary) }
+      if lines.isEmpty { EmptyLine(Text("No relays found")) }
       ForEach(lines) { PostRelayRow(line: $0, model: model) }
       if model.reach == .open { NewPostRelayField(model: model) }
       if let problem = model.problem {
-        Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-          .accessibilityIdentifier("postRelays.problem")
+        ProblemLine(problem).accessibilityIdentifier("postRelays.problem")
       }
     } header: {
       // Not "1 of 3": a relay that was not asked may have it too.
       let having = lines.count { $0.standing == .has }
       if having > 0 { Text("\(having) relays have this post").accessibilityIdentifier("postRelays.count") }
-    } footer: {
+    } note: {
       switch model.reach {
       case .open: Text("Picked relays get the post when you broadcast it, up to \(Broadcast.relayLimit) at once.")
       case .ownRelays: Text("This post is protected, so it is sent to your own relays only.")
@@ -68,7 +68,7 @@ struct PostRelaysView: View {
         }
         .disabled(picked.isEmpty)
         .listItemTint(picked.isEmpty ? .fixed(.secondary) : nil)
-        .foregroundStyle(picked.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
+        .foregroundStyle(picked.isEmpty ? AnyShapeStyle(.textSecondary) : AnyShapeStyle(.tint))
         .accessibilityIdentifier("postRelays.broadcast")
         if !missed.isEmpty {
           Button {
@@ -86,7 +86,7 @@ struct PostRelaysView: View {
       }
       .disabled(!model.asking.isEmpty || model.lines.isEmpty)
       .accessibilityIdentifier("postRelays.check")
-    } footer: {
+    } note: {
       Text("Check asks each relay whether it has the post. A broadcast sends it as its author signed it.")
     }
   }
@@ -108,7 +108,7 @@ private struct PostRelayRow: View {
           content
           Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
             .imageScale(.large)
-            .foregroundStyle(isPicked ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+            .foregroundStyle(isPicked ? AnyShapeStyle(.tint) : AnyShapeStyle(.textSecondary))
         }
         .contentShape(Rectangle())
       }
@@ -135,9 +135,9 @@ private struct PostRelayRow: View {
         .frame(width: symbolWidth)
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: line.relay.shownAddress).fixedSize(horizontal: false, vertical: true)
-        Text(line.standing.title).font(.footnote).foregroundStyle(.secondary)
+        Text(line.standing.title).font(.role(.detail)).foregroundStyle(.textSecondary)
         if let reason = line.reason {
-          Text(verbatim: reason.text).font(.footnote).foregroundStyle(.secondary)
+          Text(verbatim: reason.text).font(.role(.detail)).foregroundStyle(.textSecondary)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -160,7 +160,7 @@ private struct NewPostRelayField: View {
         .accessibilityLabel("Another relay")
         .accessibilityIdentifier("postRelays.new")
       Button("Add") { model.add() }
-        .buttonStyle(.borderless)
+        .buttonStyle(.quiet)
         .disabled(model.typed.isEmpty)
         .accessibilityIdentifier("postRelays.add")
     }
@@ -195,10 +195,10 @@ extension PostRelaysModel.Standing {
 
   fileprivate var color: Color {
     switch self {
-    case .has: .green
-    case .refused: .red
-    case .silent: .orange
-    default: .secondary
+    case .has: .doneSign
+    case .refused: .errorSign
+    case .silent: .warningSign
+    default: .textSecondary
     }
   }
 }

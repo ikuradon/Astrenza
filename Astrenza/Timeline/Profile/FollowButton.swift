@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import SwiftUI
 import TimelineSources
@@ -15,7 +16,7 @@ struct ProfileHeaderButton: View {
           localized: "profile.edit", defaultValue: "Edit profile",
           comment: "On the own profile, at the right of the picture")
       ) { writer.editProfile() }
-      .buttonStyle(ProfileButtonStyle(isProminent: false))
+      .headerButton(.quiet(.capsule))
       .accessibilityLabel("Edit profile")
       .accessibilityIdentifier("profile.edit")
     } else {
@@ -24,19 +25,13 @@ struct ProfileHeaderButton: View {
   }
 }
 
-private struct ProfileButtonStyle: ButtonStyle {
-  let isProminent: Bool
-
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .font(.subheadline.weight(.semibold))
-      .padding(.horizontal, 14)
-      .frame(height: 34)
-      .foregroundStyle(isProminent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-      .background(isProminent ? AnyShapeStyle(.accentFill) : AnyShapeStyle(Color.gray.opacity(0.2)), in: .capsule)
-      .opacity(configuration.isPressed ? 0.6 : 1)
-      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+extension View {
+  fileprivate func headerButton(_ style: KindButtonStyle) -> some View {
+    buttonStyle(style)
+      .lineLimit(1)
+      .grows(to: .control)
       .fixedSize()
+      .frame(height: ButtonSize.capsule)
   }
 }
 
@@ -62,7 +57,7 @@ struct FollowButton: View {
           }
         }
       }
-      .buttonStyle(ProfileButtonStyle(isProminent: !follows))
+      .headerButton(follows ? .quiet(.capsule) : .main)
       .disabled(writer.changingFollow != nil)
       .accessibilityLabel(follows ? "Following" : "Follow")
       .accessibilityIdentifier("profile.follow")

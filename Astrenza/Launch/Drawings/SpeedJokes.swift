@@ -32,7 +32,7 @@ final class RaceJoke: LaunchDrawing {
     let moon = stage.film(
       columns: TurningPlanet.side, rows: TurningPlanet.side, cell: CGSize(width: 2, height: 2),
       at: CGPoint(x: Self.moon.x - 17, y: Self.moon.y - 17), all,
-      draw: { SkyMoon.draw(180, isMirrored: false, isDark: stage.colors.isDark, in: &$1) })
+      draw: { SkyMoon.draw(180, isMirrored: false, in: stage.colors, to: &$1) })
     stage.fade(moon, all, come)
     scene.addSublayer(moon)
 

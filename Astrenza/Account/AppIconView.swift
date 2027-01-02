@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import UIKit
 
@@ -75,10 +76,9 @@ struct AppIconView: View {
           .accessibilityIdentifier("appIcon.\(icon.rawValue)")
         }
         .disabled(isChanging)
-      } footer: {
+      } note: {
         if isRefused {
-          Text("The icon was not changed. Try again.")
-            .foregroundStyle(.red)
+          ProblemLine(Text("The icon was not changed. Try again."), letters: .detail)
             .accessibilityIdentifier("appIcon.problem")
         }
       }

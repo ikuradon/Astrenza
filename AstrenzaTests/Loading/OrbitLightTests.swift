@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Foundation
 import QuartzCore
 import ResolverCore
@@ -11,7 +12,9 @@ import Testing
 struct OrbitLightTests {
   private func planet(_ kind: PlanetKind? = nil) -> OrbitLight {
     let size = LoadingPlanet.Size.regular
-    return OrbitLight(size.orbit, kind.flatMap { PlanetFilm($0).scene(size, .light) } ?? .today(size))
+    return OrbitLight(
+      size.orbit,
+      kind.flatMap { PlanetFilm($0, in: .violet).scene(size, .accent(.violet, isDark: false)) } ?? .today(size))
   }
 
   /// Of the twenty dots one is never seen behind the planet, and only as many light up as are whole by then. A relay

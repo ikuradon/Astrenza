@@ -417,6 +417,32 @@
         }
       }
     },
+    "%@ is no longer muted" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のミュートを解除しました"
+          }
+        }
+      }
+    },
+    "%@ is no longer on “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ is no longer on “%2$@”"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さんを「%2$@」から外しました"
+          }
+        }
+      }
+    },
     "%@ is not a server Astrenza can use." : {
       "localizations" : {
         "ja" : {
@@ -1485,6 +1511,16 @@
         }
       }
     },
+    "Accent colour" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクセントカラー"
+          }
+        }
+      }
+    },
     "Accounts" : {
       "localizations" : {
         "ja" : {
@@ -2087,6 +2123,60 @@
         }
       }
     },
+    "avatars.round" : {
+      "comment" : "The outline of people's pictures",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Round"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "丸"
+          }
+        }
+      }
+    },
+    "avatars.rounded" : {
+      "comment" : "Squares with round corners",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Rounded"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "角丸"
+          }
+        }
+      }
+    },
+    "avatars.square" : {
+      "comment" : "The outline of people's pictures",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Square"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "四角"
+          }
+        }
+      }
+    },
     "backfill stopped" : {
       "localizations" : {
         "ja" : {
@@ -2265,6 +2355,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "確認中…"
+          }
+        }
+      }
+    },
+    "Cherry" : {
+      "comment" : "An accent colour of the app: pink",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "桜"
           }
         }
       }
@@ -4469,16 +4570,6 @@
         }
       }
     },
-    "No name" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "名前なし"
-          }
-        }
-      }
-    },
     "No network" : {
       "comment" : "Over the top of a list for a moment, after a pull while the iPhone is offline",
       "extractionState" : "manual",
@@ -4594,16 +4685,6 @@
         }
       }
     },
-    "No relay is known for this post." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この投稿があるリレーはわかりません。"
-          }
-        }
-      }
-    },
     "No relay of %@ answered." : {
       "localizations" : {
         "ja" : {
@@ -4680,16 +4761,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返信はまだありません"
-          }
-        }
-      }
-    },
-    "No requests" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リクエストはありません"
           }
         }
       }
@@ -4783,16 +4854,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自分のリレーの中に、検索できるリレーが見つかりません。検索に使うリレーを入力してください。「リレーで検索」をタップすると、入力したキーワードがそのリレーに送られます。Astrenzaが用意しているリレーはありません。"
-          }
-        }
-      }
-    },
-    "None yet" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "まだありません"
           }
         }
       }
@@ -6028,6 +6089,16 @@
         }
       }
     },
+    "Profile pictures" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコンの形"
+          }
+        }
+      }
+    },
     "profile.edit" : {
       "comment" : "On the own profile, at the right of the picture",
       "extractionState" : "extracted_with_value",
@@ -6117,6 +6188,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "リアクション"
+          }
+        }
+      }
+    },
+    "Reactions and gestures" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションと操作だけ"
           }
         }
       }
@@ -7416,6 +7497,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "日の出"
+          }
+        }
+      }
+    },
+    "Sunset" : {
+      "comment" : "An accent colour of the app: orange",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "夕焼け"
           }
         }
       }
@@ -11116,6 +11208,16 @@
       },
       "comment" : "%@ is a date"
     },
+    "All buttons" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのボタン"
+          }
+        }
+      }
+    },
     "Pictures and link pages" : {
       "localizations" : {
         "ja" : {
@@ -12253,17 +12355,6 @@
         }
       }
     },
-    "Nobody yet" : {
-      "comment" : "A list of people without anybody on it",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "まだ誰もいません"
-          }
-        }
-      }
-    },
     "Not added: this relay only holds profiles and lists, no posts." : {
       "localizations" : {
         "ja" : {
@@ -12741,6 +12832,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "どのアカウントでも共通の設定です。"
+          }
+        }
+      }
+    },
+    "Forest" : {
+      "comment" : "An accent colour of the app: green",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "森"
           }
         }
       }
@@ -13433,6 +13535,24 @@
         }
       }
     },
+    "haptics.none" : {
+      "comment" : "Haptics: nothing is felt",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "None"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "なし"
+          }
+        }
+      }
+    },
     "Developer mode" : {
       "localizations" : {
         "ja" : {
@@ -13529,16 +13649,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "受信元のリレー"
-          }
-        }
-      }
-    },
-    "None is known." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不明です。"
           }
         }
       }
@@ -13835,6 +13945,16 @@
         }
       },
       "comment" : "The moon of the fourteenth night"
+    },
+    "Also a tap for the app’s buttons. The buttons iOS draws in the bars and the rows of the settings have none." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリのボタンを押したときにも振動します。iOSが表示する上部のボタンと設定の項目では振動しません。"
+          }
+        }
+      }
     },
     "Fifteenth-night moon" : {
       "localizations" : {
@@ -15360,6 +15480,17 @@
         }
       }
     },
+    "Violet" : {
+      "comment" : "An accent colour of the app",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すみれ"
+          }
+        }
+      }
+    },
     "No quotes found" : {
       "localizations" : {
         "ja" : {
@@ -16789,6 +16920,16 @@
       },
       "comment" : "The name of a small surprise of the app"
     },
+    "The iPhone stays still, whatever you tap." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どこをタップしても振動しません。"
+          }
+        }
+      }
+    },
     "Pull much further" : {
       "localizations" : {
         "ja" : {
@@ -17516,6 +17657,17 @@
         }
       }
     },
+    "Sea" : {
+      "comment" : "An accent colour of the app: blue",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "海"
+          }
+        }
+      }
+    },
     "Styles of letters" : {
       "localizations" : {
         "ja" : {
@@ -17667,6 +17819,17 @@
         }
       },
       "comment" : "A style of letters, read by VoiceOver"
+    },
+    "Undo" : {
+      "comment" : "Takes back what was just done",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取り消す"
+          }
+        }
+      }
     },
     "In circles" : {
       "localizations" : {
@@ -18148,6 +18311,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "カスタム絵文字はまだありません"
+          }
+        }
+      }
+    },
+    "No measurements yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "計測結果はまだありません"
+          }
+        }
+      }
+    },
+    "No mutes yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミュートはまだありません"
+          }
+        }
+      }
+    },
+    "No people yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ誰もいません"
+          }
+        }
+      },
+      "comment" : "A list of people without anybody on it"
+    },
+    "No relays found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーが見つかりません"
           }
         }
       }
@@ -18949,6 +19153,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返信やメンションはまだありません"
+          }
+        }
+      }
+    },
+    "No requests yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リクエストはまだありません"
+          }
+        }
+      }
+    },
+    "No results yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "結果はまだありません"
           }
         }
       }

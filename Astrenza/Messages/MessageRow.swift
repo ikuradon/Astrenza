@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import DirectMessages
 import Foundation
 import HomeTimeline
@@ -42,8 +43,8 @@ struct MessageRow: View {
     VStack(alignment: isOwn ? .trailing : .leading, spacing: 4) {
       if startsDay {
         Text(date, format: .dateTime.weekday(.wide).day().month().year())
-          .font(.footnote.weight(.medium))
-          .foregroundStyle(.secondary)
+          .font(.role(.detailStrong))
+          .foregroundStyle(.textSecondary)
           .frame(maxWidth: .infinity)
           .padding(.vertical, 10)
           .accessibilityAddTraits(.isHeader)
@@ -52,10 +53,13 @@ struct MessageRow: View {
         Button {
           openAuthor.handler(message.author)
         } label: {
-          Text(verbatim: people.name(of: message.author)).font(.footnote.weight(.semibold)).lineLimit(1)
+          Text(verbatim: people.name(of: message.author))
+            .font(.role(.detailStrong))
+            .lineLimit(1)
+            .takesTapsInLine(.least)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.textSecondary)
         .padding(.leading, 12)
         .task(id: message.author) { people.show([message.author]) }
       }
@@ -63,7 +67,7 @@ struct MessageRow: View {
       if case .failed(let missed, let why, let nobodyGotIt) = message.delivery {
         notSent(missed, why, nobodyGotIt: nobodyGotIt)
       } else if message.delivery == .waiting {
-        Text("Sending…").font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("message.waiting")
+        Text("Sending…").font(.role(.detail)).foregroundStyle(.textSecondary).accessibilityIdentifier("message.waiting")
       }
     }
     .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
@@ -82,18 +86,21 @@ struct MessageRow: View {
       .accessibilityIdentifier("message")
       .accessibilityAction(named: "Copy", copy)
       if short != nil {
-        Button("Read more") { showsAll = true }
-          .buttonStyle(.borderless)
-          .font(.subheadline)
-          .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-          .accessibilityIdentifier("message.more")
+        Button {
+          showsAll = true
+        } label: {
+          Text("Read more").font(.role(.rowText)).takesTapsInLine(.chip)
+        }
+        .buttonStyle(.quiet(.inLine))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("message.more")
         time.accessibilityHidden(true)
       }
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
     // Light behind the account's own too: links keep the accent colour, which would not show on it.
-    .background(isOwn ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.fill.tertiary), in: .rect(cornerRadius: 18))
+    .background(isOwn ? .ownMark : AnyShapeStyle(.control), in: .rect(cornerRadius: Corner.bubble))
     .contextMenu { MenuItems { menu } }
     .padding(isOwn ? .leading : .trailing, dynamicTypeSize.isAccessibilitySize ? 12 : 48)
     .sheet(isPresented: $showsAll) {
@@ -126,8 +133,8 @@ struct MessageRow: View {
       }
       Text(date, format: .dateTime.hour().minute())
     }
-    .font(.caption2)
-    .foregroundStyle(.secondary)
+    .font(.role(.smallest))
+    .foregroundStyle(.textSecondary)
   }
 
   private func copy() { UIPasteboard.general.string = message.text }
@@ -162,26 +169,30 @@ struct MessageRow: View {
     }
     .formatted(.list(type: .and))
     return VStack(alignment: .trailing, spacing: 0) {
-      Label {
-        Text(nobodyGotIt ? "Not sent. \(reason(why, names))" : "Not sent to \(names). \(reason(why, names))")
-          .multilineTextAlignment(.trailing)
-      } icon: {
-        Image(systemName: "exclamationmark.circle")
-      }
-      .font(.footnote)
-      .foregroundStyle(.red)
+      ProblemLine(
+        Text(nobodyGotIt ? "Not sent. \(reason(why, names))" : "Not sent to \(names). \(reason(why, names))"),
+        kind: .notSent, letters: .detail
+      )
+      .multilineTextAlignment(.trailing)
       .accessibilityIdentifier("message.notSent")
       HStack(spacing: 20) {
-        Button("Try again") { Task { await model.messages.retry(message.id) } }
-          .accessibilityIdentifier("message.retry")
+        Button {
+          Task { await model.messages.retry(message.id) }
+        } label: {
+          Text("Try again").takesTaps(.usual)
+        }
+        .accessibilityIdentifier("message.retry")
         if nobodyGotIt {
-          Button("Delete", role: .destructive) { Task { await model.messages.discard(message.id) } }
-            .accessibilityIdentifier("message.delete")
+          Button(role: .destructive) {
+            Task { await model.messages.discard(message.id) }
+          } label: {
+            Text("Delete").takesTaps(.usual)
+          }
+          .accessibilityIdentifier("message.delete")
         }
       }
-      .buttonStyle(.borderless)
-      .font(.footnote.weight(.medium))
-      .frame(minHeight: 44)
+      .buttonStyle(.quiet(.inLine))
+      .font(.role(.detailStrong))
     }
     .padding(.leading, 48)
     .task(id: missed) { people.show(missed) }

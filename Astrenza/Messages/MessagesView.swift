@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import DirectMessages
 import NostrKit
@@ -45,8 +46,8 @@ struct MessagesView: View {
           HStack {
             Label("Requests", systemImage: "tray")
             Spacer(minLength: 8)
-            Text(model.requests.count, format: .number).foregroundStyle(.secondary)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            Text(model.requests.count, format: .number).foregroundStyle(.textSecondary)
+            Image(systemName: "chevron.forward").font(.role(.detailStrong)).foregroundStyle(.tertiary)
           }
           .contentShape(.rect)
         }
@@ -65,10 +66,10 @@ struct MessagesView: View {
     .overlay(alignment: .bottom) {
       ListBottomBar(
         button: canWrite ? ComposeButton("New message", identifier: "messages.new") { isWritingNew = true } : nil,
-        remote: model.session.writer.remote
+        writer: model.session.writer
       ) {
         if let problem = model.problem {
-          BottomBanner(problem, systemImage: "exclamationmark.triangle")
+          Banner(problem, systemImage: "exclamationmark.triangle")
             .accessibilityIdentifier("messages.problem")
         } else if model.session.writer.remote.relayWaits {
           SignerBanner(remote: model.session.writer.remote)
@@ -95,11 +96,13 @@ struct MessagesView: View {
           """
           Messages are encrypted for your private key, and it is not on this device. Add it in Settings, under \
           Private key or signer, or connect a signer there, to read and write them.
-          """)
+          """
+        )
+        .foregroundStyle(.textSecondary)
       } actions: {
         if let showSettings {
           Button("Open Settings") { showSettings.handler(.signing) }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet(.capsule))
             .accessibilityIdentifier("messages.openSettings")
         }
       }
@@ -113,7 +116,7 @@ struct MessagesView: View {
       ContentUnavailableView {
         LoadingPlanet()
       } description: {
-        Text("Your signer opens your messages, one after the other.")
+        Text("Your signer opens your messages, one after the other.").foregroundStyle(.textSecondary)
       }
       .accessibilityIdentifier("messages.signerReads")
     } else if model.isLoaded, model.end != .loading {
@@ -141,13 +144,13 @@ struct MessageRequestsView: View {
         ForEach(model.requests) { ConversationRow(summary: $0, model: model) }
       } header: {
         Text("From people you do not follow. Answering moves a conversation to the others.")
-          .font(.footnote)
+          .font(.role(.detail))
           .textCase(nil)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.textSecondary)
       }
     }
     .listStyle(.plain)
-    .overlay { if model.requests.isEmpty { ContentUnavailableView("No requests", systemImage: "tray") } }
+    .overlay { if model.requests.isEmpty { ContentUnavailableView("No requests yet", systemImage: "tray") } }
     .navigationTitle("Requests")
     .navigationBarTitleDisplayMode(.inline)
   }
@@ -174,8 +177,8 @@ private struct ConversationRow: View {
           header(last)
           HStack(alignment: .top, spacing: 8) {
             Text(verbatim: words(of: last))
-              .font(.subheadline)
-              .foregroundStyle(summary.isUnread ? .primary : .secondary)
+              .font(.role(.noticeText))
+              .foregroundStyle(summary.isUnread ? Color.primary : .textSecondary)
               .lineLimit(2)
               .frame(maxWidth: .infinity, alignment: .leading)
             if summary.isUnread {
@@ -184,9 +187,9 @@ private struct ConversationRow: View {
             }
           }
           if summary.hasFailed {
-            Label("Not sent", systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(.red)
+            ProblemLine(Text("Not sent"), kind: .notSent, letters: .detail)
           } else if last.delivery == .waiting {
-            Text("Sending…").font(.footnote).foregroundStyle(.secondary)
+            Text("Sending…").font(.role(.detail)).foregroundStyle(.textSecondary)
           }
         }
       }
@@ -214,7 +217,7 @@ private struct ConversationRow: View {
       : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
     return layout {
       Text(verbatim: model.people.title(of: summary.conversation, named: summary.subject))
-        .font(.headline)
+        .font(.role(.personName))
         .fontWeight(summary.isUnread ? .bold : .semibold)
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -230,13 +233,13 @@ private struct MessageRelaysRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Label("Nobody can write to you yet", systemImage: "envelope.badge.shield.half.filled").font(.headline)
+      Label("Nobody can write to you yet", systemImage: "envelope.badge.shield.half.filled")
+        .font(.role(.noticeTitle))
       Text("Messages reach you on relays you choose for them. You have not chosen any.")
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .font(.role(.noticeText))
+        .foregroundStyle(.textSecondary)
       Button("Choose relays", action: choose)
-        .buttonStyle(.borderedProminent)
-        .tint(.accentFill)
+        .buttonStyle(.main)
         .accessibilityIdentifier("messages.chooseRelays")
     }
     .padding(.vertical, 6)
@@ -250,6 +253,7 @@ struct OlderMessagesRow: View {
   let model: MessagesModel
   /// Whether it is, for a list that makes all its rows at once.
   var isInSight = true
+  @ScaledMetric(relativeTo: .body) private var height = TimelineLayoutPolicy.homeGapRowHeight
 
   private struct Look: Equatable {
     let end: TimelineEnd
@@ -261,20 +265,13 @@ struct OlderMessagesRow: View {
     Button {
       Task { await model.loadOlder() }
     } label: {
-      VStack(spacing: 2) {
-        HStack(spacing: 6) {
-          if model.end == .loading { LoadingPlanet(size: .small, share: share).accessibilityHidden(true) }
-          Text(label)
-        }
-        .font(.callout.weight(.medium))
-        .foregroundStyle(model.end.isTappable ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-        // A blank line keeps the reason's place.
-        Text(verbatim: model.end.reason ?? " ").font(.caption).foregroundStyle(.secondary)
+      LoadRow(
+        Text(label), note: model.end.reason.map { Text(verbatim: $0) }, height: height, takesTap: model.end.isTappable
+      ) {
+        if model.end == .loading { LoadingPlanet(size: .small, share: share).accessibilityHidden(true) }
       }
-      .frame(maxWidth: .infinity, minHeight: 44)
-      .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.quiet(.row))
     .disabled(!model.end.isTappable)
     .accessibilityValue(share)
     .listRowSeparator(.hidden, edges: .bottom)

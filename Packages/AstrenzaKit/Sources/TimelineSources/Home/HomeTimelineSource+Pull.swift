@@ -30,6 +30,7 @@ extension HomeTimelineSource {
   /// (`pullMutes()`).
   public func refresh() {
     showWaitingChanges()
+    askForRoom()
     guard let refreshAction, !isRefreshing, let pulls else { return settleMutes() }
     isRefreshing = true
     let round = pulls.begin()
@@ -41,6 +42,7 @@ extension HomeTimelineSource {
       round.hear(.seen)
       guard let self else { return }
       showWaitingChanges()
+      askForRoom()
       isRefreshing = false
       pull?.answer = round.answer
     }

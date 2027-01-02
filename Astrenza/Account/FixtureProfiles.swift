@@ -81,14 +81,14 @@
       ProfileLookupResult(notFound: Set(authors).subtracting(FixtureTimeline.slowlyAnswered))
     }
 
-    /// The profile and the follow list of one of `FixtureTimeline.slowlyAnswered`, after four seconds; `nil` for any
+    /// The profile and the follow list of one of `FixtureTimeline.slowlyAnswered`, after six seconds; `nil` for any
     /// other question.
     func newerProfile(_ spec: QuerySpec) -> AsyncStream<QueryUpdate>? {
       let newer = FixtureTimeline.newerProfiles.filter { spec.kinds.contains($0.kind) && spec.authors == [$0.pubkey] }
       guard !newer.isEmpty else { return nil }
       let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
       Task {
-        try? await Task.sleep(for: .seconds(4))
+        try? await Task.sleep(for: .seconds(6))
         self.stored(newer)
         continuation.yield(.ended(.complete))
       }

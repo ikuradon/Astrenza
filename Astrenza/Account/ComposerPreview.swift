@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import HTTPFetch
 import HomeTimeline
@@ -230,8 +231,8 @@ private struct ComposerPreviewSheet: View {
           }
           if preview.hasLinkCard {
             Text("Link cards are filled in once the post is out.")
-              .font(.footnote)
-              .foregroundStyle(.secondary)
+              .font(.role(.detail))
+              .foregroundStyle(.textSecondary)
               .padding(.horizontal, 16)
               .padding(.vertical, 12)
               .accessibilityIdentifier("composer.preview.links")

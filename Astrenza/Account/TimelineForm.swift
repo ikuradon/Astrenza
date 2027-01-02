@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -27,6 +28,7 @@ struct TimelineForm: View {
   @State private var languages: Set<String>
   /// Why the person cannot be the timeline's.
   @State private var problem: String?
+  @State private var editMode = EditMode.inactive
   @Environment(\.dismiss) private var dismiss
 
   /// `origin`: what a new one shows at first; `search`: one kept from the Search tab.
@@ -51,7 +53,8 @@ struct TimelineForm: View {
       sourceSection
       if origin == .filter {
         TimelineFilterFields(
-          timelines: timelines, draft: $filter, person: person, newRelay: $newRelay, refusal: $refusal)
+          timelines: timelines, draft: $filter, person: person, newRelay: $newRelay, refusal: $refusal,
+          editMode: $editMode)
       }
       Section {
         Picker("Shows", selection: $sort) {
@@ -63,14 +66,14 @@ struct TimelineForm: View {
         wordsField("words", String(localized: "Contains"), $words)
       } header: {
         Text("Contains")
-      } footer: {
+      } note: {
         Text("All of these words. Capital letters make no difference, and a word may be part of a longer one.")
       }
       Section {
         wordsField("without", String(localized: "Does not contain"), $without)
       } header: {
         Text("Does not contain")
-      } footer: {
+      } note: {
         Text(
           """
           None of these words. A word is found as a muted one is: “art” does not leave out “start”. In Japanese, \
@@ -85,15 +88,16 @@ struct TimelineForm: View {
             "Language", value: languages.isEmpty ? String(localized: "Any") : TimelineLanguages.title(of: languages))
         }
         .accessibilityIdentifier("timelines.language")
-      } footer: {
+      } note: {
         LanguageChoice.explanation
       }
     }
+    .editsLists($editMode, isEmpty: origin != .filter || filter.relays.isEmpty && filter.fields.people.isEmpty)
     .navigationTitle(timeline.map { Text(verbatim: timelines.title(of: $0)) } ?? Text("New timeline"))
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
       ToolbarItem(placement: .confirmationAction) {
-        Button(timeline == nil ? "Add" : "Save", action: save)
+        MainBarButton(timeline == nil ? "Add" : "Save", action: save)
           .disabled(!isComplete || person.isLooking)
           .accessibilityIdentifier("timelines.save")
       }
@@ -154,11 +158,11 @@ struct TimelineForm: View {
           TimelineListChoice(model: timelines.lists, chosen: $list)
         } else if hidesPeople {
           Label(ListLines.hidesPeople, systemImage: "lock")
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.textSecondary)
             .accessibilityElement(children: .combine)
         }
       }
-    } footer: {
+    } note: {
       Text(verbatim: origin.explanation)
     }
   }
@@ -171,7 +175,7 @@ struct TimelineForm: View {
       if person.isLooking { ProgressView() }
     }
     if let problem = problem ?? person.problem {
-      Text(verbatim: problem).foregroundStyle(.red).accessibilityIdentifier("timelines.problem")
+      ProblemLine(problem, kind: .refused).accessibilityIdentifier("timelines.problem")
     }
   }
 
@@ -297,7 +301,7 @@ private struct LanguageChoice: View {
             if isChosen { chosen.remove(language) } else { chosen.insert(language) }
           } label: {
             HStack {
-              Text(verbatim: TimelineLanguages.name(of: language)).foregroundStyle(.primary)
+              Text(verbatim: TimelineLanguages.name(of: language)).foregroundStyle(Color.primary)
               Spacer()
               Image(systemName: "checkmark").foregroundStyle(.tint).opacity(isChosen ? 1 : 0).accessibilityHidden(true)
             }
@@ -307,7 +311,7 @@ private struct LanguageChoice: View {
           .accessibilityAddTraits(isChosen ? .isSelected : [])
           .accessibilityIdentifier("timelines.language.\(language)")
         }
-      } footer: {
+      } note: {
         Self.explanation
       }
     }

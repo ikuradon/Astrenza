@@ -166,7 +166,7 @@ private final class ProfileAvatarView: UIView {
     guard side != self.side, let row else { return }
     self.side = side
     let configuration = UIHostingConfiguration {
-      ProfileAvatarCircle(row: row, side: side).padding(Self.ring).background(Color(.systemBackground), in: .circle)
+      ProfileAvatarCircle(row: row, side: side, ring: Self.ring)
     }
     .margins(.all, 0)
     bounds.size = CGSize(width: side + 2 * Self.ring, height: side + 2 * Self.ring)
@@ -186,13 +186,17 @@ private final class ProfileAvatarView: UIView {
 private struct ProfileAvatarCircle: View {
   let row: TimelineRowModel
   let side: CGFloat
+  let ring: CGFloat
 
   var body: some View {
     if case .profileHeader(let shown) = row.content {
       let header = shown.header
       HomeAvatarCircle(
         author: header.author, profile: header.profile, picturesReady: header.picturesReady, size: side,
-        waiting: !header.waitingForTap.isEmpty, fades: true)
+        waiting: !header.waitingForTap.isEmpty, fades: true
+      )
+      .padding(ring)
+      .background(Color(.systemBackground), in: .avatar(ring: ring))
     }
   }
 }

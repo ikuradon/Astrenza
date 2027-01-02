@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import UIKit
 
@@ -12,7 +13,7 @@ struct LanguageLink: View {
     } label: {
       LabeledContent {
         // The colour itself: in a button, the secondary style is a tint.
-        Text(verbatim: Self.current).foregroundStyle(Color.secondary)
+        Text(verbatim: Self.current).foregroundStyle(.textSecondary)
       } label: {
         SettingsLabel("Language", systemImage: "globe")
       }

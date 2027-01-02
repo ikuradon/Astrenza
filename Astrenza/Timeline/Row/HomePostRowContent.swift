@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HTTPFetch
 import HomeTimeline
 import NostrKit
@@ -141,7 +142,7 @@ struct HomeAvatar: View {
       HomeAvatarCircle(
         author: author, profile: profile, picturesReady: picturesReady, size: size, waiting: !waiting.isEmpty
       )
-      .contentShape(Circle())
+      .contentShape(.avatar)
     }
     .buttonStyle(.plain)
     .pressed(.person(PressedPerson(key: author, profile: profile, verdict: verdict)))
@@ -183,17 +184,19 @@ struct HomePostBody: View {
     Button {
       actions.perform(.revealPost(row))
     } label: {
-      RoundedRectangle(cornerRadius: 12)
-        .fill(Color(uiColor: .secondarySystemBackground))
+      RoundedRectangle(cornerRadius: Corner.card)
+        .fill(.surface)
         .frame(height: coverHeight)
         .overlay {
           VStack(spacing: 4) {
             Label(warning.isEmpty ? "Content warning" : "Content warning: \(warning)", systemImage: "eye.slash")
-              .foregroundStyle(.secondary)
-            Text("Show").fontWeight(.semibold).foregroundStyle(.tint)
+              .foregroundStyle(.textSecondary)
+              // The reason is what somebody decides by.
+              .lineLimit(2)
+              .multilineTextAlignment(.center)
+            Text("Show").fontWeight(.semibold).foregroundStyle(.tint).lineLimit(1)
           }
-          .font(.footnote)
-          .lineLimit(1)
+          .font(.role(.detail))
           .padding(.horizontal, 12)
         }
     }
@@ -209,7 +212,7 @@ struct HomePostBody: View {
       // The opened post's: whole, and larger.
       HomePostText(
         post: post, length: isOpened ? .full : .folded(lines: lines),
-        style: isOpened ? .title3 : .body, font: isOpened ? .title3 : .body
+        style: isOpened ? .title3 : .body, font: .role(isOpened ? .openedText : .postText)
       )
       .accessibilityIdentifier("row.text")
     }
@@ -242,6 +245,13 @@ struct HomeLinkCard: View {
   var body: some View {
     let layout = HomeTimelineSource.layout(of: post).link ?? .plain
     let isComing = !post.resolved.linkRead && ResolverDisplay.shared.isComing(page: url)
+    Card {
+      parts(layout, isComing: isComing)
+    }
+    .pressed(.link(url))
+  }
+
+  private func parts(_ layout: HomeLinkCardLayout, isComing: Bool) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       if case .large(let aspect, _, _) = layout, let image = post.resolved.linkPreview?.image {
         HomeLinkPicture(url: image, aspect: aspect, post: post, open: open)
@@ -249,7 +259,7 @@ struct HomeLinkCard: View {
       HStack(alignment: .top, spacing: 0) {
         Button(action: open) {
           lines(layout)
-            .padding(layout == .plain ? [.leading, .vertical] : .all, 10)
+            .padding(layout == .plain ? [.leading, .vertical] : .all, Space.card)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
@@ -261,25 +271,19 @@ struct HomeLinkCard: View {
           // Reserved in the plain card's every state, so its URL keeps its width whether the button shows or not.
           ZStack(alignment: .top) {
             if !post.resolved.linkRead, ResolverDisplay.shared.waitsForTap(page: url) {
-              Button {
-                actions.perform(.load(.preview(url)))
-              } label: {
-                Image(systemName: "arrow.down.circle").accessibilityLabel("Load preview")
-              }
-              .buttonStyle(.borderless)
+              LoadSign(Text("Load preview")) { actions.perform(.load(.preview(url))) }
             }
           }
           .frame(width: slotWidth)
-          .padding([.top, .trailing], 10)
+          .padding([.top, .trailing], Space.card)
         }
       }
       .overlay(alignment: .trailing) {
-        if layout == .plain { ComingPage(isComing: isComing).frame(width: slotWidth).padding(.trailing, 10).id(url) }
+        if layout == .plain {
+          ComingPage(isComing: isComing).frame(width: slotWidth).padding(.trailing, Space.card).id(url)
+        }
       }
     }
-    .clipShape(RoundedRectangle(cornerRadius: 8))
-    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))
-    .pressed(.link(url))
   }
 
   /// Only a web address is opened, as in the text.
@@ -295,17 +299,17 @@ struct HomeLinkCard: View {
   @ViewBuilder private func lines(_ layout: HomeLinkCardLayout) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(verbatim: ([URL(string: url)?.host() ?? url] + [published].compactMap(\.self)).joined(separator: " · "))
-        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        .font(.role(.note)).foregroundStyle(.textSecondary).lineLimit(1)
       switch layout {
       case .plain:
-        Text(verbatim: url).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+        Text(verbatim: url).font(.role(.detail)).foregroundStyle(.textSecondary).lineLimit(1)
       case .compact(let title, let description), .large(_, let title, let description):
         if let title {
-          Text(verbatim: title).font(.footnote.weight(.semibold)).lineLimit(2)
+          Text(verbatim: title).font(.role(.detailStrong)).lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
         }
         if let description {
-          Text(verbatim: description).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+          Text(verbatim: description).font(.role(.detail)).foregroundStyle(.textSecondary).lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
         }
       }

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HTTPFetch
 import Pictures
 import SwiftUI
@@ -19,8 +20,8 @@ struct ComposerPictureStrip: View {
       ForEach(items) { picture in tile(picture, among: items) }
         .reorderable()
       if pictures.adding > 0 {
-        RoundedRectangle(cornerRadius: 10)
-          .fill(Color.gray.opacity(0.15))
+        RoundedRectangle(cornerRadius: Corner.card)
+          .fill(.standIn)
           .overlay { LoadingPlanet(size: .picture) }
           .frame(maxWidth: height)
           .frame(height: height)
@@ -73,13 +74,13 @@ private struct ComposerPictureTile: View {
 
   var body: some View {
     Button(action: look) {
-      Color.gray.opacity(0.15)
+      Color.standIn
         .overlay {
           if let thumbnail { Image(decorative: thumbnail.cgImage, scale: 1).resizable().scaledToFill() }
         }
         .frame(maxWidth: width)
         .frame(height: height)
-        .clipShape(.rect(cornerRadius: 10))
+        .clipShape(.rect(cornerRadius: Corner.card))
         .contentShape(.rect)
     }
     .buttonStyle(.plain)
@@ -99,38 +100,38 @@ private struct ComposerPictureTile: View {
     .overlay(alignment: .bottomLeading) {
       Button(action: describe) {
         Label("ALT", systemImage: picture.alt.isEmpty ? "plus" : "checkmark")
-          .font(.caption.weight(.semibold))
+          .font(.role(.badge))
           .labelIconToTitleSpacing(3)
           .fixedSize()
           .foregroundStyle(.white)
           .padding(.horizontal, 7)
           .padding(.vertical, 3)
-          .background(.black.opacity(0.65), in: .capsule)
+          .background(.overPicture, in: .capsule)
           .padding(5)
           .frame(minHeight: height / 2, alignment: .bottomLeading)
           .contentShape(.rect)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(.sign)
       .accessibilityLabel("Describe picture \(number)")
       .accessibilityIdentifier("composer.picture.describe")
     }
     .overlay(alignment: .topTrailing) {
       Button(action: remove) {
         Image(systemName: "xmark")
-          .font(.caption.weight(.bold))
+          .font(.role(.badge))
           .foregroundStyle(.white)
           .frame(width: 24, height: 24)
-          .background(.black.opacity(0.65), in: .circle)
+          .background(.overPicture, in: .circle)
           .padding(5)
           .frame(minWidth: 44, minHeight: height / 2, alignment: .topTrailing)
           .contentShape(.rect)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(.sign)
       .accessibilityLabel("Remove picture \(number)")
       .accessibilityIdentifier("composer.picture.remove")
     }
     // The picture stays as high, and its buttons with it.
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .grows(to: .tool)
   }
 
   /// It moved, and does not in the post.
@@ -148,12 +149,12 @@ struct ComposerPictureStatus: View {
     @Bindable var pictures = model.pictures
     // The container stays while what it says comes and goes, and the sheet with it.
     HStack(spacing: 0) { status }
-      .font(.footnote)
-      .foregroundStyle(.secondary)
+      .font(.role(.detail))
+      .foregroundStyle(.textSecondary)
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.bottom, pictures.items.isEmpty ? 0 : 6)
       // As the system's own bars: a larger one would take the room to write.
-      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      .grows(to: .tool)
       // However the question closed: it may have found the account's own list.
       .onChange(of: pictures.isAskingForServer) { _, isAsking in
         if !isAsking { Task { await pictures.readServer() } }
@@ -229,7 +230,7 @@ private struct PictureDescriptionView: View {
             .lineLimit(3...8)
             .focused($isWriting)
             .accessibilityIdentifier("picture.description")
-        } footer: {
+        } note: {
           Text("For people who cannot see the picture. It is published with your post.")
         }
       }
@@ -265,14 +266,14 @@ private struct ComposerStillBadge: View {
         Image(systemName: "play.slash.fill")
       }
     }
-    .font(.caption.weight(.semibold))
+    .font(.role(.badge))
     .foregroundStyle(.white)
     .padding(.horizontal, 7)
     .padding(.vertical, 3)
-    .background(.black.opacity(0.65), in: .capsule)
+    .background(.overPicture, in: .capsule)
     .padding(5)
     // Higher, it would reach the button below it.
-    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    .grows(to: .control)
     .accessibilityHidden(true)
   }
 }

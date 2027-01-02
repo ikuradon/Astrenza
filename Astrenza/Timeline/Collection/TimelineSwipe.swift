@@ -92,7 +92,7 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
     let offset = swiped.choices.nearest(towards: x) == nil ? 0 : x
     swiped.cell.contentView.layer.sublayerTransform = CATransform3DMakeTranslation(offset, 0, 0)
     let action = swiped.choices.action(movedBy: offset)
-    if action != swiped.action, action != nil, AppPreferences.shared.haptics { feedback.selectionChanged() }
+    if action != swiped.action, action != nil, AppPreferences.shared.haptics != .none { feedback.selectionChanged() }
     swiped.action = action
     show(swiped, movedBy: offset)
     self.swiped = swiped

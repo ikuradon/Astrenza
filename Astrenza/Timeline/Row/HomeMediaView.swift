@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import CoreGraphics
 import HTTPFetch
 import HomeTimeline
@@ -24,9 +25,7 @@ struct HomeMediaView: View {
   @Environment(\.rowLook) private var look
   @Environment(\.draftPictures) private var drafted
 
-  static let cornerRadius: CGFloat = 8
-  /// Under a load button's white label, as the badges: it lies on any colours a blurhash has.
-  static let buttonTint = Color(white: 0.15).opacity(0.75)
+  static let cornerRadius = Corner.card
 
   var body: some View {
     if let layout = layout ?? HomeTimelineSource.layout(of: post).media {
@@ -84,9 +83,9 @@ struct HomeMediaView: View {
           Button {
             for job in waiting { actions.perform(.load(job)) }
           } label: {
-            Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
+            Label("Load", systemImage: "arrow.down.circle").lineLimit(1)
           }
-          .buttonStyle(.borderedProminent).tint(Self.buttonTint)
+          .buttonStyle(.sign(.capsule))
         }
       }
     }
@@ -121,7 +120,7 @@ extension EnvironmentValues {
 }
 
 /// One box or tile: its picture cropped into it, else its blurhash, else grey; a video's play symbol; the badges,
-/// overlays of a fixed font that size nothing: "ALT" bottom right when `imeta alt` names one, and on the last tile of a
+/// overlays that size nothing: "ALT" bottom right when `imeta alt` names one, and on the last tile of a
 /// grid with more items than tiles, that tile's picture blurred under "+N".
 private struct HomeMediaTile: View {
   let item: HomeMedia
@@ -148,7 +147,7 @@ private struct HomeMediaTile: View {
 
   var body: some View {
     Rectangle()
-      .fill(Color.gray.opacity(0.2))
+      .fill(.standIn)
       .overlay {
         // The number of those not shown has the planet's place.
         ComingPicture(
@@ -171,14 +170,14 @@ private struct HomeMediaTile: View {
       .clipped()
       .overlay {
         if item.isVideo, more == 0 {
-          Image(systemName: "play.fill").font(.system(size: 20)).foregroundStyle(.white.opacity(0.9))
-            .padding(12).background(Color(white: 0.15).opacity(0.5), in: Circle())
+          Image(systemName: "play.fill").font(.system(size: 20)).foregroundStyle(.white)
+            .padding(Space.wide).background(.overPicture, in: .circle)
         }
       }
       .overlay {
         if more > 0 {
-          Color.black.opacity(0.4)
-          Text(verbatim: "+\(more)").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+          Rectangle().fill(.overPicture)
+          Text(verbatim: "+\(more)").font(.role(.total)).grows(to: .tool).foregroundStyle(.white)
             .accessibilityLabel("\(more) more")
         }
       }
@@ -214,18 +213,19 @@ struct HomeBlurredPicture: View {
   }
 }
 
-/// A small badge of a fixed font, so its size never follows Dynamic Type; it is an overlay and sizes nothing.
+/// A small badge over a picture: an overlay, so it sizes nothing however large its letters are.
 private struct HomeMediaBadge: View {
   let text: String
 
   var body: some View {
     Text(verbatim: text)
-      .font(.system(size: 10, weight: .bold))
+      .font(.role(.smallest).weight(.bold))
+      .grows(to: .tool)
       .foregroundStyle(.white)
-      .padding(.horizontal, 4)
+      .padding(.horizontal, Space.tight)
       .padding(.vertical, 1)
-      .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 3))
-      .padding(4)
+      .background(.overPicture, in: .rect(cornerRadius: Corner.small))
+      .padding(Space.tight)
   }
 }
 

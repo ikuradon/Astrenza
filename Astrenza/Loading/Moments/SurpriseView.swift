@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import QuartzCore
 import SwiftUI
 import UIKit
@@ -76,7 +77,7 @@ final class SurpriseView: MovingView {
     (self.drawing, self.surprise) = (drawing, surprise)
     super.init(frame: .zero)
     layer.addSublayer(middle)
-    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in view.restart() }
+    registerForTraitChanges([UITraitUserInterfaceStyle.self, AccentTrait.self]) { (view: Self, _) in view.restart() }
   }
 
   override func layoutSubviews() {

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import RelayCore
 import SwiftUI
@@ -46,7 +47,7 @@ struct UnroutedRows: View {
           LabeledContent(group.label, value: group.people.count.formatted())
             .frame(maxWidth: .infinity, alignment: .leading)
           Image(systemName: "chevron.forward")
-            .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+            .font(.role(.detailStrong)).foregroundStyle(.tertiary).accessibilityHidden(true)
         }
       }
       .tint(.primary)
@@ -93,8 +94,8 @@ private struct UnroutedPersonRow: View {
         author: person.key, profile: people.profile(of: person.key), picturesReady: 0, size: size,
         pictures: people.pictures)
       VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: people.name(of: person.key)).font(.headline).lineLimit(2)
-        relays.font(.caption).foregroundStyle(.secondary)
+        Text(verbatim: people.name(of: person.key)).font(.role(.personName)).lineLimit(2)
+        relays.font(.role(.note)).foregroundStyle(.textSecondary)
       }
       Spacer(minLength: 0)
     }

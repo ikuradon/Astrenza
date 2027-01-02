@@ -1,4 +1,5 @@
 import AlertCore
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -23,7 +24,7 @@ struct AlertSettingsView: View {
         }
         .pickerStyle(.inline)
         .labelsHidden()
-      } footer: {
+      } note: {
         VStack(alignment: .leading, spacing: 8) {
           if alerts.way != .push {
             Text(
@@ -82,7 +83,7 @@ struct AlertSettingsLink: View {
 
   var body: some View {
     SettingsLink(.alerts, "Notifications", systemImage: "bell.badge", notice: notice) {
-      Text(alerts.way == .off ? "Off" : "On").foregroundStyle(.secondary)
+      Text(alerts.way == .off ? "Off" : "On").foregroundStyle(.textSecondary)
     }
   }
 }
@@ -162,13 +163,14 @@ struct AccountSettingLink: View {
     .accessibilityIdentifier(page.identifier)
   }
 
-  private var shownValue: some View { Text(value).foregroundStyle(.secondary) }
+  private var shownValue: some View { Text(value).foregroundStyle(.textSecondary) }
 }
 
 /// What one account is told of. All of it counts at once.
 struct AccountAlertsView: View {
   let account: PublicKey
   let app: AppModel
+  @State private var editMode = EditMode.inactive
 
   private var choices: AlertChoices { app.alerts.choices(of: account) }
 
@@ -176,7 +178,7 @@ struct AccountAlertsView: View {
     Form {
       Section {
         Toggle("Notify me about this account", isOn: binding(\.isOn)).accessibilityIdentifier("alerts.isOn")
-      } footer: {
+      } note: {
         if !app.alerts.push.used(by: account).isEmpty {
           Text("Switching this off turns its push servers off too. Each needs a signature to be turned on again.")
             .accessibilityIdentifier("alerts.offAtServers")
@@ -190,7 +192,7 @@ struct AccountAlertsView: View {
           }
         } header: {
           Text("Notify me of")
-        } footer: {
+        } note: {
           Text("Reactions and reposts come without a sound and without lighting up the screen.")
         }
         Section {
@@ -203,7 +205,7 @@ struct AccountAlertsView: View {
             Text("People I follow").tag(AlertChoices.Source.follows)
           }
           .accessibilityIdentifier("alerts.from")
-        } footer: {
+        } note: {
           Text(
             """
             People you muted are left out. Somebody muted privately in another app can still come through while the \
@@ -212,9 +214,10 @@ struct AccountAlertsView: View {
         }
         if app.alerts.way == .push { UsedPushServersSection(account: account, app: app) }
         MessageAlertsSection(account: account, app: app)
-        PostAlertsSection(account: account, alerts: app.alerts)
+        PostAlertsSection(account: account, alerts: app.alerts, editMode: $editMode)
       }
     }
+    .editsLists($editMode, isEmpty: !choices.isOn || choices.people.isEmpty)
     .navigationTitle(Text(verbatim: app.title(of: account)))
     .navigationBarTitleDisplayMode(.inline)
     .task { await app.alerts.readState() }
@@ -273,15 +276,15 @@ private struct MessageAlertsSection: View {
                 Text("Not possible this way: only your signer can open them.")
               }
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            .font(.role(.detail))
+            .foregroundStyle(.textSecondary)
           }
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("alerts.noMessages")
         } else {
           Toggle("Messages", isOn: app.alerts.tells(account, of: .message)).accessibilityIdentifier("alerts.message")
         }
-      } footer: {
+      } note: {
         if !entry.signsRemotely {
           Text(
             """
@@ -294,10 +297,11 @@ private struct MessageAlertsSection: View {
   }
 }
 
-/// The people whose new posts the account is told of, each to take off here. They are chosen on their profiles.
+/// The people whose new posts the account is told of, to take off here. They are chosen on their profiles.
 private struct PostAlertsSection: View {
   let account: PublicKey
   let alerts: Alerts
+  @Binding var editMode: EditMode
   @State private var profiles: [PublicKey: HomeProfile] = [:]
   @ScaledMetric(relativeTo: .body) private var size = 32.0
 
@@ -312,17 +316,12 @@ private struct PostAlertsSection: View {
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("alerts.person")
-          Button("Remove", systemImage: "minus.circle.fill", role: .destructive) {
-            alerts.change(account) { $0.people.removeAll { $0 == person } }
-          }
-          .labelStyle(.iconOnly)
-          .buttonStyle(.borderless)
-          .accessibilityIdentifier("alerts.removePerson")
         }
       }
+      .onDelete { places in alerts.change(account) { $0.people.remove(atOffsets: places) } }
     } header: {
-      Text("New posts of")
-    } footer: {
+      EditableHeader(title: Text("New posts of"), editMode: $editMode, canEdit: !people.isEmpty)
+    } note: {
       VStack(alignment: .leading, spacing: 8) {
         Text(
           """

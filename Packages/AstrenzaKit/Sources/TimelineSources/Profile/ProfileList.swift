@@ -39,6 +39,13 @@ public struct ProfileHeaderRow: Hashable, Sendable {
   /// The bio as it showed when the user opened it ("more"), `nil` while it is closed: an open bio keeps its text and the
   /// names in it, and so its height, until "less", whatever newer profile arrives meanwhile.
   public internal(set) var openedBio: ProfileBio?
+  /// What the height of the closed header is for. It follows the header when nobody reads below it (`fitRoom(_:)`),
+  /// and until then what is newer is drawn in the room there is.
+  public internal(set) var room: ProfileRoom
+
+  init(header: ProfileHeader, tab: ProfileListTab) {
+    (self.header, self.tab, room) = (header, tab, ProfileRoom(for: header))
+  }
 }
 
 /// A bounded list's part of a `HomeTimelineSource`: the end row, a profile's header row, and what changed in them since
@@ -72,6 +79,8 @@ public struct ProfileListState {
   /// What is pinned now, until it may show (`HomeTimelineSource.takePins()`), and whether a pull asked for it.
   var waitingPins: ProfilePins?
   var pinsAsked = false
+  /// A pull, or whoever just wrote the profile, asked for the room the header needs.
+  var roomAsked = false
   /// Where a tap in the header or on the end row goes (the profile's model).
   public var actions: ((ProfileListAction) -> Void)?
 

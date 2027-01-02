@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import HomeTimeline
 import NostrKit
@@ -24,7 +25,7 @@ struct EmojiListView: View {
           NavigationLink(value: SettingsPage.ownEmoji) {
             VStack(alignment: .leading, spacing: 4) {
               Text("Single emoji")
-              Text("\(own.count) emoji").font(.footnote).foregroundStyle(.secondary)
+              Text("\(own.count) emoji").font(.role(.detail)).foregroundStyle(.textSecondary)
               FirstEmoji(emoji: own, pictures: pictures)
             }
           }
@@ -32,11 +33,11 @@ struct EmojiListView: View {
         }
         if emoji.lists.hasPrivatePart {
           Label("Private emoji from other apps are not shown.", systemImage: "lock")
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.textSecondary)
             .accessibilityElement(children: .combine)
         }
         ListState(emoji: emoji, isEmpty: sets.isEmpty && own.isEmpty)
-      } footer: {
+      } note: {
         EmojiCount(emoji: emoji)
       }
       if !sets.isEmpty {
@@ -51,7 +52,7 @@ struct EmojiListView: View {
           .onDelete(perform: model.canWrite ? { leave(sets, at: $0) } : nil)
         } header: {
           Text("Sets")
-        } footer: {
+        } note: {
           Text("Everybody can see which sets and emoji you have. Apps offer them in this order.")
         }
       }
@@ -97,16 +98,16 @@ private struct ListState: View {
     if emoji.isAskingForList {
       HStack(spacing: 8) {
         LoadingPlanet(size: .small).accessibilityHidden(true)
-        Text("Asking your relays").foregroundStyle(.secondary)
+        Text("Asking your relays").foregroundStyle(.textSecondary)
       }
       .accessibilityElement(children: .combine)
     } else if isEmpty {
-      Text("No custom emoji yet").foregroundStyle(.secondary).accessibilityIdentifier("emoji.empty")
+      EmptyLine(Text("No custom emoji yet")).accessibilityIdentifier("emoji.empty")
     }
     if !emoji.isAskingForList, emoji.isUnsure {
       Text("Not every relay answered. A set may be missing here.")
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .font(.role(.detail))
+        .foregroundStyle(.textSecondary)
         .accessibilityIdentifier("emoji.unsure")
     }
   }
@@ -158,15 +159,13 @@ private struct EmojiSetField: View {
             .accessibilityLabel("Address of an emoji set")
             .accessibilityIdentifier("emoji.address")
           Button("Open", action: openTyped)
-            .buttonStyle(.borderless)
+            .buttonStyle(.quiet)
             .disabled(EmojiSetAddress(typed: text) == nil)
             .accessibilityIdentifier("emoji.open")
         }
       }
       if !text.isEmpty, EmojiSetAddress(typed: text) == nil {
-        Text("This is not the address of an emoji set. One begins with “naddr1”.")
-          .font(.footnote)
-          .foregroundStyle(.red)
+        ProblemLine(Text("This is not the address of an emoji set. One begins with “naddr1”."), kind: .refused)
           .accessibilityIdentifier("emoji.address.problem")
       }
     }
@@ -204,7 +203,7 @@ struct OwnEmojiView: View {
       .onDelete(perform: model.canWrite ? { remove(own, at: $0) } : nil)
     }
     .overlay {
-      if own.isEmpty { Text("No custom emoji yet").foregroundStyle(.secondary) }
+      if own.isEmpty { EmptyLine(Text("No custom emoji yet")) }
     }
     .toolbar {
       if model.canWrite, !own.isEmpty { ToolbarItem(placement: .primaryAction) { EditButton() } }

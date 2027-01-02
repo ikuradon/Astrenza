@@ -36,10 +36,11 @@ final class AccountWriter {
   var unfollowing: ListedPerson?
   /// The person whose follow is being changed: their relays are asked for the newest list first, which takes a moment.
   private(set) var changingFollow: PublicKey?
-  /// The post being pinned or unpinned, for the same reason, and the last list of pinned posts written here, which a
-  /// profile shows at once.
+  /// The post being pinned or unpinned, for the same reason, and the last list of pinned posts and the last profile
+  /// written here, which the account's profile shows at once.
   @ObservationIgnored var changingPin: EventID?
   @ObservationIgnored var writtenPins: EventID?
+  @ObservationIgnored var writtenProfile: EventID?
   /// The taps on bookmarks to carry out, and whether that is under way.
   @ObservationIgnored var bookmarkTaps: [BookmarkTap] = []
   @ObservationIgnored var isBookmarking = false
@@ -79,6 +80,8 @@ final class AccountWriter {
   @ObservationIgnored let mutes: MuteModel
   /// The names it gave people, on this device alone: a read-only account gives some too.
   @ObservationIgnored let petnames: PetnamesModel
+  /// The way back from the last mute lifted, or from taking somebody off a list.
+  @ObservationIgnored let undo = UndoOffers()
   /// The account's remote signer, when it has one.
   @ObservationIgnored let remote: RemoteSignerModel
   /// The account's wallet, and the payments it was asked for.

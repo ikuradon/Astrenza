@@ -11,8 +11,8 @@ import UIKit
 /// Why one image of one size in both states: an inline image is one unbreakable glyph with a fixed advance, so the
 /// line breaks are the same before and after the picture loads (the same reason as `MentionLabelImage`). The box is a
 /// square of the text style's line height at the row's Dynamic Type size; the picture is fitted inside it, whatever
-/// its own size. Somebody's picture (`person`) fills it and is round, as avatars are, and is a circle in their colour
-/// before it is there.
+/// its own size. Somebody's picture (`person`) fills it, in the outline of the avatars, and is their colour before it
+/// is there.
 @MainActor
 enum EmojiGlyph {
   struct Rendered {
@@ -20,7 +20,7 @@ enum EmojiGlyph {
     let baselineOffset: CGFloat
   }
 
-  /// Keyed by what is drawn: the URL, whether the picture is drawn, the box side and the display scale. Bounded: it is
+  /// Keyed by what is drawn: the URL, whether the picture is drawn, the box side, the display scale and the outline. Bounded: it is
   /// emptied when it outgrows `capacity` (a cleared glyph is drawn again the same).
   private static var cache: [String: Rendered] = [:]
   static let capacity = 400
@@ -43,14 +43,16 @@ enum EmojiGlyph {
     let font = font(style, size)
     let side = ceil(font.lineHeight)
     let scale = 3.0
-    let key = "\(url)|\(picture != nil)|\(side)|\(scale)|\(person?.hex ?? "")"
+    let form = AppPreferences.shared.avatars
+    let outline = person.map { "\($0.hex)|\(form)" } ?? ""
+    let key = "\(url)|\(picture != nil)|\(side)|\(scale)|\(outline)"
     if let cached = cache[key] { return cached }
     let format = UIGraphicsImageRendererFormat()
     format.scale = scale
     let box = CGRect(x: 0, y: 0, width: side, height: side)
     let image = UIGraphicsImageRenderer(size: box.size, format: format).image { context in
       if let person {
-        UIBezierPath(ovalIn: box).addClip()
+        UIBezierPath(roundedRect: box, cornerRadius: form.corner(of: side)).addClip()
         // Also under a picture one can see through.
         UIColor(TimelineAuthorIdentity.publicKey(person).placeholderColor).setFill()
         context.fill(box)

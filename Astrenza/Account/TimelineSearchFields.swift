@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import SyncCore
 import TimelineSources
@@ -15,7 +16,7 @@ struct TimelineSearchSection: View {
       SearchDestinationNote(timelines: timelines, draft: draft)
     } header: {
       Text("Words to search for")
-    } footer: {
+    } note: {
       Text("The relay gets them as you type them, and decides what they mean.")
     }
   }
@@ -33,8 +34,8 @@ struct SearchDestinationNote: View {
       } icon: {
         Image(systemName: "info.circle")
       }
-      .font(.footnote)
-      .foregroundStyle(.secondary)
+      .font(.role(.detail))
+      .foregroundStyle(.textSecondary)
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("timelines.filter.destination")
     }

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -7,7 +8,8 @@ import ZapCore
 /// and "Writing"), each at its own place (`PostBarPlace`) on every post, in lists and in the detail. The zap's is empty
 /// for somebody who cannot be zapped and on the account's own posts. One no relay took says so instead of the buttons.
 /// One height in every state, from the first frame on. They write through the account's writer, handed to the rows like
-/// `TimelineRowActions`; a list without an account shows them disabled.
+/// `TimelineRowActions`. A sample post and the composer's preview have no writer: there they do nothing, and look as in a
+/// list.
 ///
 /// Plain buttons that open a dialog or a menu of their own, never a `Menu`: a finger that rests on one for a moment
 /// could not scroll the list.
@@ -69,7 +71,7 @@ private struct HomeActionButtons: View {
       HomeMenuButton(post: post.id, writer: writer, menu: menu, anchor: anchor)
     }
     .background { PostBarAnchorArea(anchor: anchor) }
-    .buttonStyle(QuietButtonStyle())
+    .buttonStyle(.sign(.inLine, showsOff: false))
     .disabled(writer == nil)
     .font(HomeActionBar.font)
     .imageScale(.medium)
@@ -127,8 +129,10 @@ private struct HomeRepostButton: View {
       if writer?.canWrite == true { asked = post } else { writer?.problem = .readOnly }
     } label: {
       HomeActionIcon(symbol: "arrow.2.squarepath")
+        // Not by its colour alone: it has no filled shape as the heart has.
+        .fontWeight(isReposted ? .bold : nil)
         .foregroundStyle(
-          isReposted ? AnyShapeStyle(.green) : isRefused ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.secondary)
+          isReposted ? AnyShapeStyle(.doneSign) : isRefused ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.secondary)
         )
         .plays(moment?.shown(on: post, isDone: isReposted))
     }
@@ -190,7 +194,7 @@ private struct HomeReactButton: View {
       Task { await writer?.toggleReaction(to: post) }
     } label: {
       HomeActionIcon(symbol: isReacted ? "heart.fill" : "heart")
-        .foregroundStyle(isReacted ? AnyShapeStyle(.pink) : AnyShapeStyle(.secondary))
+        .foregroundStyle(isReacted ? AnyShapeStyle(.likeSign) : AnyShapeStyle(.secondary))
         .symbolEffect(.bounce, value: taps)
         .plays(moment?.shown(on: post, isDone: isReacted))
     }
@@ -223,7 +227,7 @@ private struct HomeNotSentBar: View {
         Button {
           asked = post
         } label: {
-          Image(systemName: "ellipsis.circle").frame(minWidth: 44, maxHeight: .infinity, alignment: .trailing)
+          Image(systemName: "ellipsis").frame(minWidth: Tap.usual.side, maxHeight: .infinity, alignment: .trailing)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("Try again or discard")
@@ -231,13 +235,15 @@ private struct HomeNotSentBar: View {
         .rowDialog(for: $asked) { buttons($0) }
       }
     }
-    .font(.footnote.weight(.medium))
+    .font(.role(.detailStrong))
     .lineLimit(1)
-    .buttonStyle(.borderless)
+    .buttonStyle(.quiet(.inLine))
   }
 
   private var sign: some View {
-    Label("Not sent", systemImage: "exclamationmark.circle").labelIconToTitleSpacing(4).foregroundStyle(.red)
+    Label("Not sent", systemImage: "exclamationmark.circle")
+      .labelIconToTitleSpacing(Space.tight)
+      .foregroundStyle(.errorText)
       .accessibilityIdentifier("row.notSent")
   }
 
@@ -255,11 +261,5 @@ private struct HomeNotSentBar: View {
       Text("Discard").frame(maxHeight: .infinity).contentShape(Rectangle())
     }
     .accessibilityIdentifier("row.notSent.discard")
-  }
-}
-
-private struct QuietButtonStyle: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label.opacity(configuration.isPressed ? 0.4 : 1)
   }
 }

@@ -13,6 +13,15 @@ struct LaunchColor: Equatable {
       alpha: 1)
   }
 
+  /// With `part` of white in it, or with so much of black when it is below 0: the tones of a drawing in the accent colour.
+  func mixed(_ part: Double) -> LaunchColor {
+    LaunchColor(
+      [16, 8, 0].reduce(UInt32(0)) { sum, shift in
+        let byte = Double(hex >> shift & 0xFF)
+        return sum << 8 | UInt32((byte + ((part > 0 ? 255 : 0) - byte) * abs(part)).rounded())
+      })
+  }
+
   static let band = LaunchColor(0xF5706D)
   static let sand = LaunchColor(0xFFB871)
   static let cloud = LaunchColor(0xFFF1DE)

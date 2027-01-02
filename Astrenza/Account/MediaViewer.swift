@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import SwiftUI
 import TimelineSources
@@ -122,8 +123,8 @@ private struct MediaViewer: View {
       // VoiceOver is at nothing but this screen.
       PictureSign()
     }
-    .animation(.easeInOut(duration: 0.15), value: showsButtons)
-    .buttonStyle(ViewerButtonStyle())
+    .animation(Motion.answer.animation, value: showsButtons)
+    .buttonStyle(.sign(.round))
     .foregroundStyle(.white)
     // Black in the light too, and what the system draws on it goes by that.
     .environment(\.colorScheme, .dark)
@@ -158,7 +159,7 @@ private struct MediaViewer: View {
   @ViewBuilder private func buttons(altHeight: CGFloat) -> some View {
     if isWide {
       HStack(spacing: 8) {
-        (hasPages ? previousButton : nil).frame(width: ViewerButtonStyle.side)
+        (hasPages ? previousButton : nil).frame(width: ButtonSize.round)
         VStack {
           Spacer()
           bottom(altHeight: altHeight)
@@ -170,7 +171,7 @@ private struct MediaViewer: View {
             pageNumber.frame(maxHeight: .infinity, alignment: .bottom)
           }
         }
-        .frame(width: ViewerButtonStyle.side)
+        .frame(width: ButtonSize.round)
       }
       .padding(.vertical, 8)
     } else {
@@ -196,9 +197,9 @@ private struct MediaViewer: View {
   @ViewBuilder private func bottom(altHeight: CGFloat) -> some View {
     if let problem = problems[item.shown.url] {
       OriginalProblemView(problem: problem, address: item.shown.url)
-        .font(.subheadline)
+        .font(.role(.quotedText))
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(ViewerButtonStyle.shade, in: RoundedRectangle(cornerRadius: 12))
+        .background(.overPicture, in: RoundedRectangle(cornerRadius: Corner.panel))
     }
     if let alt = item.shown.alt { ViewerAltText(text: alt, height: altHeight) { wantsButtons = false } }
     if let playback { VideoControls(playback: playback) }
@@ -222,30 +223,12 @@ private struct MediaViewer: View {
   }
 
   private var pageNumber: some View {
-    Text(verbatim: "\(item.index + 1) / \(item.media.count)").font(.footnote).monospacedDigit().lineLimit(1).fixedSize()
-      .dynamicTypeSize(...ViewerButtonStyle.largestText)
+    Text(verbatim: "\(item.index + 1) / \(item.media.count)").font(.role(.detail)).monospacedDigit().lineLimit(1)
+      .fixedSize()
+      .grows(to: .overlay)
       .padding(.horizontal, 8).padding(.vertical, 4)
-      .background(ViewerButtonStyle.shade, in: Capsule())
+      .background(.overPicture, in: Capsule())
       .allowsHitTesting(false)
       .accessibilityIdentifier("media.viewer.page")
-  }
-}
-
-/// A symbol on a dark disc: an enlarged picture of any colours can lie under it. Its size does not follow the text's,
-/// which would leave no room for what is shown.
-struct ViewerButtonStyle: ButtonStyle {
-  static let side: CGFloat = 44
-  static let shade = Color.black.opacity(0.55)
-  static let largestText = DynamicTypeSize.accessibility1
-  @Environment(\.isEnabled) private var isEnabled
-
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .labelStyle(.iconOnly)
-      .font(.system(size: 18, weight: .semibold))
-      .frame(width: Self.side, height: Self.side)
-      .background(Self.shade, in: Circle())
-      .contentShape(Circle())
-      .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
   }
 }

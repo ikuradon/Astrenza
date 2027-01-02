@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// Before the time of a protected post (docs/spec.md, "Protected posts"), in a line of a fixed height. It is of the event
@@ -7,10 +8,10 @@ struct ProtectedMark: View {
 
   var body: some View {
     Image(systemName: Self.symbol)
-      .font(.caption2)
-      .foregroundStyle(.secondary)
+      .font(.role(.smallest))
+      .foregroundStyle(.textSecondary)
       // As the time beside it.
-      .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+      .grows(to: .overlay)
       .accessibilityLabel(Text("Protected", comment: "A post its author does not want others to pass on"))
       .accessibilityIdentifier("row.protected")
   }

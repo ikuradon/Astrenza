@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import UIKit
 
@@ -20,8 +21,8 @@ struct PartsBar: View {
       }
     }
     .frame(height: height)
-    .background(Color(uiColor: .tertiarySystemFill))
-    .clipShape(.rect(cornerRadius: 4))
+    .background(.control)
+    .clipShape(.rect(cornerRadius: Corner.small))
     .accessibilityHidden(true)
   }
 
@@ -49,11 +50,11 @@ struct PartRow: View {
       value
     } label: {
       HStack(alignment: .firstTextBaseline, spacing: 10) {
-        RoundedRectangle(cornerRadius: 3).fill(color ?? .clear).frame(width: side, height: side)
+        RoundedRectangle(cornerRadius: Corner.small).fill(color ?? .clear).frame(width: side, height: side)
           .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 2) {
           title
-          note?.font(.footnote).foregroundStyle(.secondary)
+          note?.font(.role(.detail)).foregroundStyle(.textSecondary)
         }
       }
     }
@@ -65,7 +66,8 @@ struct PartRow: View {
 /// one that sees few colours, in light and dark. A blue or a yellow could not be told from the violet or the orange. The
 /// rows name each part as well.
 enum PartColor {
-  static let violet = Color.accentFill
+  /// Whatever accent was chosen: one of the others could be taken for the orange or the pink beside it.
+  static let violet = Accent.violet.fill.color
   static let orange = color(light: 0xE8590C, dark: 0xD9480F)
   static let green = color(light: 0x12A86B, dark: 0x43B966)
   static let pink = color(light: 0xC2379B, dark: 0xC344AE)

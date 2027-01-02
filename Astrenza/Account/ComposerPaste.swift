@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import ImageIO
 import SwiftUI
 import UIKit
@@ -150,7 +151,7 @@ struct ComposerPasteButton: View {
           .buttonBorderShape(.capsule)
           .tint(.accentFill)
           // As the row of tools below it.
-          .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+          .grows(to: .tool)
           .padding(.bottom, ComposerSheet.inset)
           .accessibilityIdentifier("composer.paste")
       }

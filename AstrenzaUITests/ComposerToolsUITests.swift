@@ -238,8 +238,8 @@ extension ComposerToolsUITests {
     app.openComposerMenu(with: name == "japanese" ? "下書き（1件）" : "Drafts (1)").tap()
     XCTAssertTrue(app.buttons["drafts.draft"].firstMatch.waitForExistence(timeout: 5))
     attach("drafts-\(name)")
-    app.buttons["drafts.close"].tap()
-    XCTAssertTrue(app.buttons["drafts.close"].waitForNonExistence(timeout: 5))
+    app.buttons["drafts.done"].tap()
+    XCTAssertTrue(app.buttons["drafts.done"].waitForNonExistence(timeout: 5))
     // The sheet with the emoji, over the one that has just gone.
     app.buttons["composer.emoji"].tap()
     XCTAssertTrue(app.buttons["emoji.choice"].firstMatch.waitForExistence(timeout: 5))

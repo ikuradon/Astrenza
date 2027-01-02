@@ -62,7 +62,7 @@ extension RemoteSignerAccountTests {
     #expect(!remote.isWaiting && !remote.wantsBanner)
 
     let list = try HomeLatePictureTests.window(
-      showing: UIHostingController(rootView: Color.clear.signerBanner(remote, tellsOfRelays: true)))
+      showing: UIHostingController(rootView: Color.clear.writerBanner(tabs.session.writer, tellsOfRelays: true)))
     let settings = try HomeLatePictureTests.window(
       showing: UIHostingController(rootView: SettingsView(app: app, tabs: tabs)))
     defer { (list.isHidden, settings.isHidden) = (true, true) }

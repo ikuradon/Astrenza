@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import CoreGraphics
 import UIKit
 
@@ -19,41 +20,47 @@ struct PlanetKind: Sendable {
 }
 
 /// What the moon and the orbit are drawn in: the app's accent colour, or white over a picture.
-enum PlanetTint: CaseIterable, Sendable {
-  case light
-  case dark
+enum PlanetTint: Hashable, Sendable {
+  case accent(Accent, isDark: Bool)
   case picture
 
   /// The app's accent colour in this look.
-  init(_ look: UITraitCollection) { self = look.userInterfaceStyle == .dark ? .dark : .light }
+  init(_ look: UITraitCollection) { self = .accent(look.accent, isDark: look.userInterfaceStyle == .dark) }
 
   var color: LaunchColor {
     switch self {
-    case .light: LaunchColor(0x5048D6)
-    case .dark: LaunchColor(0xA39DFF)
+    case .accent(let accent, let isDark): LaunchColor(accent.words.value(isDark: isDark, isStrong: false))
     case .picture: LaunchColor(0xFFFFFF)
     }
   }
 }
 
-/// The pictures of a kind for every size in every colour, made once.
+/// The pictures of a kind for every size, in one accent colour and over a picture, made once.
 struct PlanetFilm: Sendable {
   private struct Look: Hashable {
     let size: LoadingPlanet.Size
     let tint: PlanetTint
   }
 
+  /// The kind, and the accent it was made in. Whoever chooses another meanwhile sees today's planet until the next one.
+  struct Key: Hashable {
+    let name: String
+    let accent: Accent
+  }
+
+  let key: Key
   /// Of the kind.
-  let name: String
+  var name: String { key.name }
   private let scenes: [Look: PlanetScene]
 
-  init(_ kind: PlanetKind) {
+  init(_ kind: PlanetKind, in accent: Accent) {
+    let tints = [PlanetTint.accent(accent, isDark: false), .accent(accent, isDark: true), .picture]
     var scenes: [Look: PlanetScene] = [:]
     for size in [LoadingPlanet.Size.small, .picture, .regular] {
       let scene = kind.draw(size)
-      for tint in PlanetTint.allCases { scenes[Look(size: size, tint: tint)] = scene(tint) }
+      for tint in tints { scenes[Look(size: size, tint: tint)] = scene(tint) }
     }
-    (name, self.scenes) = (kind.name, scenes)
+    (key, self.scenes) = (Key(name: kind.name, accent: accent), scenes)
   }
 
   func scene(_ size: LoadingPlanet.Size, _ tint: PlanetTint) -> PlanetScene? { scenes[Look(size: size, tint: tint)] }

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import TimelineSources
 
@@ -35,22 +36,22 @@ struct ProfileTabBar: View {
           actions.perform(.showTab(tab))
         } label: {
           Text(tab.title)
-            .font(.subheadline.weight(.semibold))
+            .font(.role(.control))
             .hidden()
             .overlay {
               Text(tab.title)
                 .font(.subheadline.weight(tab == shown ? .semibold : .regular))
-                .foregroundStyle(tab == shown ? .primary : .secondary)
+                .foregroundStyle(tab == shown ? Color.primary : .textSecondary)
             }
             .lineLimit(1)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottom) {
-              Rectangle().fill(tab == shown ? Color.accentColor : .clear).frame(height: 2)
+              Rectangle().fill(tab == shown ? Color.appAccent : .clear).frame(height: 2)
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.sign)
         .accessibilityIdentifier("profile.tab.\(tab.rawValue)")
         .accessibilityAddTraits(tab == shown ? .isSelected : [])
       }

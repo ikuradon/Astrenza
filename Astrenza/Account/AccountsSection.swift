@@ -1,5 +1,7 @@
+import AstrenzaDesign
 import NostrKit
 import SwiftUI
+import TimelineSources
 
 /// The settings' "Accounts": those of this device, each with its page, and adding one. While they are edited they are
 /// dragged into order, and one is removed, about which the app asks first.
@@ -23,7 +25,7 @@ struct AccountsSection: View {
       .accessibilityIdentifier("settings.addAccount")
     } header: {
       Text("Accounts")
-    } footer: {
+    } note: {
       Text("Each account has its own settings. Switch between accounts with the picture at the top left of Home.")
     }
   }
@@ -49,7 +51,7 @@ private struct AccountRow: View {
           } label: {
             Label("Remove \(entry.title)", systemImage: "minus.circle.fill").labelStyle(.iconOnly)
           }
-          .buttonStyle(.borderless)
+          .buttonStyle(.quiet)
           .accessibilityIdentifier("settings.removeAccount")
         }
         label
@@ -80,7 +82,7 @@ private struct AccountRow: View {
         Text(verbatim: entry.title).lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
         // A second account often has the name of the first.
         if entry.shownName != nil, app.accounts.count(where: { $0.title == entry.title }) > 1 {
-          Text(verbatim: AccountPreview.shortKey(entry.account)).font(.caption.monospaced()).foregroundStyle(.secondary)
+          Text(verbatim: HomeKeyLabel.short(entry.account)).font(.role(.key)).foregroundStyle(.textSecondary)
         }
         // Of the others nothing runs that could be wrong.
         if isShown { ForEach(model.notices, id: \.self) { SettingsNotice($0) } }

@@ -23,6 +23,8 @@ final class PeopleListsModel {
   /// The lists being changed: the relays are asked for the newest version first, which takes a moment.
   private(set) var changing: Set<EventCoordinate> = []
   private(set) var isMaking = false
+  /// Who is being taken off which list: they are gone from the screen at once, and back when it could not be written.
+  private var leaving: [EventCoordinate: PublicKey] = [:]
   /// Why the last change was not written.
   private(set) var problem: WriteProblem?
   /// Whose lists the sheet over a profile shows.
@@ -34,7 +36,12 @@ final class PeopleListsModel {
   var canWrite: Bool { writer?.canWrite == true }
   var remote: RemoteSignerModel? { writer?.remote }
 
+  var undo: UndoOffers? { writer?.undo }
+
   func list(at address: EventCoordinate) -> PeopleList? { lists.first { $0.address == address } }
+
+  /// Those on it, without who is being taken off.
+  func people(on list: PeopleList) -> [PublicKey] { list.people.filter { $0 != leaving[list.address] } }
 
   func open() async {
     problem = nil
@@ -60,8 +67,24 @@ final class PeopleListsModel {
 
   // MARK: Changes
 
-  func put(_ person: PublicKey, on list: PeopleList, _ isIn: Bool) async {
-    await change(list) { .peopleList($0, with: person, isIn, createdAt: $1) }
+  /// Whoever is taken off can be put back for some seconds (`UndoOffers`).
+  func put(_ person: ListedPerson, on list: PeopleList, _ isIn: Bool) async {
+    guard !changing.contains(list.address) else { return }
+    if !isIn { leaving[list.address] = person.id }
+    defer { leaving[list.address] = nil }
+    var taken: TakenOffList?
+    let isWritten = await change(list) { newest, time in
+      taken = isIn ? nil : TakenOffList(person.id, in: newest)
+      return .peopleList(newest, with: person.id, isIn, createdAt: time)
+    }
+    guard isWritten, let taken else { return }
+    undo?.make(
+      UndoOffers.Offer(
+        place: .lists, words: String(localized: "\(person.name) is no longer on “\(list.shownTitle)”"),
+        stands: { true },
+        undo: { [weak self] in
+          _ = await self?.change(list) { .peopleList($0, puttingBack: taken, createdAt: $1) }
+        }))
   }
 
   func rename(_ list: PeopleList, to title: String) async {
@@ -99,6 +122,7 @@ final class PeopleListsModel {
 
   private func write(_ work: () async throws(WriteProblem) -> Void) async -> Bool {
     problem = nil
+    undo?.end()
     do {
       try await work()
     } catch {

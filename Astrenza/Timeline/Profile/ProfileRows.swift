@@ -1,18 +1,21 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
 import TimelineSources
 import TimelineSpikeKit
 
-/// A profile list's header (decision 0002, "Profiles"), every box reserved from its first frame (TL-1 a): the room of the
-/// banner's lower end and of the avatar (`ProfileTopRoom`), the name line, the line of the address, the bio's four
-/// lines whatever the bio holds (`lineLimit(_:reservesSpace:)`), the line of the website and the lightning address
-/// (`ProfileFacts`), the line of "more" and the follow count, the entries of one's own (`CollectedEntries`), the tab bar.
-/// The profile, the address's check, the follow count and the pictures arriving change what the boxes draw, never their
-/// size, and what comes later than the header fades in alone (`Later`). A box of which nothing is stored is grey while it
-/// may still come. Only the user changes the height, which the list declares (`HomeTimelineSource+Profile`): with "more"
-/// and "less", where an open bio keeps the text it opened with (`ProfileHeaderRow.openedBio`), and by giving the person a
-/// name or taking it back: the one they chose has a line under it.
+/// A profile list's header (decision 0002, "Profiles"): the room of the banner's lower end and of the avatar
+/// (`ProfileTopRoom`), the name line, the line of the address, the bio's first four lines, the line of the website and the
+/// lightning address (`ProfileFacts`), the line of "more" and the follow count, the entries of one's own
+/// (`CollectedEntries`), the tab bar. What arrives changes what the lines draw, never their size, and what comes later than
+/// the header fades in alone (`Later`). A box of which nothing is stored is grey while it may still come.
+///
+/// The bio and the facts have the room of `ProfileHeaderRow.room`, which the list gives them and declares (TL-1;
+/// `HomeTimelineSource+Profile`): what they need, or as much as they can need while nothing of the person is known. The
+/// user changes the height too: with "more" and "less", where an open bio keeps the text it opened with
+/// (`ProfileHeaderRow.openedBio`), and by giving the person a name or taking it back: the one they chose has a line under
+/// it.
 struct ProfileHeaderRowContent: View {
   let row: ProfileHeaderRow
   @Environment(\.timelineRowActions) private var actions
@@ -38,7 +41,7 @@ struct ProfileHeaderRowContent: View {
       ProfileTopRoom(header: header) {
         HStack(spacing: 8) {
           Later([header.followsReader], alignment: .trailing) { if header.followsReader { FollowsYouMark() } }
-          ProfileHeaderButton(person: header.author)
+          ProfileHeaderButton(person: header.author).layoutPriority(1)
         }
       }
       VStack(alignment: .leading, spacing: 8) {
@@ -48,7 +51,7 @@ struct ProfileHeaderRowContent: View {
           addressLine
         }
         bio
-        ProfileFacts(header: header)
+        ProfileFacts(header: header, room: row.room)
         moreLine
         if header.isOwn { CollectedEntries() }
         ProfileTabBar(shown: row.tab, height: tabsHeight)
@@ -67,8 +70,8 @@ struct ProfileHeaderRowContent: View {
         GreyBox(width: 160).accessibilityElement().accessibilityLabel("Loading")
       } else {
         NameAndHandle(
-          name: name.font(.title3.weight(.bold)), handle: header.hasPetname ? nil : profile?.handle,
-          handleFont: .subheadline)
+          name: name.font(.role(.profileName)), handle: header.hasPetname ? nil : profile?.handle,
+          handleFont: .role(.rowText))
       }
     }
     .frame(height: nameHeight)
@@ -82,7 +85,7 @@ struct ProfileHeaderRowContent: View {
         GreyBox(width: 130).accessibilityElement().accessibilityLabel("Loading")
       } else {
         PublicNameLine(person: header.author, profile: profile)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.textSecondary)
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("profile.publicName")
       }
@@ -102,7 +105,7 @@ struct ProfileHeaderRowContent: View {
 
   private var name: Text {
     guard let profile = header.profile, let shown = profile.name else {
-      return Text(verbatim: HomeKeyLabel.short(header.author))
+      return Text(verbatim: HomeKeyLabel.fitting(header.author, dynamicTypeSize))
     }
     return HomeRichText.text(HomeEmojiText.runs(shown, emoji: profile.emoji), style: .title3, size: dynamicTypeSize) {
       ResolverDisplay.shared.image($0, .emoji)
@@ -115,30 +118,39 @@ struct ProfileHeaderRowContent: View {
     }
   }
 
-  /// Four lines that each hold an emoji glyph, the tallest four lines of the bio can be: the box of a closed bio, and
-  /// the least an open one takes. Not the bio itself with `lineLimit(_:reservesSpace:)`: an empty bio reserved no line,
-  /// and a line with an emoji is taller than a line of text, so a profile or a newer bio arriving changed the height.
-  private var reservedBio: some View {
+  /// Four lines that each hold an emoji glyph, the tallest four lines a bio can be: what is kept for one that may come.
+  private var tallestBio: some View {
     let line: [HomeTextRun] = [.text("\u{2007}"), .emoji(shortcode: "", url: "")]
     let lines = Array(
       Array(repeating: line, count: TimelineLayoutPolicy.profileBioLines).joined(separator: [.text("\n")]))
     return HomeRichText.text(lines, style: .subheadline, size: dynamicTypeSize) { _ in nil }
       .fixedSize(horizontal: false, vertical: true)
-      .hidden()
   }
 
-  /// Four lines closed, whatever the bio holds (drawn over the reserved box and clipped to it); open, the whole bio it
-  /// opened with, at least the reserved box.
+  /// Nobody wrote one, as far as the height goes: there is no box, and no space round it.
+  private var hasBioRoom: Bool {
+    if case .fitting(let bio, _) = row.room { return !bio.text.isEmpty }
+    return true
+  }
+
+  /// The box of a closed bio. What is drawn in it may be newer than what it was made for.
+  @ViewBuilder private var bioRoom: some View {
+    switch row.room {
+    case .kept: tallestBio
+    case .fitting(let bio, _):
+      bioText(bio).lineLimit(TimelineLayoutPolicy.profileBioLines).fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  /// Closed, as much of the bio as its box holds; open, all of the one it opened with.
   @ViewBuilder private var bio: some View {
     let current = header.bio
     Group {
       if let opened = row.openedBio {
-        ZStack(alignment: .topLeading) {
-          reservedBio
-          bioText(opened).fixedSize(horizontal: false, vertical: true)
-        }
-      } else {
-        reservedBio
+        bioText(opened).fixedSize(horizontal: false, vertical: true)
+      } else if hasBioRoom {
+        bioRoom
+          .hidden()
           .frame(maxWidth: .infinity, alignment: .leading)
           .onGeometryChange(for: CGFloat.self) {
             $0.size.height
@@ -167,27 +179,49 @@ struct ProfileHeaderRowContent: View {
           .clipped()
       }
     }
-    .font(.subheadline)
+    .font(.role(.rowText))
     .frame(maxWidth: .infinity, alignment: .leading)
     .environment(\.openURL, actions.opensLinks)
     .accessibilityIdentifier("profile.bio")
   }
 
+  /// "more" and the follow count beside each other, and below each other where the count would be cut: then the line of
+  /// "more" is there with the bio's room, whether there is more or not.
   private var moreLine: some View {
-    HStack(spacing: 8) {
-      if row.openedBio != nil {
-        Button("less") { actions.perform(.expandBio(false)) }
-          .accessibilityIdentifier("profile.less")
-      } else if bioHeight > boxHeight + 0.5 {
-        Button("more") { actions.perform(.expandBio(true)) }
-          .accessibilityIdentifier("profile.more")
+    Group {
+      if dynamicTypeSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: 0) {
+          if row.openedBio != nil || hasBioRoom { bioSwitch.frame(height: moreHeight) }
+          followCount.frame(height: moreHeight)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+      } else {
+        HStack(spacing: 8) {
+          bioSwitch
+          Spacer(minLength: 8)
+          followCount
+        }
+        .frame(height: moreHeight)
       }
-      Spacer(minLength: 8)
-      followCount
     }
-    .font(.subheadline)
-    .buttonStyle(.borderless)
-    .frame(height: moreHeight)
+    .font(.role(.rowText))
+    .buttonStyle(.quiet(.inLine))
+  }
+
+  private var bioSwitch: some View {
+    ZStack {
+      // Its line stays when there is nothing to open.
+      Color.clear.frame(width: 0)
+      if row.openedBio != nil {
+        lineButton(Text("less")) { actions.perform(.expandBio(false)) }.accessibilityIdentifier("profile.less")
+      } else if hasBioRoom, bioHeight > boxHeight + 0.5 {
+        lineButton(Text("more")) { actions.perform(.expandBio(true)) }.accessibilityIdentifier("profile.more")
+      }
+    }
+  }
+
+  private func lineButton(_ title: Text, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) { title.lineLimit(1).frame(maxHeight: .infinity).contentShape(.rect) }
   }
 
   private var followCount: some View {
@@ -195,17 +229,13 @@ struct ProfileHeaderRowContent: View {
     return Later([header.followCount, awaitsCount], alignment: .trailing) {
       if awaitsCount {
         GreyBox(width: 90)
-      } else if let count = header.followCount {
-        Button {
-          actions.perform(.showPage(.followed))
-        } label: {
-          Text("\(count) following").lineLimit(1).frame(maxHeight: .infinity).contentShape(.rect)
-        }
-        .disabled(count == 0)
-        .accessibilityIdentifier("profile.following")
+      } else if let count = header.followCount, count > 0 {
+        lineButton(Text("\(count) following")) { actions.perform(.showPage(.followed)) }
+          .accessibilityIdentifier("profile.following")
       } else {
-        Text("Following not known")
-          .foregroundStyle(.secondary)
+        // Nobody followed is something to read, and no button that is off.
+        (header.followCount == nil ? Text("Following not known") : Text("\(0) following"))
+          .foregroundStyle(.textSecondary)
           .lineLimit(1)
           .accessibilityIdentifier("profile.following")
       }

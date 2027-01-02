@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 extension AccountTabsModel.Tab {
@@ -53,7 +54,7 @@ struct TabOrderView: View {
             .accessibilityIdentifier("tabs.\(tab.rawValue)")
         }
         .onMove { preferences.tabs.move(fromOffsets: $0, toOffset: $1) }
-      } footer: {
+      } note: {
         Text("Drag a tab to its place. The order is the same for every account on this device.")
       }
       Button("Restore the default order") { preferences.tabs = TabOrder.standard }

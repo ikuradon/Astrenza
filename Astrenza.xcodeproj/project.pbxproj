@@ -40,6 +40,7 @@
 		A1000000000000000000B043 /* PushCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C043 /* PushCore */; };
 		A1000000000000000000B044 /* PushStore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C044 /* PushStore */; };
 		A1000000000000000000B050 /* NotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000205 /* NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1000000000000000000B035 /* AstrenzaDesign in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C035 /* AstrenzaDesign */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -157,6 +158,7 @@
 				A1000000000000000000B032 /* AlertCore in Frameworks */,
 				A1000000000000000000B033 /* PushCore in Frameworks */,
 				A1000000000000000000B034 /* PushStore in Frameworks */,
+				A1000000000000000000B035 /* AstrenzaDesign in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -269,6 +271,7 @@
 				A1000000000000000000C032 /* AlertCore */,
 				A1000000000000000000C033 /* PushCore */,
 				A1000000000000000000C034 /* PushStore */,
+				A1000000000000000000C035 /* AstrenzaDesign */,
 			);
 			productName = Astrenza;
 			productReference = A10000000000000000000201 /* Astrenza.app */;
@@ -643,6 +646,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				EXCLUDED_SOURCE_FILE_NAMES = (
+					"$(SRCROOT)/Astrenza/DesignPage/*",
 					"$(SRCROOT)/Astrenza/DevIcon/*",
 					"$(SRCROOT)/Astrenza/Timeline/Harness/*",
 					"$(SRCROOT)/Astrenza/Timeline/Probe/*",
@@ -1010,6 +1014,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
 			productName = PushStore;
+		};
+		A1000000000000000000C035 /* AstrenzaDesign */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = AstrenzaDesign;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

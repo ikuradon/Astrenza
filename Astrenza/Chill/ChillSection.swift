@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// What is chosen for chill mode on the hidden page: what stands on a scene. Nothing does until somebody says so.
@@ -29,7 +30,7 @@ struct ChillSection: View {
       Toggle("Posts drift by", isOn: $farSide.chill.hasPosts).accessibilityIdentifier("chill.posts")
     } header: {
       Text("Chill")
-    } footer: {
+    } note: {
       Text(
         """
         Fills the screen until a tap, and grows dimmer after ten minutes. The screen stays on meanwhile, but not in Low \

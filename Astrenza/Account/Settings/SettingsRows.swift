@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// What every row of the settings that leads somewhere shows: a symbol, its name, and below it a line when something is
@@ -34,10 +35,10 @@ struct SettingsNotice: View {
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 4) {
-      Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange).accessibilityHidden(true)
-      Text(verbatim: text).foregroundStyle(Color.secondary)
+      Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.warningSign).accessibilityHidden(true)
+      Text(verbatim: text).foregroundStyle(.textSecondary)
     }
-    .font(.caption)
+    .font(.role(.note))
   }
 }
 

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import SwiftUI
 
@@ -31,7 +32,7 @@ struct HomeMenuButton: View {
   }
 }
 
-/// While a post is sent: a ring that fills as relays take it, with their number, and the moon at its tip, which so goes
+/// While a post is sent: a ring that fills as relays take it, with how many did, and the moon at its tip, which so goes
 /// from relay to relay. Then a check for a moment, or the dots in as much of a ring as relays took it. Just the dots when
 /// all did: three moons that fall from the ring.
 private struct RelayRing: View {
@@ -52,7 +53,7 @@ private struct RelayRing: View {
         Circle()
           .trim(from: 0, to: delivery.share)
           .stroke(
-            isSmall ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint),
+            isSmall ? AnyShapeStyle(.textSecondary) : AnyShapeStyle(.tint),
             style: .init(lineWidth: isSmall ? 1 : 2, lineCap: .round)
           )
           .rotationEffect(.degrees(-90))
@@ -68,7 +69,8 @@ private struct RelayRing: View {
       }
       switch delivery.stage {
       case .underWay: count
-      case .arrived: Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.tint)
+      case .arrived:
+        Image(systemName: "checkmark").font(.system(size: Letters.least, weight: .bold)).foregroundStyle(.tint)
       case .ended: Image(systemName: "ellipsis").opacity(isLanding ? 0 : 1)
       }
     }
@@ -86,12 +88,12 @@ private struct RelayRing: View {
   }
 
   private var count: some View {
-    Text(verbatim: "\(delivery.taken.formatted())/\(delivery.relays.count.formatted())")
-      .font(.system(size: 10, weight: .semibold).width(.condensed).monospacedDigit())
-      .foregroundStyle(.primary)
+    // Out of how many says the ring, whose size is the bar's: there is no room for it in letters one can read.
+    Text(verbatim: delivery.taken.formatted())
+      .font(.system(size: Letters.least, weight: .semibold).monospacedDigit())
+      .foregroundStyle(Color.primary)
       .lineLimit(1)
-      .minimumScaleFactor(0.6)
-      .frame(width: Self.size - 6)
+      .fixedSize()
       .contentTransition(.identity)
   }
 }

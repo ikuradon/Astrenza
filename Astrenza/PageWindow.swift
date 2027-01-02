@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SafariServices
 import UIKit
 
@@ -31,6 +32,8 @@ final class PageWindow: UIWindow {
     if window.traitOverrides.contains(UITraitPreferredContentSizeCategory.self) {
       traitOverrides.preferredContentSizeCategory = window.traitOverrides.preferredContentSizeCategory
     }
+    traitOverrides.accent = window.traitCollection.accent
+    tintColor = .appAccent
     // VoiceOver reads every window of the app, covered or not.
     accessibilityViewIsModal = true
   }

@@ -1,6 +1,6 @@
+import AstrenzaDesign
 import DirectMessages
 import SwiftUI
-import UIKit
 
 /// "Show event" for a message (docs/spec.md, "Show event"): first the event as the relays have it, encrypted. What was in
 /// it is read only at a tap, by this view alone, and goes with the sheet: it is written nowhere and part of no
@@ -12,17 +12,12 @@ struct MessageEventView: View {
   @State private var isLoaded = false
   @State private var decrypted: EventJSON?
 
-  /// The system's orange is too pale for small letters on a light screen.
-  private static let orange = UIColor { traits in
-    traits.userInterfaceStyle == .dark ? .systemOrange : UIColor(red: 0.7, green: 0.31, blue: 0, alpha: 1)
-  }
-
   var body: some View {
     EventSheet {
       if let event {
         EventSections(event: event, title: "As the relays have it")
       } else if isLoaded {
-        Text("Its own copy has not come back from a relay yet.").foregroundStyle(.secondary)
+        Text("Its own copy has not come back from a relay yet.").foregroundStyle(.textSecondary)
       }
       if isLoaded { opened }
     }
@@ -42,10 +37,12 @@ struct MessageEventView: View {
       }
     } header: {
       Text("Decrypted on this device")
-    } footer: {
+    } note: {
       Text("Only you and those you write with can read this part. It has no signature of its own.")
     }
-    if let decrypted { EventJSONSection(json: decrypted, copy: "Copy decrypted text", color: Self.orange) }
+    if let decrypted {
+      EventJSONSection(json: decrypted, copy: "Copy decrypted text", color: Meaning.warning.text.uiColor)
+    }
   }
 
   private func open() async {

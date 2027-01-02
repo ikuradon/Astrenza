@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import SwiftUI
 import TimelineSources
@@ -16,8 +17,7 @@ struct CollectedEntries: View {
       entry("Bookmarks", symbol: "bookmark", to: .collected(.bookmarks), identifier: "profile.bookmarks")
       entry("Reactions", symbol: "heart", to: .collected(.reactions), identifier: "profile.reactions")
     }
-    .font(.subheadline.weight(.medium))
-    .buttonStyle(.plain)
+    .buttonStyle(.quiet(.capsule))
   }
 
   private func entry(
@@ -28,13 +28,10 @@ struct CollectedEntries: View {
     } label: {
       Label(title, systemImage: symbol)
         .lineLimit(1)
-        .minimumScaleFactor(0.85)
-        .padding(.horizontal, 8)
+        .shrinks(.control)
         .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
-        .contentShape(.rect)
     }
+    .frame(height: height)
     .accessibilityIdentifier(identifier)
   }
 }

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// "Protect this post" (docs/spec.md, "Protected posts"): off at each new post, and kept with the draft.
@@ -33,7 +34,7 @@ struct ComposerProtectedNote: View {
     if model.isProtected {
       Label {
         if isShort {
-          Text("Protected: sent to your own relays only.").lineLimit(1).minimumScaleFactor(0.7)
+          Text("Protected: sent to your own relays only.").lineLimit(1).shrinks(.detail)
         } else {
           Text(
             """
@@ -44,11 +45,11 @@ struct ComposerProtectedNote: View {
         Image(systemName: ProtectedMark.symbol)
       }
       .labelIconToTitleSpacing(6)
-      .font(.footnote)
-      .foregroundStyle(.secondary)
+      .font(.role(.detail))
+      .foregroundStyle(.textSecondary)
       .padding(.bottom, 6)
       // As the note of a signer below it.
-      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      .grows(to: .tool)
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("composer.protected")
     }

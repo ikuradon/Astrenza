@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import QuartzCore
 import SwiftUI
 import UIKit
@@ -45,8 +46,9 @@ final class LaunchScreenView: UIView {
     super.init(frame: .zero)
     backgroundColor = .clear
     clipsToBounds = true
-    registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]) {
-      (view: LaunchScreenView, _) in
+    registerForTraitChanges([
+      UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self, AccentTrait.self,
+    ]) { (view: LaunchScreenView, _) in
       view.isStale = true
       view.setNeedsLayout()
     }
@@ -58,7 +60,7 @@ final class LaunchScreenView: UIView {
   override func layoutSubviews() {
     super.layoutSubviews()
     guard let window, bounds.width > 0, bounds.height > 0 else { return }
-    // The look and the text size of the settings came to the window in this same layout (`WindowLook`). Without this the
+    // What the settings say of the look came to the window in this same layout (`WindowLook`). Without this the
     // first drawing could be in the phone's, and all of it be drawn twice.
     if stage == nil { window.updateTraitsIfNeeded() }
     if isStale || stage?.filled != bounds.size { build() }
@@ -119,7 +121,7 @@ final class LaunchScreenView: UIView {
     without {
       stage?.layer.removeFromSuperlayer()
       let stage = LaunchStage(
-        colors: LaunchColors(traitCollection, tint: tintColor), textScale: textScale,
+        colors: LaunchColors(traitCollection, tint: .appAccent), textScale: textScale,
         stillAt: plan.isStill ? Self.pose : nil,
         typeset: { [traitCollection] in LaunchType($0, $1, $2, $3, $4, traitCollection) })
       if began != 0 { stage.began = began }

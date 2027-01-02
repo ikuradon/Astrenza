@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -54,7 +55,7 @@ struct SearchView: View {
   private static let top = "top"
 
   @ViewBuilder private var results: some View {
-    if let problem = model.problem { SearchNotice(problem, symbol: "exclamationmark.triangle") }
+    if let problem = model.problem { SearchNotice(problem, problem: .failed) }
     switch model.term {
     case .empty, .privateKey: hint
     case .person(let key):
@@ -90,7 +91,7 @@ struct SearchView: View {
             That was a private key. It was taken out of the field, and nothing was searched for. Never give it to \
             anyone.
             """),
-        symbol: "key.slash"
+        problem: .refused
       )
       .accessibilityIdentifier("search.keyRefused")
     } else {
@@ -99,7 +100,7 @@ struct SearchView: View {
           model.list == nil ? "Search for people and posts" : "Search these posts", systemImage: "magnifyingglass")
       } description: {
         // Verbatim: read as Markdown, the example address is a link that opens Mail.
-        Text(verbatim: explanation)
+        Text(verbatim: explanation).foregroundStyle(.textSecondary)
       }
       .frame(maxWidth: .infinity)
       .padding(.top, 40)
@@ -135,7 +136,7 @@ struct SearchView: View {
       isRunning: model.lookup == .running
     ) { model.submit() }
     if case .failed(let why) = model.lookup {
-      SearchNotice(why, symbol: "exclamationmark.triangle").accessibilityIdentifier("search.lookupFailed")
+      SearchNotice(why, problem: .failed).accessibilityIdentifier("search.lookupFailed")
     }
   }
 
@@ -193,7 +194,7 @@ private struct SearchField: View {
   var body: some View {
     HStack(spacing: 8) {
       Image(systemName: "magnifyingglass")
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.textSecondary)
         .accessibilityHidden(true)
       TextField(
         "Search", text: $model.text,
@@ -212,7 +213,7 @@ private struct SearchField: View {
         } label: {
           Label("Clear", systemImage: "xmark.circle.fill")
             .labelStyle(.iconOnly)
-            .foregroundStyle(Color.secondary)
+            .foregroundStyle(.textSecondary)
             .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
             .contentShape(.rect)
         }
@@ -221,7 +222,7 @@ private struct SearchField: View {
     }
     .padding(.horizontal, 14)
     .frame(minHeight: 44)
-    .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 22))
+    .background(.surface, in: .rect(cornerRadius: Corner.bubble))
     .padding(.horizontal, 16)
     .padding(.vertical, 8)
     // Whoever opened the search of one list wants to type. Not again on the way back from a post it found.

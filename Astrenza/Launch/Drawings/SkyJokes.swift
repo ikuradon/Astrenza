@@ -7,8 +7,11 @@ extension SkyMoon {
 
   /// The moon in the planet's cells, `angle` degrees from the sun: lit from the right while it grows. `hare`: the full
   /// moon shows its hare (`MoonHare`) where it is lit, at that step of the planet's 32 round it.
-  static func draw(_ angle: Double, isMirrored: Bool, isDark: Bool, hare: Int? = nil, in cells: inout LaunchCells) {
-    let tones: [UInt32] = isDark ? [0xD9D6FF, 0xA39DFF, 0x2A2456, 0x362F6B] : [0xC6C1F8, 0x958EF0, 0x2C2580, 0x3A33A6]
+  static func draw(
+    _ angle: Double, isMirrored: Bool, in colors: LaunchColors, hare: Int? = nil, to cells: inout LaunchCells
+  ) {
+    // Lit and dark, each with its craters.
+    let tones = (colors.isDark ? [0.59, 0, -0.74, -0.67] : [0.67, 0.39, -0.44, -0.27]).map(colors.tint.mixed)
     let edge = cos(angle * .pi / 180)
     for (line, row) in TurningPlanet.rows.enumerated() {
       let wide = row.cells.count
@@ -19,12 +22,13 @@ extension SkyMoon {
         let column = (TurningPlanet.side - wide) / 2 + index
         if isLit, let hare {
           let isShaded = index >= wide - row.shaded
-          let color = MoonHare(isDark ? .dark : .light).color(column, line, isShaded: isShaded, at: hare, of: 32)
+          let color = MoonHare(colors.tint, isDark: colors.isDark).color(
+            column, line, isShaded: isShaded, at: hare, of: 32)
           cells.set(column, line, color)
           continue
         }
         let isCrater = craters.contains { hypot(Double(column) - $0.0, Double(line) - $0.1) <= $0.2 }
-        cells.set(column, line, LaunchColor(tones[(isLit ? 0 : 2) + (isCrater ? 1 : 0)]))
+        cells.set(column, line, tones[(isLit ? 0 : 2) + (isCrater ? 1 : 0)])
       }
     }
   }
@@ -64,8 +68,8 @@ struct TonightJoke: LaunchDrawing {
       key: { Int((min($0, 0.65) * 60).rounded()) * 32 + (hare($0) ?? 0) },
       draw: { time, cells in
         SkyMoon.draw(
-          moon.angle * time.part(0.1, 0.62).soft, isMirrored: moon.isMirrored, isDark: stage.colors.isDark,
-          hare: hare(time), in: &cells)
+          moon.angle * time.part(0.1, 0.62).soft, isMirrored: moon.isMirrored, in: stage.colors,
+          hare: hare(time), to: &cells)
       })
     disc.zPosition = LaunchSystem.Depth.body
     stage.fade(disc, all) { $0.part(0, 0.14) }

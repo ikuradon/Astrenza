@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SignerCore
 import SwiftUI
 
@@ -8,15 +9,13 @@ struct SignerBanner: View {
 
   var body: some View {
     if let page = remote.page {
-      SignerPageQuestion(page: page) { await remote.answer(page, open: $0) }
-        .bottomBannerStyle()
-        .id(page)
+      SignerPageQuestion(page: page) { await remote.answer(page, open: $0) }.id(page)
     } else if remote.isWaiting || remote.relayWaits {
-      HStack(spacing: 10) {
+      Banner {
+        Text("Waiting for your signer")
+      } sign: {
         ProgressView()
-        Text("Waiting for your signer").font(.callout)
       }
-      .bottomBannerStyle()
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("signer.waiting")
     }
@@ -29,28 +28,44 @@ extension RemoteSignerModel {
   var wantsBanner: Bool { page != nil || isWaiting }
 }
 
+/// What writing has to say on every screen, one at a time: what the signer waits for, then the way back from a mute that
+/// was lifted. `tellsOfRelays`: last, that a relay waits for the signer, on the screens of a tab. The settings are a
+/// sheet.
+struct WriterBanner: View {
+  let writer: AccountWriter
+  var tellsOfRelays = false
+
+  var body: some View {
+    if writer.remote.wantsBanner {
+      SignerBanner(remote: writer.remote)
+    } else if let offer = writer.undo.offer(on: .mutes) {
+      UndoOffer(offers: writer.undo, offer: offer)
+    } else if tellsOfRelays, writer.remote.relayWaits {
+      SignerBanner(remote: writer.remote)
+    }
+  }
+}
+
+extension AccountWriter {
+  var wantsBanner: Bool { remote.wantsBanner || undo.offer(on: .mutes) != nil }
+}
+
 extension View {
-  /// Over this screen's bottom, above the tab bar; nil: another view of it shows the signer's state. `tellsOfRelays`:
-  /// also that a relay waits, on the screens of a tab. The settings are a sheet.
-  func signerBanner(_ remote: RemoteSignerModel?, tellsOfRelays: Bool = false) -> some View {
+  /// Over this screen's bottom, above the tab bar; nil: another view of it shows the same.
+  func writerBanner(_ writer: AccountWriter?, tellsOfRelays: Bool = false) -> some View {
     overlay(alignment: .bottom) {
-      if let remote, tellsOfRelays || remote.wantsBanner {
-        SignerBanner(remote: remote)
-          .padding(.horizontal, 12)
-          .padding(.bottom, 8)
-      }
+      if let writer { WriterBanner(writer: writer, tellsOfRelays: tellsOfRelays).overPage() }
     }
   }
 }
 
 extension View {
-  /// The same in a sheet, where it takes room above the keyboard instead of covering what is written.
+  /// The signer's in a sheet, where it takes room above the keyboard instead of covering what is written.
   func signerInset(_ remote: RemoteSignerModel) -> some View {
     safeAreaInset(edge: .bottom) {
       if remote.wantsBanner {
         SignerBanner(remote: remote)
-          .padding(.horizontal, 12)
-          .padding(.bottom, 8)
+          .overPage()
       }
     }
   }
@@ -62,20 +77,14 @@ struct SignerPageQuestion: View {
   let answer: (Bool) async -> Void
   /// The next page's question takes the place of an answered one: a second tap meant for the first must not answer it.
   @State private var takesTaps = false
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Label("Your signer wants you to open a page of \(page.host)", systemImage: "key.radiowaves.forward")
-        .font(.callout)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("signer.page")
-      // Not `ViewThatFits`: two buttons of one width cut the longer title off where both would just fit.
-      if dynamicTypeSize.isAccessibilitySize {
-        VStack(spacing: 10) { answers }
-      } else {
-        HStack(spacing: 10) { answers }
-      }
+    Banner {
+      Text("Your signer wants you to open a page of \(page.host)").accessibilityIdentifier("signer.page")
+    } sign: {
+      Image(systemName: "key.radiowaves.forward")
+    } answers: {
+      BannerAnswers { answers }
     }
     .task {
       try? await Task.sleep(for: .milliseconds(500))
@@ -98,9 +107,7 @@ struct SignerPageQuestion: View {
       // Over the app, which goes on listening for the answer, and whatever "Links" says: it is no link in a text.
       if opens { WebLinks.system.open(page.url, in: .app) }
     } label: {
-      Text(title).lineLimit(1).frame(maxWidth: .infinity, minHeight: 30)
+      Text(title).lineLimit(1).frame(maxWidth: .infinity)
     }
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
   }
 }

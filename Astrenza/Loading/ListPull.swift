@@ -206,7 +206,7 @@ final class ListPull: NSObject {
   }
 }
 
-/// What the finger feels in a pull, and the only place that says so. Nothing while "Haptics" is off in the settings.
+/// What the finger feels in a pull, and the only place that says so. Nothing while "Haptics" is "None" in the settings.
 @MainActor
 final class PullFeedback {
   private let threshold: UIImpactFeedbackGenerator
@@ -221,14 +221,14 @@ final class PullFeedback {
 
   /// A pull began: what follows is then felt without a delay.
   func prepare() {
-    guard AppPreferences.shared.haptics else { return }
+    guard AppPreferences.shared.haptics != .none else { return }
     threshold.prepare()
     back.prepare()
   }
 
   func play(_ passed: PullReach.Passed) {
     if passed == .threshold { ActionSound.pull.play() }
-    guard AppPreferences.shared.haptics else { return }
+    guard AppPreferences.shared.haptics != .none else { return }
     switch passed {
     case .threshold: threshold.impactOccurred()
     case .back: back.impactOccurred(intensity: 0.6)

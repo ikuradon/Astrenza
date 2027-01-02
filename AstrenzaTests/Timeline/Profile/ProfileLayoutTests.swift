@@ -15,9 +15,10 @@ import TimelineSpikeKit
 /// "Profiles"; plan 4.5 a): a stored profile with a long name, a long bio and custom emoji, the follow count, the badge,
 /// the banner's, the avatar's and the emoji's pictures (extreme on purpose), mobile data mode's load button, a newer
 /// profile, the tab; each alone and all of them, at the widths of an iPhone SE (3rd generation) and an iPhone 17 Pro
-/// and the narrowest width, from the default to the largest accessibility Dynamic Type size. Only the user's "more"
-/// and "less" change the header's height, and an open bio keeps its height whatever newer profile arrives. The rows of
-/// a profile list are the home rows: they are checked here at the accessibility sizes the home tests leave out.
+/// and the narrowest width, from the default to the largest accessibility Dynamic Type size. Only the room the list gives
+/// it (`ProfileRoom`) and the user's "more" and "less" change the header's height, and an open bio keeps its height whatever
+/// newer profile arrives. The rows of a profile list are the home rows: they are checked here at the accessibility sizes
+/// the home tests leave out.
 @MainActor @Suite(.serialized)
 struct ProfileLayoutTests {
   nonisolated static let widths: [CGFloat] = [320, 375, 402]
@@ -107,13 +108,16 @@ struct ProfileLayoutTests {
     let saved = (display.images, display.mobileData)
     defer { (display.images, display.mobileData) = saved }
     // Each resolve alone and all of them in order, from the header as first shown: no profile stored yet, or one
-    // stored before the list showed (the badge and the pictures fill a stored profile's boxes).
+    // stored before the list showed (the badge and the pictures fill a stored profile's boxes). The room stays as it was
+    // then: whether another one may come is the list's to say (`ProfileRoomTests`).
     for stored in [false, true] {
       for applied in Self.resolves.map({ [$0] }) + [Self.resolves] {
         display.images = nil
         display.mobileData = false
-        var row = ProfileHeaderRow(header: ProfileHeader(author: Self.author, reader: Self.reader), tab: .posts)
-        if stored { _ = row.header.ingest([Self.profile()]) }
+        var header = ProfileHeader(author: Self.author, reader: Self.reader)
+        header.isAwaited = true
+        if stored { _ = header.ingest([Self.profile()]) }
+        var row = ProfileHeaderRow(header: header, tab: .posts)
         let before = Self.height(row, width: width, size: size)
         for name in applied { Self.resolve(name, &row, display: display) }
         let after = Self.height(row, width: width, size: size)
@@ -122,6 +126,28 @@ struct ProfileLayoutTests {
           "stored \(stored), \(applied.joined(separator: "+")), width \(width), \(size): \(before) -> \(after) pt")
       }
     }
+  }
+
+  /// A header is as high as what is known of the person, and a bio or an address nobody wrote leaves no gap. What is kept
+  /// for somebody this phone has never seen is enough for the longest bio.
+  @Test(arguments: sizes)
+  func aHeaderHasRoomForWhatThereIs(size: DynamicTypeSize) {
+    func height(_ content: String?) -> CGFloat {
+      var header = ProfileHeader(author: Self.author, reader: Self.reader)
+      header.isAwaited = true
+      if let content { _ = header.ingest([HomeFixtures.event(Self.author, 50, kind: 0, content: content)]) }
+      return Self.height(ProfileHeaderRow(header: header, tab: .posts), width: 375, size: size)
+    }
+    let long = String(repeating: "word ", count: 200)
+    let (none, kept) = (height(#"{"name":"someone"}"#), height(nil))
+    let (short, whole) = (height(#"{"about":"short"}"#), height(#"{"about":"\#(long)"}"#))
+    let (fact, facts) = (
+      height(#"{"website":"https://example.com"}"#),
+      height(#"{"website":"https://example.com","lud16":"someone@example.com"}"#)
+    )
+    #expect(none < short && short < whole && whole <= kept, "\(size): \([none, short, whole, kept])")
+    #expect(none < fact && (size.isAccessibilitySize ? fact < facts : fact == facts), "\(size): \([none, fact, facts])")
+    #expect(height(#"{"about":" \n "}"#) == none)
   }
 
   /// The name the user gives somebody brings a line under it, at once and whatever comes of their profile.
@@ -152,8 +178,9 @@ struct ProfileLayoutTests {
     defer { (display.images, display.mobileData) = saved }
     display.images = nil
     display.mobileData = false
-    var row = ProfileHeaderRow(header: ProfileHeader(author: Self.author, reader: Self.reader), tab: .posts)
-    _ = row.header.ingest([Self.profile()])
+    var header = ProfileHeader(author: Self.author, reader: Self.reader)
+    _ = header.ingest([Self.profile()])
+    var row = ProfileHeaderRow(header: header, tab: .posts)
     let closed = Self.height(row, width: width, size: size)
     row.header.expanded = true
     row.openedBio = row.header.bio

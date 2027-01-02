@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import RelayCore
 import SwiftUI
 import Sync
@@ -7,6 +8,7 @@ import Sync
 /// Going back loses nothing: the row that leads here then says that something is not saved.
 struct ReadingSettingsView: View {
   @Bindable var model: SettingsModel
+  @State private var editMode = EditMode.inactive
 
   var body: some View {
     ScrollViewReader { proxy in
@@ -19,18 +21,21 @@ struct ReadingSettingsView: View {
         if !model.problems.isEmpty {
           Section("Cannot save yet") {
             ForEach(model.problems, id: \.self) { problem in
-              Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+              ProblemLine(problem)
             }
           }
           .accessibilityIdentifier("settings.problems")
         }
         if let error = model.saveError {
-          Section { Text(error).foregroundStyle(.red) }
+          Section { ProblemLine(error) }
         }
       }
+      .editsLists($editMode, isEmpty: !model.canRemoveRelays)
       // The reason pushes the field down, under the keyboard that stays up for it.
       .onChange(of: model.relayRefusal) { _, refusal in
-        if refusal != nil { withAnimation { proxy.scrollTo(NewRelayField.place, anchor: .bottom) } }
+        if refusal != nil {
+          withAnimation(Motion.move.animation) { proxy.scrollTo(NewRelayField.place, anchor: .bottom) }
+        }
       }
     }
     .navigationTitle("Reading and data")
@@ -44,7 +49,7 @@ struct ReadingSettingsView: View {
         }
       }
       ToolbarItem(placement: .confirmationAction) {
-        Button("Save") { Task { await model.save() } }
+        MainBarButton("Save") { Task { await model.save() } }
           .disabled(!model.canSave)
           .accessibilityHint(model.saveHint ?? "")
           .accessibilityIdentifier("settings.save")
@@ -57,7 +62,7 @@ struct ReadingSettingsView: View {
     Section {
       Toggle("Ask relays named in posts", isOn: $model.draft.asksNamedRelays)
         .accessibilityIdentifier("settings.asksNamedRelays")
-    } footer: {
+    } note: {
       Text(
         """
         A post that quotes or answers another one can name a relay that has it, and so can the address of a post or a \
@@ -69,7 +74,7 @@ struct ReadingSettingsView: View {
 
   private var budgetSection: some View {
     Section {
-      Toggle("Limit relays", isOn: $model.draft.limitsRelays.animation())
+      Toggle("Limit relays", isOn: $model.draft.limitsRelays.animation(Motion.move.animation))
         .accessibilityIdentifier("settings.limitsRelays")
       if model.draft.limitsRelays {
         Stepper(value: $model.draft.outboxBudget, in: model.outboxBudgetRange) {
@@ -83,7 +88,7 @@ struct ReadingSettingsView: View {
       }
     } header: {
       Text("Relays read")
-    } footer: {
+    } note: {
       budgetFooter
     }
   }
@@ -117,7 +122,7 @@ struct ReadingSettingsView: View {
         Text("Off").tag(SyncSettings.MobileDataMode.off)
       }
       .accessibilityIdentifier("settings.mobileDataMode")
-    } footer: {
+    } note: {
       if model.draft.limitsRelays || model.draft.mode == .ownRelays {
         limitedMobileData
       } else {
@@ -171,15 +176,13 @@ struct ReadingSettingsView: View {
 
   private var bootstrapSection: some View {
     Section {
-      ForEach(Array(model.draft.bootstrapRelays.enumerated()), id: \.offset) { index, relay in
-        BootstrapRelayRow(relay: relay, canRemove: model.canRemoveRelays) { model.removeRelay(at: index) }
-      }
+      ForEach(model.draft.bootstrapRelays, id: \.self) { BootstrapRelayRow(relay: $0) }
+        .onDelete { for index in $0.sorted(by: >) { model.removeRelay(at: index) } }
+        .deleteDisabled(!model.canRemoveRelays)
       // Above the field: the keyboard stays up for the entry to be corrected, and on a short screen it covers the rows
       // below the field.
       if let refusal = model.relayRefusal {
-        Label(refusal, systemImage: "xmark.octagon")
-          .foregroundStyle(.red)
-          .accessibilityElement(children: .combine)
+        ProblemLine(refusal, kind: .refused)
           .accessibilityIdentifier("settings.relayRefusal")
       }
       NewRelayField(model: model).id(NewRelayField.place)
@@ -187,8 +190,8 @@ struct ReadingSettingsView: View {
         .disabled(model.draft.bootstrapRelays == SettingsModel.defaults.bootstrapRelays)
         .accessibilityIdentifier("settings.restoreRelays")
     } header: {
-      Text("Bootstrap relays")
-    } footer: {
+      EditableHeader(title: Text("Bootstrap relays"), editMode: $editMode, canEdit: model.canRemoveRelays)
+    } note: {
       switch model.draft.mode {
       case .outbox:
         Text(
@@ -207,34 +210,20 @@ struct ReadingSettingsView: View {
   }
 }
 
-/// One bootstrap relay with its remove button, which is off for the last relay left.
 private struct BootstrapRelayRow: View {
   let relay: String
-  let canRemove: Bool
-  let remove: () -> Void
 
   var body: some View {
-    let index = SettingsModel.isIndexRelay(relay)
-    // A stored entry the relay rule refuses can hold a bidi control, which would reorder the row's text.
-    let shown = RelayURL.displayForm(of: relay)
-    HStack(alignment: .firstTextBaseline) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(shown).font(.callout.monospaced())
-        if index {
-          Text("Index relay").font(.caption).foregroundStyle(.secondary)
-        }
+    VStack(alignment: .leading, spacing: 2) {
+      // A stored entry the relay rule refuses can hold a bidi control, which would reorder the row's text.
+      Text(RelayURL.displayForm(of: relay)).font(.role(.relayAddress))
+      if SettingsModel.isIndexRelay(relay) {
+        Text("Index relay").font(.role(.note)).foregroundStyle(.textSecondary)
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .accessibilityElement(children: .combine)
-      .accessibilityIdentifier("settings.relay")
-      // A borderless button: in a form, a plain one makes the whole row its tap target.
-      Button(role: .destructive, action: remove) {
-        Label("Remove \(shown)", systemImage: "minus.circle.fill").labelStyle(.iconOnly)
-      }
-      .buttonStyle(.borderless)
-      .disabled(!canRemove)
-      .accessibilityIdentifier("settings.removeRelay")
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("settings.relay")
   }
 }
 
@@ -261,7 +250,7 @@ private struct NewRelayField: View {
         .accessibilityLabel("New bootstrap relay")
         .accessibilityIdentifier("settings.newRelay")
       Button("Add") { model.addRelay() }
-        .buttonStyle(.borderless)
+        .buttonStyle(.quiet)
         .disabled(model.newRelay.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         .accessibilityIdentifier("settings.addRelay")
     }

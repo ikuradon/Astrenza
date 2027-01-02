@@ -26,7 +26,7 @@ struct NightcapJoke: LaunchDrawing {
     let all = LaunchStage.Stretch.all
     let come = { (time: Double) in time.part(0.02, 0.3).soft }
     let breath = { (time: Double) in sin((time - 0.3) * 2.6) }
-    light = LaunchColor(stage.colors.isDark ? 0xD9D6FF : 0xA39DFF)
+    light = stage.colors.tint.mixed(stage.colors.isDark ? 0.59 : 0.47)
     stars = stage.stars(come)
     asleep = Self.asleep(stage)
     awake = Self.awake(stage)
@@ -88,7 +88,7 @@ struct NightcapJoke: LaunchDrawing {
   }
 
   private static func nightcap(_ stage: LaunchStage, light: LaunchColor) -> CALayer {
-    let fold = LaunchColor(stage.colors.isDark ? 0x7D76DB : 0x3A33A6)
+    let fold = stage.colors.tint.mixed(stage.colors.isDark ? -0.22 : -0.27)
     return stage.film(
       columns: 20, rows: cap.count, at: CGPoint(x: -68, y: -108), .all,
       draw: { _, cells in
@@ -102,7 +102,7 @@ struct NightcapJoke: LaunchDrawing {
 
   /// It hangs at the nose and grows to the lower right.
   private static func bubble(_ stage: LaunchStage) -> CALayer {
-    let skin = LaunchColor(stage.colors.isDark ? 0xD9D6FF : 0x5048D6)
+    let skin = stage.colors.isDark ? stage.colors.tint.mixed(0.59) : stage.colors.tint
     let radius = { (time: Double) in
       10 + ((0.5 + 0.5 * sin((time - 0.55) * 2.6)) * 5).snapped(1) * 4 * time.part(0.2, 0.5)
     }

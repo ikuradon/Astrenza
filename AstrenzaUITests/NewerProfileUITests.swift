@@ -1,20 +1,26 @@
 import XCTest
 
-/// A profile whose newest version comes late (docs/spec.md, "Profile"): what changed fades in where it stands. On the
-/// synthetic account that follows somebody with an older profile stored and somebody with none, and whose relay answers
-/// after four seconds. No network.
+/// A profile whose newest version comes late (docs/spec.md, "Profile"): what changed fades in where it stands, and once a
+/// finger has moved the list the header keeps its height, whatever the new bio needs. On the synthetic account that
+/// follows somebody with an older profile stored and somebody with none, and whose relay answers after six seconds. No
+/// network.
 final class NewerProfileUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
   }
 
   @MainActor
-  func testANewerProfileMovesNothing() {
+  func testANewerProfileMovesNothingUnderWhoReads() {
     let app = launch()
     open(app, "Example Old Name")
     let header = app.descendants(matching: .any)["profile.header"]
     let tabs = app.descendants(matching: .any)["profile.tab.posts"]
+    let middle = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.7))
+    middle.press(
+      forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -40)), withVelocity: .slow,
+      thenHoldForDuration: 0.3)
     let place = tabs.frame
+    XCTAssertFalse(app.staticTexts["Example New Name"].exists, "it came before the list was moved")
     attach(app, "newer-profile-before")
     XCTAssertTrue(app.staticTexts["Example New Name"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["56 following"].waitForExistence(timeout: 5))
@@ -26,11 +32,9 @@ final class NewerProfileUITests: XCTestCase {
     app.navigationBars.buttons.firstMatch.tap()
     XCTAssertTrue(header.waitForNonExistence(timeout: 5))
     open(app, nil)
-    let grey = tabs.frame
     XCTAssertTrue(header.descendants(matching: .any)["Loading"].waitForExistence(timeout: 5))
     attach(app, "no-profile-before")
     XCTAssertTrue(app.staticTexts["Example Stranger"].waitForExistence(timeout: 10))
-    XCTAssertEqual(tabs.frame, grey, "the header changed its height")
     attach(app, "no-profile-after")
   }
 

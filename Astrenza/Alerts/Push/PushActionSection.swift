@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import PushCore
 import SwiftUI
 
@@ -31,7 +32,7 @@ struct PushActionSection: View {
         if isOn, offer.takesChange, push.isUnsaved(place) { begin }
       }
       if registration != nil { PushOffButton(place: place, push: push) }
-    } footer: {
+    } note: {
       if let footer { Text(verbatim: footer).accessibilityIdentifier("push.footer") }
     }
   }
@@ -92,7 +93,7 @@ struct PushEndingRow: View {
         Text("Telling the server that it is over…")
         ProgressView()
       }
-      .foregroundStyle(.secondary)
+      .foregroundStyle(.textSecondary)
       .accessibilityIdentifier("push.ending")
     } else if push.isUnconfirmed(server) {
       Label(
@@ -151,7 +152,7 @@ private struct PushRunRows: View {
           again later.
           """
         )
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.textSecondary)
         .accessibilityIdentifier("push.late")
       }
       // Once the server was told, only its answer says whether it is on.
@@ -159,9 +160,7 @@ private struct PushRunRows: View {
         Button("Stop", role: .cancel) { push.stop(place) }.accessibilityIdentifier("push.stop")
       }
     case .failed(let step, let problem):
-      Label(problem.line(at: step, unsigned: run.unsigned), systemImage: "xmark.octagon")
-        .foregroundStyle(.red)
-        .accessibilityElement(children: .combine)
+      ProblemLine(problem.line(at: step, unsigned: run.unsigned))
         .accessibilityIdentifier("push.failed")
       Button("Try again") { Task { if isChange { await push.save(place) } else { await push.turnOn(place) } } }
         .disabled(!isChange && push.isPhoneBusy)

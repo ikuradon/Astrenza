@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -32,7 +33,7 @@ struct EmojiSetView: View {
       if remark != nil || model.canWrite && (set != nil || isAdded) {
         Section {
           if model.canWrite { changeButton(isAdded: isAdded) }
-        } footer: {
+        } note: {
           if let remark { Text(verbatim: remark).accessibilityIdentifier("emojiSet.remark") }
         }
       }
@@ -46,7 +47,7 @@ struct EmojiSetView: View {
       } else if let found {
         Section {
           Text(verbatim: set == nil ? emoji.remark(onMissing: address.set, isDeleted: found == .deleted) : Self.hasNone)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.textSecondary)
             .accessibilityIdentifier("emojiSet.state")
         }
       }
@@ -102,8 +103,8 @@ private struct EmojiGridRow: View {
         VStack(spacing: 4) {
           EmojiPicture(emoji: emoji, pictures: pictures).lineLimit(1).frame(minHeight: 36)
           Text(verbatim: emoji.spoken)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(.role(.note))
+            .foregroundStyle(.textSecondary)
             .lineLimit(1)
             .truncationMode(.middle)
         }
@@ -130,8 +131,8 @@ struct EmojiSetSheet: View {
     NavigationStack {
       EmojiSetView(address: address, writer: writer, people: people)
         .toolbar {
-          ToolbarItem(placement: .cancellationAction) {
-            Button("Close") { dismiss() }.accessibilityIdentifier("emojiSet.close")
+          ToolbarItem(placement: .confirmationAction) {
+            Button("Done") { dismiss() }.accessibilityIdentifier("emojiSet.close")
           }
         }
     }

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import SwiftUI
 import TimelineSources
@@ -18,29 +19,18 @@ struct HomeScanRowContent: View {
     Button {
       action.handler(id)
     } label: {
-      VStack(spacing: 2) {
-        HStack(spacing: 6) {
-          if scan.load == .loading {
-            LoadingPlanet(size: .small).accessibilityHidden(true)
-          } else {
-            Image(systemName: end.arrow)
-          }
-          Text(verbatim: scan.label)
+      LoadRow(
+        Text(verbatim: scan.label), note: scan.reason.map { Text(verbatim: $0) }, height: height,
+        takesTap: scan.load != .loading
+      ) {
+        if scan.load == .loading {
+          LoadingPlanet(size: .small).accessibilityHidden(true)
+        } else {
+          Image(systemName: end.arrow)
         }
-        .font(.callout.weight(.medium))
-        .foregroundStyle(.tint)
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        Text(verbatim: scan.reason ?? " ")
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.7)
       }
-      .frame(maxWidth: .infinity)
-      .frame(height: height)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.quiet(.row))
     .disabled(scan.load == .loading)
     .accessibilityIdentifier("timeline.scan")
   }

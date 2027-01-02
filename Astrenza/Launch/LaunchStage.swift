@@ -13,7 +13,7 @@ struct LaunchColors: Equatable {
   let isDark: Bool
 
   /// A letter that was only just lit, or still falls.
-  var pale: LaunchColor { LaunchColor(isDark ? 0xE4E1FF : 0xABA5F5) }
+  var pale: LaunchColor { tint.mixed(isDark ? 0.7 : 0.5) }
 }
 
 /// A line of text, drawn once.

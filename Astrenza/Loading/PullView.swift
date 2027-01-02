@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import UIKit
 
 /// The space that a pull opens above a list's first row, and the planet in it (`ListPull`). It takes no touch and says
@@ -79,7 +80,7 @@ final class PullView: UIView {
     planet.center = middle
     stars.center = CGPoint(x: middle.x, y: slung?.planet ?? middle.y.rounded())
     stars.show(open: space.height, isOnPicture: isOnPicture)
-    planet.tintColor = isOnPicture ? .white : .accent
+    planet.tintColor = isOnPicture ? .white : .appAccent
     planet.alpha = leaves ? min(space.height / ListPull.band, 1) : isOnPicture ? min(space.height / 34, 1) : 1
     shade.isHidden = !isOnPicture
     shade.frame = CGRect(x: middle.x - 90, y: middle.y - 60, width: 180, height: 120)
@@ -124,7 +125,7 @@ private final class PullCanvasView: UIView {
     // Whole pixels for every cell: no lines between them wherever the finger is.
     context.setShouldAntialias(false)
     context.translateBy(x: bounds.midX, y: 0)
-    let tint = isOnPicture ? UIColor.white : UIColor.accent.resolvedColor(with: traitCollection)
+    let tint = isOnPicture ? UIColor.white : UIColor.appAccent.resolvedColor(with: traitCollection)
     drawing.draw(PullCanvas(context: context, open: open, tint: tint.cgColor, isOnPicture: isOnPicture), reach)
   }
 }

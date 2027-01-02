@@ -1,4 +1,5 @@
 import AVFoundation
+import AstrenzaDesign
 import HomeTimeline
 import ResolverCore
 import SwiftUI
@@ -35,7 +36,7 @@ struct ViewerVideo: View {
             LoadingPlanet(isOnPicture: true)
           } else if showsMark {
             Image(systemName: "play.fill").font(.system(size: 28)).foregroundStyle(.white)
-              .padding(20).background(ViewerButtonStyle.shade, in: Circle())
+              .padding(20).background(.overPicture, in: Circle())
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -66,7 +67,7 @@ struct ViewerVideo: View {
       if let blurred = media.blurhash.flatMap(HomeMediaBlur.shared.placeholder) {
         Image(decorative: blurred, scale: 1).resizable().interpolation(.high)
       } else {
-        Color.gray.opacity(0.35)
+        Color.standIn
       }
     }
     .aspectRatio(media.shape ?? Self.usualShape, contentMode: .fit)
@@ -103,8 +104,8 @@ struct VideoControls: View {
         }
         .tint(.white)
         .accessibilityValue("\(time) of \(Self.text(length))")
-        Text(verbatim: Self.text(of: playback)).font(.footnote).monospacedDigit().lineLimit(1).fixedSize()
-          .dynamicTypeSize(...ViewerButtonStyle.largestText)
+        Text(verbatim: Self.text(of: playback)).font(.role(.detail)).monospacedDigit().lineLimit(1).fixedSize()
+          .grows(to: .overlay)
           .accessibilityIdentifier("media.viewer.time")
       } else {
         Spacer()
@@ -120,7 +121,7 @@ struct VideoControls: View {
       }
     }
     .padding(.horizontal, 4)
-    .background(ViewerButtonStyle.shade, in: RoundedRectangle(cornerRadius: ViewerButtonStyle.side / 2))
+    .background(.overPicture, in: RoundedRectangle(cornerRadius: ButtonSize.round / 2))
     .contentShape(Rectangle())
     // Its place is kept before there is something to control, so nothing moves when there is.
     .opacity(isOpen ? 1 : 0)
@@ -145,11 +146,11 @@ struct MovedTime: View {
   let playback: VideoPlayback
 
   var body: some View {
-    Text(verbatim: VideoControls.text(of: playback)).font(.title2.weight(.semibold)).monospacedDigit()
+    Text(verbatim: VideoControls.text(of: playback)).font(.role(.total)).monospacedDigit()
       .lineLimit(1).fixedSize()
-      .dynamicTypeSize(...ViewerButtonStyle.largestText)
+      .grows(to: .overlay)
       .padding(.horizontal, 16).padding(.vertical, 8)
-      .background(ViewerButtonStyle.shade, in: Capsule())
+      .background(.overPicture, in: Capsule())
       .frame(maxHeight: .infinity, alignment: .top)
       .padding(.top, 8)
       .allowsHitTesting(false)
@@ -168,7 +169,7 @@ private struct VideoProblem: View {
         .accessibilityIdentifier("media.viewer.problem")
       if let url = URL(string: address), case .web? = HomeTextLink(url) {
         Button("Open in browser") { openURL(url) }
-          .buttonStyle(.bordered)
+          .buttonStyle(.quiet(.capsule))
           .accessibilityIdentifier("media.viewer.browser")
       }
     }

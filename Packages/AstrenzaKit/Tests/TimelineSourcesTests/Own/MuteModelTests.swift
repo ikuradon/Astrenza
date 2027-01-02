@@ -54,6 +54,29 @@ struct MuteModelTests {
     #expect(third.items.isEmpty)
   }
 
+  /// "Undo": until when it was, whether it was paused and its place among the others.
+  @Test func aLiftedMuteIsPutBackAsItWas() async throws {
+    let mutes = await model()
+    #expect(try mutes.mute(.person, alice.hex, for: .week) && mutes.mute(.word, "spoiler", for: .sixHours))
+    mutes.pause(person)
+    let before = mutes.items
+    let lifted = try #require(mutes.unmute(alice, name: "alice"))
+    #expect(mutes.items.map(\.kind) == [.word])
+    mutes.putBack(lifted)
+    #expect(mutes.items == before && mutes.isPaused(person))
+    let word = try #require(mutes.remove(before[1]))
+    #expect(mutes.remove(before[1]) == nil)
+    // Muted anew, for longer: that one counts. And what has ended stays so.
+    #expect(try mutes.mute(.word, "spoiler", for: .week))
+    let anew = mutes.items
+    mutes.putBack(word)
+    #expect(mutes.items == anew)
+    mutes.remove(before[1])
+    clock.time.withLock { $0 += 7 * 3_600 }
+    mutes.putBack(word)
+    #expect(mutes.items == [before[0]])
+  }
+
   /// The account's list is written by other apps alone: what is paused of it is known on this device only.
   @Test func whatTheListMutesIsPausedHereAndTheListStaysAsItWas() async throws {
     let list = me.sign(createdAt: 50, kind: 10_000, tags: [["p", alice.hex], ["word", "spoiler"]], content: "")

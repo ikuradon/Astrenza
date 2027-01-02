@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -22,7 +23,7 @@ struct PeopleListsView: View {
           .accessibilityIdentifier("lists.list")
         }
         ListsState(model: model)
-      } footer: {
+      } note: {
         Text(
           """
           Everybody can see your lists and who is on them. Nobody is told. Other apps show them as “follow sets” or \
@@ -46,6 +47,7 @@ private struct PeopleListView: View {
   let people: MessagePeople
   @State private var title = ""
   @State private var asksToDelete = false
+  @State private var editMode = EditMode.inactive
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
@@ -58,6 +60,7 @@ private struct PeopleListView: View {
       }
     }
     .disabled(model.changing.contains(address))
+    .editsLists($editMode, isEmpty: model.list(at: address)?.people.isEmpty ?? true)
     .saysWhatListsNeed(model)
     .navigationTitle(Text(verbatim: model.list(at: address)?.shownTitle ?? ""))
     .navigationBarTitleDisplayMode(.inline)
@@ -82,7 +85,7 @@ private struct PeopleListView: View {
             .accessibilityIdentifier("list.name")
           if let new = PeopleListsModel.title(title), new != list.title {
             Button("Save") { rename(list) }
-              .buttonStyle(.borderless)
+              .buttonStyle(.quiet)
               .accessibilityIdentifier("list.rename")
           }
         }
@@ -102,30 +105,21 @@ private struct PeopleListView: View {
   }
 
   private func peopleSection(_ list: PeopleList) -> some View {
-    Section {
-      ForEach(list.people, id: \.self) { person in
-        HStack {
-          ListedPersonRow(person: person, people: people)
-          if model.canWrite {
-            Button("Remove \(people.name(of: person))", systemImage: "minus.circle.fill", role: .destructive) {
-              Task { await model.put(person, on: list, false) }
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .accessibilityIdentifier("list.remove")
-          }
-        }
-      }
-      if list.people.isEmpty { Text("Nobody yet").foregroundStyle(.secondary) }
+    let listed = model.people(on: list)
+    return Section {
+      ForEach(listed, id: \.self) { ListedPersonRow(person: $0, people: people) }
+        .onDelete(perform: model.canWrite ? { takeOff($0.map { listed[$0] }, list) } : nil)
+      if listed.isEmpty { EmptyLine(Text("No people yet")) }
       if list.hasPrivatePart {
         Label(ListLines.hidesPeople, systemImage: "lock")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.textSecondary)
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("list.private")
       }
     } header: {
-      Text("\(list.people.count) people")
-    } footer: {
+      EditableHeader(
+        title: Text("\(listed.count) people"), editMode: $editMode, canEdit: model.canWrite && !listed.isEmpty)
+    } note: {
       if model.canWrite { Text("Add people from the menu of their profile.") }
     }
   }
@@ -139,6 +133,12 @@ private struct PeopleListView: View {
         } message: {
           Text("Relays are asked to delete it, and its timeline goes with it.")
         }
+    }
+  }
+
+  private func takeOff(_ left: [PublicKey], _ list: PeopleList) {
+    Task {
+      for person in left { await model.put(ListedPerson(id: person, name: people.name(of: person)), on: list, false) }
     }
   }
 

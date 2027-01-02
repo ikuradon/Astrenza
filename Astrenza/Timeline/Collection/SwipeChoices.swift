@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import UIKit
 
@@ -26,7 +27,7 @@ enum SwipeAction: String, CaseIterable {
     case .repost: .systemGreen
     case .react: .systemPink
     case .zap: .systemOrange
-    case .reply, .quote, .emoji, .share, .conversation, .translate, .copyAddress: .accent
+    case .reply, .quote, .emoji, .share, .conversation, .translate, .copyAddress: .appAccent
     }
   }
 }

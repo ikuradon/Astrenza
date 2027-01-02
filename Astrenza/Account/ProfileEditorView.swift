@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import SwiftUI
 
@@ -35,9 +36,8 @@ struct ProfileEditorView: View {
       .disabled(!model.isOpen || model.isSaving)
       .safeAreaInset(edge: .bottom) {
         if let problem = model.problem {
-          BottomBanner(problem.message, systemImage: "exclamationmark.triangle")
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+          Banner(problem.message, systemImage: "exclamationmark.triangle")
+            .overPage()
             .accessibilityIdentifier("editor.problem")
         }
       }
@@ -78,7 +78,7 @@ struct ProfileEditorView: View {
       }
     }
     ToolbarItem(placement: .confirmationAction) {
-      Button {
+      MainBarButton {
         saving = Task {
           if let field = await model.save() {
             focus = field
@@ -91,8 +91,6 @@ struct ProfileEditorView: View {
       } label: {
         if model.isSaving { ProgressView() } else { Text("Save") }
       }
-      .buttonStyle(.glassProminent)
-      .tint(.accentFill)
       .disabled(!model.canSave)
       .accessibilityIdentifier("editor.save")
     }
@@ -108,7 +106,7 @@ private struct ProfileEditorRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(field.title).font(.footnote).foregroundStyle(.secondary).accessibilityHidden(true)
+      Text(field.title).font(.role(.detail)).foregroundStyle(.textSecondary).accessibilityHidden(true)
       TextField(
         field.title, text: $text, prompt: Text(verbatim: field.example), axis: field == .about ? .vertical : .horizontal
       )
@@ -120,10 +118,7 @@ private struct ProfileEditorRow: View {
       .accessibilityLabel(field.title)
       .accessibilityIdentifier("editor.\(field.rawValue)")
       if let problem {
-        Label(problem.message, systemImage: "xmark.octagon")
-          .font(.footnote)
-          .foregroundStyle(.red)
-          .accessibilityElement(children: .combine)
+        ProblemLine(problem.message, kind: .refused)
           .accessibilityIdentifier("editor.\(field.rawValue).problem")
       }
     }

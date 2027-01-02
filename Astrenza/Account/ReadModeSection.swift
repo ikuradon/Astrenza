@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import RelayCore
 import SwiftUI
 import Sync
@@ -18,7 +19,7 @@ struct ReadModeSection: View {
         if model.draft.mode == .ownRelays { model.session.lookForUnseenFollows() }
       }
       .accessibilityIdentifier("settings.mode")
-    } footer: {
+    } note: {
       VStack(alignment: .leading, spacing: 8) {
         switch model.draft.mode {
         case .outbox: Text("Reads each follow from the relays they publish to.")

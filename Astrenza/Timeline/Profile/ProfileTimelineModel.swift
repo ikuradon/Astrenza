@@ -231,6 +231,7 @@ final class ProfileTimelineModel {
     let named = (try? await feed.named(in: batch)) ?? []
     guard self.feed === feed else { return }
     for list in lists { list.receive(events, context: targets + named + (judged?.context ?? []), muted: judged?.muted) }
+    showWrittenProfile(batch)
   }
 
   /// What the lists start with: the header from the stored lists, and the stored posts down to the shown floor.
@@ -331,6 +332,7 @@ final class ProfileTimelineModel {
     tab = next
     for list in lists { list.setTab(next) }
     guard let showing = shown else { return }
+    showing.takeHeader(asIn: leaving)
     if let offset {
       showing.requestRestore(
         TimelineAnchor(rowID: ProfileListState.headerRowID, offset: offset), holdsPosition: false)

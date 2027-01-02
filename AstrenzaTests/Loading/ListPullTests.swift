@@ -49,18 +49,18 @@ struct ListPullTests {
   }
 
   /// "Haptics" in the settings.
-  @Test(arguments: [true, false])
-  func theFingerFeelsNothingWithoutHaptics(isOn: Bool) {
+  @Test(arguments: Haptics.allCases)
+  func theFingerFeelsNothingWithoutHaptics(haptics: Haptics) {
     let before = AppPreferences.shared
     defer { AppPreferences.shared = before }
     AppPreferences.shared = AppPreferences(store: MemoryPreferences())
-    AppPreferences.shared.haptics = isOn
+    AppPreferences.shared.haptics = haptics
     let (threshold, back) = (CountedTap(style: .medium), CountedTap(style: .light))
     let feedback = PullFeedback(threshold: threshold, back: back)
     feedback.prepare()
     feedback.play(.threshold)
     feedback.play(.back)
-    let calls = isOn ? ["prepare", "tap"] : []
+    let calls = haptics != .none ? ["prepare", "tap"] : []
     #expect(threshold.calls == calls && back.calls == calls)
   }
 

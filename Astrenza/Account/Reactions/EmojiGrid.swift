@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import Resolvers
@@ -86,8 +87,8 @@ private struct EmojiHeading: View {
 
   var body: some View {
     Text(verbatim: title)
-      .font(.footnote.weight(.semibold))
-      .foregroundStyle(.secondary)
+      .font(.role(.detailStrong))
+      .foregroundStyle(.textSecondary)
       .lineLimit(1)
       .padding(.leading, 8)
       .padding(.bottom, 4)
@@ -116,13 +117,15 @@ private struct EmojiRow: View {
       ForEach(emoji) { emoji in
         let isGiven = given.contains(emoji)
         Button {
-          if board.takesTaps() { pick(emoji) }
+          guard board.takesTaps() else { return }
+          ButtonKind.quiet.feel()
+          pick(emoji)
         } label: {
           ReactionGlyph(emoji: emoji, picturesReady: pictures.ready, pictures: pictures, isLarge: true)
             .lineLimit(1)
             .padding(.horizontal, 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(isGiven ? Color.accentColor.opacity(0.15) : .clear, in: .rect(cornerRadius: 10))
+            .background(isGiven ? AnyShapeStyle.ownMark : AnyShapeStyle(.clear), in: .rect(cornerRadius: Corner.card))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -152,7 +155,10 @@ private struct EmojiPersonRow: View {
   @ScaledMetric(relativeTo: .body) private var size = 40.0
 
   var body: some View {
-    Button(action: pick) {
+    Button {
+      ButtonKind.quiet.feel()
+      pick()
+    } label: {
       HStack(spacing: 12) {
         SheetAvatar(author: person.id, profile: person.profile, size: size)
         HomePersonLines(person: person.id, profile: person.profile, picturesReady: 0, verdict: nil)
@@ -161,7 +167,7 @@ private struct EmojiPersonRow: View {
       .lineLimit(1)
       .padding(.horizontal, 8)
       .padding(.vertical, 6)
-      .background(isGiven ? Color.accentColor.opacity(0.15) : .clear, in: .rect(cornerRadius: 10))
+      .background(isGiven ? AnyShapeStyle.ownMark : AnyShapeStyle(.clear), in: .rect(cornerRadius: Corner.card))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)

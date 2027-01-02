@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import TimelineSources
 import TimelineSpikeKit
@@ -18,32 +19,20 @@ struct TimelineEndRowContent: View {
     Button {
       action.handler(id)
     } label: {
-      VStack(spacing: 2) {
-        HStack(spacing: 6) {
-          switch end {
-          case .loading, .loadingPartly, .people(_, loading: true):
-            LoadingPlanet(size: .small, share: share).accessibilityHidden(true)
-          case .people(.namesNobody, _): Image(systemName: "person.2.slash")
-          case .more, .quiet, .people(_, loading: false): Image(systemName: "arrow.down.circle")
-          case .failed, .exhausted: Image(systemName: "arrow.clockwise")
-          }
-          Text(verbatim: end.label)
+      LoadRow(
+        Text(verbatim: end.label), note: end.reason(narrowedTo: narrowedTo).map { Text(verbatim: $0) }, height: height,
+        takesTap: end.isTappable
+      ) {
+        switch end {
+        case .loading, .loadingPartly, .people(_, loading: true):
+          LoadingPlanet(size: .small, share: share).accessibilityHidden(true)
+        case .people(.namesNobody, _): Image(systemName: "person.2.slash")
+        case .more, .quiet, .people(_, loading: false): Image(systemName: "arrow.down.circle")
+        case .failed, .exhausted: Image(systemName: "arrow.clockwise")
         }
-        .font(.callout.weight(.medium))
-        .foregroundStyle(end.isTappable ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-        // A blank line keeps the reason's place.
-        Text(verbatim: end.reason(narrowedTo: narrowedTo) ?? " ")
-          .font(.caption)
-          .foregroundStyle(.secondary)
       }
-      .lineLimit(1)
-      .minimumScaleFactor(0.7)
-      .padding(.horizontal, 12)
-      .frame(maxWidth: .infinity)
-      .frame(height: height)
-      .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.quiet(.row))
     .disabled(!end.isTappable)
     .accessibilityValue(share)
     .accessibilityIdentifier("timeline.end")

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// "blazing fast™": how long the app's starts took, as they were measured (`LaunchClock`).
@@ -27,7 +28,7 @@ struct StartTimesView: View {
           StartBars(starts: diary.starts)
         } header: {
           Text("The last starts")
-        } footer: {
+        } note: {
           Text(
             """
             From the moment the app is opened until Home's posts stand, each one measured. The newest is on the right. \

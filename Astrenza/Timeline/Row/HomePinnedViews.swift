@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import TimelineSources
 
@@ -8,10 +9,10 @@ struct HomePinnedStrip: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      Image(systemName: "pin.fill").font(.footnote).frame(width: column, alignment: .trailing)
-      Text("Pinned").font(.footnote.weight(.semibold)).lineLimit(1)
+      Image(systemName: "pin.fill").font(.role(.detail)).frame(width: column, alignment: .trailing)
+      Text("Pinned").font(.role(.detailStrong)).lineLimit(1)
     }
-    .foregroundStyle(.secondary)
+    .foregroundStyle(.textSecondary)
     .frame(height: height)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Pinned")
@@ -33,7 +34,7 @@ struct HomeMorePins: View {
         Text("\(count) more pinned").lineLimit(1)
         Image(systemName: "chevron.forward").imageScale(.small)
       }
-      .font(.subheadline)
+      .font(.role(.rowText))
       .foregroundStyle(.tint)
       .padding(.leading, column + 10)
       .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

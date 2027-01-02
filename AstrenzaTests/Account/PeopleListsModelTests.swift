@@ -18,6 +18,7 @@ import UIKit
 struct PeopleListsModelTests {
   nonisolated static let signer = TestSigner(label: "lists")
   nonisolated static let person = TestSigner(label: "lists-person").publicKey
+  nonisolated static let listed = ListedPerson(id: person, name: "Ann")
   nonisolated static let address = EventCoordinate(kind: 30_000, pubkey: signer.publicKey, identifier: "a")
 
   let backend = FakeBackend()
@@ -48,19 +49,53 @@ struct PeopleListsModelTests {
     let list = try #require(writer.lists.lists.first)
     let silent = RelayURL("wss://silent.example.com")
     await sync.setNewest(Self.address, .unknown(silent: [silent]))
-    await writer.lists.put(Self.person, on: list, true)
+    await writer.lists.put(Self.listed, on: list, true)
     #expect(writer.lists.problem == .listUnknown(silent: [silent]))
     #expect(await sync.published.isEmpty)
 
     await sync.setNewest(Self.address, .newest(Self.list([other], at: 1_700_000_000, title: "Good friends")))
-    await writer.lists.put(Self.person, on: list, true)
+    await writer.lists.put(Self.listed, on: list, true)
     #expect(writer.lists.problem == nil && writer.lists.changing.isEmpty)
     let written = try #require(await sync.published.first.flatMap(PeopleList.init(event:)))
     #expect(written.people == [other, Self.person] && written.title == "Good friends")
 
     await sync.setNewest(Self.address, .none)
-    await writer.lists.put(Self.person, on: list, false)
+    await writer.lists.put(Self.listed, on: list, false)
     #expect(writer.lists.problem == .listGone)
+    #expect(await sync.published.count == 1)
+  }
+
+  /// Whoever is taken off can be put back for a while, on top of what another phone wrote meanwhile.
+  @Test func aRemovalIsTakenBackOnTopOfTheNewestVersion() async throws {
+    let other = TestSigner(label: "lists-other").publicKey
+    let stored = Self.list([Self.person], at: 1_600_000_000)
+    let writer = try await writer(holding: [stored])
+    let list = try #require(writer.lists.lists.first)
+    await sync.setNewest(Self.address, .newest(stored))
+    await writer.lists.put(Self.listed, on: list, false)
+    let offer = try #require(writer.undo.offer(on: .lists))
+    #expect(writer.undo.offer(on: .mutes) == nil)
+    #expect(await sync.published.map { PeopleList(event: $0)?.people } == [[]])
+
+    await sync.setNewest(Self.address, .newest(Self.list([other], at: 1_700_000_050, title: "Good friends")))
+    await writer.undo.take(offer)
+    await writer.undo.take(offer)
+    let back = try #require(await sync.published.last.flatMap(PeopleList.init(event:)))
+    #expect(back.title == "Good friends" && Set(back.people) == [other, Self.person])
+    #expect(await sync.published.count == 2 && writer.undo.offer(on: .lists) == nil)
+  }
+
+  /// A change after it ends the offer, and whoever could not be taken off is there again, without one.
+  @Test func anOfferEndsWithTheNextChange() async throws {
+    let stored = Self.list([Self.person], at: 1_600_000_000)
+    let writer = try await writer(holding: [stored])
+    let list = try #require(writer.lists.lists.first)
+    await sync.setNewest(Self.address, .newest(stored))
+    await writer.lists.put(Self.listed, on: list, false)
+    #expect(writer.undo.offer(on: .lists) != nil)
+    await sync.setNewest(Self.address, .unknown(silent: [RelayURL("wss://silent.example.com")]))
+    await writer.lists.put(Self.listed, on: list, false)
+    #expect(writer.undo.offer(on: .lists) == nil && writer.lists.people(on: list) == [Self.person])
     #expect(await sync.published.count == 1)
   }
 

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import Resolvers
@@ -50,8 +51,8 @@ final class KeyboardHeight {
   isolated deinit { watching?.cancel() }
 }
 
-/// Where the keyboard would be. It is drawn in a window of the system's, which knows neither the look nor the text size
-/// chosen in the app.
+/// Where the keyboard would be. It is drawn in a window of the system's, which knows nothing of the look chosen in the
+/// app.
 private final class ComposerEmojiInput: UIInputView, UIInputViewAudioFeedback {
   private let host: UIHostingController<AnyView>
 
@@ -60,6 +61,8 @@ private final class ComposerEmojiInput: UIInputView, UIInputViewAudioFeedback {
     super.init(frame: CGRect(x: 0, y: 0, width: 0, height: height), inputViewStyle: .keyboard)
     overrideUserInterfaceStyle = traits.userInterfaceStyle
     traitOverrides.preferredContentSizeCategory = traits.preferredContentSizeCategory
+    traitOverrides.accent = traits.accent
+    tintColor = .appAccent
     host.view.backgroundColor = .clear
     host.view.frame = bounds
     host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -98,7 +101,7 @@ private struct ComposerEmojiPanel: View {
     }
     .disabled(model.isPosting)
     // As a keyboard, which has one size.
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .grows(to: .tool)
     .onGeometryChange(for: Bool.self) {
       $0.size.width > 500 && $0.size.height < 260
     } action: {
@@ -118,7 +121,7 @@ private struct ComposerEmojiPanel: View {
         Text("Space", comment: "The space key of a keyboard")
           .lineLimit(1)
           .frame(maxWidth: .infinity, minHeight: 44)
-          .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
+          .background(.control, in: .rect(cornerRadius: Corner.card))
       }
       .frame(width: isLow ? 88 : nil)
       .accessibilityIdentifier("composer.panel.space")
@@ -138,7 +141,7 @@ private struct ComposerEmojiPanel: View {
     key(action: action) {
       Image(systemName: symbol)
         .frame(width: 56, height: 44)
-        .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
+        .background(.control, in: .rect(cornerRadius: Corner.card))
     }
     .accessibilityLabel(title)
   }
@@ -147,6 +150,7 @@ private struct ComposerEmojiPanel: View {
   private func key(action: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
     Button {
       UIDevice.current.playInputClick()
+      ButtonKind.quiet.feel()
       action()
     } label: {
       label().contentShape(.rect)
@@ -157,6 +161,6 @@ private struct ComposerEmojiPanel: View {
 
 private struct EmojiKeyStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label.opacity(configuration.isPressed ? 0.4 : 1)
+    configuration.label.opacity(configuration.isPressed ? ButtonKind.pressed : 1)
   }
 }
