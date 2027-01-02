@@ -35,8 +35,8 @@ struct TimelineUnreadPill: View {
     .animation(Motion.fade.animation, value: hidden)
   }
 
-  /// How far down from the top of the list it takes taps.
-  static func height(_ text: DynamicTypeSize) -> CGFloat {
+  /// How far down from the top of the list it takes taps. SwiftUI may lay out away from the main thread (`BesideButton`).
+  nonisolated static func height(_ text: DynamicTypeSize) -> CGFloat {
     let size = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(text))
     let line = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: size).lineHeight
     return (line + Space.pill.top + Space.pill.bottom + Space.overlay.bottom + Tap.reach).rounded(.up)
