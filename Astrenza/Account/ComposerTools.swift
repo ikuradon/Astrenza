@@ -72,7 +72,7 @@ struct ComposerToolBar: View {
     }
     // The keyboard of the other side is of another height.
     .onChange(of: verticalSizeClass) { editor.showLetters() }
-    .tapFeedback(panels)
+    .tapFeedback(panels, ofButton: false)
     .picksPictures(for: model, from: $picking)
     .sheet(isPresented: $isChoosingEmoji, onDismiss: writeChosen) {
       EmojiPicker(
@@ -134,6 +134,7 @@ struct ComposerToolBar: View {
 
   private func tool(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) -> some View {
     Button(action: action) { ComposerToolLabel(title: title, symbol: symbol) }
+      .buttonStyle(.quiet(.inLine))
       .accessibilityShowsLargeContentViewer()
   }
 
@@ -192,7 +193,12 @@ private struct HoldButton<Label: View>: View {
 
   var body: some View {
     Button {
-      if isHeld { isHeld = false } else { tap() }
+      guard !isHeld else {
+        isHeld = false
+        return
+      }
+      ButtonKind.quiet.feel()
+      tap()
     } label: {
       label
     }
@@ -213,8 +219,8 @@ private struct HoldButtonStyle: ButtonStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .foregroundStyle(isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-      .opacity(configuration.isPressed ? 0.4 : 1)
+      .foregroundStyle(.tint)
+      .opacity(configuration.isPressed ? ButtonKind.pressed : isEnabled ? 1 : ButtonKind.off)
       .task(id: configuration.isPressed) { await pressed(configuration.isPressed) }
   }
 }

@@ -184,7 +184,7 @@ pulled the same way and counts anew.
 - Whoever leaves Home before the pull ended, for another tab or another app, is told nothing when they come back.
 
 **These drawings are small surprises** (see there): with "Reduce Motion" or in Low Power Mode a pull shows the planet
-standing still, brighter the farther the finger is. The taps in the finger stay. They have a switch of
+standing still, brighter the farther the finger is. The taps in the finger stay. They have a choice of
 their own, "Haptics" ("Gestures and feedback").
 
 **Chosen here:**
@@ -2611,9 +2611,10 @@ gives them their links by itself then. The menu names 20 links at most and none 
 
 - What the four swipes on a post do, short and long, to the right and to the left, is chosen among reply, repost, quote,
   react, choose an emoji, zap, share, open the conversation, translate and copy the address. The default is in W10.
-- **Haptics** can be switched off: the light tap of the iPhone when one reacts and when a swipe is far enough, the two
-  that a pull has ("A pull"), and the one that says that a repost or a reaction from another account is done
-  ("Writing").
+- **Haptics** are a choice of three. "None": the iPhone stays still. "Reactions and gestures", which is the default: a
+  light tap when one reacts and when a swipe is far enough, the two that a pull has ("A pull"), and the one that says
+  that a repost or a reaction from another account is done ("Writing"). "All buttons": those, and a tap for every button
+  of the app, another one for each of the four kinds ("Letters, colours and sheets").
 - **Sounds** are off until they are switched on: a short, soft one when a post or a message is sent, for a reaction, for
   a repost, and when a pull is far enough. They stop no music, and are silent when the iPhone is.
 
@@ -2621,6 +2622,9 @@ gives them their links by itself then. The menu names 20 links at most and none 
 right. What a post cannot do is left out: a long swipe does what the short one does then, and a side with nothing on it
 does not move the post. The app has no feedback for anything that did not happen under the finger, but for a repost or a
 reaction from another account: the buttons on the screen are not that account's, so nothing else says that it is done.
+Whoever had switched haptics off, when that was a switch, has "None". With "All buttons", what iOS draws itself gives no
+tap: the rows of the settings, menus, questions, and the buttons in the bars except the main one of a sheet. Rows, names
+and pictures that open something give none either. A reaction gives one tap and not two.
 
 A sound comes with the tap, like the filled heart, and not when a relay took what was written. Taking something back has
 none. The app computes the four itself, and iOS plays them like the sounds of its keyboard: as loud as the ringer, over

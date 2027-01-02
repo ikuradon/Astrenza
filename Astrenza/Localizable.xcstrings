@@ -6081,6 +6081,16 @@
         }
       }
     },
+    "Reactions and gestures" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションと操作だけ"
+          }
+        }
+      }
+    },
     "reactions.others" : {
       "comment" : "Under a post, after its reactions: how many more kinds of emoji there are; opens the list of people",
       "extractionState" : "extracted_with_value",
@@ -11076,6 +11086,16 @@
       },
       "comment" : "%@ is a date"
     },
+    "All buttons" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのボタン"
+          }
+        }
+      }
+    },
     "Pictures and link pages" : {
       "localizations" : {
         "ja" : {
@@ -13382,6 +13402,24 @@
         }
       }
     },
+    "haptics.none" : {
+      "comment" : "Haptics: nothing is felt",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "None"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "なし"
+          }
+        }
+      }
+    },
     "Developer mode" : {
       "localizations" : {
         "ja" : {
@@ -13774,6 +13812,16 @@
         }
       },
       "comment" : "The moon of the fourteenth night"
+    },
+    "Also a tap for the app’s buttons. The buttons iOS draws in the bars and the rows of the settings have none." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリのボタンを押したときにも振動します。iOSが表示する上部のボタンと設定の項目では振動しません。"
+          }
+        }
+      }
     },
     "Fifteenth-night moon" : {
       "localizations" : {
@@ -16727,6 +16775,16 @@
         }
       },
       "comment" : "The name of a small surprise of the app"
+    },
+    "The iPhone stays still, whatever you tap." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どこをタップしても振動しません。"
+          }
+        }
+      }
     },
     "Pull much further" : {
       "localizations" : {

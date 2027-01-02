@@ -95,9 +95,9 @@ final class AppPreferences {
   var swipes: SwipeChoices {
     didSet { keep(swipes.stored, as: .swipes) }
   }
-  /// The phone answers a tap on a heart, and a swipe and a pull under the finger (`tapFeedback`, `PullFeedback`).
-  var haptics: Bool {
-    didSet { keep(haptics, as: .haptics) }
+  /// What the finger feels: gestures (`tapFeedback`, `PullFeedback`, the swipes), and the buttons too if wanted.
+  var haptics: Haptics {
+    didSet { keep(haptics.rawValue, as: .haptics) }
   }
   /// What was done here sounds (`ActionSound`).
   var sounds: Bool {
@@ -138,7 +138,7 @@ final class AppPreferences {
     postPages = pages(.postViewer, .postAddress)
     articlePages = pages(.articleViewer, .articleAddress)
     swipes = SwipeChoices(stored: stored(.swipes) ?? [:])
-    haptics = stored(.haptics) ?? true
+    haptics = Haptics(stored: store.object(forKey: Name.haptics.rawValue)) ?? .gestures
     sounds = stored(.sounds) ?? false
     developerMode = stored(.developerMode) ?? false
   }

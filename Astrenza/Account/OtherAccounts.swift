@@ -189,7 +189,7 @@ extension AppModel: OtherAccounts {
     case .react(let post): if !writer.activity.isReacted(post) { await writer.toggleReaction(to: post) }
     }
     // No button of the account shown says that it was done.
-    if writer.untold == nil, AppPreferences.shared.haptics {
+    if writer.untold == nil, AppPreferences.shared.haptics != .none {
       UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
   }

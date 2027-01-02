@@ -10,6 +10,7 @@ struct AstrenzaApp: App {
     LaunchClock.begin()
     // The first frame is drawn before there is an `AppModel`, in the look chosen the last time.
     AppPreferences.shared = AppPreferences(store: UserDefaults.standard)
+    Haptics.reachButtons()
   }
 
   var body: some Scene {
