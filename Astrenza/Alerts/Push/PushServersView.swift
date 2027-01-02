@@ -143,7 +143,7 @@ private struct PushServerLink: View {
     let page = SettingsPage.pushServer(place)
     NavigationLink(value: page) {
       let isLarge = dynamicTypeSize.isAccessibilitySize
-      HStack {
+      HStack(spacing: 8) {
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: push.name(of: place.server))
           if detail != push.name(of: place.server) {

@@ -37,6 +37,7 @@ struct PushServerView: View {
           LabeledContent("Run by") { Text(verbatim: contact) }.accessibilityIdentifier("push.contact")
         }
         PushPageRow(place: place, push: push)
+        PushEndingRow(server: place.server, push: push)
       }
       .id(Self.top)
       if let document, let offer = push.offer(at: place) {
@@ -49,11 +50,8 @@ struct PushServerView: View {
         PushLearnsSection(place: place, document: document, offer: offer, app: app)
         if !isFirst { PushConsentSections(place: place, offer: offer, app: app) }
         if !isFirst { PushActionSection(place: place, offer: offer, app: app) }
-      } else {
-        Section {
-          if isOn { PushOffButton(place: place, push: push) }
-          PushEndingRow(server: place.server, push: push)
-        }
+      } else if isOn {
+        Section { PushOffButton(place: place, push: push) }
       }
     }
   }

@@ -2222,7 +2222,7 @@ The first thing after the first release. An account opened with an npub stays re
   - "Announce new posts of people you chose": the server gets the list of these people. Any other server never hears of
     them, and Astrenza looks for their posts itself.
 - **How much a server could have told of** stands on its row: "Its relays had 93 of your last 100 notifications", counted on
-  this iPhone by where each was seen, once there were 20.
+  this iPhone by where each was seen, once there were 20. One that cannot be used has no such line.
 - **What is on goes on by itself, without a signature.** The app extends it in time, hands on the account's new lists and the
   people it chose since, and tells the bridge when Apple names this iPhone otherwise. When a server gave up on this
   iPhone, or the bridge forgot it, the app mends that the same way.

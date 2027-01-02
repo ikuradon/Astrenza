@@ -25,7 +25,6 @@ struct PushActionSection: View {
         begin
       }
       if registration != nil { PushOffButton(place: place, push: push) }
-      PushEndingRow(server: place.server, push: push)
     } footer: {
       if let footer { Text(verbatim: footer).accessibilityIdentifier("push.footer") }
     }
@@ -90,13 +89,13 @@ struct PushEndingRow: View {
       .foregroundStyle(.secondary)
       .accessibilityIdentifier("push.ending")
     } else if push.isUnconfirmed(server) {
-      Text(
+      Label(
         """
         The server did not confirm yet that it was turned off, so it may go on. Astrenza asks again each time you open \
         it.
-        """
+        """, systemImage: "exclamationmark.triangle"
       )
-      .foregroundStyle(.secondary)
+      .accessibilityElement(children: .combine)
       .accessibilityIdentifier("push.unconfirmed")
     }
   }

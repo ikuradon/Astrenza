@@ -222,9 +222,11 @@ final class PushServers {
   /// The server knows by now, or nobody wants it any more.
   func forgetDraft(at place: Place) { drafts[place] = nil }
 
-  /// How many of the account's last notifications the server could have told of; nil: too few to say.
+  /// How many of the account's last notifications the server could have told of; nil: too few to say, or it cannot be
+  /// used.
   func share(at place: Place) -> PushOffer.Share? {
-    lastSeen[place.account].flatMap { offer(at: place)?.share(of: $0) }
+    guard let last = lastSeen[place.account], let offer = offer(at: place), offer.obstacle == nil else { return nil }
+    return offer.share(of: last)
   }
 
   // MARK: What is registered
