@@ -30,10 +30,11 @@ extension RemoteSignerModel {
 }
 
 extension View {
-  /// Over this screen's bottom, above the tab bar; nil: another view of it shows the signer's state.
-  func signerBanner(_ remote: RemoteSignerModel?) -> some View {
+  /// Over this screen's bottom, above the tab bar; nil: another view of it shows the signer's state. `tellsOfRelays`:
+  /// also that a relay waits, on the screens of a tab. The settings are a sheet.
+  func signerBanner(_ remote: RemoteSignerModel?, tellsOfRelays: Bool = false) -> some View {
     overlay(alignment: .bottom) {
-      if let remote {
+      if let remote, tellsOfRelays || remote.wantsBanner {
         SignerBanner(remote: remote)
           .padding(.horizontal, 12)
           .padding(.bottom, 8)
