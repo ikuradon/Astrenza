@@ -19,7 +19,9 @@ final class PageWindow: UIWindow {
     guard shown == nil, let scene = window.windowScene else { return }
     let page = PageWindow(over: window, in: scene)
     shown = page
-    page.rootViewController = PageGround(SFSafariViewController(url: url)) { [weak page] in page?.isOver() }
+    let web = WebPage(url: url)
+    web.card = { [weak window] in window.flatMap { PressAnchorView.frame(ofLink: url, in: $0) } }
+    page.rootViewController = PageGround(web) { [weak page] in page?.isOver() }
     page.makeKeyAndVisible()
   }
 
@@ -41,7 +43,11 @@ final class PageWindow: UIWindow {
   @available(*, unavailable)
   required init?(coder: NSCoder) { nil }
 
-  func close() { rootViewController?.dismiss(animated: true) }
+  /// What iOS opened over the page, as its share sheet, would go instead of it: then both go together.
+  func close(animated: Bool = true) {
+    let page = rootViewController?.presentedViewController
+    (page?.presentedViewController == nil ? page : rootViewController)?.dismiss(animated: animated)
+  }
 
   /// VoiceOver's two-finger scrub.
   override func accessibilityPerformEscape() -> Bool {
@@ -57,13 +63,44 @@ final class PageWindow: UIWindow {
   }
 }
 
+/// The page iOS lends the app. iOS calls `dismiss` for its button and for its swipe alike: led by a finger the page goes
+/// as iOS draws it, and else it flies (`PageFlight`). Not by a `transitioningDelegate` of the app's: that takes the swipe
+/// away.
+final class WebPage: SFSafariViewController {
+  /// Where the card it was opened from is now; nil: not in sight.
+  var card: @MainActor () -> CGRect? = { nil }
+  private var isFlying = false
+
+  override func dismiss(animated: Bool, completion: (() -> Void)? = nil) {
+    // On its way out already: a second tap on the button.
+    guard !isFlying else { return }
+    guard animated, viewIfLoaded?.window != nil, !isBeingPresented, !isBeingDismissed, presentedViewController == nil,
+      !isLedByAFinger
+    else { return super.dismiss(animated: animated, completion: completion) }
+    isFlying = true
+    // Through what presented it: if something came over the page meanwhile, `super.dismiss` would close that alone, and a
+    // page nobody sees would stay over the app.
+    PageFlight.fly(view, to: card()) { [presentingViewController] in
+      presentingViewController?.dismiss(animated: false, completion: completion)
+    }
+  }
+
+  /// iOS gives its own animation to the finger that swipes, and to nothing else.
+  private var isLedByAFinger: Bool {
+    guard let iOS = transitioningDelegate, let animation = iOS.animationController?(forDismissed: self) else {
+      return false
+    }
+    return iOS.interactionControllerForDismissal?(using: animation) != nil
+  }
+}
+
 /// What the page is presented over: nothing that can be seen. It appears once before the page and once more when the page
 /// is gone, whatever closed it. A swipe given up half way lets it appear neither time.
 private final class PageGround: UIViewController {
-  private var page: SFSafariViewController?
+  private var page: WebPage?
   private let isOver: () -> Void
 
-  init(_ page: SFSafariViewController, isOver: @escaping () -> Void) {
+  init(_ page: WebPage, isOver: @escaping () -> Void) {
     self.page = page
     self.isOver = isOver
     super.init(nibName: nil, bundle: nil)

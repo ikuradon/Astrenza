@@ -2603,6 +2603,8 @@ keeps its width.
   **in the default browser**. It is the same for a link in a post, in a message and on a card.
 - **A swipe from the left edge goes back a page**, and at the first page it closes them, with what lies below in sight on
   the way. The button at the top closes at once from any page. A signer's page is the same.
+- **Closed by its button, the page shrinks back into the card it was opened from**, as a picture does. Without that card
+  in sight it gets a little smaller and fades. With "Reduce Motion" it only fades. The swipe draws it away as before.
 - **"Open links in their apps"**, off by default, gives a link to the app on this iPhone it belongs to first.
 - **A long press on a post** offers to open its link the other way, and "Copy link". With several links each of the two
   asks which. The menu of a message has them too. One on a link's card is about that link ("Long press").
@@ -2616,6 +2618,9 @@ way leaves the page. A pull down does not close it. With the default browser the
 gives them their links by itself then. The menu names 20 links at most and none of a covered text. A post's own page
 ("Open in browser"), the page of a signer and a video that cannot be played are no links in a text and open as they did.
 
+- The way back into the card takes a third of a second, and a tap meanwhile does nothing. A link in a text has no place
+  of its own to go back to: its page goes into the card with the same address, when one is in sight. A notification that
+  is tapped while a page is open closes it at once. A post's page leaves as iOS lets it leave, sideways.
 - An address of one's own gets the post's code at its end, where `%s` stands, or in place of a code that is in it
   already, as in an address copied from that site. Until it is valid, njump.me opens. There is no Save, and the address
   stays while another site is chosen. What could be a private key leaves the field and is not kept.
