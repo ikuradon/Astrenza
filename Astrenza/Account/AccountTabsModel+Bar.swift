@@ -64,9 +64,10 @@ extension AccountTabsModel {
 
   // MARK: What is new
 
-  /// The number on a tab, or nothing but a dot.
+  /// The number on a tab, or nothing but a dot. In Zen mode no tab has either.
   func badge(of tab: Tab) -> String? {
-    switch tab {
+    guard !AppPreferences.shared.isZen else { return nil }
+    return switch tab {
     case .mentions: mentions.badge
     case .messages: messages.unread > 0 ? messages.unread.formatted() : nil
     // A dot. Home itself has the pill, and asks nobody here how many there are.

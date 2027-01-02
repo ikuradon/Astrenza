@@ -31,6 +31,7 @@ struct AppPreferencesTests {
     #expect(!preferences.remindsOfDescriptions && !preferences.namesApp)
     #expect(preferences.tellsQuoted && !preferences.sounds && preferences.composePlace == ComposePlace())
     #expect(!preferences.composesFromEdge && !preferences.masksPeople && !preferences.foldsBar)
+    #expect(!preferences.isZen)
   }
 
   /// "Haptics" was a switch: whoever had it off feels nothing after an update either.
@@ -68,6 +69,7 @@ struct AppPreferencesTests {
       isInBar: true, spot: ComposeSpot(edge: .left, height: 0.4), slot: .right, replaced: .search)
     chosen.composesFromEdge = true
     chosen.foldsBar = true
+    chosen.isZen = true
     let next = AppPreferences(store: try files.backend().preferences)
     #expect(next.absoluteTimes && next.appearance == .dark && next.textSize == .accessibility2)
     #expect(next.accent == .cherry && next.avatars == .square)
@@ -76,7 +78,7 @@ struct AppPreferencesTests {
     #expect(next.postPages == chosen.postPages && next.articlePages == chosen.articlePages)
     #expect(next.haptics == .buttons && next.developerMode && next.remindsOfDescriptions && next.namesApp)
     #expect(next.sounds && !next.tellsQuoted && next.composePlace == chosen.composePlace && next.composesFromEdge)
-    #expect(next.foldsBar)
+    #expect(next.foldsBar && next.isZen)
     // The size follows iOS again.
     next.textSize = nil
     #expect(AppPreferences(store: try files.backend().preferences).textSize == nil)

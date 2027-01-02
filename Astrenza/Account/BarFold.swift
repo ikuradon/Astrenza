@@ -40,7 +40,7 @@ final class BarFold {
 
   /// Whoever is read the screen, or goes through it by a switch, needs the tabs where they are.
   private static func isChosen() -> Bool {
-    AppPreferences.shared.foldsBar && !UIAccessibility.isVoiceOverRunning
+    AppPreferences.shared.takesBarAway && !UIAccessibility.isVoiceOverRunning
       && !UIAccessibility.isSwitchControlRunning
   }
 

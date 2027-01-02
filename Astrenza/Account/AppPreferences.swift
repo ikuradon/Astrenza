@@ -16,6 +16,7 @@ final class AppPreferences {
   enum Name: String {
     case tabOrder
     case foldsBar
+    case isZen
     case composeInBar
     case composeEdge
     case composeHeight
@@ -54,9 +55,13 @@ final class AppPreferences {
     // Nothing is stored for the default, so a later version's default reaches who never changed it.
     didSet { keep(tabs == TabOrder.standard ? nil : tabs.map(\.rawValue), as: .tabOrder) }
   }
-  /// The tab bar goes away while a list moves (`BarFold`).
+  /// The tab bar goes away while a list moves (`takesBarAway`).
   var foldsBar: Bool {
     didSet { keep(foldsBar, as: .foldsBar) }
+  }
+  /// "Zen mode": what stands beside the posts is gone, whatever was chosen for it (`Zen.swift`).
+  var isZen: Bool {
+    didSet { keep(isZen, as: .isZen) }
   }
   /// Where the button for a new post stands.
   var composePlace: ComposePlace {
@@ -171,6 +176,7 @@ final class AppPreferences {
     }
     tabs = TabOrder.complete(stored(.tabOrder) ?? [])
     foldsBar = stored(.foldsBar) ?? false
+    isZen = stored(.isZen) ?? false
     composePlace = ComposePlace(
       isInBar: stored(.composeInBar) ?? false,
       spot: ComposeSpot(edge: choice(.composeEdge) ?? .right, height: stored(.composeHeight) ?? 1),

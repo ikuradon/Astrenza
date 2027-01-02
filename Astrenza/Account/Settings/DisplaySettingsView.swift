@@ -110,11 +110,14 @@ struct DisplaySettingsView: View {
     } header: {
       Text("Posts")
     } note: {
-      Text(
-        """
-        Without the buttons, a long press on a post has all that they do. What you did with a post then stands beside \
-        its time. An opened post always has its buttons.
-        """)
+      VStack(alignment: .leading, spacing: Space.small) {
+        Text(
+          """
+          Without the buttons, a long press on a post has all that they do. What you did with a post then stands beside \
+          its time. An opened post always has its buttons.
+          """)
+        if preferences.isZen { ZenNote() }
+      }
     }
   }
 }

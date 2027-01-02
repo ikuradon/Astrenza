@@ -31,6 +31,7 @@ struct CollectionTimelineList: View {
   @State private var overlayTarget = TimelineOverlayTarget()
 
   var body: some View {
+    let unread = AppPreferences.shared.isZen ? 0 : source.unreadCount
     CollectionTimelineRepresentable(
       source: source, dynamicTypeSize: dynamicTypeSize, look: look, activation: activation, openAuthor: openAuthor,
       openMedia: openMedia, openNote: openNote, openHashtag: openHashtag, writer: writer,
@@ -38,12 +39,12 @@ struct CollectionTimelineList: View {
     )
     .accessibilityIdentifier(identifier)
     .overlay(alignment: .topTrailing) {
-      TimelineUnreadPill(unread: source.unreadCount, hidden: scrollDirection.isScrollingDown) {
+      TimelineUnreadPill(unread: unread, hidden: scrollDirection.isScrollingDown) {
         overlayTarget.list?.unreadPillTapped()
       }
     }
     .overlay(alignment: .top) { RefreshElement { overlayTarget.list?.pull?.run() } }
-    .saysWhatPullsBrought(source.pulls, belowPill: source.unreadCount > 0)
+    .saysWhatPullsBrought(source.pulls, belowPill: unread > 0)
   }
 }
 

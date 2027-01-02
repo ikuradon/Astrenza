@@ -25,7 +25,7 @@ a profile all work on real relays on the owner's iPhone.
 | H4 | **Tapping a marker fills it from the side being read.** In the upper half of the screen it fills from its older end (the arrow points up), in the lower half from its newer end (the arrow points down). What is left stays a marker. |
 | H5 | **The timeline keeps arriving while the app is open.** New posts go in above without moving the post being read. |
 | H6 | **At the very top the list follows the newest post.** It starts when the user goes to the top (a scroll, the pill, the status bar, a tap on its tab), and stops when they scroll away. A relaunch restores instead (H1) and does not follow until the user goes to the top. |
-| H7 | **One pill, "↑ N"**, for everything unread above, posts that just arrived included. It falls as the user reads up, says "999+" past 999, and a tap goes to the newest post. There is no second pill for new posts. |
+| H7 | **One pill, "↑ N"**, for everything unread above, posts that just arrived included. It falls as the user reads up, says "999+" past 999, and a tap goes to the newest post. There is no second pill for new posts. In Zen mode there is none. |
 | H8 | **Infinite scroll.** Older posts load by themselves near the bottom, from the device first, then from the relays. No "load more" tap in normal use; a tap is only for retrying after a failure, after a day with no posts, and on mobile data. |
 | H9 | **Nothing on screen moves without the user's action**, whatever loads late: names, pictures, link cards, quotes, new posts, gap fills. |
 
@@ -3002,6 +3002,25 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 - The switch for the right edge is off at first, and is beside the button's place in the settings. It counts for Home,
   Mentions, profiles, hashtags and an opened post, the lists whose swipes are the app's own, and not for Search and
   Messages. On a phone held sideways it is the edge of the list.
+
+## Zen mode
+
+- "Zen mode" in the menu of Home's title leaves the posts alone on the screen: no buttons under posts, no number or dot on
+  a tab, no pill for unread posts, no floating button for a new post, and the tab bar goes away while a list moves
+  ("Tabs"). It holds for every list and every account on this device.
+- The same entry ends it, and is ticked as long as it lasts. It goes on when the app is opened again.
+- **It writes over nothing that was chosen.** "Display", "Tabs" and "Compose button" keep what is set there and can be
+  changed meanwhile: it counts once Zen mode ends. The two pages whose choices do not show then say so.
+- **What is urgent still shows**: a signer that waits, a relay that asks who is reading, a problem, and "Not sent", on the
+  post, at the bottom of the list and as the number on the account's picture.
+- What the buttons under a post do is in the menu of a long press and in the swipes, as where they are hidden ("A post in a
+  list"). An opened post has its buttons. A tap on the status bar or on Home's tab goes to the top as always, and the post
+  being read stays where it is when Zen mode begins or ends.
+
+**Chosen here:** a button for a new post that stands in the tab bar stays there, since a bar without it would be another
+bar, and everything in it would be made anew. So does "New message" in Messages, which has no other way to write to
+somebody new. What a pull brought is said as always: somebody asked. The number on the app's icon is for when the app is
+left, and stays.
 
 ## Language
 

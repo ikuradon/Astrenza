@@ -21991,6 +21991,27 @@
           }
         }
       }
+    },
+    "Zen mode" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ZENモード"
+          }
+        }
+      },
+      "comment" : "A switch in the menu of Home's title: nothing but the posts is on the screen"
+    },
+    "Zen mode is on: no list shows the buttons under posts or the floating button for a new post. It ends where it began, in the menu of Home’s title." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ZENモード中は、投稿の下のボタンも、リストに重なる投稿ボタンも表示されません。ホームのタイトルのメニューで終了できます。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
