@@ -202,8 +202,9 @@ its registration. Whoever had them could read the notifications of that server a
 - **In a Keychain group of its own** (`<the app's id>.push`), which the app shares with its notification extension and
   nothing else. That extension opens what comes while the app does not run, and its own entitlements name this group and the
   one for files alone (`Config/NotificationServicePush.entitlements`). The accounts' keys, connections and vaults stay
-  in the app's own group, which the extension has no part in: a fault in the code that reads strangers' bytes reaches none
-  of them. So that new items without a group still land in the app's own, that one is the first in the entitlements.
+  in the app's own group, which the extension has no part in: a fault in the code that reads strangers' bytes reaches
+  nothing that is kept there. So that new items without a group still land in the app's own, that one is the first in the
+  entitlements. What this does not cover stands below ("What is left").
 - **Readable from the first unlock on, on this device only** (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), where the
   accounts' keys need an unlocked phone: a push comes to a locked one.
 - **Files beside them** (`PushFolder`, decision 0020) hold no key and no token. One has the people an account muted, privately
@@ -221,6 +222,15 @@ its registration. Whoever had them could read the notifications of that server a
   asked for that kind by name when it is connected (`SignerPermissions`).
 - **The bridge is not told whose phone it is** where the server takes the proof that hides it: it signs a hash of the
   account's key with 32 random bytes, and only the server gets these.
+
+**What is left.** iOS gives no group to read alone, so whoever could run code of their own in the extension could also write
+into the group it shares with the app. The app names no group when it looks for its other items. One planted there under
+the name of an account's key, a connection to a signer or a wallet, or a vault would be found in the place of the real
+one: the next such secret that is saved would be written into it, where the extension can read it. No way to run code there
+is known, and what is in the app's own group already stays out of reach. The remedy is to name the app's own group in
+those queries too (`KeychainItems`, `KeychainVaultStore`). It waits until it was tried on an iPhone over an existing
+installation, in a build with push and in one without: where the group named is not exactly the one the items are in, every
+account's key would be gone for the app.
 
 **Whoever did not write this part checks it by itself before it is in a release**: the two groups in the entitlements of the
 built app and its extension, what is written where, what each of the two servers is sent, and that nothing of it is printed.
