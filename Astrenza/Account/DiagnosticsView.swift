@@ -92,6 +92,14 @@ struct DiagnosticsView: View {
           ForEach(Array(summary.notes.enumerated()), id: \.offset) { Text($0.element).font(.role(.banner)) }
         }
       }
+      #if DEBUG
+        NavigationLink {
+          DesignSamples()
+        } label: {
+          Text(verbatim: "Design samples")
+        }
+        .accessibilityIdentifier("diagnostics.design")
+      #endif
     }
     .task { messageProblems = await session.messageProblems() }
     .task(id: session.state.discovery.account) { if readsOwnRelays { session.lookForUnseenFollows() } }

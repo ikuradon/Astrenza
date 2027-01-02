@@ -646,6 +646,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				EXCLUDED_SOURCE_FILE_NAMES = (
+					"$(SRCROOT)/Astrenza/DesignPage/*",
 					"$(SRCROOT)/Astrenza/DevIcon/*",
 					"$(SRCROOT)/Astrenza/Timeline/Harness/*",
 					"$(SRCROOT)/Astrenza/Timeline/Probe/*",

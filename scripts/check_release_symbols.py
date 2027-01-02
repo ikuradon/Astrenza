@@ -3,12 +3,12 @@ probe names (decision 0002, "Debug harness" for the modules, "Release harness" f
 
 The debug timeline harness (`DebugTimelineWorld`: the world loop, the fake relays and the throwaway-key test signer) is
 linked by the test bundles only (`AstrenzaTests`, `AstrenzaUITests`); the app target does not link it. The app's own
-spike harness, anchor probe and home replay are compiled into Debug builds only: the Release configuration excludes
-their sources (`EXCLUDED_SOURCE_FILE_NAMES`). This searches a built app for the four module names (`NostrTestSupport`,
-`FakeRelay`, `RelayWorld`, `DebugTimelineWorld`) and for the harness names (`HARNESS_NAMES`: every type those sources
-declare at top level and every file name they compile to, the launch argument keys longer than 15 bytes that they or
-the Debug-only code of the other app sources read, and every type of the probe's judges and scenarios, which
-`TimelineSpikeKit` compiles only in debug builds), and inspects these, and nothing else:
+spike harness, anchor probe and home replay, and its page of design samples, are compiled into Debug builds only: the
+Release configuration excludes their sources (`EXCLUDED_SOURCE_FILE_NAMES`). This searches a built app for the four
+module names (`NostrTestSupport`, `FakeRelay`, `RelayWorld`, `DebugTimelineWorld`) and for the harness names
+(`HARNESS_NAMES`: every type those sources declare at top level and every file name they compile to, the launch argument
+keys longer than 15 bytes that they or the Debug-only code of the other app sources read, and every type of the probe's
+judges and scenarios, which `TimelineSpikeKit` compiles only in debug builds), and inspects these, and nothing else:
 
 - the bytes of every file of the app bundle (a name, bare or mangled: force-load symbols, debug-map rows, type metadata
   and reflection strings carry the bare module name, so a bare search covers the mangled forms too);
@@ -90,7 +90,12 @@ HARNESS_TYPES = [
     "TimelineNotImplementedView", "TimelineSpikeConfiguration", "TimelineSpikeHarness", "TimelineSpikeScreen",
     "UpdateOrderCheck", "WindowReader", "WindowReaderView",
 ]
-HARNESS_FILES = ["ProbeSupport", "SpikeFaultsAndStalls", "SpikeWorkloadLog"]
+# The page that shows what `AstrenzaDesign` has, in the Debug app.
+HARNESS_TYPES += [
+    "BannerSamples", "ColourSamples", "DesignSamples", "LetterSamples", "MeasureSamples", "PartSamples",
+    "SampleColumn", "SampleSize", "SampleWords",
+]
+HARNESS_FILES = ["DesignSampleParts", "ProbeSupport", "SpikeFaultsAndStalls", "SpikeWorkloadLog"]
 HARNESS_KEYS = [
     "AstrenzaAccountFixture", "AstrenzaFixturePicker", "AstrenzaFixturePositions", "AstrenzaHomeReplay",
     "AstrenzaLaunchShow", "AstrenzaLaunchStands", "AstrenzaPullDrawing", "HomeWindowTimingLog",

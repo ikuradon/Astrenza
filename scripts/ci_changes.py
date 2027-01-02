@@ -47,7 +47,7 @@ TIMELINE = re.compile(r"""
 RELEASE = re.compile(r"""
     Packages/AstrenzaKit/Package \. (swift | resolved) $ | Astrenza\.xcodeproj/ | Config/ | NotificationService/
   | scripts/check_release_symbols\.py $
-  | Astrenza/ (DevIcon | Timeline/ (Harness | Probe | Naive | SwiftUI))/
+  | Astrenza/ (DesignPage | DevIcon | Timeline/ (Harness | Probe | Naive | SwiftUI))/
   | Astrenza/Timeline/ (Home/HomeReplayFeed | TimelineImplementation | TimelineListView | TimelineSpikeScreen) \.swift $
 """, re.VERBOSE)
 
