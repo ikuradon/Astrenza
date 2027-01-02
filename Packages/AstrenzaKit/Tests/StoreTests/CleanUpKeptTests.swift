@@ -119,4 +119,15 @@ struct CleanUpKeptTests {
         131...1_000
       ])
   }
+
+  /// A post that comes after the newest one went gets its number in the store, and not what that one linked to.
+  @Test func whatADeletedPostLinkedToGoesThoughItsNumberIsUsedAgain() throws {
+    let store = try GRDBStore()
+    let linked = Self.note(300)
+    let links = try Self.note(100, linking: .note(linked.id))
+    _ = try store.ingest([linked, links], from: CleanUpTests.relay)
+    #expect(try store.evict(CleanUpTests.policy(before: 200)).evicted == [links.id])
+    _ = try store.ingest([Self.note(1_000)], from: CleanUpTests.relay)
+    #expect(try store.evict(CleanUpTests.policy(before: 500)).evicted == [linked.id])
+  }
 }
