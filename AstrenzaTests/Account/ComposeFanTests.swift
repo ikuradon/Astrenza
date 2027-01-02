@@ -111,5 +111,24 @@ struct ComposeFanTests {
     #expect(writer.composeWays.isEmpty)
   }
 
+  /// A picture that is added or described changes no text.
+  @Test func theDraftWhosePicturesWereChangedLastIsTheLast() async throws {
+    let composer = ComposerPicturesTests()
+    let writer = try await composer.writer()
+    composer.backend.texts.setAge(60)
+    let model = await composer.open(writer)
+    model.text = "look"
+    model.keepDraft()
+    await writer.drafts.written()
+    composer.backend.texts.setAge(30)
+    let answer = DraftPlace.reply(to: ComposerPicturesTests.post.id)
+    writer.saveDraft("half an answer", at: answer)
+    await writer.readLastDraft()
+    #expect(writer.fan.lastDraft == answer)
+    await model.addPictures(ComposerPicturesTests.picks(1))
+    await writer.readLastDraft()
+    #expect(writer.fan.lastDraft == .newPost)
+  }
+
   private func apart(_ one: CGPoint, _ other: CGPoint) -> CGFloat { hypot(one.x - other.x, one.y - other.y) }
 }

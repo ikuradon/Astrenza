@@ -35,16 +35,21 @@ final class ComposerDraftList {
     let texts = await writer.drafts.all()
     let files = try? writer.pictures().files
     let known = Set(texts.map(\.place))
-    let (pictures, alone) = await Task.detached {
+    let (pictures, all) = await Task.detached {
       let places = files?.places() ?? []
+      // Pictures alone have no text in the store.
+      let alone = places.filter { !known.contains($0) }
+        .map { KeptDraft(place: $0, draft: "", savedAt: files?.savedAt($0)) }
+      let all = (texts + alone).map { kept in
+        // A picture that is changed saves no text. What the store did not take has no time, and was written last.
+        let savedAt = kept.savedAt.map { max($0, files?.savedAt(kept.place) ?? 0) }
+        return KeptDraft(place: kept.place, draft: kept.draft, savedAt: savedAt)
+      }
       return (
         Dictionary(uniqueKeysWithValues: places.map { ($0, files?.pictures(at: $0).count ?? 0) }),
-        // Pictures alone have no text in the store.
-        places.filter { !known.contains($0) }.map { KeptDraft(place: $0, draft: "", savedAt: files?.savedAt($0)) }
+        all.sorted { ($0.savedAt ?? .max) > ($1.savedAt ?? .max) }
       )
     }.value
-    // What the store did not take has no time, and was written last.
-    let all = (texts + alone).sorted { ($0.savedAt ?? .max) > ($1.savedAt ?? .max) }
     var entries: [Entry] = []
     for kept in all where kept.place != place {
       let posts = kept.draft.posts

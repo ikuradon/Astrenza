@@ -2917,9 +2917,10 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 - Whoever has the tab open that makes room finds Home in its place. Any other tab stays open when the bar changes, and
   each timeline, profile and list of posts stays where it was. Messages and Search begin at their top then, and also each
   time they are opened over Home.
-- The fan has only what leads somewhere: no drafts where there are none, no camera on a device without one, and nothing at
-  all on a read-only account. Photos and the camera begin with the new post a tap would open, and the camera asks for its
-  permission only when it is chosen. "Drafts" are all of them, and the last one is the one written last, of any kind.
+- The fan has only what leads somewhere: no drafts where there are none, no camera on a device without one, and nothing
+  at all on a read-only account. Photos and the camera begin with the new post a tap would open, and the camera asks for
+  its permission only when it is chosen. "Drafts" are all of them, and the last one is the one written last, of any
+  kind. A picture that was added, described or taken away counts as writing.
 - The fan stands above the hand, which comes from below. Only near the top of the screen does it turn downwards, as far as
   it must. A finger that slips less than 16 points and is lifted was a tap. With Reduce Motion the buttons are at their
   places at once.
