@@ -2758,9 +2758,10 @@ there is something, and nothing else in the app speaks of it.
 - **"Nothing but text".** Home and the user's timelines as plain words: no pictures of people, no pictures, no cards and no
   colours. Who wrote a post and when stand on one line, then comes the text. A repost, what a reply answers, the pictures
   or the video, and a quoted post are a line in words each, and a tap on it opens what it names. Where a quoted post is
-  muted the line says "Muted", from the moment of the mute, and a tap there opens the post that quotes it. Links, people
-  and hashtags are underlined and lead where they always do. "Read more" and a content warning with its "Show" are there
-  as ever, and so is "Not sent".
+  muted the line says "Muted", from the moment of the mute, and a tap there opens the post that quotes it. A long press
+  on "NAME reposted" lifts the card of that person, as everywhere ("Long press"). Links, people and hashtags are
+  underlined and lead where they always do. "Read more" and a content warning with its "Show" are there as ever, and so
+  is "Not sent".
 - **What is chosen here wins over chance, and "Reduce Motion" and Low Power Mode win over all of it.** The page says so.
 - **"As it was"** takes back every choice of the page at once. What was found and the measured starts stay. **"Hide
   again"** takes the row away and leads back; what was chosen stays, and the way to the page is the same as before.

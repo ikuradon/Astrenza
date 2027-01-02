@@ -97,6 +97,17 @@ struct LongPressTests {
     #expect(await sync.noteLookups.isEmpty)
   }
 
+  /// Under "Nothing but text" there is no picture of them, and the line that names them has their card.
+  @Test func theWordsOfARepostLiftWhoReposted() throws {
+    let list = PressedList()
+    defer { list.tearDown() }
+    list.controller.writer = try writer()
+    list.show(RowLook().plain)
+    let bob = PressedPerson(key: list.bob, profile: nil, second: 300)
+    #expect(try list.parts(in: list.repost) == [.person(bob)])
+    #expect(try list.press(.person(bob), in: list.repost).frame != nil)
+  }
+
   /// And it writes nothing: a tap on a lifted heart is no reaction.
   @Test func aTapOnACardOpensWhatItShows() async throws {
     let list = PressedList()
@@ -240,6 +251,11 @@ private struct PressedList {
       try #require(rows.count == 1)
       return rows[0]
     }
+  }
+
+  func show(_ look: RowLook) {
+    controller.update(dynamicTypeSize: .large, look: look, activation: .none)
+    simulation.idle(5)
   }
 
   func postMenu(of row: Event) throws -> PostMenu {

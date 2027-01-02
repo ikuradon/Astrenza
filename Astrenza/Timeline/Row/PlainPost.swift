@@ -38,6 +38,10 @@ struct PlainPost: View {
         PlainLine(Text("\(PlainHead.name(of: post, size)) reposted"), identifier: "row.repost.strip") {
           actions.openAuthor(post.author)
         }
+        // All of it is about them, as the tap is. What is lifted is round: its ends need room beside the words.
+        .padding(.horizontal, Space.small)
+        .pressed(.person(PressedPerson(key: post.author, profile: post.profile, second: post.createdAt)))
+        .padding(.horizontal, -Space.small)
         if let target {
           PlainBlock(post: target, row: post.id).environment(\.repostMoment, post.repostMoment)
         } else {

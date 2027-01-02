@@ -238,7 +238,7 @@ Every change that moves rows goes through the container's batches. The rules (de
   card is back: a preview of a view that has left its window ends the app.
 - **A post in Home is drawn in two ways**: `HomePostRowContent`, and in words alone under "Nothing but text" (`PlainPost`).
   Something new in a row needs its words there too, in a line of a fixed height when it arrives late, and so does what a
-  mute covers while the row is on the screen (`HomeCardNote.isMuted`).
+  mute covers while the row is on the screen (`HomeCardNote.isMuted`) and what has a long press of its own (`pressed`).
 - **`clipped()` cuts only what is drawn.** A long picture that fills its box keeps the taps from the text above the box,
   and its whole frame is what VoiceOver and the UI tests get: the box's button has a `contentShape` of both kinds
   (`HomeMediaView`).
