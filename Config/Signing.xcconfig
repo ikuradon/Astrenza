@@ -38,5 +38,8 @@ ASTRENZA_PUSH_ONE_OPERATOR = NO
 // A free team cannot sign an app that asks for push, so only the second file does.
 ASTRENZA_ENTITLEMENTS_NO = Config/Astrenza.entitlements
 ASTRENZA_ENTITLEMENTS_YES = Config/AstrenzaPush.entitlements
+// The notification extension is in every build, and has nothing to do in one without push.
+ASTRENZA_SERVICE_ENTITLEMENTS_NO = Config/Astrenza.entitlements
+ASTRENZA_SERVICE_ENTITLEMENTS_YES = Config/NotificationServicePush.entitlements
 
 #include? "Local.xcconfig"

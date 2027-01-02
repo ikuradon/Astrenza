@@ -1,4 +1,4 @@
-"""Searches the Release app bundle and the app's link file lists for the four module names and for the spike harness and
+"""Searches the Release app bundle and its link file lists for the four module names and for the spike harness and
 probe names (decision 0002, "Debug harness" for the modules, "Release harness" for the harness names).
 
 The debug timeline harness (`DebugTimelineWorld`: the world loop, the fake relays and the throwaway-key test signer) is
@@ -15,7 +15,8 @@ the Debug-only code of the other app sources read, and every type of the probe's
 - the name of every file and directory of the bundle (a resource bundle such as `AstrenzaKit_RelayWorld.bundle` carries
   its module's name even when its files do not);
 - `nm -a` and `otool -L` of every architecture slice of every Mach-O file of the bundle (thin or universal);
-- every `*.LinkFileList` under the app target's build directory (an object file of one of the modules).
+- every `*.LinkFileList` under the build directories of the app target and of its extension (an object file of one of
+  the modules).
 
 It fails (exit 1) when it finds one of the names. It fails closed (exit 2, never a pass) when it cannot inspect them in
 full:
@@ -332,7 +333,7 @@ def inspect_bundle(bundle):
 
 
 def inspect_link_inputs(build_directory):
-    """(findings, number of link file lists) for the app target's build directory."""
+    """(findings, number of link file lists) for one target's build directory."""
     lists = link_file_lists(build_directory)
     if not lists:
         raise CheckError(f"{build_directory}: no link file list")
@@ -347,14 +348,18 @@ def inspect_link_inputs(build_directory):
 
 
 def main(argv):
-    if len(argv) != 3:
-        print("usage: check_release_symbols.py <app bundle> <app target build directory>", file=sys.stderr)
+    if len(argv) < 3:
+        print("usage: check_release_symbols.py <app bundle> <target build directory>...", file=sys.stderr)
         return 2
     # A trailing slash would make a symbolic link to the bundle or the build directory look like a directory.
-    bundle, build_directory = os.path.normpath(argv[1]), os.path.normpath(argv[2])
+    bundle, build_directories = os.path.normpath(argv[1]), [os.path.normpath(path) for path in argv[2:]]
     try:
         findings, machos = inspect_bundle(bundle)
-        link_findings, lists = inspect_link_inputs(build_directory)
+        lists = 0
+        for build_directory in build_directories:
+            link_findings, count = inspect_link_inputs(build_directory)
+            findings += link_findings
+            lists += count
     except CheckError as error:
         print(f"check_release_symbols: {error}", file=sys.stderr)
         return 2
@@ -362,7 +367,6 @@ def main(argv):
         print("check_release_symbols: the artifact could not be inspected:", file=sys.stderr)
         traceback.print_exc()
         return 2
-    findings += link_findings
     if findings:
         print(f"{bundle}: debug-only modules or harness names in a Release build ({len(findings)} findings):",
               file=sys.stderr)

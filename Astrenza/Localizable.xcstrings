@@ -20167,6 +20167,178 @@
           }
         }
       }
+    },
+    "New reply" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい返信が届きました"
+          }
+        }
+      },
+      "comment" : "A notification"
+    },
+    "New mention" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいメンションが届きました"
+          }
+        }
+      },
+      "comment" : "A notification"
+    },
+    "New quote of your post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿が引用されました"
+          }
+        }
+      },
+      "comment" : "A notification"
+    },
+    "New zap" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいZapが届きました"
+          }
+        }
+      },
+      "comment" : "A notification"
+    },
+    "New repost of your post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿がリポストされました"
+          }
+        }
+      },
+      "comment" : "A notification"
+    },
+    "New reaction to your post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿にリアクションがありました"
+          }
+        }
+      },
+      "comment" : "A notification"
+    },
+    "alerts.newPost" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "New post"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿があります"
+          }
+        }
+      },
+      "comment" : "A notification: somebody the user chose posted",
+      "extractionState" : "extracted_with_value"
+    },
+    "%@ reacted to your post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんが投稿にリアクションしました"
+          }
+        }
+      },
+      "comment" : "A notification"
+    },
+    "%@ zapped you" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんからZapが届きました"
+          }
+        }
+      },
+      "comment" : "A notification"
+    },
+    "New notification" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい通知があります"
+          }
+        }
+      },
+      "comment" : "A notification of which nothing more is known. Push servers name this key to iOS: never change it"
+    },
+    "Something from a person you muted" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミュート中の人からの通知です"
+          }
+        }
+      },
+      "comment" : "A notification from a push server that does not know whom the user muted"
+    },
+    "Almost done" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あと少しで完了です"
+          }
+        }
+      },
+      "comment" : "A notification: a push server waits for the app's answer"
+    },
+    "Open Astrenza to finish turning on notifications." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Astrenzaを開くと、通知の設定が完了します。"
+          }
+        }
+      },
+      "comment" : "A notification: a push server waits for the app's answer"
+    },
+    "Notifications stop soon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知がまもなく止まります"
+          }
+        }
+      },
+      "comment" : "A notification: a registration at a push server ends"
+    },
+    "Open Astrenza so that %@ goes on sending them." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Astrenzaを開くと、%@からの通知が続きます。"
+          }
+        }
+      },
+      "comment" : "A notification: a registration at a push server ends. The name of the server"
     }
   },
   "version" : "1.0"

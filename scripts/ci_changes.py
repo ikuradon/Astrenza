@@ -20,8 +20,8 @@ import os
 import re
 import sys
 
-CODE_FOLDERS = ("scripts/", ".github/", "Config/", "Astrenza/", "AstrenzaTests/", "AstrenzaUITests/", "Packages/",
-                "Astrenza.xcodeproj/")
+CODE_FOLDERS = ("scripts/", ".github/", "Config/", "Astrenza/", "AstrenzaTests/", "AstrenzaUITests/",
+                "NotificationService/", "Packages/", "Astrenza.xcodeproj/")
 
 # What decides what runs, and a name git could only print in quotes.
 GUARDS_EVERYTHING = ("Makefile", ".github/", "scripts/ci_changes.py", '"')
@@ -45,7 +45,7 @@ TIMELINE = re.compile(r"""
 # What the Release app is linked from, the sources its configuration leaves out (EXCLUDED_SOURCE_FILE_NAMES), and the
 # check itself.
 RELEASE = re.compile(r"""
-    Packages/AstrenzaKit/Package \. (swift | resolved) $ | Astrenza\.xcodeproj/ | Config/
+    Packages/AstrenzaKit/Package \. (swift | resolved) $ | Astrenza\.xcodeproj/ | Config/ | NotificationService/
   | scripts/check_release_symbols\.py $
   | Astrenza/ (DevIcon | Timeline/ (Harness | Probe | Naive | SwiftUI))/
   | Astrenza/Timeline/ (Home/HomeReplayFeed | TimelineImplementation | TimelineListView | TimelineSpikeScreen) \.swift $

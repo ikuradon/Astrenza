@@ -2,7 +2,8 @@ import AlertCore
 import Foundation
 import NostrKit
 
-/// The words of a notification. Nothing else of the app is needed for them: whoever shows one outside it says the same.
+/// The words of a notification. Nothing else of the app is needed for them: the notification extension is built with this
+/// file too, and says the same.
 struct AlertWords: Hashable {
   let title: String
   let body: String
@@ -12,7 +13,7 @@ struct AlertWords: Hashable {
     body = notice.isRest ? "" : Self.body(notice.newest.text)
   }
 
-  private init(title: String, body: String) { (self.title, self.body) = (title, body) }
+  init(title: String, body: String = "") { (self.title, self.body) = (title, body) }
 
   static var test: AlertWords {
     AlertWords(
@@ -24,13 +25,18 @@ struct AlertWords: Hashable {
       ? String(
         localized: "\(alerts.count) more in Mentions",
         comment: "A notification: more came than are told of one by one")
-      : String(
-        localized: "\(alerts.count) more",
-        comment: "A notification: more came than are told of one by one, posts of chosen people among them")
+      : more(alerts.count)
+  }
+
+  static func more(_ count: Int) -> String {
+    String(
+      localized: "\(count) more",
+      comment: "A notification: more came than are told of one by one, posts of chosen people among them")
   }
 
   private static func title(_ notice: AlertNotice) -> String {
     let (alert, name, others) = (notice.newest, notice.newest.name, notice.others)
+    if name.isEmpty { return withoutName(alert.kind) }
     switch alert.kind {
     case .reply: return String(localized: "\(name) replied to you", comment: "A notification")
     case .quote: return String(localized: "\(name) quoted your post", comment: "A notification")
@@ -40,14 +46,35 @@ struct AlertWords: Hashable {
     case .reaction: return reaction(notice, name, others)
     case .zap: return zap(alert)
     case .post: return String(localized: "\(name) posted", comment: "A notification: somebody the user chose")
+    case .message: return withoutName(.message)
+    }
+  }
+
+  /// A push server tells nobody's name where not everybody may read the event.
+  private static func withoutName(_ kind: AlertKind) -> String {
+    switch kind {
+    case .reply: String(localized: "New reply", comment: "A notification")
+    case .mention: String(localized: "New mention", comment: "A notification")
+    case .quote: String(localized: "New quote of your post", comment: "A notification")
+    case .zap: String(localized: "New zap", comment: "A notification")
+    case .repost: String(localized: "New repost of your post", comment: "A notification")
+    case .reaction: String(localized: "New reaction to your post", comment: "A notification")
+    case .post:
+      String(
+        localized: "alerts.newPost", defaultValue: "New post", comment: "A notification: somebody the user chose posted"
+      )
     // Whoever sees the screen learns no more than this.
     case .message:
-      return String(
+      String(
         localized: "alerts.newMessage", defaultValue: "New message", comment: "A notification: a direct message came")
     }
   }
 
   private static func reaction(_ notice: AlertNotice, _ name: String, _ others: Int) -> String {
+    // A push server does not say with what.
+    if notice.emoji.isEmpty, others == 0 {
+      return String(localized: "\(name) reacted to your post", comment: "A notification")
+    }
     if notice.emoji.allSatisfy({ $0 == .heart }) {
       return others > 0
         ? String(localized: "\(name) and \(others) others liked your post")
@@ -72,6 +99,9 @@ struct AlertWords: Hashable {
   }
 
   private static func zap(_ alert: Alert) -> String {
+    if alert.satoshis == 0 {
+      return String(localized: "\(alert.name) zapped you", comment: "A notification")
+    }
     let amount = String(localized: "\(alert.satoshis) sats")
     if alert.isForOwnPost { return String(localized: "\(alert.name) zapped your post with \(amount)") }
     return alert.post == nil
