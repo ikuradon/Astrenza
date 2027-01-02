@@ -47,7 +47,8 @@ struct SystemAlertCenter: AlertCenter {
     await UNUserNotificationCenter.current().deliveredNotifications().compactMap { shown in
       AlertLink(shown.request.content.userInfo).map {
         ShownAlert(
-          id: shown.request.identifier, target: AlertCard.Target($0), date: $0.date, tellsOfActivity: $0.isActivity)
+          id: shown.request.identifier, target: AlertCard.Target($0), date: $0.date, tellsOfActivity: $0.isActivity,
+          event: $0.event)
       }
     }
   }

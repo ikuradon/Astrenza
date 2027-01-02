@@ -211,8 +211,10 @@ stay with them. Somebody whose mute is paused here keeps the mark, and counts as
 **There is room for 5,000 muted people of an account**, and with more than three accounts for 15,000 of all of them: a list of
 so many is larger than most relays take. What is beyond that is not in the file, and the file says that something is missing
 (`isCut`). The muted people who have a name there are the first to be kept, so that a name is never one of a muted person.
-Whoever has no name there then counts as muted: no name, no text, no sound. That keeps strangers quiet who are not muted,
-which is the smaller harm. While the private part cannot be read after that, nobody gets a name who had none before.
+Whoever has no name there then may be muted, and may as well be followed, as only 1,000 people have one. So a push from them
+says that something came, and no more: no name, no text, no sound, and no word of a mute (`PushCard.Words.unsure`). It is not
+noted as shown, so that the next look, which has the whole list, tells of it. While the private part cannot be read after
+that, nobody gets a name who had none before.
 
 ## Told once
 
@@ -222,7 +224,7 @@ Each side asks the other's log before it makes a sound.
   event or, for messages, of any message of the account. iOS gives a push an id nobody can choose here, so the new one takes the
   place of the old one and not the other way round.
 - **A look** takes what `pushed.json` has into the account's `AlertBook` right before it tells of anything, and is silent about
-  it.
+  it. What a push left open is not in there (`unsure`, above): the look tells of it, and takes away what the push showed.
 - **In front** the extension runs all the same and notes the push, but iOS shows nothing. The app then writes the event down as
   hidden. Until it is shown after that, it counts as not told.
 

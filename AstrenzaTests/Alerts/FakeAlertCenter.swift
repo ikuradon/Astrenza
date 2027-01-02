@@ -11,6 +11,8 @@ final class FakeAlertCenter: AlertCenter {
   /// Whether iOS takes what it is handed.
   var takes = true
   private(set) var cards: [AlertCard] = []
+  /// What push servers brought.
+  var pushes: [ShownAlert] = []
 
   func permission() async -> AlertPermission { wasAsked ? allows ? .given : .refused : .notAsked }
   func askPermission() async -> Bool {
@@ -26,10 +28,14 @@ final class FakeAlertCenter: AlertCenter {
   func shown() async -> [ShownAlert] {
     cards.compactMap { card in
       card.target.map {
-        ShownAlert(id: card.id, target: $0, date: card.date, tellsOfActivity: card.tellsOfActivity)
+        ShownAlert(
+          id: card.id, target: $0, date: card.date, tellsOfActivity: card.tellsOfActivity, event: card.event)
       }
-    }
+    } + pushes
   }
 
-  func takeAway(_ ids: [String]) { cards.removeAll { ids.contains($0.id) } }
+  func takeAway(_ ids: [String]) {
+    cards.removeAll { ids.contains($0.id) }
+    pushes.removeAll { ids.contains($0.id) }
+  }
 }

@@ -59,6 +59,8 @@ struct ShownAlert: Hashable, Sendable {
   let target: AlertCard.Target
   let date: Int64?
   let tellsOfActivity: Bool
+  /// As in `AlertCard`.
+  let event: EventID?
 }
 
 enum AlertPermission: Sendable { case notAsked, given, refused }

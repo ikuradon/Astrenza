@@ -190,7 +190,8 @@ struct PushCardTests {
     try (0..<count).map { try #require(PublicKey(hex: String(repeating: "0", count: 59) + "\(10_000 + $0)")) }
   }
 
-  /// A list with more people than there is room for: nobody it may have left out is named, and who is known still is.
+  /// A list with more people than there is room for: nobody it may have left out is named, and who is known still is. It
+  /// does not call them muted, and leaves it to the next look to tell of them, which knows.
   @Test func aLongListOfMutesNamesNobodyItLeftOut() throws {
     let (reply, keys) = (try sealed("reply with name and text"), try people(55))
     // The sender comes last by key, and has a name.
@@ -202,7 +203,14 @@ struct PushCardTests {
       let kept = try JSONDecoder().decode(PushNames.self, from: JSONEncoder().encode(PushNames([me: account])))
       #expect(kept == PushNames([me: account]))
       let card = reader(kept).card(for: reply)
-      #expect(card.words == .muted && !card.hasSound && card.link?.post == nil)
+      let isKnown = !names.isEmpty
+      #expect(card.words == (isKnown ? .muted : .unsure) && (card.shown != nil) == isKnown)
+      #expect(!card.hasSound && card.isPassive && card.link?.post == nil)
+      // A look told of it before, so they are not muted: this takes its place and says no less.
+      var told = AppAlertLog()
+      told.told.note(AlertLog.Entry(account: me, event: try #require(card.link?.event), date: nil, shownAt: Self.now))
+      let after = reader(kept, told: told).card(for: reply)
+      #expect(news(after)?.kind == (isKnown ? nil : .reply) && !after.hasSound)
       // Who wrote a message is never known, and it comes as ever.
       #expect(news(reader(kept).card(for: try sealed("message")))?.kind == .message)
     }

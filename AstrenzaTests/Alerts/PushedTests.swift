@@ -164,7 +164,8 @@ struct PushedTests {
     await alerts.leaveNames()
     let names = try #require(server.folder.names().accounts[first])
     #expect(names.names[friend] == "A friend" && names.names[new] == nil && names.isCut)
-    #expect([friend, new, second].map { names.isMuted($0, at: Self.now) } == [false, true, true])
+    #expect([friend, new, second].map { names.isMuted($0, at: Self.now) } == [false, false, true])
+    #expect([friend, new, second].map(names.mayBeMuted) == [false, true, false])
   }
 
   // MARK: Told once
@@ -184,6 +185,20 @@ struct PushedTests {
     // The extension hears of both.
     #expect(server.folder.told().told.entries.map(\.event) == [hidden.event, new.event])
     #expect(center.cards.first?.userInfo["event"] as? String == hidden.event.hex)
+  }
+
+  /// A push said only that something came, as too many are muted to know who is. The look tells of it, and the other goes.
+  @Test func aLookTellsOfWhatAPushLeftOpen() async throws {
+    try await turnOn(first)
+    let (open, other) = try (alert(1), alert(2))
+    center.pushes = [open, other].map { alert in
+      ShownAlert(
+        id: "push of \(alert.event.hex)", target: AlertCard.Target(account: first), date: alert.at,
+        tellsOfActivity: false, event: alert.event)
+    }
+    await alerts.tell([open], of: first)
+    #expect(center.cards.map(\.event) == [open.event] && center.cards.first?.hasSound == true)
+    #expect(center.pushes.map(\.event) == [other.event])
   }
 
   // MARK: The code
@@ -263,6 +278,7 @@ struct PushedTests {
     )
     #expect(AlertWords(.something).title == "New notification" && AlertWords(.more(8)).title == "8 more")
     #expect(AlertWords(.muted) == AlertWords(title: "Something from a person you muted"))
+    #expect(AlertWords(.unsure) == AlertWords(.something))
     #expect(AlertWords(.ending(server: "push.example.com")).body.contains("push.example.com"))
   }
 

@@ -27,11 +27,14 @@ extension Alerts {
     return Set(pushed.map(\.event))
   }
 
-  /// A push that brings the same later makes no sound.
-  func noteTold(_ alerts: [Alert], to account: PublicKey) {
+  /// A push that brings the same later makes no sound. One that came before only said that something came, as it did not
+  /// know whether they are muted (`PushCard.Words.unsure`), and goes now. `id`: of the notification that says more.
+  func noteTold(_ alerts: [Alert], to account: PublicKey, by id: String) async {
     guard let folder = push.parts.folder, pushedAccounts?.contains(account) == true else { return }
     folder.note(
       told: alerts.map { AlertLog.Entry(account: account, event: $0.event, date: $0.at, shownAt: now()) })
+    let events = Set(alerts.map(\.event))
+    await clear { $0.id != id && $0.target.account == account && $0.event.map(events.contains) == true }
   }
 
   /// One came while the app was in front, where the extension reads it all the same and nobody sees it. One without an

@@ -16,8 +16,8 @@ public struct PushNames: Hashable, Sendable {
     /// Whom the private part of the account's list names, also those whose mute is paused here: it holds while that cannot
     /// be read.
     public private(set) var privately: PushPeople
-    /// There was no room for everybody it muted. All of them who have a name here are known as muted, so whoever has none
-    /// counts as muted too: a stranger who stays quiet is a small loss, and a muted person on the lock screen is not.
+    /// There was no room for everybody it muted. All of them who have a name here are known as muted, and of whoever has
+    /// none it is not known (`mayBeMuted`).
     public private(set) var isCut: Bool
 
     /// `people`: with names, the most important ones first. `muted`: with the end of each mute, `Int64.max` for none.
@@ -43,8 +43,12 @@ public struct PushNames: Hashable, Sendable {
     }
 
     public func isMuted(_ person: PublicKey, at now: Int64) -> Bool {
-      if let end = mutedUntil[person] { return end > now }
-      return muted.contains(person) || isCut && names[person] == nil
+      mutedUntil[person].map { $0 > now } ?? muted.contains(person)
+    }
+
+    /// There was no room to say whether they are, and they may as well be somebody the account follows.
+    public func mayBeMuted(_ person: PublicKey) -> Bool {
+      isCut && names[person] == nil && mutedUntil[person] == nil && !muted.contains(person)
     }
   }
 

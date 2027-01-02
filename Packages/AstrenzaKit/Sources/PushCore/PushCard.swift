@@ -10,6 +10,8 @@ public struct PushCard: Hashable, Sendable {
     case news(AlertNotice)
     /// From somebody the account muted, where the server does not know that.
     case muted
+    /// From somebody who may be muted: there was no room to say whom the account muted.
+    case unsure
     /// The number of those held back, as too many came at once.
     case more(Int)
     case test
@@ -37,7 +39,7 @@ public struct PushCard: Hashable, Sendable {
   public var isPassive: Bool {
     switch words {
     case .news(let notice): notice.isPassive
-    case .muted: true
+    case .muted, .unsure: true
     case .something, .more, .test, .activation, .ending: false
     }
   }
@@ -156,8 +158,13 @@ public struct PushReader: Sendable {
     case .repost, .reaction, .zap: (link.event, link.date, link.isActivity) = (event.id, date ?? 0, true)
     }
     card.hasSound = !event.kind.isPassive && !told.wasShown(event.id, to: account, pushed: shown)
-    if let person = event.person, known?.isMuted(person, at: now) == true {
+    guard let person = event.person, let known else { return }
+    if known.isMuted(person, at: now) {
       (card.words, card.hasSound, link.post) = (.muted, false, nil)
+    } else if known.mayBeMuted(person), told.told.shownAt(event.id, to: account) == nil {
+      // The next look knows everybody who is muted, and tells of it unless they are: it is not told yet. What a look told
+      // of already is from nobody muted.
+      (card.words, card.hasSound, link.post, card.shown) = (.unsure, false, nil, nil)
     }
   }
 }
