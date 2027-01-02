@@ -289,6 +289,27 @@ struct PushServersTests {
 // MARK: - What the page says
 
 extension PushServersTests {
+  /// The account is told of no messages any more: the switch for them is off with that, or the page would ask for what is
+  /// on. And what failed before makes room for that, since another try could do nothing.
+  @Test func messagesSwitchedOffElsewhereAreOffOnThePageToo() async throws {
+    server.preferences = ["categories": ["dm"]]
+    let (push, place) = (opened(), place(found, first))
+    var choices = AlertChoices()
+    choices.kinds.insert(.message)
+    push.choices = { _ in choices }
+    push.sign = { _, _ throws(WriteProblem) in throw .notSigned }
+    await push.read(found)
+    push.agree(to: .message, true, at: place)
+    #expect(push.isSwitchedOn(.message, at: place))
+    await push.turnOn(place)
+    await eventually { phase(place, push) == .failed(.signature, .notSigned) }
+    #expect(push.shownRun(at: place, for: try #require(push.offer(at: place))) != nil)
+    choices.kinds.remove(.message)
+    let offer = try #require(push.offer(at: place))
+    #expect(offer.needsYes && !push.isSwitchedOn(.message, at: place))
+    #expect(push.shownRun(at: place, for: offer) == nil)
+  }
+
   /// It has no room for anybody at the moment, which says nothing about the account.
   @Test func aFullServerSaysToTryAgainLater() async {
     let (push, place) = (opened(), place(found, first))

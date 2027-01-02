@@ -17,7 +17,7 @@ struct PushActionSection: View {
   var body: some View {
     Section {
       if let registration { PushStateRow(registration: registration) }
-      if let run = push.run(at: place), run.machine.phase != .idle {
+      if let run = push.shownRun(at: place, for: offer), run.machine.phase != .idle {
         PushRunRows(place: place, run: run, push: push, isChange: isOn)
       } else {
         let canSign = app.pushSigning(of: place.account) == .signs

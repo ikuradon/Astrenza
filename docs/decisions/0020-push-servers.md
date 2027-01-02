@@ -106,7 +106,9 @@ of it in one place and holds no way to sign.
   they are others. The record notes only a hash of these people, as the server does not say whom it has. An answer that
   says nothing for good (a silence, an error of something in between) leaves it due for the next time. A refusal is for
   good only by a word of the protocol that says so, or when the list is too large (413).
-- **When**: the app is opened, left, or woken by iOS. Nothing is asked when nothing is due.
+- **When**: the app is opened, left, or woken by iOS. Nothing is asked when nothing is due, but for one case: where an
+  account chose more people than a server takes, what the server says of itself is read once while the app runs, as it may
+  take more by now.
 - **The way to this phone is looked after in front alone** (`PushRun.Purpose.mend`), once a day, since it may need the silent
   push. The bridge forgets a handle it does not hear of for 90 days, Apple may name the phone otherwise, and a server may
   change its key. An address is for one key, so the bridge gives out another one then; the old one goes back to it once no

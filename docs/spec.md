@@ -2249,7 +2249,8 @@ The first thing after the first release. An account opened with an npub stays re
   not asked for, it gets neither that list nor a word about the account's messages, and its page shows the switch off and
   "Not saved". A yes that is taken back counts from "Save" or "Turn on again" on, whether the server answers or not.
 - **How much a server could have told of** stands on its row: "Its relays had 93 of your last 100 notifications", counted on
-  this iPhone by where each was seen, once there were 20. One that cannot be used has no such line.
+  this iPhone by where each was seen, once there were 20. One that cannot be used has no such line, and neither has one
+  that tells only of messages or new posts, which are not counted.
 - **What is on goes on by itself, without a signature.** The app extends it in time, hands on the account's new lists and the
   people it chose since, and tells the bridge when Apple names this iPhone otherwise. When a server gave up on this
   iPhone, or the bridge forgot it, the app mends that the same way.
@@ -2289,8 +2290,8 @@ The first thing after the first release. An account opened with an npub stays re
   the bridge whether it still has this iPhone. What does not go well there is tried again an hour later.
 - Before the account's own copy of a message goes to a relay, a server that announces messages is told not to announce it.
   The copy waits three seconds for that at most, and the messages to others do not wait.
-- "Announce messages" turns messages on for the account, too. For them a server that opens any relay also watches those the
-  account takes messages on. The page says when it watches none of them.
+- "Announce messages" turns messages on for the account, too, and is off once they are switched off there. For them a
+  server that opens any relay also watches those the account takes messages on. The page says when it watches none of them.
 - The count is of what the account is told of now, by everybody it is told of, but without zaps, and a relay counts once the
   app saw the event there itself.
 - Of an account that was removed only what is needed to end its registration stays, without its name, until the server has

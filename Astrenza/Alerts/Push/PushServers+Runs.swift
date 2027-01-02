@@ -56,6 +56,15 @@ extension PushServers {
   /// What a page tells of.
   func run(at place: Place) -> Run? { runs[place].flatMap { $0.isQuiet || $0.isUnwanted ? nil : $0 } }
 
+  /// The same while it goes on, or while another try is possible. Something else may have been chosen since it stopped, and
+  /// then the page says why the server cannot be used like that.
+  func shownRun(at place: Place, for offer: PushOffer) -> Run? {
+    let isChange = registration(at: place)?.hasStopped == false
+    return run(at: place).flatMap {
+      $0.step != nil || (isChange ? offer.takesChange : offer.obstacle == nil) ? $0 : nil
+    }
+  }
+
   /// Stops waiting, for a signer above all. What was reached stays for the next try.
   func stop(_ place: Place) { forget(place) }
 

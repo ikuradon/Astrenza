@@ -163,9 +163,9 @@ public struct PushOffer: Hashable, Sendable {
   public var takesChange: Bool { obstacle == nil || obstacle == .nothing }
 
   /// Of the account's last notifications, each with the relays it was seen on, how many this server could have told of.
-  /// Nil: too few to say anything by.
+  /// Nil: too few to say anything by, or it has nothing but messages and new posts, which are not among them.
   public func share(of last: [Set<RelayURL>]) -> Share? {
-    guard last.count >= 20 else { return nil }
+    guard last.count >= 20, !kinds.isSubset(of: [.message, .post]) else { return nil }
     return Share(seen: last.count { !$0.isDisjoint(with: watched) }, all: last.count)
   }
 

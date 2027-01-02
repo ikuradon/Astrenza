@@ -70,7 +70,7 @@ struct PushConsentSections: View {
   /// The server hears of it when the account signs, with "Turn on" or "Save".
   private func isAgreed(to kind: AlertKind) -> Binding<Bool> {
     Binding(
-      get: { push.agreed(at: place).contains(kind) },
+      get: { push.isSwitchedOn(kind, at: place) },
       set: { isAgreed in
         push.agree(to: kind, isAgreed, at: place)
         // Who wants it from here wants it at all.

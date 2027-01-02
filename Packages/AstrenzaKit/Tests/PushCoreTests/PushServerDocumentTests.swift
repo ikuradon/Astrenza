@@ -129,6 +129,12 @@ struct PushServerDocumentTests {
     let last = [[PushFixtures.relay, other], [other], []] + Array(repeating: [PushFixtures.relay], count: 17)
     #expect(offer.share(of: (last + [[other]]).map(Set.init)) == PushOffer.Share(seen: 18, all: 21))
     #expect(offer.share(of: last.dropLast().map(Set.init)) == nil)
+    // Messages are not among them, and one that has nothing else could have told of none.
+    let messages = try PushFixtures.server { $0["preferences"] = ["categories": .list(["dm"])] }
+    var choices = AlertChoices()
+    choices.kinds.insert(.message)
+    let alone = PushFixtures.offer(messages, choices, agreed: [.message])
+    #expect(alone.obstacle == nil && alone.share(of: (last + [[other]]).map(Set.init)) == nil)
   }
 
   /// A server that has nothing else is of use once the user said yes, whoever the account wants to hear from.
