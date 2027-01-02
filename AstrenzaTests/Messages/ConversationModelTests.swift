@@ -202,6 +202,32 @@ struct ConversationModelTests {
 
   // MARK: - A new one
 
+  /// The question before the key is removed says that the drafts go with it. The conversation may still be open under
+  /// another tab then, and when the same key is added again.
+  @Test func aDraftGoesWithTheKeyThoughItsConversationIsStillOpen() async throws {
+    let world = try MessagesHarness()
+    try world.keep(try await messages(1, in: world))
+    let sync = try await world.launch()
+    let task = await world.running(sync)
+    let model = ConversationModel(conversation(in: world), messages: world.model)
+    await model.read()
+    model.text = "for nobody"
+    await model.disappeared()
+
+    try await world.session.writer.removeKey()
+    task.cancel()
+    #expect(model.text.isEmpty && model.shown.isEmpty)
+    try await world.session.writer.addKey(world.me.accountKey)
+    let again = await world.running(sync)
+    defer { again.cancel() }
+    await model.read()
+    #expect(model.text.isEmpty && model.shown.count == 1)
+    await model.disappeared()
+    let next = ConversationModel(conversation(in: world), messages: world.model)
+    await next.read()
+    #expect(next.text.isEmpty)
+  }
+
   @Test func aNewMessageFindsAPersonByNameKeyOrAddress() async throws {
     let world = try MessagesHarness()
     try world.keep([

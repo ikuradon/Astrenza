@@ -83,6 +83,8 @@ final class MessagesModel {
   @ObservationIgnored private var isAway = false
   /// The list, and each conversation, that is on screen.
   @ObservationIgnored private var watching = 0
+  /// The conversations opened, also those under another tab.
+  @ObservationIgnored private let screens = NSHashTable<ConversationModel>.weakObjects()
   /// Hears that the messages are before the user's eyes.
   @ObservationIgnored var wasSeen: (() -> Void)?
   /// Hears of the account's own copy of a message before a relay has it.
@@ -236,6 +238,8 @@ final class MessagesModel {
     await delivery.value
   }
 
+  func opened(_ screen: ConversationModel) { screens.add(screen) }
+
   /// Lets go of the box, and shows nothing of it any more. When this returns nothing opens, seals or sends with it, and
   /// what a late screen still gives it is not written: another one may be made for the account, or what it kept be
   /// deleted. `isLeft`: no run opens another one here.
@@ -249,6 +253,7 @@ final class MessagesModel {
     while let delivery = deliveries.values.first { await delivery.value }
     await box?.close()
     (box, summaries, isLoaded, signerNotice) = (nil, [], false, nil)
+    if !isLeft { for screen in screens.allObjects { screen.forget() } }
     changes += 1
   }
 
