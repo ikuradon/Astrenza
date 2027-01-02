@@ -14,6 +14,7 @@ final class PinnedPostsModel {
   private(set) var problem: String?
   @ObservationIgnored private let session: AccountSession
   @ObservationIgnored private var feed: ProfileFeed?
+  @ObservationIgnored private var pins = ProfilePins.none
 
   init(session: AccountSession, author: PublicKey) {
     (self.session, self.author) = (session, author)
@@ -54,6 +55,7 @@ final class PinnedPostsModel {
     do {
       let pins = try await feed.pins()
       guard self.feed === feed else { return }
+      self.pins = pins
       source.take(pins)
       problem = nil
     } catch {
@@ -61,9 +63,10 @@ final class PinnedPostsModel {
     }
   }
 
-  /// The author's posts, list or deletions, somebody's profile, or a note a card waits for.
+  /// The person's posts, list or deletions, somebody else's pinned post that came or went, somebody's profile, or a note
+  /// a card waits for.
   private func concerns(_ batch: [Event]) -> Bool {
-    batch.contains { $0.pubkey == author || $0.kind == 0 || source.waitsForCard($0) }
+    pins.concerns(batch) || batch.contains { $0.pubkey == author || $0.kind == 0 || source.waitsForCard($0) }
   }
 
   private func follow(_ sync: any AccountSync, network: ResolveNetwork) async {

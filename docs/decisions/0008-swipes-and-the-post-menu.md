@@ -7,8 +7,9 @@ Date: 2026-12-23.
 
 The timeline lists have one gesture recognizer of the app's own: `TimelineSwipe`, a `UIPanGestureRecognizer` on the
 collection view. The long press is the collection view's own menu
-(`collectionView(_:contextMenuConfigurationForItemsAt:point:)`), also in a post's detail, which has no swipes; the lists
-SwiftUI draws (`ListedPost`) use its `.contextMenu`. Both show the same items (`PostMenuItem`).
+(`collectionView(_:contextMenuConfigurationForItemsAt:point:)`), also in a post's detail, which has no swipes; a list
+SwiftUI draws (`ListedPost`) gets one `UIContextMenuInteraction` of ours (`ListedPostMenus`). Both show the same items
+(`PostMenuItem`).
 
 On the reactions under an opened post the same long press shows who it was, for the chip under the finger
 (`reactionMenu`). A view behind each chip, which takes no touch, says where the chip is. A menu and not the whole list at
@@ -18,13 +19,28 @@ A long press that begins on one of the buttons under a post opens that button's 
 alone. The collection view asks the same method for it: a view without touches of its own behind the buttons (`PostBarAnchor`)
 says which place is under the finger, and what is lifted is a snapshot of it, as it is for a chip.
 
-One on somebody's picture or on a link's card works the same way: a view behind it (`PressAnchor`) says what it is. For a
-person and over the heart and the repost button the menu's `previewProvider` draws a card from the store. It asks no
-relay: a finger that rests is no question. The read begins with the press, since a preview keeps the size it opened with.
+One on somebody's picture, on a picture of the post or on a link's card works the same way: a view behind it
+(`PressAnchor`) says what it is. For a person and over the heart and the repost button the menu's `previewProvider`
+draws a card from the store. It asks no relay: a finger that rests is no question. The read begins with the press, since
+a preview keeps the size it opened with.
 
-The lists SwiftUI draws have neither: a `List` keeps one `.contextMenu` for a whole row, whichever view in it that stands
-on (iOS 27.3). With one on the picture and one on the post, either could open for the other. So the post's stands alone,
-and what only the menus on the buttons have elsewhere, the entries for the account's other accounts, is a submenu of it.
+Each of these menus carries what a tap on its card opens (`PressedCard`, the configuration's identifier), and the
+collection view's one commit method runs it. It opens something and never writes: what a tap on the heart, the repost
+button or a chip itself does is no model for it. The card goes back to its place first (`.dismiss`, the opening in the
+completion). `.pop` is for a card that is the page, and what is lifted here is a row, a picture or a small card.
+
+The lists SwiftUI draws have one menu for a whole post, wherever the finger rests, and what only the menus on the buttons
+have elsewhere, the entries for the account's other accounts, is a submenu of it. SwiftUI's `.contextMenu` could do that
+much, but it tells nobody of a tap on what it lifted. So the collection view behind the `List` is looked for, as the pull
+does it, and gets one interaction; a view behind each row, which takes no touch, says which post is under the finger.
+SwiftUI still owns that collection view, its delegate and its data.
+
+**A post is dragged into another app** by the finger that lifted it (`DraggedPost`): with the collection view's own drag
+(`UICollectionViewDragDelegate`), and with `.onDrag` in the lists SwiftUI draws, whose collection view never asks a
+`UIDragInteraction` added beside the one it has. A drag begins where the long press does, after about 0.4 seconds, so it
+holds the list's pan back no more than the menu did: after a rest of 0.3 seconds the list scrolls as far as after one of
+0.05, from the text and from a button. Once the menu is open, a finger that moves on chooses in it, as before. What is
+given is read from the store when the other app asks for it, not at the press.
 
 The "…" button is a plain SwiftUI button. Its tap makes the `UIMenu` and opens it with a `UIButton` that the view behind
 the buttons makes at that moment, puts at the last place and fires (`performPrimaryAction()`). That button takes no touch.

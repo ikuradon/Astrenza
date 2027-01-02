@@ -18,6 +18,8 @@ extension Sync {
     case listLookup(Int)
     /// The time limit of the question whether a relay has a post.
     case postCheck(RequestID)
+    /// The time limit of the question how much a relay has.
+    case relayCount(RequestID)
     /// The phone has been on its new network long enough (`NetworkBudget`).
     case budget
     /// A session nobody uses closes (`IdleSessions`).
@@ -45,6 +47,7 @@ extension Sync {
     case .noteLookup(let lookup): await noteLookupExpired(lookup)
     case .listLookup(let lookup): await listLookupExpired(lookup)
     case .postCheck(let request): await checkExpired(request)
+    case .relayCount(let request): await countExpired(request)
     default: break
     }
   }

@@ -6,13 +6,11 @@ import SwiftUI
 struct AccountSwitcher: View {
   let app: AppModel
   let tabs: AccountTabsModel
+  @State private var drawn = AccountMenuPictures()
 
   var body: some View {
-    // Read here: the menu's pictures are rendered apart from it, so it would not see one that comes later.
-    let ready = app.pictures.ready
     Menu {
-      AccountChoice(
-        title: "Accounts", entries: app.accounts, pictures: app.pictures, picturesReady: ready, selection: shown)
+      AccountChoice(title: "Accounts", entries: app.accounts, pictures: drawn.images, selection: shown)
       Button("Add an account", systemImage: "plus") { app.add() }
         .accessibilityIdentifier("home.addAccount")
       Divider()
@@ -32,10 +30,12 @@ struct AccountSwitcher: View {
           // Most switches are done before it shows.
           .animation(.default.delay(0.3), value: app.changing)
           .landingPlaceOfOwnPlanet()
+          .overlay { TouchSign { _ in drawn.menuOpens() } }
           .accessibilityElement()
           .accessibilityLabel("Accounts")
       }
     }
+    .drawsPictures(drawn, of: app.accounts, from: app.pictures)
     .badge(notSent)
     // After the badge, which sets its bare number.
     .accessibilityValue(notSent > 0 ? Text("\(title), \(notSent) not sent") : Text(verbatim: title))

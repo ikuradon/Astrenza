@@ -192,24 +192,30 @@ Every change that moves rows goes through the container's batches. The rules (de
   than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late UIKit pan
   begin. A `Menu` in a row is one too: a drag that begins on it after a rest of 0.2 s does not scroll the list at all,
   so a row's button opens a dialog. Five exceptions. The lists SwiftUI draws, the search's, the quotes' and the pinned
-  posts' (`Timeline/Row/ListedPost.swift`), are screens of their own, with no list the probe judges: they have a
-  `.contextMenu`, one for a whole post, as a `List` keeps no second one in a row. The swipe on a post is one pan on the
-  list that nothing waits for (`TimelineSwipe`, decision 0008), and a long press opens the collection view's own menu,
-  also on a picture, a button or a link's card in the row. A third is the full-screen viewer
+  posts', are screens of their own, with no list the probe judges: each has one menu interaction on the collection view
+  behind it (`Timeline/Row/ListedPostMenus.swift`), as a `List` keeps no second `.contextMenu` in a row and tells nobody
+  of a tap on what one lifted. A post is dragged out of them with `.onDrag` (`ListedPost.swift`): a `List` never asks a
+  drag interaction added beside its own. The swipe on a post is one pan on the list that nothing waits for
+  (`TimelineSwipe`, decision 0008), and a long press opens the collection view's own menu, also on a picture, a button
+  or a link's card in the row, and begins the collection view's own drag. A third is the full-screen viewer
   (`Account/ViewerStage.swift`, `ZoomedPicture.swift` and `ViewerAltText.swift`, decision 0009): its scroll views, taps
-  and drag lie over the tabs, with no list in them.
-  A fourth is the composer, a sheet without a list: its strip of suggestions scrolls sideways
-  (`Account/ComposerTools.swift`), its pictures are moved with SwiftUI's `reorderContainer`, and it changes its text and
-  takes what is pasted through the text view (`Account/ComposerTextEdit.swift`, decisions 0013 and 0014). Two pans on
-  the whole sheet move and close it (`Account/ComposerSheetPull.swift`, decision 0016). The last is
-  the text of an event (`Account/Events/EventText.swift`, decision 0015), in a sheet of its own.
-  `scripts/tests/test_gesture_sources.py` fails on any other use (the app and `TimelineSources`). A media box opens the
-  full-screen viewer through a plain `Button`; the viewer is an overlay above the tabs, not a cover, so the list stays
-  mounted and opening or closing it sends nothing to the source.
-  AVKit's player is such a cover: its controls always have a button that presents one (decision 0009).
-  UIKit scrolls a covered list to its top all the same at a tap on the status bar, which `CoveredLists` prevents.
-  A web page over the app is `fullScreen`, and so never presented over the app's own screen, which that style takes out
-  of its window: it has a window of its own (`PageWindow`, decision 0015). The lists under it take no such tap.
+  and drag lie over the tabs, with no list in them. A fourth is the composer, a sheet without a list: its strip of
+  suggestions scrolls sideways (`Account/ComposerTools.swift`), its pictures are moved with SwiftUI's
+  `reorderContainer`, and it changes its text and takes what is pasted through the text view
+  (`Account/ComposerTextEdit.swift`, decisions 0013 and 0014). Two pans on the whole sheet move and close it
+  (`Account/ComposerSheetPull.swift`, decision 0016). The last is the text of an event
+  (`Account/Events/EventText.swift`, decision 0015), in a sheet of its own. `scripts/tests/test_gesture_sources.py`
+  fails on any other use (the app and `TimelineSources`). A media box opens the full-screen viewer through a plain
+  `Button`; the viewer is an overlay above the tabs, not a cover, so the list stays mounted and opening or closing it
+  sends nothing to the source. AVKit's player is such a cover: its controls always have a button that presents one
+  (decision 0009). UIKit scrolls a covered list to its top all the same at a tap on the status bar, which `CoveredLists`
+  prevents. A web page over the app is `fullScreen`, and so never presented over the app's own screen, which that style
+  takes out of its window: it has a window of its own (`PageWindow`, decision 0015). The lists under it take no such
+  tap.
+- **A long press can arrive as a tap.** While the main thread is busy under a resting finger, iOS tells of its coming and
+  its going at once: no menu opens, and the button's action runs, however long the finger lay there. So a button of a
+  row that writes at a tap, without a question or a sheet, asks `RowPress.wasLong` first (the heart, a reaction's chip,
+  "Try again").
 - **A view that goes with a row but is none** (a profile's banner and avatar, `ProfileTop`) is placed when the collection
   view lays out, from the row's place, and never from `scrollViewDidScroll`, which says nothing of a compensation.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
@@ -221,12 +227,19 @@ Every change that moves rows goes through the container's batches. The rules (de
 - **A button that comes late leaves its place empty until then**, and a time or a mark that changes keeps its width: the
   zap comes with the profile, the mark beside an address with its server's answer, "9m" becomes "10m".
 - **UIKit hides the view a context menu lifts.** A preview of the cell with a `visiblePath` around one button hides the
-  whole row while the menu is open: lift a snapshot of that part, placed over the list.
+  whole row while the menu is open: lift a snapshot of that part, placed over the list. And open a page only once the
+  card is back: a preview of a view that has left its window ends the app.
 - **`clipped()` cuts only what is drawn.** A long picture that fills its box keeps the taps from the text above the box,
   and its whole frame is what VoiceOver and the UI tests get: the box's button has a `contentShape` of both kinds
   (`HomeMediaView`).
 - **A width that a `Layout` returned comes back rounded to pixels.** Comparing it with what a text wants, without a
   tolerance of a point, finds no room for the text it was made for.
+- **A menu that is made anew while it is open loses the tap on it.** SwiftUI makes a `Menu` anew for every change of what
+  it shows, and an image drawn anew is another one. Draw such an image once, and change nothing while the menu may be open
+  (`AccountMenuPictures`). `onAppear` in a menu says that it was made, not that it opened.
+- **iOS takes a list to its top at a tap on the tab that is shown.** The tab's binding hears the same tab again before the
+  list moves, and the scroll view's delegate hears nothing (`scrollViewShouldScrollToTop` is for the status bar alone).
+  A list that stands under something else on its screen, as the one of Search does, it leaves where it is.
 
 ## Tests
 

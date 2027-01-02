@@ -156,11 +156,11 @@ public struct HomeMaterializer: Sendable {
 
   public init(
     authors: Set<PublicKey>?, rowCap: Int = Self.defaultRowCap, includesReplies: Bool = true,
-    activityAccount: PublicKey? = nil
+    activityAccount: PublicKey? = nil, grouping: HomeActivityGrouping = .adjacent
   ) {
     (self.authors, self.rowCap, self.includesReplies) = (authors, rowCap, includesReplies)
     self.activityAccount = activityAccount
-    activityRows = activityAccount.map { _ in HomeActivityRows() }
+    activityRows = activityAccount.map { _ in HomeActivityRows(grouping: grouping) }
   }
 
   /// The post as shown now (its latest profile and reposted note); `nil` when it was never accepted or was removed.

@@ -34,7 +34,7 @@ struct PictureRouteTests {
 
     // The full screen: the copy is no original, which comes from its own site.
     #expect(await relaunched.full(Self.photo) == nil)
-    let original = try #require(await relaunched.original(Self.photo))
+    guard case .ready(let original) = await relaunched.original(Self.photo) else { return #expect(Bool(false)) }
     #expect(original.pixelWidth == 2_000 && original.isWhole && world.sites.asked == [Self.photo])
     let files = try FileManager.default.contentsOfDirectory(atPath: world.directory.path)
     #expect(files == [ImageDiskCache.fileName(Self.photo)], "the original takes the copy's place")
@@ -49,7 +49,20 @@ struct PictureRouteTests {
     #expect(await world.images.loadOutcome(small, .media, by: route) == .ready)
     let copy = try #require(world.images.image(small, .media))
     #expect(copy.pixelWidth == copy.sourceWidth && !copy.isWhole)
-    #expect(await world.images.original(small)?.isWhole == true)
+    guard case .ready(let original) = await world.images.original(small) else { return #expect(Bool(false)) }
+    #expect(original.isWhole)
+  }
+
+  /// What is saved and shared is the file as its site has it, also where the lists show a server's copy of it.
+  @Test func theBytesToKeepAreTheSites() async throws {
+    let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
+    let route = try await world.openRoute()
+    #expect(await world.images.loadOutcome(Self.photo, .media, by: route) == .ready)
+    guard case .bytes(let data) = await world.images.originalBytes(Self.photo) else { return #expect(Bool(false)) }
+    #expect(world.sites.asked == [Self.photo] && world.server.asked == [Self.photo], "nobody else is asked")
+    let site = try #require(URL(string: Self.photo))
+    #expect(data == world.sites.fetch(site, .max))
   }
 
   @Test func aCopyServesWhatNeedsNoMorePixels() async throws {

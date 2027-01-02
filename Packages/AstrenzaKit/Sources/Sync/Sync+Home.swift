@@ -268,6 +268,8 @@ extension Sync {
       await listRequestFinished(id)
     } else if outboxWork.checks.open[id] != nil {
       await checkFinished(id, isAnswered: outcome.allEOSE)
+    } else if queryStreams.counts.open[id] != nil {
+      countFinished(id, outcome)
     } else if id.isDiscovery {
       discoveryFetches[id] = nil
       wantSlots()
@@ -327,6 +329,7 @@ extension Sync {
       updateRelay(relay) {
         $0.information = document == nil ? .unreadable : .read
         $0.searches = document?.supportedNIPs.contains(50) ?? false
+        $0.counts = document?.supportedNIPs.contains(45) ?? false
         $0.isOpenToAll = document.map { !$0.paymentRequired && !$0.authRequired && !$0.restrictedWrites } ?? false
       }
     default: break

@@ -18,14 +18,18 @@ public actor MentionsFeed {
   /// The receipt that stands for a payment here, by the payment's hash.
   private var zapRows: [String: EventID] = [:]
   private var knownProfiles: Set<PublicKey> = []
+  /// The kinds of event it lists (`MentionsShown`). The others are as if nobody had sent them.
+  private let listed: [Int]
 
   static let pageLimit = 100
-  /// What the relays are asked for and the store read for.
+  /// What the relays are asked for, whatever the list shows of it.
   public static let kinds = [1, 6, 7] + (ZapFeature.isOn ? [ZapReceipt.kind] : [])
 
   public init(
-    store: any EventStore & Sendable, account: PublicKey, mutes: MuteRules = .none, zaps: ZapReceiver? = nil
+    store: any EventStore & Sendable, account: PublicKey, listing kinds: Set<Int> = Set(MentionsFeed.kinds),
+    mutes: MuteRules = .none, zaps: ZapReceiver? = nil
   ) {
+    listed = Self.kinds.filter(kinds.contains)
     self.store = store
     self.account = account
     self.mutes = mutes
@@ -73,22 +77,23 @@ public actor MentionsFeed {
   }
 
   /// How many entries came after `seen`, `cap` at most: those the list shows.
-  public func newCount(after seen: TimelineCursor, now: Int64, cap: Int) throws -> Int {
+  public func newCount(after seen: MentionsSeen, now: Int64, cap: Int) throws -> Int {
     try newEntries(after: seen, now: now, cap: cap).count
   }
 
   /// The entries after `seen`, the newest first, `cap` at most: those the list shows, so not the muted ones and not
   /// those their authors deleted. The one rule for the badge and for what a notification tells (`news`). One dated after
   /// `now` counts once its time came: nobody could see past it until then.
-  func newEntries(after seen: TimelineCursor, now: Int64, cap: Int) throws -> [Event] {
+  func newEntries(after seen: MentionsSeen, now: Int64, cap: Int) throws -> [Event] {
     dispatchPrecondition(condition: .notOnQueue(.main))
     var cursor: TimelineCursor?
     var (new, more): ([Event], Bool) = ([], true)
+    let since = seen.oldest(of: listed).createdAt
     while more, new.count < cap {
-      let read = try events(below: cursor, since: seen.createdAt, until: now)
+      let read = try events(below: cursor, since: since, until: now)
       cursor = read.last.map { TimelineCursor($0) }
       more = read.count == Self.pageLimit
-      let entries = try members(read.filter { TimelineCursor($0).lists(before: seen) })
+      let entries = try members(read.filter { TimelineCursor($0).lists(before: seen[$0.kind]) })
       guard !entries.isEmpty else { continue }
       let context = try HomeStoreReads.context(for: entries, in: store, activity: true) { _ in true }
       let muted = mutes.muted(amongMentions: entries + context)
@@ -98,7 +103,7 @@ public actor MentionsFeed {
   }
 
   private func events(below: TimelineCursor?, since: Int64?, until: Int64? = nil) throws -> [Event] {
-    let kinds = Self.kinds.filter { $0 != ZapReceipt.kind || zaps != nil }
+    let kinds = listed.filter { $0 != ZapReceipt.kind || zaps != nil }
     let filter = Filter(kinds: kinds, tagValues: ["p": [account.hex]], since: since, until: until)
     return try store.timelinePage(
       matching: filter, from: below, direction: .older, inclusive: false, limit: Self.pageLimit)
@@ -109,7 +114,7 @@ public actor MentionsFeed {
   /// do, which name everybody in a conversation. And the zaps others sent it, whatever for, whose receipts count.
   private func members(_ events: [Event]) throws -> [Event] {
     let named = events.filter { event in
-      Self.kinds.contains(event.kind) && event.pubkey != account
+      listed.contains(event.kind) && event.pubkey != account
         && event.tags.contains { $0.name == "p" && $0.value == account.hex }
     }
     let targets = Set(named.compactMap { HomeActivity.target(of: $0)?.id })

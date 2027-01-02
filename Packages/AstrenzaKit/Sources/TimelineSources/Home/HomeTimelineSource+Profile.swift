@@ -37,10 +37,11 @@ extension HomeTimelineSource {
   /// The list of what others wrote to `account` or did with its posts (docs/spec.md, "Mentions"): anyone's posts, and
   /// rows of who reacted to a post or reposted it (`HomeActivityRows`). Which events count is `MentionsFeed`'s to say.
   public convenience init(
-    mentionsOf account: PublicKey, mutes: MuteRules = .none, mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
+    mentionsOf account: PublicKey, grouping: HomeActivityGrouping = .adjacent, mutes: MuteRules = .none,
+    mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
   ) {
     self.init(
-      materializer: HomeMaterializer(authors: nil, rowCap: .max, activityAccount: account),
+      materializer: HomeMaterializer(authors: nil, rowCap: .max, activityAccount: account, grouping: grouping),
       updates: .bounded, screen: TimelineScreen(countsUnread: false), account: account,
       profile: ProfileListState(row: nil), diagnosticsName: "mentions", mutes: mutes, mutant: mutant, host: host)
   }

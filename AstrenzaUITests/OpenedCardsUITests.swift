@@ -25,15 +25,7 @@ final class OpenedCardsUITests: XCTestCase {
     XCTAssertTrue(any["row.quote"].firstMatch.waitForExistence(timeout: 5))
     attach(app, "cards-1")
 
-    any["row.quote"].firstMatch.press(forDuration: 1.2)
-    XCTAssertTrue(app.buttons["Copy text"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.buttons["View details"].waitForNonExistence(timeout: 5))
-    sleep(1)
-    attach(app, "cards-press")
-    // Below the bar with the time, which takes a tap for itself.
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
-    XCTAssertTrue(app.buttons["Copy text"].waitForNonExistence(timeout: 5))
-
+    opensTheLiftedQuote(app)
     let show = app.buttons["row.quote.reveal"]
     for _ in 0..<4 where !show.isHittable { scroll(app) }
     attach(app, "cards-2")
@@ -59,6 +51,29 @@ final class OpenedCardsUITests: XCTestCase {
     scroll(app)
     sleep(1)
     attach(app, "cards-answer")
+  }
+
+  /// The quote has a menu like the post, and a tap on what was lifted opens the quoted post.
+  @MainActor
+  private func opensTheLiftedQuote(_ app: XCUIApplication) {
+    let any = app.descendants(matching: .any)
+    any["row.quote"].firstMatch.press(forDuration: 1.2)
+    XCTAssertTrue(app.buttons["Copy text"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["View details"].waitForNonExistence(timeout: 5))
+    sleep(1)
+    attach(app, "cards-press")
+    // The quote has a row of its own, so it is the quoted post that opens.
+    let lifted = app.buttons["Copy text"].frame.minY
+    let card = any["row.quote"].firstMatch.frame
+    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: card.midX, dy: min(card.midY, lifted - 60)))
+      .tap()
+    XCTAssertTrue(app.buttons["Copy text"].waitForNonExistence(timeout: 5))
+    let title = any["post.opened"].firstMatch
+    XCTAssertTrue(title.waitForExistence(timeout: 5))
+    sleep(1)
+    attach(app, "cards-press-opened")
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(any["row.quote"].firstMatch.waitForExistence(timeout: 5))
   }
 
   /// By the edge: a card under the finger would open.

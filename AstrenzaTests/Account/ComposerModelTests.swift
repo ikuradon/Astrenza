@@ -66,6 +66,21 @@ struct ComposerModelTests {
     #expect(await open(.newPost, writer).text.isEmpty)
   }
 
+  /// Nobody hears which app somebody uses unless they chose that: then the signed post itself says it.
+  @Test func aPostNamesTheAppOnlyWhenThatIsChosen() async throws {
+    defer { AppPreferences.shared = AppPreferences(store: MemoryPreferences()) }
+    for names in [false, true] {
+      AppPreferences.shared = AppPreferences(store: MemoryPreferences())
+      AppPreferences.shared.namesApp = names
+      let model = await open(.newPost, try await writer())
+      model.text = "hello \(names)"
+      await model.post()
+      let post = try #require(await sync.published.last)
+      #expect(post.content == "hello \(names)")
+      #expect(post.tags(named: "client").map(\.value) == (names ? [AppMetadata.displayName] : []))
+    }
+  }
+
   @Test func aReplyAnswersItsPost() async throws {
     let model = await open(.reply(to: Self.post.id), try await writer())
     await model.readSurroundings()

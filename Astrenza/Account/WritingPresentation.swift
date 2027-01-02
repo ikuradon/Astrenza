@@ -44,7 +44,7 @@ private struct WritingPresentation: ViewModifier {
         EmojiPicker(
           emoji: writer.emoji, activity: writer.activity, post: request.id, petnames: writer.petnames.names
         ) { emoji in
-          writer.choosingEmoji = nil
+          // It stays open: the next may be tapped.
           Task { await writer.toggleReaction(to: request.id, with: emoji) }
         }
       }

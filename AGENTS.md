@@ -83,9 +83,11 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 The app (`Astrenza/`) links every library above except the test and debug ones:
 
 - `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), `AccountWriter` (what the
-  account writes) and the composer, Home, profile, diagnostics; `SettingsView`, the settings' first page, and
-  `Account/Settings/`, their pages (`SettingsPage` names them all) and rows; `AppPreferences`, what is chosen for the
-  whole app, with `WindowLook` for the appearance and the text size (decision 0015); `Account/Events/`: "Show event";
+  account writes) and the composer, Home, profile, diagnostics; `TabTaps`, what a tap on the tab that is shown does with
+  its list; `AccountMenuPictures`, which keeps the accounts' menu as it is while it is open; `SettingsView`, the
+  settings' first page, and `Account/Settings/`, their pages (`SettingsPage` names them all) and rows;
+  `AppPreferences`, what is chosen for the whole app, with `WindowLook` for the appearance and the text size (decision
+  0015); `Account/Events/`: "Show event";
   `Account/Reactions/`: who reacted to a post (`PostPeople` opens that list from a row), the emoji to choose from, in a
   sheet and in the keyboard's place (`EmojiBoardModel`), with the file of all emoji and their names
   (`scripts/emoji_list.py` makes it), and the account's custom ones; `Account/Lists/`: the account's lists of people
@@ -106,7 +108,11 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   In the code they are never "notices": that word is taken. `OpenSheets` knows what is open when one is tapped: a new
   sheet over the tabs is closed there (`AccountWriter.closeSheets`, `makesWay`), and one with a field says while
   something is typed in it (`holdsWriting`).
-- `WebLinks.swift`: the one place that opens web links; `PageWindow.swift`: the window of a page over the app.
+- `Images/`: how pictures are loaded and shown, and `PictureKeeper`, which copies, saves and shares the original of one
+  (`Timeline/Row/PictureMenu.swift` is the menu that asks for it).
+- `ActionSound.swift`: the sounds of what was done, computed by the app, and the one place that plays them.
+- `WebLinks.swift`: the one place that opens web links; `PageWindow.swift`: the window of a page over the app;
+  `Account/OutsideLinks.swift`: the `nostr:` links other apps open (`NostrLink` in `TimelineSources` reads them).
 - `Launch/`: the start screen. `LaunchShows.swift` alone says what it can show, how often and for how long,
   `LaunchPlan` chooses, `LaunchStage` turns each drawing in `Drawings/` into Core Animation layers (decision 0011), and
   `LaunchTaste` and `LaunchDiary` are what the user may set and what the phone remembers of its starts. When it goes is

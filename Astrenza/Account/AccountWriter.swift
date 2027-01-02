@@ -168,9 +168,10 @@ final class AccountWriter {
     }
   }
 
-  func repost(_ post: EventID) async {
+  /// `again`: also when the account reposted it before. `undoRepost` takes all of them back.
+  func repost(_ post: EventID, again: Bool = false) async {
     await tap(post, .repost) { [self] () async throws(WriteProblem) in
-      guard !activity.isReposted(post) else { return }
+      guard again || !activity.isReposted(post) else { return }
       activity.expect(.repost, true, on: post)
       let event = try await stored(post)
       let hint = await relayHint(for: event.pubkey)
@@ -341,6 +342,7 @@ final class AccountWriter {
     }
     // Before the store's own word of it arrives, so the button the user tapped changes at once.
     activity.apply([event])
+    ActionSound(for: event)?.play()
     return event
   }
 }

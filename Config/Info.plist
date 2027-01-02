@@ -6,12 +6,27 @@
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).look</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>nostr</string>
+			</array>
+		</dict>
+	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>nostrconnect</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Astrenza takes photos for your posts only when you tap the camera.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Astrenza adds a picture to your photos only when you tap "Save to Photos".</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

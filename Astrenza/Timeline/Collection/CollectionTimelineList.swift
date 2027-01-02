@@ -17,6 +17,8 @@ import TimelineSpikeKit
 struct CollectionTimelineList: View {
   let source: any TimelineSource
   var identifier = "timeline.list"
+  /// Of the tab whose first screen it is.
+  var taps: TabTaps?
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.rowLook) private var look
   @Environment(\.timelineRowActivation) private var activation
@@ -32,7 +34,7 @@ struct CollectionTimelineList: View {
     CollectionTimelineRepresentable(
       source: source, dynamicTypeSize: dynamicTypeSize, look: look, activation: activation, openAuthor: openAuthor,
       openMedia: openMedia, openNote: openNote, openHashtag: openHashtag, writer: writer,
-      scrollDirection: scrollDirection, overlayTarget: overlayTarget
+      scrollDirection: scrollDirection, overlayTarget: overlayTarget, taps: taps
     )
     .accessibilityIdentifier(identifier)
     .overlay(alignment: .topTrailing) {
@@ -57,6 +59,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
   let writer: AccountWriter?
   let scrollDirection: TimelineScrollDirection
   let overlayTarget: TimelineOverlayTarget
+  let taps: TabTaps?
 
   func makeUIViewController(context: Context) -> CollectionTimelineController {
     let controller = CollectionTimelineController(
@@ -64,6 +67,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
       mutant: CollectionTimelineMutant.fromLaunchArguments())
     controller.scrollDirection = scrollDirection
     overlayTarget.list = controller
+    taps?.list = controller
     controller.openAuthor = openAuthor
     controller.openMedia = openMedia
     controller.openNote = openNote

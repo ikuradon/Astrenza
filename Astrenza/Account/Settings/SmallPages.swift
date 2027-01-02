@@ -7,6 +7,16 @@ struct WritingSettingsView: View {
   var body: some View {
     Form {
       Section {
+        Toggle("Notify the person you quote", isOn: $preferences.tellsQuoted)
+          .accessibilityIdentifier("settings.tellsQuoted")
+      } footer: {
+        Text(
+          """
+          New quotes begin this way. To change it for one post, tap who is told above the keyboard. When this is off, \
+          everybody can still see the quote, and some apps may tell the person anyway.
+          """)
+      }
+      Section {
         Toggle("Remind me to describe pictures", isOn: $preferences.remindsOfDescriptions)
           .accessibilityIdentifier("settings.remindsOfDescriptions")
       } footer: {
@@ -14,6 +24,16 @@ struct WritingSettingsView: View {
           """
           Before a post goes out, the app asks when one of its pictures has no description. Whoever cannot see a \
           picture hears its description.
+          """)
+      }
+      Section {
+        Toggle("Name Astrenza in my posts", isOn: $preferences.namesApp)
+          .accessibilityIdentifier("settings.namesApp")
+      } footer: {
+        Text(
+          """
+          Your posts, replies and quotes then say which app they were written with. Everybody can see it, and other \
+          apps may show it.
           """)
       }
     }

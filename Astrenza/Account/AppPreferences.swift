@@ -15,7 +15,9 @@ final class AppPreferences {
   enum Name: String {
     case tabOrder
     case absoluteTimes
+    case tellsQuoted
     case remindsOfDescriptions
+    case namesApp
     case appearance
     case textSize
     case rowDensity
@@ -29,6 +31,7 @@ final class AppPreferences {
     case articleAddress
     case swipes
     case haptics
+    case sounds
     case developerMode
     /// Read and written by `Alerts`, which there is without a screen too.
     case alertWay
@@ -43,9 +46,17 @@ final class AppPreferences {
   var absoluteTimes: Bool {
     didSet { keep(absoluteTimes, as: .absoluteTimes) }
   }
+  /// A new quote tells whose post it is (`ComposerModel.leftOut`).
+  var tellsQuoted: Bool {
+    didSet { keep(tellsQuoted, as: .tellsQuoted) }
+  }
   /// The composer asks before pictures without a description are posted (`DescriptionReminder`).
   var remindsOfDescriptions: Bool {
     didSet { keep(remindsOfDescriptions, as: .remindsOfDescriptions) }
+  }
+  /// What the accounts post says that it was written with Astrenza (`FinishedPost.client`).
+  var namesApp: Bool {
+    didSet { keep(namesApp, as: .namesApp) }
   }
   var appearance: Appearance {
     didSet { keep(appearance.rawValue, as: .appearance) }
@@ -88,6 +99,10 @@ final class AppPreferences {
   var haptics: Bool {
     didSet { keep(haptics, as: .haptics) }
   }
+  /// What was done here sounds (`ActionSound`).
+  var sounds: Bool {
+    didSet { keep(sounds, as: .sounds) }
+  }
   /// The menus have "Show event".
   var developerMode: Bool {
     didSet { keep(developerMode, as: .developerMode) }
@@ -109,7 +124,9 @@ final class AppPreferences {
     }
     tabs = TabOrder.complete(stored(.tabOrder) ?? [])
     absoluteTimes = stored(.absoluteTimes) ?? false
+    tellsQuoted = stored(.tellsQuoted) ?? true
     remindsOfDescriptions = stored(.remindsOfDescriptions) ?? false
+    namesApp = stored(.namesApp) ?? false
     appearance = choice(.appearance) ?? .system
     textSize = stored(.textSize, as: String.self).flatMap {
       DynamicTypeSize(UIContentSizeCategory(rawValue: $0))
@@ -122,6 +139,7 @@ final class AppPreferences {
     articlePages = pages(.articleViewer, .articleAddress)
     swipes = SwipeChoices(stored: stored(.swipes) ?? [:])
     haptics = stored(.haptics) ?? true
+    sounds = stored(.sounds) ?? false
     developerMode = stored(.developerMode) ?? false
   }
 

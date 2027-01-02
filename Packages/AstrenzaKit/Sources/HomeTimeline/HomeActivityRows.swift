@@ -1,14 +1,29 @@
 import NostrKit
 
-/// Which entries of Mentions stand together in one row (docs/spec.md, "Mentions"): the reactions to one post, and the
-/// reposts of one post, that stand next to each other in the list. Anything between them ends a row, so the order in
-/// which things happened stays readable.
+/// How what people did with one post stands in Mentions, as the user chooses it.
+public enum HomeActivityGrouping: String, Codable, CaseIterable, Sendable {
+  /// A row for each.
+  case each
+  /// The reactions to one post, and the reposts of one post, that stand next to each other in the list: anything between
+  /// them ends a row, so the order in which things happened stays readable.
+  case adjacent
+  /// One row for each post, wherever in the list its reactions and reposts would stand.
+  case byPost
+}
+
+/// Which entries of Mentions stand together in one row (docs/spec.md, "Mentions", `HomeActivityGrouping`).
 ///
 /// A list made anew has the rows its order alone makes. After that no row is split and no two are put together, or what
 /// is being read would move: an entry that lands between two of a row goes in right below that row, and one that lands
 /// next to a row of its kind joins it. A row stands where its newest entry stands, and stays there when that one goes.
-/// So its place only ever moves up, and never past another row: the shown rows stay sorted by it.
+/// So its place only ever moves up, and never past another row: the shown rows stay sorted by it. By post that means that
+/// a newer one, once something stands above the row of its post, begins another row, until the list opens anew
+/// (`gather()`); an older one goes into the row that is there.
 struct HomeActivityRows: Sendable {
+  let grouping: HomeActivityGrouping
+
+  init(grouping: HomeActivityGrouping = .adjacent) { self.grouping = grouping }
+
   /// What the entries of a row have in common.
   struct Subject: Hashable, Sendable {
     let post: EventID
@@ -29,9 +44,11 @@ struct HomeActivityRows: Sendable {
   private var homes: [EventID: (row: EventID, order: HomeOrder)] = [:]
   /// Every entry and every row's place, each newest first, with the row it belongs to.
   private var entries: [Stop] = []
-  private var places: [Stop] = []
+  private(set) var places: [Stop] = []
+  /// By post: the rows of each.
+  private var ofPost: [Subject: [EventID]] = [:]
 
-  private struct Stop: Sendable {
+  struct Stop: Sendable {
     let order: HomeOrder
     let row: EventID
   }
@@ -52,8 +69,24 @@ struct HomeActivityRows: Sendable {
   /// Takes the entries of one batch, together: what stands between two of them decides, not which is looked at first.
   mutating func add(_ new: [Entry]) -> Added {
     var added = Added()
-    for run in runs(new.sorted { $0.order < $1.order }) { settle(run, &added) }
+    for run in runs(new.map(grouped).sorted { $0.order < $1.order }) { settle(run, &added) }
     return added
+  }
+
+  /// What a repost is in a row that reactions stand in too.
+  private static let repost = "repost"
+
+  private func grouped(_ entry: Entry) -> Entry {
+    var entry = entry
+    switch grouping {
+    case .each: entry.subject = nil
+    case .adjacent: break
+    case .byPost:
+      guard let subject = entry.subject, subject.isRepost else { break }
+      entry.subject = Subject(post: subject.post, isRepost: false)
+      entry.sign = Self.repost
+    }
+    return entry
   }
 
   /// `new`, cut where an entry or a row stands between two of them.
@@ -85,15 +118,44 @@ struct HomeActivityRows: Sendable {
     if place < places.count { below.append(places[place].row) }
 
     var parts = Self.parts(run)
-    if let part = parts.first, let row = match(part, in: above) {
+    if let part = parts.first, let row = standing(above: part) ?? match(part, in: above) {
       join(part, row, &added)
       parts.removeFirst()
     }
-    if let part = parts.last, let row = match(part, in: below) {
+    if let part = parts.last, let row = standing(above: part) ?? match(part, in: below) {
       join(part, row, &added)
       parts.removeLast()
     }
-    for part in parts { make(part, &added) }
+    for part in parts {
+      if let row = standing(above: part) { join(part, row, &added) } else { make(part, &added) }
+    }
+  }
+
+  /// By post: the newest row of the post, when it stands above `part`.
+  private func standing(above part: [Entry]) -> EventID? {
+    guard let subject = part.first?.subject, let row = ofPost[subject]?.compactMap({ rows[$0] }).min(by: Row.isAbove),
+      let newest = part.first?.order, row.place < newest
+    else { return nil }
+    return row.name
+  }
+
+  /// A list that opens anew, by post: of each post's rows the newest takes in everybody of the others. Returns those
+  /// that are empty now, which stand until the list took them away, and those that took somebody in.
+  mutating func gather() -> (emptied: [EventID], grown: [EventID]) {
+    var (emptied, grown): ([EventID], [EventID]) = ([], [])
+    for names in ofPost.values where names.count > 1 {
+      let several = names.compactMap { rows[$0] }.sorted(by: Row.isAbove)
+      guard let newest = several.first else { continue }
+      for row in several.dropFirst() {
+        for entry in row.entries {
+          _ = remove(entry.order.id)
+          take(entry, newest.name)
+        }
+        emptied.append(row.name)
+      }
+      grown.append(newest.name)
+    }
+    return (emptied, grown)
   }
 
   /// `run`, cut where the subject changes.
@@ -129,6 +191,7 @@ struct HomeActivityRows: Sendable {
     guard let newest = part.first else { return }
     let name = freeName(newest.order.id)
     rows[name] = Row(name: name, subject: newest.subject, place: newest.order)
+    if grouping == .byPost, let subject = newest.subject { ofPost[subject, default: []].append(name) }
     places.insert(Stop(order: newest.order, row: name), at: places.index(for: newest.order, by: \.order))
     for entry in part { take(entry, name) }
     added.made[newest.order.id] = name
@@ -164,6 +227,8 @@ struct HomeActivityRows: Sendable {
     guard let row = rows[name], row.entries.isEmpty else { return }
     rows[name] = nil
     places.remove(at: places.index(for: row.place, by: \.order))
+    guard let subject = row.subject, let others = ofPost[subject]?.filter({ $0 != name }) else { return }
+    ofPost[subject] = others.isEmpty ? nil : others
   }
 
   /// Those of the row who are muted now, until a pull takes them away: it draws the others only.
@@ -188,6 +253,8 @@ extension HomeActivityRows {
     fileprivate init(name: EventID, subject: Subject?, place: HomeOrder) {
       (self.name, self.subject, self.place) = (name, subject, place)
     }
+
+    static func isAbove(_ lhs: Row, _ rhs: Row) -> Bool { lhs.place < rhs.place }
 
     /// Everybody in it is muted: it draws them all, dimmed.
     private var isSilent: Bool { !silent.isEmpty && silent.count == entries.count }

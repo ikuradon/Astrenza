@@ -61,6 +61,33 @@ struct ConversationModelTests {
     #expect(model.shown.last?.text == "newer" && world.model.summaries.first?.isUnread == false)
   }
 
+  /// A message its writer took back leaves at once under a reader at the end, and under one further up, whose text it would
+  /// move, when they are down again.
+  @Test func aMessageTakenBackLeavesWithoutMovingWhatIsRead() async throws {
+    let world = try MessagesHarness()
+    try world.keep(try await messages(3, in: world))
+    let sync = try await world.launch()
+    let task = await world.running(sync)
+    defer { task.cancel() }
+    let model = ConversationModel(conversation(in: world), messages: world.model)
+    let screen = Task { await model.run() }
+    defer { screen.cancel() }
+    await eventually { model.isLoaded }
+
+    await sync.store([try await world.takingBack(model.shown[1].id, by: world.alice)])
+    await world.model.openedAll()
+    await model.read()
+    #expect(model.shown.map(\.text) == ["number 1", "number 3"])
+
+    await model.moved(toEnd: false)
+    await sync.store([try await world.takingBack(model.shown[0].id, by: world.alice)])
+    await world.model.openedAll()
+    await model.read()
+    #expect(model.shown.map(\.text) == ["number 1", "number 3"])
+    await model.moved(toEnd: true)
+    #expect(model.shown.map(\.text) == ["number 3"])
+  }
+
   /// Whoever leaves the app in a conversation did not see what comes there meanwhile, so it is told of, and is read once
   /// they are back.
   @Test func whatComesWhileTheAppIsAwayIsNew() async throws {

@@ -25,17 +25,17 @@ struct PostMenu {
   /// The menu button's. What stands on a button of its own is not in it.
   var more: [[PostMenuItem]] {
     filled([
-      [hide], [relays], [translate, bookmark], [copyAddress, browser], PostList.allCases.map(view) + [details],
-      isOwn ? [pin, delete] : mutes, [event],
+      [hide], [relays], [translate, bookmark, pin], [copyAddress, browser],
+      PostList.allCases.map(view) + [details], isOwn ? [delete] : mutes, [event],
     ])
   }
 
   /// A long press on the post.
   var whole: [[PostMenuItem]] {
     filled([
-      [reply, repost, quote, react, chooseEmoji, zap], links, [hide], [relays],
-      [translate, bookmark, copyText, copyAddress, share, browser], PostList.allCases.map(view),
-      isOwn ? [pin, delete] : mutes, [event],
+      [reply, repost, repostAgain, quote, react, chooseEmoji, zap], links, [hide], [relays],
+      [translate, bookmark, pin, copyText, copyAddress, share, browser], PostList.allCases.map(view),
+      isOwn ? [delete] : mutes, [event],
     ])
   }
 
@@ -62,7 +62,7 @@ struct PostMenu {
     case .reply:
       filled([otherAccounts.map(reply(from:)), [conversation]])
     case .repost:
-      filled([[view(.quotes), view(.reposts)], otherAccounts.map(repost(from:)), [quote, repost]])
+      filled([[view(.quotes), view(.reposts)], otherAccounts.map(repost(from:)), [quote, repostAgain, repost]])
     case .react:
       filled([[view(.reactions)], otherAccounts.map(react(from:)), [react, chooseEmoji, bookmark]])
     case .zap: zap == nil ? [] : filled([[view(.zaps)], ZapModel.amounts.map(zapping)])
@@ -87,6 +87,14 @@ struct PostMenu {
       title: isReposted ? String(localized: "Undo repost") : String(localized: "Repost"), symbol: "arrow.2.squarepath",
       refusal: isReposted ? nil : refusal
     ) { Task { if isReposted { await writer.undoRepost(of: id) } else { await writer.repost(id) } } }
+  }
+
+  /// Beside the one that takes all of them back.
+  private var repostAgain: PostMenuItem? {
+    guard writer.activity.isReposted(id), refusal == nil else { return nil }
+    return PostMenuItem(title: String(localized: "Repost again"), symbol: "arrow.2.squarepath.circle") {
+      Task { await writer.repost(id, again: true) }
+    }
   }
 
   /// Why nobody reposts it.
@@ -262,14 +270,14 @@ struct PostMenu {
     return PersonMenu.mutes(of: post.author, as: .named(name), writer: writer)
   }
 
-  /// On the account's profile, where its notes can stand: not one that no relay has yet.
+  /// To the account's own profile, where notes can stand, whoever wrote them: not one that no relay has yet.
   private var pin: PostMenuItem? {
-    guard isOwn, post.kind == 1, writer.unsent[id] == nil else { return nil }
+    guard post.kind == 1, writer.unsent[id] == nil else { return nil }
     let isPinned = writer.activity.pins.contains(id)
     return PostMenuItem(
-      title: isPinned ? String(localized: "Unpin") : String(localized: "Pin to profile"),
+      title: isPinned ? String(localized: "Unpin") : String(localized: "Pin to your profile"),
       symbol: isPinned ? "pin.slash" : "pin"
-    ) { Task { await writer.setPinned(id, !isPinned) } }
+    ) { Task { await writer.setPinned(id, by: post.author, !isPinned) } }
   }
 
   private var delete: PostMenuItem {
@@ -304,22 +312,6 @@ extension PostMenu {
     case .conversation: conversation
     case .translate: translate
     case .copyAddress: copyAddress
-    }
-  }
-}
-
-/// The menu of a post where SwiftUI shows it.
-struct PostMenuButtons: View {
-  let post: HomePost
-  let writer: AccountWriter?
-  let actions: TimelineRowActions
-
-  var body: some View {
-    MenuItems {
-      guard let writer, let drawn = post.drawn else { return [] }
-      return PostMenu(
-        post: drawn, row: post.id, writer: writer, open: { actions.openNote($0) }, perform: actions.perform
-      ).alone
     }
   }
 }

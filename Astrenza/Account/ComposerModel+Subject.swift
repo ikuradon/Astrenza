@@ -21,6 +21,19 @@ extension ComposerModel {
     return index == 0 && thread.after == nil
   }
 
+  /// Whom a new quote does not tell, by the setting: whose post it is. Nil for a draft, which keeps its ticks.
+  func leftOut(of thread: ThreadDraft) async -> PublicKey? {
+    guard !tellsQuoted, thread.isEmpty, case .quote = place else { return nil }
+    await readSubject()
+    return people.subject?.pubkey
+  }
+
+  func hasContent(_ post: PostDraft) -> Bool { !post.isBlank || pictures.has(post.id) }
+
+  var length: PostDraft.Length {
+    draft.length(withAddresses: pictures.items(of: draft.id).count + (showsQuoted ? 1 : 0))
+  }
+
   /// The post `subject` is about.
   var subjectID: EventID? {
     guard above == nil, case .quote(let post) = place else { return above }

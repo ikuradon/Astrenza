@@ -46,8 +46,15 @@ struct EmojiPicker: View {
         .navigationTitle(post == nil ? Text("Emoji") : Text("Add a reaction"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-          ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { dismiss() }.accessibilityIdentifier("emoji.close")
+          if post == nil {
+            ToolbarItem(placement: .cancellationAction) {
+              Button("Cancel") { dismiss() }.accessibilityIdentifier("emoji.close")
+            }
+          } else {
+            // Every tap is a reaction already: there is nothing to cancel.
+            ToolbarItem(placement: .confirmationAction) {
+              Button("Done") { dismiss() }.accessibilityIdentifier("emoji.close")
+            }
           }
         }
     }

@@ -70,6 +70,8 @@ struct MediaViewerOverlay: View {
       // How it comes and goes is the stage's (`ViewerStageView`).
       if let item = presenter.item {
         MediaViewer(item: item, playback: presenter.playback, presenter: presenter)
+      } else {
+        PictureSign()
       }
     }
     .onChange(of: scenePhase) { _, phase in
@@ -90,6 +92,8 @@ private struct MediaViewer: View {
   let presenter: MediaViewerPresenter
   @State private var wantsButtons = false
   @State private var dragging: ViewerDrag?
+  /// Why the original of a picture is not there, by its address.
+  @State private var problems: [String: OriginalProblem] = [:]
   @Environment(\.verticalSizeClass) private var height
   @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
   @Environment(\.accessibilitySwitchControlEnabled) private var hasSwitchControl
@@ -115,6 +119,8 @@ private struct MediaViewer: View {
       }
       .frame(width: screen.size.width, height: screen.size.height)
       .transition(.opacity)
+      // VoiceOver is at nothing but this screen.
+      PictureSign()
     }
     .animation(.easeInOut(duration: 0.15), value: showsButtons)
     .buttonStyle(ViewerButtonStyle())
@@ -140,6 +146,11 @@ private struct MediaViewer: View {
     case .dragging(let drag): dragging = drag
     case .closes: presenter.leave()
     case .left: presenter.close()
+    case .original(let address, let problem):
+      // It is said once, with the buttons, which a tap puts away again. One that did not come is said when they are
+      // there: without a network that is every picture, and what the list had of it shows.
+      if problem == .tooLarge, problems[address] == nil { wantsButtons = true }
+      problems[address] = problem
     }
   }
 
@@ -183,6 +194,12 @@ private struct MediaViewer: View {
   }
 
   @ViewBuilder private func bottom(altHeight: CGFloat) -> some View {
+    if let problem = problems[item.shown.url] {
+      OriginalProblemView(problem: problem, address: item.shown.url)
+        .font(.subheadline)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(ViewerButtonStyle.shade, in: RoundedRectangle(cornerRadius: 12))
+    }
     if let alt = item.shown.alt { ViewerAltText(text: alt, height: altHeight) { wantsButtons = false } }
     if let playback { VideoControls(playback: playback) }
   }

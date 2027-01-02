@@ -78,15 +78,39 @@ struct PostDetailOpenedPost: View {
   }
 
   @ViewBuilder private var foot: some View {
-    date
-      .font(.subheadline)
-      .foregroundStyle(.secondary)
-      .accessibilityIdentifier("post.date")
+    Group {
+      if let client = post.client {
+        // Beside the date where both fit, else below it.
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 6) {
+            shownDate.lineLimit(1)
+            via(client)
+          }
+          VStack(alignment: .leading, spacing: 2) {
+            shownDate
+            via(client)
+          }
+        }
+      } else {
+        shownDate
+      }
+    }
+    .font(.subheadline)
+    .foregroundStyle(.secondary)
     VStack(spacing: 4) {
       Divider()
       // A row's text, and with it the buttons, begin beside the picture.
       HomeActionBar(post: post, isOpened: true).padding(.leading, avatar + 10)
     }
+  }
+
+  private var shownDate: some View { date.accessibilityIdentifier("post.date") }
+
+  /// What the post says of the app it was written with.
+  private func via(_ client: String) -> some View {
+    Text("via \(client)", comment: "Under an opened post, behind its date: the app it was written with")
+      .lineLimit(1)
+      .accessibilityIdentifier("post.via")
   }
 
   private var date: Text {
@@ -199,33 +223,30 @@ private struct PostDetailAuthor: View {
   }
 }
 
-/// Between the post and its replies, one line whatever it says: that relays are asked, or that there are none.
+/// Between the post and its replies, one line whatever it says: how many there are, that relays are asked, or that there
+/// are none. The planet of the asking is the button's at the top.
 struct PostRepliesHeader: View {
   let replies: PostThreadReplies
-  @Environment(\.firstPosts) private var asked
   @ScaledMetric(relativeTo: .subheadline) private var height: CGFloat = 40
 
   var body: some View {
-    let isLooking = replies.isEmpty && replies.status == .looking
-    let share = isLooking ? LoadingShare(asked?.answers) : nil
-    HStack(spacing: 8) {
-      text
-      if isLooking { LoadingPlanet(size: .small, share: share).accessibilityHidden(true) }
-      Spacer(minLength: 0)
-    }
-    .accessibilityElement(children: .combine)
-    .accessibilityValue(share)
-    .accessibilityIdentifier("post.replies")
-    .lineLimit(1)
-    .minimumScaleFactor(0.7)
-    .font(.subheadline.weight(.semibold))
-    .foregroundStyle(.secondary)
-    .padding(.horizontal, 16)
-    .frame(height: height)
+    text
+      .accessibilityIdentifier("post.replies")
+      .lineLimit(1)
+      .minimumScaleFactor(0.7)
+      .font(.subheadline.weight(.semibold))
+      .foregroundStyle(.secondary)
+      .padding(.horizontal, 16)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(height: height)
   }
 
   private var text: Text {
-    guard replies.isEmpty else { return Text("Replies") }
+    // None that shows yet, only the places of some.
+    if !replies.isEmpty, replies.count < 1 { return Text("Replies") }
+    guard replies.isEmpty else {
+      return replies.isAtLeast ? Text("\(replies.count) or more replies") : Text("\(replies.count) replies")
+    }
     return switch replies.status {
     case .looking: Text("Looking for replies")
     case .complete: Text("No replies yet")

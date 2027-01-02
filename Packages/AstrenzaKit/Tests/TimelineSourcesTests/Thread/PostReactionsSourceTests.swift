@@ -75,6 +75,21 @@ struct PostReactionsSourceTests {
     #expect(bed.said == ["🎉3", "+1"])
   }
 
+  /// What a relay says it has counts only where it has more than was read, and numbers that may be too low say so.
+  @Test func aRelayWithMoreSaysHowMany() async throws {
+    let bed = try await Bed([Self.reaction(Self.people[1], 200, "+"), Self.reaction(Self.people[2], 201, "+")])
+    let reactions = bed.source.reactions
+    reactions.asked(isCut: false)
+    reactions.counted = PostCounts(reactions: 90, reposts: 7)
+    #expect(!bed.shown.isCut && bed.shown.counted == nil && bed.shown.reposts == 0)
+    reactions.asked(isCut: true)
+    #expect(bed.shown.isCut && bed.shown.counted == 90 && bed.shown.reposts == 7)
+    reactions.counted = PostCounts(reactions: 2)
+    #expect(bed.shown.counted == nil)
+    reactions.asked(isCut: false, isUnanswered: true)
+    #expect(bed.shown.isCut)
+  }
+
   @Test func aMutedPersonsReactionLeaves() async throws {
     let bed = try await Bed([Self.reaction(Self.people[1], 200, "🎉"), Self.reaction(Self.people[2], 201, "+")])
     let muted = MuteItem(kind: .person, value: Self.people[1].publicKey.hex)

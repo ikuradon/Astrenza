@@ -31,7 +31,32 @@ struct PostDetailView: View {
     .presentsReactions(of: model.source)
     .navigationTitle(model.named.address == nil ? "Post" : "Article")
     .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      if !model.rows.rowIDs.isEmpty { ToolbarItem(placement: .topBarTrailing) { PostReloadButton(model: model) } }
+    }
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }
+  }
+}
+
+/// Loads the conversation again, and is the small planet while relays are asked.
+private struct PostReloadButton: View {
+  let model: PostDetailModel
+
+  var body: some View {
+    let isAsking = model.asking || model.rows.isRefreshing
+    let share = isAsking ? LoadingShare(model.rows.pulls?.first.answers) : nil
+    Button {
+      model.rows.refresh()
+    } label: {
+      Image(systemName: "arrow.clockwise")
+        .opacity(isAsking ? 0 : 1)
+        .overlay { if isAsking { LoadingPlanet(size: .small, share: share) } }
+    }
+    // Not `disabled`: that would dim the planet.
+    .allowsHitTesting(!isAsking)
+    .accessibilityLabel(isAsking ? "Loading" : "Load again")
+    .accessibilityValue(share)
+    .accessibilityIdentifier("post.reload")
   }
 }

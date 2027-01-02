@@ -70,9 +70,8 @@ struct PostDetailModelTests {
     let (session, sync) = try await session(store)
     await sync.setRelayPosts([])
     let cut = QueryPartialReason.cut(FakeSync.pageRelay, 100)
-    // For the zaps, too, whichever is asked for first.
-    let answer = FakeSync.QueryAnswer(events: [reaction("🎉", 200, to: opened)], end: .partial([cut]))
-    await sync.setOtherAnswers([answer, answer])
+    let answer = FakeSync.QueryAnswer(events: [reaction("🎉", 200, to: opened)], end: .partial([cut]), kinds: [7])
+    await sync.setOtherAnswers([answer])
     let model = PostDetailModel(session: session, post: opened.id)
     var shown: PostThreadReactions { model.source.reactions.shown(on: opened.id) }
     let run = Task { await model.run() }
@@ -275,6 +274,37 @@ struct PostDetailModelTests {
     let over = try #require(tabs.homePath.last)
     tabs.homePath.removeLast(2)
     #expect(model(route) === detail && model(over) == nil)
+  }
+}
+
+// MARK: - How many there are
+
+extension PostDetailModelTests {
+  /// Where a relay has more than the app fetches, it is asked how many there are, and the numbers never say that this is
+  /// all. The button at the top is there from the first post on, and asks again.
+  @Test func aRelayWithMoreSaysHowManyThereAre() async throws {
+    let opened = alice.sign(createdAt: 100, kind: 1, content: "a post")
+    let (session, sync) = try await session(RecordingStore([opened]))
+    await sync.setRelayCounts([7: 900, 6: 30, 1: 500])
+    let cut = QueryEnd.partial([.cut(FakeSync.pageRelay, 100)])
+    // However often it is asked for the rest.
+    await sync.setPostAnswers(
+      Array(repeating: .init(events: [reply(300, to: opened, root: opened)], end: cut), count: 100))
+    let liked = FakeSync.QueryAnswer(events: [reaction("+", 200, to: opened)], end: cut, kinds: [7])
+    await sync.setOtherAnswers(Array(repeating: liked, count: 4))
+    let model = PostDetailModel(session: session, post: opened.id)
+    var replies: PostThreadReplies? {
+      model.rows.tick(now: 1)
+      guard case .replies(let replies)? = model.rows.row(PostThreadRows.repliesID)?.threadRow else { return nil }
+      return replies
+    }
+    let run = Task { await model.run() }
+    defer { run.cancel() }
+    await eventually { model.source.reactions.counted == PostCounts(reactions: 900, reposts: 30, replies: 500) }
+    await eventually { !model.asking }
+    let shown = model.source.reactions.shown(on: opened.id)
+    #expect(shown.counted == 900 && shown.reposts == 30 && shown.isCut)
+    #expect(replies?.count == 500 && replies?.isAtLeast == true)
   }
 }
 

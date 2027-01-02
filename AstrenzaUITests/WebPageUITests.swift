@@ -21,8 +21,7 @@ final class WebPageUITests: XCTestCase {
     let text = app.descendants(matching: .any)["composer.text"]
     XCTAssertTrue(text.waitForExistence(timeout: 5))
     text.typeText("Two pages: \(address)")
-    app.buttons["composer.post"].tap()
-    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+    app.postAndClose()
     let link = app.links.matching(NSPredicate(format: "label BEGINSWITH '127.0.0.1'")).firstMatch
     XCTAssertTrue(link.waitForExistence(timeout: 5))
     let place = link.frame

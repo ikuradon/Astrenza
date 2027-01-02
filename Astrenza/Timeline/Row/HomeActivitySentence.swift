@@ -14,6 +14,21 @@ struct HomeActivitySentence: Equatable {
   let emoji: [ReactionEmoji]
 }
 
+/// What the people of a row did with the post. A row by post holds both (`HomeActivityGrouping.byPost`).
+enum HomeActivityDeed {
+  case reposted, liked, reacted, likedAndReposted, reactedAndReposted
+
+  init(_ post: HomePost) {
+    let emoji = post.signs.compactMap(\.activity?.emoji)
+    let isLike = emoji.allSatisfy { $0 == .heart }
+    switch (emoji.isEmpty, post.signs.contains { $0.activity == .repost }) {
+    case (true, _): self = .reposted
+    case (false, false): self = isLike ? .liked : .reacted
+    case (false, true): self = isLike ? .likedAndReposted : .reactedAndReposted
+    }
+  }
+}
+
 extension HomeActivitySentence {
   /// They stand in for the name and the emoji: no text has them.
   private static let nameMark = "\u{E000}"
@@ -22,25 +37,47 @@ extension HomeActivitySentence {
   init(_ post: HomePost, _ activity: HomeActivity) {
     let (name, signs) = (Self.nameMark, Self.emojiMark)
     let others = (post.crowd?.count ?? 1) - 1
-    let used = post.signs.compactMap(\.activity?.emoji)
-    let isLike = used.allSatisfy { $0 == .heart }
     let said =
-      switch activity {
-      case .zap: String(localized: "From \(name)", comment: "Mentions: who sent a zap, above its amount")
-      case .repost where others > 0: String(localized: "\(name) and \(others) others reposted")
-      case .repost: String(localized: "\(name) reposted")
-      case .reaction where isLike && others > 0: String(localized: "\(name) and \(others) others liked")
-      case .reaction where isLike: String(localized: "\(name) liked")
-      case .reaction where others > 0:
-        String(localized: "\(name) and \(others) others reacted \(signs)", comment: "Mentions: who, and the emoji")
-      case .reaction: String(localized: "\(name) reacted \(signs)", comment: "Mentions: who, and the emoji")
+      if case .zap = activity {
+        String(localized: "From \(name)", comment: "Mentions: who sent a zap, above its amount")
+      } else if others > 0 {
+        Self.said(HomeActivityDeed(post), by: name, and: others, with: signs)
+      } else {
+        Self.said(HomeActivityDeed(post), by: name, with: signs)
       }
     let parts = said.components(separatedBy: name)
     let rest = parts.dropFirst().joined().components(separatedBy: signs)
     beforeName = parts[0]
     afterName = rest[0]
     afterEmoji = rest.dropFirst().joined()
-    emoji = rest.count > 1 ? used : []
+    emoji = rest.count > 1 ? post.signs.compactMap(\.activity?.emoji) : []
+  }
+
+  private static func said(_ deed: HomeActivityDeed, by name: String, with signs: String) -> String {
+    switch deed {
+    case .reposted: String(localized: "\(name) reposted")
+    case .liked: String(localized: "\(name) liked")
+    case .reacted: String(localized: "\(name) reacted \(signs)", comment: "Mentions: who, and the emoji")
+    case .likedAndReposted: String(localized: "\(name) liked and reposted")
+    case .reactedAndReposted:
+      String(localized: "\(name) reacted \(signs) and reposted", comment: "Mentions: who, and the emoji")
+    }
+  }
+
+  private static func said(
+    _ deed: HomeActivityDeed, by name: String, and others: Int, with signs: String
+  ) -> String {
+    switch deed {
+    case .reposted: String(localized: "\(name) and \(others) others reposted")
+    case .liked: String(localized: "\(name) and \(others) others liked")
+    case .reacted:
+      String(localized: "\(name) and \(others) others reacted \(signs)", comment: "Mentions: who, and the emoji")
+    case .likedAndReposted: String(localized: "\(name) and \(others) others liked and reposted")
+    case .reactedAndReposted:
+      String(
+        localized: "\(name) and \(others) others reacted \(signs) and reposted",
+        comment: "Mentions: who, and the emoji")
+    }
   }
 
   /// The emoji there may be room for: all of them, or fewer, at least one.

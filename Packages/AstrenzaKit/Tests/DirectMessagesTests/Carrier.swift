@@ -17,6 +17,9 @@ actor Carrier: MessageCarrier {
   /// Lookups wait until they are cancelled.
   var isSilent = false
   private(set) var lookUps = 0
+  /// What comes while the box waits for an answer, once.
+  enum Step: CaseIterable { case lookUp, publish }
+  private var comes: (at: Step, what: @Sendable () async throws -> Void)?
 
   struct Stopped: Error {}
 
@@ -25,9 +28,17 @@ actor Carrier: MessageCarrier {
   func set(_ person: TestSigner, _ relays: [RelayURL]?) { self.relays[person.publicKey] = relays }
   func set(isStopped new: Bool) { isStopped = new }
   func set(isSilent new: Bool) { isSilent = new }
+  func during(_ step: Step, _ comes: @escaping @Sendable () async throws -> Void) { self.comes = (step, comes) }
+
+  private func pass(_ step: Step) async throws {
+    guard let comes, comes.at == step else { return }
+    self.comes = nil
+    try await comes.what()
+  }
 
   func lookUpMessageRelays(of people: [PublicKey]) async -> [PublicKey: [RelayURL]] {
     lookUps += 1
+    try? await pass(.lookUp)
     if isSilent {
       try? await Task.sleep(for: .seconds(3_600))
       return [:]
@@ -36,8 +47,9 @@ actor Carrier: MessageCarrier {
   }
 
   /// The account's own copy goes out without a list of the account's.
-  func publish(wrap: Event) throws {
+  func publish(wrap: Event) async throws {
     if isStopped { throw Stopped() }
+    try await pass(.publish)
     let receiver = wrap.tags(named: "p").first?.value.flatMap(PublicKey.init(hex:))
     guard receiver == BoxBed.me.publicKey || receiver.flatMap({ relays[$0] })?.isEmpty == false else {
       throw NoMessageRelays()

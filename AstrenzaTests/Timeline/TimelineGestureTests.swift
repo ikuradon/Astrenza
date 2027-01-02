@@ -165,7 +165,9 @@ struct TimelineGestureTests {
 /// `UIHostingConfiguration` cells of plain text, in a window of the same size: UIKit's and SwiftUI's own
 /// recognizers, the baseline the timeline list is compared with.
 @MainActor
-private final class PlainList: NSObject, UICollectionViewDataSource, UICollectionViewDelegate {
+private final class PlainList: NSObject, UICollectionViewDataSource, UICollectionViewDelegate,
+  UICollectionViewDragDelegate
+{
   let window: UIWindow
   let collectionView: UICollectionView
   private let registration = UICollectionView.CellRegistration<UICollectionViewCell, Int> { cell, _, item in
@@ -193,6 +195,8 @@ private final class PlainList: NSObject, UICollectionViewDataSource, UICollectio
     collectionView.isPrefetchingEnabled = false
     collectionView.dataSource = self
     collectionView.delegate = self
+    collectionView.dragDelegate = self
+    collectionView.dragInteractionEnabled = true
     controller.view.addSubview(collectionView)
     window.frame = CGRect(origin: .zero, size: ContainerSimulation.windowSize)
     window.rootViewController = controller
@@ -210,6 +214,10 @@ private final class PlainList: NSObject, UICollectionViewDataSource, UICollectio
   func collectionView(
     _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
   ) -> UIContextMenuConfiguration? { nil }
+
+  func collectionView(
+    _ collectionView: UICollectionView, itemsForBeginning session: any UIDragSession, at indexPath: IndexPath
+  ) -> [UIDragItem] { [] }
 
   func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
     collectionView.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: indexPath.item)

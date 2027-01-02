@@ -42,7 +42,8 @@ struct MentionNewsTests {
   ) async throws -> [Alert] {
     let rules = SpamRules(known: [Self.me.publicKey, Self.alice.publicKey])
     let question = NewsQuestion(
-      book: book ?? self.book(), seen: seen.map { TimelineCursor($0) }, now: 5_000, follows: [Self.alice.publicKey],
+      book: book ?? self.book(), seen: seen.map { MentionsSeen(TimelineCursor($0)) }, now: 5_000,
+      follows: [Self.alice.publicKey],
       spam: rules, petnames: petnames)
     return try await World.feed([Self.mine] + events, mutes: mutes).news(question)
   }

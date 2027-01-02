@@ -95,7 +95,8 @@ extension AccountWriter {
     let text = draft.written(seenOn: relays)
     return FinishedPost(
       text: text, emoji: await faces(in: text) + draft.emoji + own, warning: draft.contentWarning,
-      notTold: draft.notTold, isProtected: draft.isProtected)
+      notTold: draft.notTold, isProtected: draft.isProtected,
+      client: AppPreferences.shared.namesApp ? AppMetadata.displayName : nil)
   }
 
   /// The pictures that people in `text` have by now, of those this device knows.
@@ -156,6 +157,8 @@ struct FinishedPost {
   var notTold: Set<PublicKey> = []
   /// It goes to the account's own relays alone (NIP-70).
   var isProtected = false
+  /// The app it says it was written with; nil: it says nothing of it.
+  var client: String?
 }
 
 /// Whether a post stands alone, answers one or quotes one, which can be found on that relay.
@@ -165,8 +168,9 @@ enum PostKind {
   case quote(of: Event, seenOn: RelayURL?)
 
   func draft(of post: FinishedPost, by account: PublicKey, createdAt: Int64) throws(ComposeRefusal) -> EventDraft {
-    let draft = try open(post, by: account, createdAt: createdAt)
-    return post.isProtected ? draft.protected : draft
+    var draft = try open(post, by: account, createdAt: createdAt)
+    if post.isProtected { draft = draft.protected }
+    return post.client.map(draft.naming) ?? draft
   }
 
   private func open(_ post: FinishedPost, by account: PublicKey, createdAt: Int64) throws(ComposeRefusal) -> EventDraft

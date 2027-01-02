@@ -60,6 +60,15 @@ public final class ImageCache: Sendable {
     case notCached
   }
 
+  /// The original of a picture the user asked for, decoded for the full screen.
+  public enum Original: Sendable {
+    case ready(DecodedImage)
+    /// It did not come, or is no picture.
+    case failed
+    /// Larger than `maximumOriginal`.
+    case tooLarge
+  }
+
   /// Hears how much of one load is there while it is downloaded, as a part of the whole, when the server said how large
   /// it is; nil: it ended, or was cut off.
   public typealias Arriving = @Sendable (Double?) -> Void
@@ -97,10 +106,11 @@ public final class ImageCache: Sendable {
     }
   }
 
-  /// The cache the app uses: downloads through `loader` (images only, `maximumDownload(_:)` at most), the disk cache in
-  /// the caches directory.
+  /// The cache the app uses: downloads through `loaders` (images only), the disk cache in the caches directory. The
+  /// lists load `maximumDownload(_:)` at most; an original the user asks for may be larger, and take longer.
   public static func standard(
-    loader: PublicHTTPSLoader, pixelSizes: [ImageUse: Int], limits: PictureLimits,
+    loaders: (lists: PublicHTTPSLoader, originals: PublicHTTPSLoader), pixelSizes: [ImageUse: Int],
+    limits: PictureLimits,
     ended: @escaping @Sendable (String, ImageUse, Outcome) -> Void,
     arriving: @escaping @Sendable (String, ImageUse) -> Arriving
   ) -> ImageCache {
@@ -110,7 +120,7 @@ public final class ImageCache: Sendable {
       (url, maximumSize) -> Download in
       do {
         return .bytes(
-          try await loader.load(
+          try await (maximumSize > PublicImageLoader.maximumSize ? loaders.originals : loaders.lists).load(
             url, accept: "image/*", maximumSize: maximumSize, redirects: PublicHTTPSLoader.pictureRedirects
           ).body)
       } catch HTTPSLoadError.tooLarge {
@@ -131,6 +141,10 @@ public final class ImageCache: Sendable {
     case .media, .mediaCell, .preview: PublicImageLoader.maximumSize
     }
   }
+
+  /// The most the original of a picture may have that the user asked for, by opening or keeping it: as much as a
+  /// preview server takes.
+  public static let maximumOriginal = 20 << 20
 
   /// The largest small copy a preview server may send for `use`: much more than it needs.
   static func maximumCopy(_ use: ImageUse) -> Int { min(maximumDownload(use), 2 << 20) }
@@ -258,16 +272,25 @@ public final class ImageCache: Sendable {
     return await fullDecoder.decode(data)
   }
 
-  /// As `full(_:)`, and without the original on the disk it is downloaded from its own site: a preview server hands
-  /// over small copies only. For a tap that asks for this picture.
-  public func original(_ url: String) async -> DecodedImage? {
-    if let image = await full(url) { return image }
-    guard let parsed = URL(string: url), let loadable = PublicHTTPSLoader.loadableURL(parsed), !Task.isCancelled,
-      case .bytes(let data) = await fetch(loadable, Self.maximumDownload(.media)),
-      let image = await fullDecoder.decode(data)
-    else { return nil }
-    await disk?.store(data, for: url)
-    return image
+  /// The bytes of the picture at `url` as its own site has them, from the disk or else from there: a preview server
+  /// hands over small copies only. For a tap that asks for this picture. Nobody looked yet whether they are one.
+  public func originalBytes(_ url: String) async -> Download {
+    if let data = await disk?.data(for: url) { return .bytes(data) }
+    guard let parsed = URL(string: url), let loadable = PublicHTTPSLoader.loadableURL(parsed), !Task.isCancelled
+    else { return .failed }
+    return await fetch(loadable, Self.maximumOriginal)
+  }
+
+  /// As `full(_:)`, and without the original on the disk it is downloaded (`originalBytes(_:)`).
+  public func original(_ url: String) async -> Original {
+    switch await originalBytes(url) {
+    case .failed: return .failed
+    case .tooLarge: return .tooLarge
+    case .bytes(let data):
+      guard let image = await fullDecoder.decode(data) else { return .failed }
+      await disk?.store(data, for: url)
+      return .ready(image)
+    }
   }
 
   /// Puts a decoded thumbnail in memory as the picture of `url` for `use` (pictures made on the device: tests, the
@@ -276,7 +299,8 @@ public final class ImageCache: Sendable {
     keep(image, .picture(url, use))
   }
 
-  /// Keeps on the disk the bytes this device put at `url` itself, so they are not downloaded to be shown.
+  /// Keeps on the disk the bytes this device put at `url` itself, or has from there, so they are not downloaded to be
+  /// shown.
   public func store(_ data: Data, for url: String) async { await disk?.store(data, for: url) }
 
   func keep(_ image: DecodedImage, _ key: Key) {

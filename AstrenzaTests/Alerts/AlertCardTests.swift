@@ -74,6 +74,16 @@ struct AlertCardTests {
     await eventually { center.cards.map(\.target?.post) == [others.event] }
   }
 
+  /// Mentions without reactions did not show the one this tells of.
+  @Test func whatMentionsLeavesOutWasNotRead() async throws {
+    let (reaction, reply) = try (alert(.reaction, of: first, 1), alert(.reply, of: first, 2))
+    await alerts.tell([reaction, reply], of: first)
+    alerts.read(upTo: reply.at, in: .written, of: first)
+    await eventually { center.cards.map(\.id) == ["\(first.hex).\(reaction.event.hex)"] }
+    alerts.read(upTo: reply.at, of: first)
+    await eventually { center.cards.isEmpty }
+  }
+
   /// Two of them take one place, and neither what iOS is handed nor what a relay could be asked for names anybody. Reading
   /// Mentions leaves it there.
   @Test func aMessageSaysThatItCameAndNothingElse() async throws {

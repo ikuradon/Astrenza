@@ -49,7 +49,7 @@ struct MentionedZapTests {
     #expect(rows[0]?.profile?.name == "Alice" && rows[0]?.card?.post?.text == "note 100")
     #expect(rows[1]?.activity == .zap(satoshis: 21, comment: nil))
     #expect(rows[1]?.author == MentionsTests.bob.publicKey && rows[1]?.card == nil)
-    #expect(try await feed.newCount(after: .init(createdAt: 0, id: mine.id), now: 1_000, cap: 100) == 2)
+    #expect(try await feed.newCount(after: .above(second: 0), now: 1_000, cap: 100) == 2)
   }
 
   /// Anybody can write a receipt. It is news only when the server behind the account's own address signed it.
@@ -73,13 +73,13 @@ struct MentionedZapTests {
     let first = try zap(200, by: MentionsTests.alice)
     let second = Self.server.sign(createdAt: 230, kind: ZapReceipt.kind, tags: first.tags, content: "")
     let other = try zap(220, by: MentionsTests.bob)
-    let start = TimelineCursor(createdAt: 0, id: first.id)
+    let start = MentionsSeen.above(second: 0)
     let all = feed([first, second, other], zaps: receiver)
     #expect(try await all.newCount(after: start, now: 1_000, cap: 100) == 2)
     #expect(try await all.page(below: nil).events == [other, first])
     #expect(try await all.judged([second]).events.isEmpty)
     let relaunched = feed([first, second, other], zaps: receiver)
-    #expect(try await relaunched.newCount(after: TimelineCursor(other), now: 1_000, cap: 100) == 0)
+    #expect(try await relaunched.newCount(after: MentionsSeen(TimelineCursor(other)), now: 1_000, cap: 100) == 0)
 
     // The older one comes late: the row that is there stays.
     let late = MentionsTests.Store([second])
@@ -98,6 +98,6 @@ struct MentionedZapTests {
     let feed = feed(events, mutes: rules, zaps: receiver)
     let source = MentionsTests.source(try await feed.page(below: nil))
     #expect(source.rowIDs == MentionsTests.ids([shown]) + [HomeTimelineSource.gapRowID])
-    #expect(try await feed.newCount(after: .init(createdAt: 0, id: shown.id), now: 1_000, cap: 100) == 1)
+    #expect(try await feed.newCount(after: .above(second: 0), now: 1_000, cap: 100) == 1)
   }
 }

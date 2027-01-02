@@ -62,6 +62,17 @@ struct BoxBed {
     return try GiftWrap.wrap(seal, for: me.publicKey, now: time)
   }
 
+  /// `writer` takes messages back, as another app does it.
+  static func takingBack(_ messages: [EventID], by writer: TestSigner = alice, at time: Int64) async throws -> Event {
+    let deletion = UnsignedEvent(
+      pubkey: writer.publicKey, createdAt: time, kind: 5, tags: messages.map { ["e", $0.hex] } + [["k", "14"]],
+      content: "")
+    let seal = writer.sign(
+      createdAt: time, kind: GiftWrap.sealKind,
+      content: try await writer.encrypt(deletion.json(id: messages[0]), to: me.publicKey))
+    return try GiftWrap.wrap(seal, for: me.publicKey, now: time)
+  }
+
   @discardableResult
   func receive(
     _ text: String, from writer: TestSigner = alice, to people: [TestSigner] = [me], at time: Int64

@@ -31,6 +31,7 @@ extension HomeTimelineSource {
     // that.
     if mutesSubject { materializer.collapsesMuted = true }
     judgeHeld()
+    lookForNew()
   }
 
   /// The user hid a post in this row. The row goes now, as after the account's own deletion; what else shows the post

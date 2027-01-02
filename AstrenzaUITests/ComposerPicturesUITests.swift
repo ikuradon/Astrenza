@@ -58,8 +58,7 @@ final class ComposerPicturesUITests: XCTestCase {
     XCTAssertTrue(line.waitForExistence(timeout: 5))
     XCTAssertEqual(line.label, "Post sends the pictures to pictures.example.com")
 
-    app.buttons["composer.post"].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["composer.text"].waitForNonExistence(timeout: 10))
+    app.postAndClose()
     let post = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Hills, twice")).firstMatch
     XCTAssertTrue(post.waitForExistence(timeout: 5))
     XCTAssertTrue(app.buttons["Green hills under a blue sky"].waitForExistence(timeout: 5))

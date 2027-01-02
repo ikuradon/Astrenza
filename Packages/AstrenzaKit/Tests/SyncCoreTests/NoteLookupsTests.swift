@@ -74,6 +74,23 @@ struct NoteLookupsTests {
     #expect(lookups.lookup(asking: ids[1]) == nil)
   }
 
+  /// What a repost carries is taken only for a note a relay answered for, which was asked for its author's deletion too.
+  @Test func aNoteNobodyAnsweredForIsNotKnownToStand() {
+    var lookups = NoteLookups()
+    let ids = Array(Self.notes.prefix(3).map(\.postName))
+    let hints = [
+      ids[0]: NoteHints(explicit: [Self.relays[0].string], author: Self.author.publicKey),
+      ids[1]: NoteHints(explicit: [Self.relays[1].string], author: Self.author.publicKey),
+      ids[2]: NoteHints(explicit: [Self.relays[0].string]),
+    ]
+    let lookup = lookups.start(ids, hints: hints, mobileData: true)
+    let context = IdPlanner.Context(mobileData: true, open: Set(Self.relays[0...1]))
+    for request in Self.requests(lookups.nextWave(lookup, found: [], context: context)) {
+      _ = lookups.finished(request.spec.id, answered: request.relay == Self.relays[0])
+    }
+    #expect(lookups.answered(by: lookup) == [ids[0]: hints[ids[0]]])
+  }
+
   /// The second wave asks the notes the first did not find, on relays not asked yet, and only after the first ended.
   @Test func theSecondWaveAsksTheMissingNotesOnTheNextRelays() {
     var lookups = NoteLookups()

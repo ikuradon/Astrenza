@@ -243,4 +243,24 @@ struct PostThreadRowsTests {
     let places = detail.rows.rowIDs.compactMap { detail.rows.row($0)?.threadRow?.place }
     #expect(places.filter(\.entry.saysWhom).map(\.post?.answered?.name) == ["Bob"])
   }
+
+  /// The number of replies is the least there are while a relay is asked, when one has more or when one said nothing. A
+  /// place of a missing reply is none.
+  @Test func theRepliesAreCountedAndSayWhenThereMayBeMore() async throws {
+    let opened = note(100)
+    let gone = note(200, to: opened, by: Self.bob)
+    let detail = try await Detail(opened, [note(300, to: gone, root: opened), note(250, to: opened)])
+    func replies() -> PostThreadReplies? {
+      guard case .replies(let replies)? = detail.rows.row(PostThreadRows.repliesID)?.threadRow else { return nil }
+      return replies
+    }
+    #expect(replies()?.count == 2 && replies()?.isAtLeast == true)
+    detail.source.reactions.counted.replies = 40
+    detail.rows.status = .more
+    detail.rows.tick(now: 2)
+    #expect(replies()?.count == 40 && replies()?.isAtLeast == true)
+    detail.rows.status = .complete
+    detail.rows.tick(now: 3)
+    #expect(replies()?.count == 2 && replies()?.isAtLeast == false)
+  }
 }

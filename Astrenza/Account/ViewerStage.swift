@@ -39,6 +39,8 @@ final class ViewerStageView: UIView {
     case closes
     /// The picture is gone.
     case left
+    /// How the original of the picture at this address went, which is on the screen; nil: it is there.
+    case original(of: String, OriginalProblem?)
   }
 
   /// Between two pages.
@@ -64,6 +66,8 @@ final class ViewerStageView: UIView {
   private var isPlacing = false
   private var hasOpened = false
   var isLeaving = false
+  /// A picture's: the finger that chooses in it drags nothing else, and the one that opened it taps nothing.
+  var isMenuOpen = false
 
   init(_ item: MediaViewerItem, route: PictureRoute?, tell: @escaping @MainActor (Event) -> Void) {
     (self.item, index, self.route, self.tell) = (item, item.index, route, tell)
@@ -86,6 +90,7 @@ final class ViewerStageView: UIView {
       addGestureRecognizer(recognizer)
     }
     strip.panGestureRecognizer.require(toFail: drag)
+    offerMenu()
   }
 
   @available(*, unavailable)
@@ -111,6 +116,7 @@ final class ViewerStageView: UIView {
 
   private func fill(_ page: ViewerPage, at number: Int) {
     let isOnScreen = number == item.index
+    page.picture?.told = { [tell, address = page.media.url] in tell(.original(of: address, $0)) }
     page.show(isOnScreen: isOnScreen, isOnScreen ? playback : nil, room: room, showsButtons: showsButtons) {
       [tell] in tell(.tapped)
     }
@@ -181,7 +187,7 @@ final class ViewerStageView: UIView {
   /// A video that waits plays, wherever it is tapped. Every other tap shows the buttons or hides them, but one on the
   /// play mark, which is there with them.
   @objc private func tapped() {
-    guard !isLeaving else { return }
+    guard !isLeaving, !isMenuOpen else { return }
     if let playback {
       if playback.phase == .still { return playback.start() }
       let place = tap.location(in: self)
@@ -196,7 +202,9 @@ final class ViewerStageView: UIView {
   override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
     guard recognizer === drag else { return super.gestureRecognizerShouldBegin(recognizer) }
     // Not from between two pages.
-    guard !isLeaving, abs(strip.contentOffset.x - strip.bounds.width * CGFloat(index)) < 1 else { return false }
+    guard !isLeaving, !isMenuOpen, abs(strip.contentOffset.x - strip.bounds.width * CGFloat(index)) < 1 else {
+      return false
+    }
     held = ViewerDrag(
       towards: drag.translation(in: self), isEnlarged: page?.isEnlarged ?? false, hasPages: item.media.count > 1,
       hasTime: playback?.phase == .open && playback?.length != nil)

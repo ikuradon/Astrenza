@@ -31,6 +31,8 @@ enum QueryWork: Sendable {
   case joined(Int, QuerySpec)
   /// The stream terminated.
   case left(Int)
+  /// A relay is asked how much it has.
+  case count(RequestID)
 }
 
 /// The query streams of the shell: which running fetch each stream waits for, the streams of each fetch, and the
@@ -47,6 +49,7 @@ struct QueryStreams {
   /// Discovery-role sessions a query used: closed some time after the last use (`Sync.releaseQuerySessions`).
   var sessions: Set<RelayURL> = []
   var idle = IdleSessions()
+  var counts = RelayCounts()
 
   /// The running fetch of a spec: identical running specs share one.
   func fetch(of spec: QuerySpec) -> QueryID? {
@@ -135,6 +138,7 @@ extension Sync {
     switch work {
     case .joined(let number, let spec): await joinQuery(number, spec)
     case .left(let number): await leaveQuery(number)
+    case .count(let request): await startCount(request)
     }
   }
 
@@ -314,6 +318,7 @@ extension Sync {
   func querySessionClosed(_ relay: RelayURL) {
     queryStreams.sessions.remove(relay)
     queryStreams.idle.since[relay] = nil
+    endCounts(on: relay)
     let ended = queryStreams.requests.filter { $0.value.relay == relay }.sorted { $0.key.raw < $1.key.raw }
     for (id, request) in ended {
       queryStreams.requests[id] = nil

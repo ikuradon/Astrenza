@@ -41,6 +41,24 @@
           }
         }
       }
+    },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "comment" : "Why the app wants to add to the user's photos",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Astrenza adds a picture to your photos only when you tap \"Save to Photos\"."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「写真に保存」をタップしたときだけ、画像を写真に追加します。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -112,6 +112,9 @@ public protocol TimelineSource: AnyObject {
   var pendingRestore: TimelineAnchor? { get }
   /// The pending restore is a relaunch restore: the restored row stays put until the user acts.
   var pendingRestoreHolds: Bool { get }
+  /// The restored row comes from another list, and here the rows above it may not reach up to the top of the screen: it
+  /// then stands as far down as they reach.
+  var pendingRestoreMayLackRows: Bool { get }
   func didRestore()
   /// The list's restored row stopped holding, or the user acted on a list whose restored row stopped holding earlier:
   /// told for every touch and every offset change the list did not make itself, with why.
@@ -138,6 +141,12 @@ public protocol TimelineSource: AnyObject {
   var opensAtNewest: Bool { get }
   /// The user went to the top of the list, or the list followed a new post there: every post counts as read.
   func reachedNewest()
+  /// The user goes to the top with one tap: the list remembers where they were, and what was unread there.
+  func leftForTop()
+  /// Back to that place. False: there is none.
+  func goBack() -> Bool
+  /// The user scrolled on from elsewhere.
+  func forgetPlaceLeft()
   /// Rows that late inserts and removals waiting under rule R11 would insert or remove. The app shows no count of them;
   /// a pull to refresh reads whether any are left.
   var waitingLateCount: Int { get }
@@ -313,7 +322,11 @@ extension TimelineSource {
   public func jumpToNewest() {}
   public var followsNewest: Bool { false }
   public var opensAtNewest: Bool { false }
+  public var pendingRestoreMayLackRows: Bool { false }
   public func reachedNewest() {}
+  public func leftForTop() {}
+  public func goBack() -> Bool { false }
+  public func forgetPlaceLeft() {}
   public func loadGap(_ id: TimelineRowID, end: HomeLoadEnd) {}
   public func acceptsOlderEnd(for id: TimelineRowID) -> Bool { false }
   public func loadRowTapped(_ tap: TimelineLoadTap) {}

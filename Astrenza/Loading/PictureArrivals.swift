@@ -84,9 +84,10 @@ struct PicturePlanet: View {
 }
 
 extension View {
-  /// VoiceOver says of the box of the picture at `url` that it is on its way, and how much of it is there.
-  func saysPictureIsComing(_ isComing: Bool, _ url: String, _ use: ImageUse) -> some View {
-    modifier(PictureValue(url: url, use: use, isComing: isComing))
+  /// VoiceOver says of the box of the picture at `url` that it is on its way, and how much of it is there; then, with
+  /// `isPartly`, that the box cuts it.
+  func saysPictureIsComing(_ isComing: Bool, _ url: String, _ use: ImageUse, isPartly: Bool = false) -> some View {
+    modifier(PictureValue(url: url, use: use, isComing: isComing, isPartly: isPartly))
   }
 }
 
@@ -94,10 +95,15 @@ private struct PictureValue: ViewModifier {
   let url: String
   let use: ImageUse
   let isComing: Bool
+  let isPartly: Bool
 
   func body(content: Content) -> some View { content.accessibilityValue(value) }
 
   private var value: String {
-    isComing ? PictureArrivals.spoken(PictureArrivals.shared.share(of: url, use)) : ""
+    if isComing { return PictureArrivals.spoken(PictureArrivals.shared.share(of: url, use)) }
+    return isPartly
+      ? String(
+        localized: "Partly shown", comment: "VoiceOver, of a picture in a list that is cut because it is very long")
+      : ""
   }
 }

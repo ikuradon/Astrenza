@@ -135,7 +135,7 @@ final class AlertCheck {
 
   /// What the store has that is to be told now, whoever brought it.
   private func news(of account: PublicKey) async -> [Alert] {
-    let seen: TimelineCursor?
+    let seen: MentionsSeen?
     do { seen = try backend.mentionMarks(for: account).mentionMarks(of: account)?.seen } catch { return [] }
     guard let store = try? backend.timelineStore(for: account), let book = books.book(of: account, at: now()) else {
       return []

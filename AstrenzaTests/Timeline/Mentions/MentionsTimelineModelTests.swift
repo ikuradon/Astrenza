@@ -246,7 +246,7 @@ struct MentionsTimelineModelTests {
       _ = world.rows(model)
       return model.badge == nil
     }
-    await eventually { world.saved.seen?.createdAt == new[1].createdAt }
+    await eventually { world.saved.seen?.all.createdAt == new[1].createdAt }
     model.disappeared()
     withExtendedLifetime(placement) {}
   }
@@ -279,8 +279,10 @@ struct MentionsTimelineModelTests {
     defer { try? FileManager.default.removeItem(at: directory) }
     let file = directory.appending(path: "account.sqlite").path(percentEncoded: false)
     let me = HomeFixtures.key(1)
-    let entry = HomeFixtures.event(HomeFixtures.key(2), 100)
-    let marks = MentionMarks(seen: TimelineCursor(entry))
+    let (entry, reply) = (HomeFixtures.event(HomeFixtures.key(2), 100), HomeFixtures.event(HomeFixtures.key(2), 200))
+    let marks = MentionMarks(
+      seen: MentionsSeen(TimelineCursor(entry), further: [1: TimelineCursor(reply)]),
+      choice: MentionsChoice(shown: .written, grouping: .byPost))
     try GRDBStore(path: file).saveMentionMarks(marks, of: me)
     let reopened = try GRDBStore(path: file)
     #expect(try reopened.mentionMarks(of: me) == marks)

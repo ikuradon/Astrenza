@@ -282,14 +282,20 @@ struct HomeLinkCard: View {
     .pressed(.link(url))
   }
 
-  /// Only a web address is opened, as in the text (`HomeTextLink`).
+  /// Only a web address is opened, as in the text.
   private func open() {
-    if let url = URL(string: url), case .web(let page) = HomeTextLink(url) { actions.openWeb(page) }
+    if let page = TextLink.page(at: url) { actions.openWeb(page) }
+  }
+
+  /// The day an article is from, behind the host: where both do not fit, the host is what has to be read.
+  private var published: String? {
+    post.resolved.linkPreview?.published.map { Date(written: $0).formatted(date: .abbreviated, time: .omitted) }
   }
 
   @ViewBuilder private func lines(_ layout: HomeLinkCardLayout) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(verbatim: URL(string: url)?.host() ?? url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+      Text(verbatim: ([URL(string: url)?.host() ?? url] + [published].compactMap(\.self)).joined(separator: " · "))
+        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
       switch layout {
       case .plain:
         Text(verbatim: url).font(.footnote).foregroundStyle(.secondary).lineLimit(1)

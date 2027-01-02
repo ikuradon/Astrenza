@@ -123,7 +123,7 @@ public struct HomeMedia: Hashable, Sendable {
 }
 
 /// The stored note a card shows, or whose state a quote's small card or a repost's placeholder shows: never the event
-/// embedded in a repost's content (it carries no checked signature).
+/// embedded in a repost's content, which nobody has checked (`Sync` stores it once it did).
 public struct HomeRepostedNote: Hashable, Sendable {
   public let author: PublicKey
   /// The note's text; empty once its author deleted it, and for a kind the card does not draw.
@@ -232,6 +232,8 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public var answered: HomeAnswered?
   /// What an article has beside a post's parts; `nil` for any other post.
   public internal(set) var article: HomeArticle?
+  /// The app it was written with, as it says itself; only an opened post has it (`opened(_:)`).
+  public internal(set) var client: String?
   /// The row of a profile's pinned post (`HomeMaterializer.pinRow`): how many more are pinned; `nil` for a post.
   public var morePins: Int?
   /// A row of Mentions with everybody who reacted to a post, or reposted it, in a row: the post is the newest of them,

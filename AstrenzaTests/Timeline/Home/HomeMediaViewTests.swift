@@ -177,7 +177,7 @@ struct HomeMediaViewTests {
     }
   }
 
-  /// The badges and the "+N" tile are overlays of a fixed font: a box with an `alt`, a tall picture's badge, a grid's
+  /// The badges and the "+N" tile are overlays of a fixed font: a box with an `alt`, a tall picture's waves, a grid's
   /// "+N" with its picture loaded or not, at both Dynamic Type sizes, measure like the same box without them.
   @Test(arguments: sizes, widths)
   func badgesAndTheMoreTileChangeNoFrame(size: DynamicTypeSize, width: CGFloat) throws {
@@ -205,6 +205,21 @@ struct HomeMediaViewTests {
     #expect(Self.pixels(seven, column: column, size: size) == grid)
     #expect(Self.pixels(alt, column: column, size: size) == base)
     #expect(HomeMediaBlur.downsample(try #require(cache.image(Self.urls[3], .mediaCell)).cgImage)?.width == 12)
+  }
+
+  /// A picture too long for any box has soft waves where it is cut, and only there; a fitting one has the box it had.
+  @Test func aLongPictureHasWavesWhereItIsCut() {
+    func outline(_ long: CGFloat?, _ size: CGSize) -> Path {
+      PictureOutline(long: long, cornerRadius: 8).path(in: CGRect(origin: .zero, size: size))
+    }
+    let tall = outline(1_179 / 2_556, CGSize(width: 160, height: 281))
+    #expect(!tall.contains(CGPoint(x: 16, y: 1)) && tall.contains(CGPoint(x: 16, y: 6)))
+    #expect(!tall.contains(CGPoint(x: 16, y: 280)) && tall.contains(CGPoint(x: 0.5, y: 140)))
+    let wide = outline(4, CGSize(width: 320, height: 107))
+    #expect((9..<98).contains { !wide.contains(CGPoint(x: 1, y: CGFloat($0))) })
+    #expect((9..<311).allSatisfy { wide.contains(CGPoint(x: CGFloat($0), y: 0.5)) })
+    let whole = CGRect(x: 0, y: 0, width: 160, height: 200)
+    #expect(outline(nil, whole.size) == RoundedRectangle(cornerRadius: 8).path(in: whole))
   }
 }
 

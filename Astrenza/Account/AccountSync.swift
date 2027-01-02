@@ -79,6 +79,8 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   func broadcast(_ id: EventID, to relays: [RelayURL]) async throws
   /// Asks the relay whether it has the post; nil when it may not be read.
   func check(_ id: EventID, on relay: RelayURL) async -> PostCheck?
+  /// How many events match the filter, as the one of these relays says that has the most (NIP-45); nil when none says.
+  func count(_ filter: Filter, on relays: [RelayURL]) async -> Int?
   /// Only sends what the account wrote, for an account that is not shown: no discovery, no home sync, nothing else read.
   /// Returns once nothing is left that it could send, or after `stop()`.
   func sendOutbox() async
@@ -202,6 +204,7 @@ extension AccountSync {
   func discard(_ id: EventID) async {}
   func broadcast(_ id: EventID, to relays: [RelayURL]) async throws { throw PublishError.stopped }
   func check(_ id: EventID, on relay: RelayURL) async -> PostCheck? { nil }
+  func count(_ filter: Filter, on relays: [RelayURL]) async -> Int? { nil }
   func sendOutbox() async {}
   func relayHint(for author: PublicKey) async -> RelayURL? { nil }
   func writeRelays() async -> [RelayURL] { [] }

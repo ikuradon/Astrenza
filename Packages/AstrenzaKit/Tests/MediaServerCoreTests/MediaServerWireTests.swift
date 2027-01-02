@@ -111,6 +111,7 @@ struct MediaServerWireTests {
       #expect((blurred?.imageBlurhash != nil) == isOne && blurred?.image != nil)
     }
     #expect(card(#"{"title":"\#(String(repeating: "a", count: 5_000))"}"#)?.title?.count == 300)
+    #expect(whole?.published == nil && card(#"{"title":"T","published":"2026-12-31"}"#)?.published == 1_798_718_400)
     for image in [
       #""http://a.example/i.jpg""#, #""/i.jpg""#, #""https://a.example/\#(String(repeating: "i", count: 2_048))""#,
     ] {

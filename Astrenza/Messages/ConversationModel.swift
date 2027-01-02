@@ -113,15 +113,21 @@ final class ConversationModel {
     }
     held = page.messages.count { $0.place > last.place }
     guard !isMoving else { return }
-    // Those shown stay, each as it is now: "Sending…" ends, and one that was taken back leaves.
-    guard let since = page.messages.first?.place else {
-      shown = []
-      return
-    }
-    let now = Dictionary(uniqueKeysWithValues: page.messages.map { ($0.id, $0) })
-    let older = page.messages.filter { $0.place < first.place }
-    let new = older + shown.compactMap { now[$0.id] ?? ($0.place < since ? $0 : nil) }
+    let new = changed(by: page.messages, above: first)
     if new != shown { shown = new }
+  }
+
+  /// What shows to a reader further up: those shown stay, each as it is now ("Sending…" ends), with older ones above
+  /// them. One that was not sent leaves when the user deletes it. One that its writer took back leaves once the reader is
+  /// down again: what goes above them would move what they read.
+  private func changed(by newest: [ShownMessage], above first: ShownMessage) -> [ShownMessage] {
+    guard let since = newest.first?.place else { return [] }
+    let now = Dictionary(uniqueKeysWithValues: newest.map { ($0.id, $0) })
+    return newest.filter { $0.place < first.place }
+      + shown.compactMap { message in
+        if case .failed = message.delivery, message.place >= since { return now[message.id] }
+        return now[message.id] ?? message
+      }
   }
 
   /// Shows what came while the reader was further up.

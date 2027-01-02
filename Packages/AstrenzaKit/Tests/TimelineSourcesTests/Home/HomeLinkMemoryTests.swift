@@ -121,6 +121,24 @@ struct HomeLinkMemoryRelaunchTests {
     #expect(empty.known.isEmpty)
   }
 
+  /// A page read before the app looked for its date has none, and its card stays.
+  @Test func aRelaunchKnowsTheDateOfAnArticle() throws {
+    let clock = Clock()
+    let links = memory(clock)
+    let dated = LinkPreview(title: "T", image: nil, published: 1_790_000_000)
+    links.record([.preview(page, dated)])
+    #expect(try relaunched(links, clock).known == [.preview(page, dated)])
+    let old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(links.kept)) as? [String: Any]
+    var file = try #require(old)
+    var pages = try #require(file["pages"] as? [[String: Any]])
+    pages[0]["published"] = nil
+    file["pages"] = pages
+    let next = memory(clock)
+    next.restore(
+      try JSONDecoder().decode(HomeLinkMemory.Kept.self, from: JSONSerialization.data(withJSONObject: file)))
+    #expect(next.known == [.preview(page, LinkPreview(title: "T", image: nil))])
+  }
+
   /// What the preview server said of a picture is there at the next launch, and nobody is asked for it again. A
   /// picture that then loads without a word of its blurhash does not take it away.
   @Test func aRelaunchKnowsTheBlurhashOfAPicture() throws {

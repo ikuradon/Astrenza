@@ -7,8 +7,8 @@ import StoreCore
 /// What a look for news asks the store (docs/spec.md, "Notifications").
 public struct NewsQuestion: Sendable {
   public var book: AlertBook
-  /// The newest entry the tab showed.
-  public var seen: TimelineCursor?
+  /// How far the tab showed them.
+  public var seen: MentionsSeen?
   public var now: Int64
   /// Nil when it is not known: then nobody is followed.
   public var follows: Set<PublicKey>?
@@ -17,7 +17,7 @@ public struct NewsQuestion: Sendable {
   public var petnames: Petnames
 
   public init(
-    book: AlertBook, seen: TimelineCursor?, now: Int64, follows: Set<PublicKey>? = nil, spam: SpamRules? = nil,
+    book: AlertBook, seen: MentionsSeen?, now: Int64, follows: Set<PublicKey>? = nil, spam: SpamRules? = nil,
     petnames: Petnames = .none
   ) {
     self.book = book

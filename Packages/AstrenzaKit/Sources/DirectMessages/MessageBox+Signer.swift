@@ -55,11 +55,11 @@ extension MessageBox {
   func askNext(_ cipher: any AccountSigner) async throws -> Bool {
     guard marks.stopped == nil, let event = try nextToAsk() else { return false }
     do {
-      let message: Result<DirectMessage, MessageProblem>
-      do { message = .success(try await self.message(in: event, by: cipher)) } catch let problem as MessageProblem {
-        message = .failure(problem)
+      let content: Result<WrapContent, MessageProblem>
+      do { content = .success(try await self.content(of: event, by: cipher)) } catch let problem as MessageProblem {
+        content = .failure(problem)
       }
-      try takeIn([(event.id, message)])
+      try takeIn([(event.id, content)])
       questions.misses = 0
       questions.failure = nil
       questions.silent.remove(event.id)

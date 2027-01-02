@@ -16,6 +16,11 @@ extension CollectionTimelineController: UICollectionViewDelegate {
     endTapToken(motion?.tracking == true ? .tracking : motion?.decelerating == true ? .deceleration : .foreignOffset)
     if byUser {
       movedByUser = true
+      goesToTop = false
+      if !isAtTop { source.forgetPlaceLeft() }
+    } else if goesToTop, isAtTop {
+      goesToTop = false
+      movedByUser = true
     } else if !isAtTop, !momentum.isClosing {
       endFollowing()
     }
@@ -31,6 +36,7 @@ extension CollectionTimelineController: UICollectionViewDelegate {
   /// is left for a later offset change to misread when the list is already at its top.
   func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
     wakeFrames()
+    if !isAtTop { source.leftForTop() }
     restoredReferenceEnded(.userScroll)
     endTapToken(.scrollToTop)
     // At its top already the list does not scroll, and `scrollViewDidScrollToTop` does not come.

@@ -19,6 +19,7 @@ extension HomeTimelineSource {
     partGaps(at: restore.through)
     if subject == nil, gapJumps.opened == nil { gapJumps.opened = restore.marker?.createdAt }
     heldPosition = materializer.post(restore.saved.post) == nil ? restore.saved : nil
+    lookForNew()
     guard let anchor = restore.anchor(in: materializer, offByOne: mutant == .restoreOffByOne) else { return }
     requestRestore(anchor, holdsPosition: true)
     restoreRequest = restore
@@ -178,6 +179,16 @@ extension HomeTimelineSource {
     guard let newest = rows.lazy.compactMap({ self.order($0.id) }).first else { return }
     unread.jumped(to: newest)
     recount()
+  }
+
+  /// The newest post somebody else wrote is newer than the newest one read, whether it has its row yet or not.
+  func lookForNew() {
+    guard screen.countsUnread else { return }
+    let newest = materializer.order.first { order in
+      materializer.post(order.id).map { $0.author != account && !materializer.leaves(order.id) } ?? false
+    }
+    let isNew = unreadCount > 0 || (newest.flatMap { newest in unread.marker.map { newest < $0 } } ?? false)
+    if hasNew != isNew { hasNew = isNew }
   }
 
   /// The reading position the list reported: its post is the one to save (for a row that is not saved, the post next

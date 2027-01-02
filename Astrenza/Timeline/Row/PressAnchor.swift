@@ -10,6 +10,7 @@ enum PressedPart: Hashable {
   case person(PressedPerson)
   /// A link card, by its address.
   case link(String)
+  case picture(PressedPicture)
 
   /// Half the side of the smallest place that takes the finger.
   fileprivate static let reach: CGFloat = 18

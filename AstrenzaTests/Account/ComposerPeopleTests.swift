@@ -111,6 +111,37 @@ struct ComposerPeopleTests {
     #expect(sent.map(Set.init) == [[own, ann, ben], [own, ben]])
   }
 
+  /// "Notify the person you quote" switched off is where a new quote begins: a tick or the picked name tells them after
+  /// all, and a draft keeps what it has.
+  @Test func aNewQuoteTellsNobodyWhenTheSettingSaysSo() async throws {
+    let writer = try await writer()
+    let ann = Self.ann.publicKey
+    let place = DraftPlace.quote(of: Self.post.id)
+    func quote() async -> ComposerModel {
+      let model = ComposerModel(writer: writer, place: place)
+      model.tellsQuoted = false
+      await model.open()
+      await model.readSubject()
+      return model
+    }
+    let model = await quote()
+    #expect(model.reach?.people == [ann] && model.reach?.told.isEmpty == true)
+    model.text = "worth a read"
+    model.tell(ann, true)
+    model.keepDraft()
+    let draft = await quote()
+    #expect(draft.text == "worth a read" && draft.reach?.told == [ann])
+    draft.tell(ann, false)
+    await draft.post()
+    let sent = try #require(await composer.sync.published.last)
+    #expect(Self.told(sent).isEmpty && sent.tags(named: "q").first?[3] == ann.hex)
+
+    let next = await quote()
+    next.text = "@"
+    next.pick(ComposerWritingTests.person(Self.ann, "Ann"))
+    #expect(next.reach?.told == [ann])
+  }
+
   /// The name the user gave somebody finds them and stands in the line and over the answer. What is written and sent
   /// holds the one everybody knows.
   @Test func theNameTheUserGaveSomebodyIsNeverWritten() async throws {

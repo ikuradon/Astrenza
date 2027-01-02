@@ -78,8 +78,7 @@ final class ComposerWritingUITests: XCTestCase {
     XCTAssertTrue(app.keyboards.keys.firstMatch.waitForExistence(timeout: 5))
     sleep(1)
     emojiFromTheSheetAndByItsName(app, after: ":synthetic_cat::synthetic_cat:\n")
-    post.tap()
-    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+    app.postAndClose()
     let row = app.cells.containing(NSPredicate(format: "label CONTAINS 'a fish'")).firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 5))
     attach(app, "emoji-posted")

@@ -79,6 +79,52 @@ struct ViewerStageTests {
     #expect(images().map { $0.image?.isSymbolImage } == [true] && page.shown == nil)
   }
 
+  /// The lists take no more than 8 MiB, the full screen 20: what is too large for it as well says so.
+  @Test func anOriginalThatIsTooLargeIsSaid() async throws {
+    let display = ResolverDisplay.shared
+    let saved = display.images
+    defer { display.images = saved }
+    let asked = Mutex<[Int]>([])
+    display.images = ImageCache(
+      pixelSizes: ImageCache.appPixelSizes, directory: nil,
+      download: { _, most in
+        asked.withLock { $0.append(most) }
+        return .tooLarge
+      })
+    let page = ViewerPicture(HomeMedia(url: MediaViewerTests.host + "huge.jpg", isVideo: false), route: nil)
+    var told: [OriginalProblem?] = []
+    page.told = { told.append($0) }
+    page.isOnScreen = true
+    await eventually { !told.isEmpty }
+    #expect(told == [.tooLarge] && asked.withLock { $0 } == [8 << 20, 20 << 20])
+  }
+
+  /// A long press offers to keep the picture that is shown, and not beside it. A picture of a post that is being written
+  /// has no address, and nothing to keep.
+  @Test func aLongPressOnThePictureHasItsMenu() throws {
+    let display = ResolverDisplay.shared
+    let saved = display.images
+    defer { display.images = saved }
+    let images = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { (_, _) -> Data? in nil }
+    display.images = images
+    let photo = try #require(FixturePictures.photo(2).flatMap { ImageThumbnail.decode($0, maximumPixelSize: 1320) })
+    let media = MediaViewerTests.media("a.jpg")
+    images.keep(photo, for: media[0].url, .media)
+    func hasMenu(_ item: MediaViewerItem?, at part: CGFloat) throws -> Bool {
+      let stage = ViewerStageView(try #require(item), route: nil) { _ in }
+      stage.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+      stage.show(stage.item, nil, room: .zero, showsButtons: false)
+      stage.layoutIfNeeded()
+      let menu = try #require(stage.interactions.compactMap { $0 as? UIContextMenuInteraction }.first)
+      let place = CGPoint(x: 201, y: 874 * part)
+      return stage.contextMenuInteraction(menu, configurationForMenuAtLocation: place) != nil
+    }
+    let shown = MediaViewerItem(media: media, tapped: 0)
+    #expect(try hasMenu(shown, at: 0.5) && !hasMenu(shown, at: 0.01))
+    let drafted = MediaViewerItem(media: [HomeMedia(url: "", isVideo: false)], tapped: 0, drafted: [photo])
+    #expect(try !hasMenu(drafted, at: 0.5))
+  }
+
   /// The list still loads the picture that is opened, and the viewer loads it too: each planet shows its own load, and
   /// the end of one puts out no dot of the other.
   @Test func theListAndTheViewerEachShowTheirOwnLoad() async throws {

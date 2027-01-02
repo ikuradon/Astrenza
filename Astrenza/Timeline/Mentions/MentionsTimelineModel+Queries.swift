@@ -76,19 +76,21 @@ extension MentionsTimelineModel {
   func look(_ asked: MentionLook, showsLate: Bool = true) async {
     owed = max(owed ?? asked, asked)
     while let looking { await looking.value }
-    guard let look = owed, let sync, let feed, !relays.isEmpty else { return }
+    guard let look = owed, let sync, feed != nil, !relays.isEmpty else { return }
     owed = nil
+    let run = runs
     let task = Task {
-      await self.look(look, showsLate: showsLate, feed: feed, sync: sync)
-      if self.feed === feed { looking = nil }
+      await self.look(look, showsLate: showsLate, sync: sync)
+      if runs == run { looking = nil }
     }
     looking = task
     await task.value
-    if self.feed === feed, looking == nil { looked() }
+    if runs == run, looking == nil { looked() }
   }
 
   /// Down to where the list goes, and at least to what the tab showed last: the badge counts from there.
-  private func look(_ look: MentionLook, showsLate: Bool, feed: MentionsFeed, sync: any AccountSync) async {
+  private func look(_ look: MentionLook, showsLate: Bool, sync: any AccountSync) async {
+    let run = runs
     source?.beginEndFill()
     let now = max(clock(), floor)
     if look == .deep { askForZapKey() }
@@ -99,8 +101,8 @@ extension MentionsTimelineModel {
     let answer = await ask(for: floor...now, lead: look.lead, questions: Self.lookQuestions, of: sync, until: round)
     round.hear(.ended)
     if case .silent = answer { owed = max(owed ?? look, look) }
-    await readNewest(feed)
-    guard self.feed === feed else { return }
+    if runs == run, let feed { await readNewest(feed) }
+    guard runs == run else { return }
     source?.pulls?.first.end()
     source?.endFillEnded()
     if showsLate { source?.showWaitingRows() }
@@ -111,12 +113,14 @@ extension MentionsTimelineModel {
 
   func loadOlder() async {
     guard let sync, let feed, !olderRunning else { return }
+    let run = runs
     olderRunning = true
     source?.setEnd(.loading)
     let end = await older(feed, sync)
-    guard self.feed === feed else { return }
+    guard runs == run else { return }
     olderRunning = false
-    source?.setEnd(end)
+    // A list that was made anew meanwhile goes on by itself.
+    source?.setEnd(self.feed === feed ? end : .more)
   }
 
   /// The next stored entries; when all down to the floor show, the relays are asked below it, and then the stored ones
@@ -132,7 +136,7 @@ extension MentionsTimelineModel {
         return await readOn(feed) != nil && moreStored ? .more : .failed(reason)
       case .asked(let second):
         if second == since { olderSpan *= 2 }
-        floor = second
+        floor = min(floor, second)
         shownFrom = min(shownFrom, floor)
         guard let brought = await readOn(feed) else { return .failed(Self.readProblem) }
         if brought > 0 || moreStored { return floor > 0 || moreStored ? .more : .exhausted }

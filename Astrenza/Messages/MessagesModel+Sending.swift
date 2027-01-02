@@ -25,6 +25,7 @@ extension MessagesModel {
       writer.problem = error
       return false
     }
+    ActionSound.sent.play()
     await refresh()
     return true
   }

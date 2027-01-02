@@ -38,14 +38,20 @@ draws a box whose picture is away with no opacity. No height depends on either. 
 row (`MediaPlace`), not by the view that was tapped: under the viewer Home may be built again, and a reply may get
 another place in its conversation, and the picture goes back to where the post is then.
 
-`scripts/tests/test_gesture_sources.py` allows the recognizers in these two files, and the scroll view of a long
-description in its own. The list is not in their view, so they cannot hold its pan back.
+`scripts/tests/test_gesture_sources.py` allows the recognizers in these two files, the menu in its own, and the scroll
+view of a long description in its own. The list is not in their view, so they cannot hold its pan back.
 
 The composer shows the pictures of a draft in the same viewer, over its sheet. There the sheet's own pan and the
 picture's scroll view wait for the app's pan as the pages do, or the sheet would go with the finger and the picture stay:
 in a sheet a scroll view's pan begins although there is nothing to scroll, so that the sheet can be drawn by its content.
 These pictures are at no address yet, so the viewer's item brings them itself, decoded: under a made-up name in the
 memory of the lists' pictures they would drive out those, or be gone when the viewer looks for them.
+
+A long press on the picture opens the menu it has in a list (`PostMenuItem.picture`), by a `UIContextMenuInteraction` on
+the stage (`ViewerStage+Menu.swift`): one for all pages, which asks the shown page what is under the finger. What it
+lifts is the page's scroll view, cut to what the screen shows of the picture. While the menu is open the app's pan and
+tap do nothing, since the finger that chooses in it moves over them. The menu's entries are also actions of the picture
+for VoiceOver, which finds no interaction of a view behind what it reads.
 
 A tap on the status bar goes past the viewer: UIKit looks for a scroll view to take to its top without regard to what
 covers it, and found the list. So while the viewer is open no scroll view in the window has `scrollsToTop`

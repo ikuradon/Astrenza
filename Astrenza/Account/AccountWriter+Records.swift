@@ -56,8 +56,8 @@ extension AccountWriter {
     }
   }
 
-  /// Pins a post of the account to its profile, or no longer.
-  func setPinned(_ post: EventID, _ isPinned: Bool) async {
+  /// Pins a post to the account's profile, whoever wrote it, or no longer.
+  func setPinned(_ post: EventID, by author: PublicKey, _ isPinned: Bool) async {
     guard canWrite else { return tell(.readOnly) }
     // Two changes made from the same list would take one of them back.
     guard changingPin == nil else {
@@ -70,10 +70,10 @@ extension AccountWriter {
       try await taps.carryOut { () async throws(WriteProblem) in
         let list = try await newest(.pins)
         if let list { activity.apply([list]) }
-        let hint = await relayHint(for: account)
+        let hint = isPinned ? await relayHint(for: author) : nil
         try await publish(
           willSend: { writtenPins = $0 },
-          { createdAt in .pinList(list, pinning: post, isPinned, seenOn: hint, createdAt: createdAt) })
+          { createdAt in .pinList(list, pinning: post, by: author, isPinned, seenOn: hint, createdAt: createdAt) })
       }
     } catch {
       tell(error)

@@ -63,7 +63,7 @@ extension MessageBox {
     let new = Outgoing(row: UUID().uuidString, message: message, record: Outgoing.Record(message: message.json))
     let before = marks
     marks.drafts[conversation.name] = nil
-    marks.unread[conversation.name] = nil
+    marks.read(conversation.name)
     do { try save(new) } catch {
       marks = before
       throw error
@@ -96,6 +96,7 @@ extension MessageBox {
   /// now, without the key or the network, waits for the next call; so does everything once the task is cancelled.
   public func deliver(by signer: (any AccountSigner)?, through carrier: any MessageCarrier) async {
     try? readOutbox(for: &outgoing)
+    for id in outgoing.keys where !busy.contains(id) { await dropIfTakenBack(id, through: carrier) }
     for id in outgoing.values.sorted(by: { $0.message.event.createdAt < $1.message.event.createdAt }).map(\.message.id)
     {
       // One run for each: another one meanwhile would make a second wrap for the same person.
@@ -109,8 +110,19 @@ extension MessageBox {
         try? await handOver(id, by: signer, through: carrier)
         try? finish(id)
       } while owed.contains(id)
+      // That may have come at every step that waited for somebody.
+      await dropIfTakenBack(id, through: carrier)
       busy.remove(id)
     }
+  }
+
+  /// The account took it back with another app: who has none yet gets none.
+  private func dropIfTakenBack(_ id: EventID, through carrier: any MessageCarrier) async {
+    guard isTakenBack(id, by: account), let message = outgoing[id],
+      (try? store.removeOutgoing(message.row)) != nil
+    else { return }
+    outgoing[id] = nil
+    await discardWraps(of: message, through: carrier)
   }
 
   /// What the outbox says of the wraps it was handed.
@@ -143,7 +155,9 @@ extension MessageBox {
     var wraps: [String: Outgoing.Wrap] = [:]
     var notSigned: [PublicKey] = []
     do {
-      for person in reachable { wraps[person.hex] = try await wrapped(message, for: person, by: signer) }
+      for person in reachable where !isTakenBack(id, by: account) {
+        wraps[person.hex] = try await wrapped(message, for: person, by: signer)
+      }
     } catch  where !Task.isCancelled && !Self.waits(after: error, isLate: isLate) {
       notSigned = reachable.filter { wraps[$0.hex] == nil }
     } catch {
@@ -184,7 +198,7 @@ extension MessageBox {
   private func handOver(
     _ id: EventID, by signer: (any AccountSigner)?, through carrier: any MessageCarrier
   ) async throws {
-    for (person, wrap) in outgoing[id]?.record.wraps ?? [:] {
+    for (person, wrap) in outgoing[id]?.record.wraps ?? [:] where !isTakenBack(id, by: account) {
       guard let event = wrap.event else { continue }
       do {
         try await carrier.publish(wrap: try Event(json: event))
@@ -197,7 +211,9 @@ extension MessageBox {
       }
     }
     try readOutbox(for: &outgoing)
-    guard let message = outgoing[id], message.isTaken, !message.message.conversation.people.isEmpty else { return }
+    guard let message = outgoing[id], message.isTaken, !message.message.conversation.people.isEmpty,
+      !isTakenBack(id, by: account)
+    else { return }
     if message.record.copy == nil {
       guard let signer, message.record.failures[account.hex] == nil else { return }
       do {
@@ -226,12 +242,16 @@ extension MessageBox {
     conversations[message.message.conversation]?.last { $0.place.id == message.message.id }
   }
 
-  /// The account's own copy was opened: from now on the message is read from it, on this device too.
-  func copyCame(back message: DirectMessage, as source: Source) {
-    guard outgoing[message.id] != nil,
-      let index = conversations[message.conversation]?.lastIndex(where: { $0.place.id == message.id })
-    else { return }
-    conversations[message.conversation]?[index].source = source
+  /// A message came in another event too. What the account wrote is read from there from now on, on this device too.
+  func came(again message: DirectMessage, in event: EventID) {
+    guard let index = conversations[message.conversation]?.lastIndex(where: { $0.place.id == message.id }) else {
+      return
+    }
+    if case .outgoing? = conversations[message.conversation]?[index].source {
+      conversations[message.conversation]?[index].source = .event(event)
+    } else {
+      copies[message.id, default: []].insert(event)
+    }
   }
 
   // MARK: - Not sent
@@ -266,6 +286,10 @@ extension MessageBox {
     let conversation = message.message.conversation
     conversations[conversation]?.removeAll { $0.place.id == id }
     if conversations[conversation]?.isEmpty == true { conversations[conversation] = nil }
+    await discardWraps(of: message, through: carrier)
+  }
+
+  private func discardWraps(of message: Outgoing, through carrier: any MessageCarrier) async {
     for wrap in message.record.wraps.values.compactMap({ EventID(hex: $0.id) }) { await carrier.discard(wrap) }
   }
 }

@@ -15,10 +15,16 @@ struct TextLink: Hashable {
   static func all(in runs: [HomeTextRun]) -> [TextLink] {
     var links: [TextLink] = []
     for case .link(let label, let address) in runs where links.count < limit {
-      guard let url = URL(string: address), case .web = HomeTextLink(url) else { continue }
+      guard let url = page(at: address) else { continue }
       if !links.contains(where: { $0.url == url }) { links.append(TextLink(label: label, url: url)) }
     }
     return links
+  }
+
+  /// The page to open; nil for what is no web address.
+  static func page(at address: String) -> URL? {
+    guard let url = URL(string: address), case .web(let page) = HomeTextLink(url) else { return nil }
+    return page
   }
 }
 
@@ -37,15 +43,14 @@ extension PostMenuItem {
     ].compactMap(\.self)
   }
 
-  /// A link card's: its page opens as at a tap, or the other way, and its address is copied or shared. None for what is no
-  /// web address: a tap opens nothing there either.
-  @MainActor static func linkCard(_ address: String, writer: AccountWriter) -> [[PostMenuItem]] {
-    guard let url = URL(string: address), case .web(let page) = HomeTextLink(url) else { return [] }
+  /// A link card's: its page opens as at a tap, or the other way, and its address is copied or shared. `label`: the
+  /// address as the post has it.
+  @MainActor static func linkCard(_ page: URL, label: String, writer: AccountWriter) -> [[PostMenuItem]] {
     let open = PostMenuItem(title: String(localized: "Open link"), symbol: "safari") { WebLinks.open(page) }
     let share = PostMenuItem(title: String(localized: "Share"), symbol: "square.and.arrow.up") {
       writer.sharing = SharedAddress(text: page.absoluteString)
     }
-    return [[open] + links([TextLink(label: address, url: page)]) + [share]]
+    return [[open] + links([TextLink(label: label, url: page)]) + [share]]
   }
 
   @MainActor private static func item(

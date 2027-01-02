@@ -20,6 +20,8 @@ struct ComposerToolBar: View {
   @State private var isChoosingLetters = false
   /// The word the styles are shown on.
   @State private var lastSample: String?
+  /// When letters were last given another style.
+  @State private var lettersChanged: ContinuousClock.Instant?
   /// Counts how often the emoji took the keyboard's place.
   @State private var panels = 0
   /// The one chosen in the sheet, which has the keyboard until it has closed.
@@ -38,7 +40,12 @@ struct ComposerToolBar: View {
       if let found = model.author.suggestions.found(for: question) {
         ComposerSuggestionStrip(model: model, found: found, write: write)
       } else if isChoosingLetters, let sample = sample ?? lastSample {
-        ComposerLetterStrip(model: model, sample: sample, write: write) { isChoosingLetters = false }
+        ComposerLetterStrip(model: model, sample: sample) {
+          lettersChanged = .now
+          write($0)
+        } close: {
+          isChoosingLetters = false
+        }
       } else {
         tools(hasLetters: sample != nil)
       }
@@ -57,8 +64,9 @@ struct ComposerToolBar: View {
         lastSample = sample
         return
       }
-      // The selection is gone for a moment whenever its letters change.
-      do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+      // The selection is gone for a moment whenever its letters change, and for a longer one on a busy phone.
+      let comesBack = lettersChanged.map { $0 + .seconds(2) > .now } ?? false
+      do { try await Task.sleep(for: comesBack ? .seconds(2) : .milliseconds(300)) } catch { return }
       isChoosingLetters = false
     }
     // The keyboard of the other side is of another height.

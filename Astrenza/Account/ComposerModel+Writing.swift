@@ -47,6 +47,12 @@ extension ComposerModel {
     guard let word, word.kind == .person else { return }
     // What is sent holds the name everybody knows.
     let person = ComposedPerson(key: person.id, name: person.profile.publicName)
+    // Whoever is named is meant. Only the first time: a tick taken away by hand stays away.
+    if showsQuoted, !tellsQuoted, person.key == people.subject?.pubkey,
+      !draft.mentions.contains(where: { $0.key == person.key })
+    {
+      draft.notTold.remove(person.key)
+    }
     finish(word, as: "@" + draft.mention(person, shortKey: HomeKeyLabel.short(person.key)))
   }
 

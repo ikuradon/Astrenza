@@ -14,11 +14,12 @@ struct PostQuestions: ViewModifier {
   func body(content: Content) -> some View {
     content
       .alert(
-        writer.reposting.map(writer.activity.isReposted) == true ? "Take the repost back?" : "Repost this post?",
+        writer.reposting.map(writer.activity.isReposted) == true ? "You reposted this post" : "Repost this post?",
         isPresented: isSet(\.reposting), presenting: writer.reposting
       ) { post in
         if writer.activity.isReposted(post) {
           Button("Undo repost", role: .destructive) { Task { await writer.undoRepost(of: post) } }
+          Button("Repost again") { Task { await writer.repost(post, again: true) } }
         } else {
           Button("Repost") { Task { await writer.repost(post) } }
         }

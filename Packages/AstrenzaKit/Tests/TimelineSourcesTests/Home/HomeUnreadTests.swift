@@ -55,6 +55,46 @@ struct HomeUnreadTests {
     #expect(source.unreadCount == 0)
   }
 
+  /// What came while the list was behind another tab, where nothing ticks, waits as much as what the pill counts. What the
+  /// account wrote itself does not, nor what was deleted again.
+  @Test mutating func whatComesBehindAnotherTabIsNew() {
+    let me = Fix.key(3)
+    let source = HomeTimelineSource(authors: [alice, me], account: me)
+    let first = Fix.event(alice, 100)
+    source.start([first], cut: false)
+    tick(source)
+    source.readingAnchor = TimelineAnchor(rowID: row(first), offset: 0)
+    source.receive([Fix.event(me, 200)])
+    #expect(!source.hasNew)
+    let new = Fix.event(alice, 300)
+    source.receive([new])
+    #expect(source.hasNew && source.unreadCount == 0)
+    source.receive([Fix.event(alice, 400, kind: 5, tags: [["e", new.id.hex]])])
+    #expect(!source.hasNew)
+    source.receive([Fix.event(alice, 500)])
+    tick(source)
+    #expect(source.hasNew && source.unreadCount == 1)
+    source.reachedNewest()
+    #expect(!source.hasNew)
+  }
+
+  /// To the top with one tap and back with the next: the place is the same, and what was unread there is unread again.
+  @Test mutating func goingBackFromTheTopBringsTheUnreadPostsBack() throws {
+    let fixture = sourceWithThreeNew()
+    let (source, newer) = (fixture.source, fixture.newer)
+    let place = try #require(source.readingAnchor)
+    source.leftForTop()
+    source.jumpToNewest()
+    tick(source)
+    source.didRestore()
+    source.readingAnchor = TimelineAnchor(rowID: row(newer[2]), offset: 0)
+    #expect(source.unreadCount == 0)
+    #expect(source.goBack())
+    #expect(source.pendingRestore == place && source.pendingRestoreHolds)
+    #expect(source.unreadCount == 3)
+    #expect(!source.goBack(), "there is one place, and it was gone back to")
+  }
+
   /// Top posts held by a momentum are unread before they show; the pill's tap ends the momentum, shows them, and asks
   /// for a jump (holding nothing) to the newest post, in the batch that shows them; every post is then read.
   @Test mutating func thePillTapJumpsToTheNewestPostAfterTheHeldPostsShow() {

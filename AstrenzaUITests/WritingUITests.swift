@@ -37,8 +37,7 @@ final class WritingUITests: XCTestCase {
     let text = compose(app)
     XCTAssertFalse(app.buttons["composer.post"].isEnabled)
     text.typeText("A post from the composer")
-    app.buttons["composer.post"].tap()
-    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+    app.postAndClose()
     XCTAssertTrue(element(app, containing: "A post from the composer").waitForExistence(timeout: 5))
     XCTAssertFalse((compose(app).value as? String ?? "").contains("A post from the composer"))
   }
@@ -61,8 +60,7 @@ final class WritingUITests: XCTestCase {
     XCTAssertLessThan(shown.frame.maxY, text.frame.minY)
     XCTAssertEqual(app.buttons["composer.people"].label, "Tells Example Author 5")
     text.typeText("A reply from the composer")
-    app.buttons["composer.post"].tap()
-    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+    app.postAndClose()
     XCTAssertTrue(element(app, containing: "A reply from the composer").waitForExistence(timeout: 5))
   }
 

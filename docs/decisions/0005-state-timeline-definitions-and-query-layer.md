@@ -131,8 +131,8 @@ details, meets the requirements below, and records its rules in decision 0002:
   those rows need with them: the deletions of the same authors (kind 5, as Home fetches `[1, 5, 6]` today,
   `SyncConfig.kinds`) or, for results by other authors such as a hashtag, deletions by `#e`; the authors' kind 0;
   repost and quote targets by id. Coverage records the shape actually fetched, so Home's coverage keeps its kinds.
-  Predicates (section 3) read a repost's stored target, never the kind 6 event's own content (the embedded JSON,
-  which the app never shows; decision 0002).
+  Predicates (section 3) read a repost's stored target, never the kind 6 event's own content (a post in there counts
+  once it was checked and stored; decision 0002).
 - **Relay choice.** A pure planner in `SyncCore` decides per filter: authors are read from their write relays (the
   outbox routes); ids from the relay hints of `e` and `q` tags and `nevent`, the relays the store saw the referencing
   event on, the author's write relays, the account's read relays, then the bootstrap relays (R10, links without

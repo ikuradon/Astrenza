@@ -25,8 +25,10 @@ struct MentionsLayoutTests {
       author, second, kind: kind, tags: [["e", post.id.hex], ["p", me.hex], ["emoji", "wave", wave]], content: content)
   }
 
-  static func list(_ entries: [Event], context: [Event] = []) -> HomeMaterializer {
-    var list = HomeMaterializer(authors: nil, activityAccount: me)
+  static func list(
+    _ entries: [Event], context: [Event] = [], grouping: HomeActivityGrouping = .adjacent
+  ) -> HomeMaterializer {
+    var list = HomeMaterializer(authors: nil, activityAccount: me, grouping: grouping)
     _ = list.start(entries, context: context, cut: false)
     return list
   }
@@ -126,7 +128,7 @@ struct MentionsLayoutTests {
   @Test func theSentenceSaysWhoDidWhat() throws {
     let post = Fix.event(Self.me, 10, content: "hello there")
     func said(_ entries: [Event]) throws -> String {
-      let drawn = try #require(Self.list(entries).post(entries[0].id))
+      let drawn = try #require(Self.list(entries, grouping: .byPost).post(entries[0].id))
       let sentence = HomeActivitySentence(drawn, try #require(drawn.activity))
       let emoji = sentence.emoji.map(\.content).joined()
       return "\(sentence.beforeName)N\(sentence.afterName)\(emoji)\(sentence.afterEmoji)"
@@ -142,6 +144,12 @@ struct MentionsLayoutTests {
     #expect(try said(did(7, "🔥", "+", ":wave:", "🔥")) == "N and 3 others reacted 🔥+:wave:")
     #expect(try said(did(6, "")) == "N reposted")
     #expect(try said(did(6, "", "", "")) == "N and 2 others reposted")
+    // By post, where both are in one row.
+    let repost = Self.activity(50, kind: 6, of: post, by: Self.alice)
+    #expect(try said(did(7, "+") + [repost]) == "N liked and reposted")
+    #expect(try said(did(7, "+", "+") + [repost]) == "N and 1 other liked and reposted")
+    #expect(try said(did(7, "🔥") + [repost]) == "N reacted 🔥 and reposted")
+    #expect(try said(did(7, "🔥", "+") + [repost]) == "N and 1 other reacted 🔥+ and reposted")
   }
 
   /// Where the line is too short for the sentence, the name is cut and nothing after it: in Japanese the verb comes last.

@@ -225,21 +225,35 @@ extension HomeActivityRow {
   /// What VoiceOver says of the row's top; the card speaks for itself.
   static func spoken(_ post: HomePost, _ activity: HomeActivity) -> String {
     let name = post.profile?.name ?? HomeKeyLabel.short(post.author)
+    if case .zap(let satoshis, _) = activity { return spokenZap(ZapText.sats(satoshis), by: name, for: post.card) }
+    // The pictures of two people are the same words.
+    let words = post.signs.compactMap(\.activity?.emoji?.spoken)
+      .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+    let (deed, emoji) = (HomeActivityDeed(post), words.formatted(.list(type: .and)))
     let others = (post.crowd?.count ?? 1) - 1
-    let emoji = post.signs.compactMap(\.activity?.emoji)
-    switch activity {
-    case .repost where others > 0: return String(localized: "\(name) and \(others) others reposted your post")
-    case .repost: return String(localized: "\(name) reposted your post")
-    case .reaction where emoji.allSatisfy { $0 == .heart }:
-      guard others > 0 else { return String(localized: "\(name) liked your post") }
-      return String(localized: "\(name) and \(others) others liked your post")
-    case .reaction:
-      // The pictures of two people are the same words.
-      let words = emoji.map(\.spoken).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-      let with = words.formatted(.list(type: .and))
-      guard others > 0 else { return String(localized: "\(name) reacted with \(with) to your post") }
-      return String(localized: "\(name) and \(others) others reacted with \(with) to your post")
-    case .zap(let satoshis, _): return spokenZap(ZapText.sats(satoshis), by: name, for: post.card)
+    return others > 0 ? spoken(deed, by: name, and: others, with: emoji) : spoken(deed, by: name, with: emoji)
+  }
+
+  private static func spoken(_ deed: HomeActivityDeed, by name: String, with emoji: String) -> String {
+    switch deed {
+    case .reposted: String(localized: "\(name) reposted your post")
+    case .liked: String(localized: "\(name) liked your post")
+    case .reacted: String(localized: "\(name) reacted with \(emoji) to your post")
+    case .likedAndReposted: String(localized: "\(name) liked and reposted your post")
+    case .reactedAndReposted: String(localized: "\(name) reacted with \(emoji) to your post and reposted it")
+    }
+  }
+
+  private static func spoken(
+    _ deed: HomeActivityDeed, by name: String, and others: Int, with emoji: String
+  ) -> String {
+    switch deed {
+    case .reposted: String(localized: "\(name) and \(others) others reposted your post")
+    case .liked: String(localized: "\(name) and \(others) others liked your post")
+    case .reacted: String(localized: "\(name) and \(others) others reacted with \(emoji) to your post")
+    case .likedAndReposted: String(localized: "\(name) and \(others) others liked and reposted your post")
+    case .reactedAndReposted:
+      String(localized: "\(name) and \(others) others reacted with \(emoji) to your post and reposted it")
     }
   }
 

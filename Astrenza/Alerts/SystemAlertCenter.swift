@@ -46,7 +46,9 @@ struct SystemAlertCenter: AlertCenter {
     await UNUserNotificationCenter.current().deliveredNotifications().compactMap { shown in
       let info = shown.request.content.userInfo
       return AlertCard.Target(info).map {
-        ShownAlert(id: shown.request.identifier, target: $0, date: info[AlertCard.dateKey] as? Int64)
+        ShownAlert(
+          id: shown.request.identifier, target: $0, date: info[AlertCard.dateKey] as? Int64,
+          tellsOfActivity: info[AlertCard.activityKey] as? Bool == true)
       }
     }
   }
@@ -54,12 +56,14 @@ struct SystemAlertCenter: AlertCenter {
 
 extension AlertCard {
   fileprivate static let (accountKey, tabKey, postKey, dateKey) = ("account", "tab", "post", "date")
+  fileprivate static let activityKey = "activity"
 
   /// No text and no name: only what the app needs to find the thing again.
   var userInfo: [String: Any] {
     guard let target else { return [:] }
     var info: [String: Any] = [Self.accountKey: target.account.hex, Self.tabKey: target.tab.rawValue]
     (info[Self.postKey], info[Self.dateKey]) = (target.post?.hex, date)
+    if tellsOfActivity { info[Self.activityKey] = true }
     return info
   }
 }

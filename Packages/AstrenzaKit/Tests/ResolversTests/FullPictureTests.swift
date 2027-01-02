@@ -35,6 +35,20 @@ struct FullPictureTests {
     #expect(downloads.asked == [Self.url])
   }
 
+  /// A picture too large for the lists opens, and one that is too large for that as well says so.
+  @Test(arguments: [(9, true), (21, false)])
+  func aPictureIsTooLargeForTheListsFirst(mebibytes: Int, opens: Bool) async throws {
+    let picture = try jpeg(width: 400, height: 200, orientation: 1) + Data(count: mebibytes << 20)
+    let downloads = FakeDownloads([Self.url: picture])
+    let cache = ImageCache(pixelSizes: [.media: 1_320], directory: nil) { downloads.download($0, $1) }
+    #expect(await cache.loadOutcome(Self.url, .media) == .refused)
+    switch await cache.original(Self.url) {
+    case .ready(let image): #expect(opens && image.pixelWidth == 400)
+    case .tooLarge: #expect(!opens)
+    case .failed: Issue.record("it did not come")
+    }
+  }
+
   /// The system took the file: the thumbnail stays, and nothing is downloaded again.
   @Test func withoutTheFileThereIsNoneAndNoDownload() async throws {
     let directory = scratchDirectory()

@@ -24,7 +24,7 @@ a profile all work on real relays on the owner's iPhone.
 | H3 | **A gap marker shows where posts are missing**, for example when the newest page does not reach the stored posts. It names the missing time range. Any number of markers can show at once. |
 | H4 | **Tapping a marker fills it from the side being read.** In the upper half of the screen it fills from its older end (the arrow points up), in the lower half from its newer end (the arrow points down). What is left stays a marker. |
 | H5 | **The timeline keeps arriving while the app is open.** New posts go in above without moving the post being read. |
-| H6 | **At the very top the list follows the newest post.** It starts when the user goes to the top (a scroll, the pill, the status bar), and stops when they scroll away. A relaunch restores instead (H1) and does not follow until the user goes to the top. |
+| H6 | **At the very top the list follows the newest post.** It starts when the user goes to the top (a scroll, the pill, the status bar, a tap on its tab), and stops when they scroll away. A relaunch restores instead (H1) and does not follow until the user goes to the top. |
 | H7 | **One pill, "↑ N"**, for everything unread above, posts that just arrived included. It falls as the user reads up, says "999+" past 999, and a tap goes to the newest post. There is no second pill for new posts. |
 | H8 | **Infinite scroll.** Older posts load by themselves near the bottom, from the device first, then from the relays. No "load more" tap in normal use; a tap is only for retrying after a failure, after a day with no posts, and on mobile data. |
 | H9 | **Nothing on screen moves without the user's action**, whatever loads late: names, pictures, link cards, quotes, new posts, gap fills. |
@@ -330,10 +330,10 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - **The buttons stand at the same places on every post**, whoever wrote it: reply, repost, heart, zap, share and "…",
   even steps from the text's left edge to the right one, and under the opened post of a detail where they are under every
   other. The zap's place is empty for somebody who cannot be zapped and on the account's own posts.
-- **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Bookmark, Copy address,
-  Open in browser, View quotes, View reposts, View reactions, View zaps (for somebody who can be zapped), View details
-  (not where they are open already), and at its end Mute, or Pin to profile and Delete post on one's own. While a post is
-  sent, a ring around "…" shows how many relays took it (see "How a post went out").
+- **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Bookmark, Pin to your
+  profile, Copy address, Open in browser, View quotes, View reposts, View reactions, View zaps (for somebody who can be
+  zapped), View details (not where they are open already), and at its end Mute, or Delete post on one's own. While a
+  post is sent, a ring around "…" shows how many relays took it (see "How a post went out").
 - **Bookmark** puts the post into the account's public list of bookmarks (NIP-51, kind 10003), the one other apps show
   too, and "Remove bookmark" takes it out. It stands in the menu of the heart as well. The menus say at once what was
   tapped. The list may be another app's: it is read from the relays before every change, without their answer nothing is
@@ -358,16 +358,26 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - Next and previous go through all pictures and videos of the post too. Closing leaves the list as it was.
 - Through the user's own preview server the lists show small copies (see "Preview server"). Full screen then loads the
   picture itself from its own site.
+- Full screen takes an original of up to 20 MB, a list 8. When it is larger, a line over the picture says so, with a
+  button that opens its address in the browser. It comes once by itself, with the other buttons, and goes with them. When
+  the original does not come, the line says that, but only once a tap brings the buttons.
 - Someone without a picture, or whose picture cannot be loaded, has a planet for an avatar, the same one everywhere and
   always: [stellarid](https://github.com/ikuradon/stellarid) draws it from the public key. The app draws it itself and
   asks no server. While a picture is on its way the avatar is a plain colour, from the key too.
 - Pictures keep their shape, up to a height limit. Very tall ones are cropped in the centre. Several pictures form a
   grid; from five on, the fourth tile says "+N".
+- **A picture alone in its post that is too long for its box has soft waves where it is cut**, as a drawing shows that
+  something goes on: at the top and the bottom, or at both sides. There are no words for it on the screen; VoiceOver says
+  "Partly shown". Several pictures are cut to their tiles without a sign.
 - Until a picture is there, its box shows it blurred, when the post brings that (a blurhash, NIP-92) or the user's own
   preview server knows it, else it is grey. Videos show theirs too. It changes no height, and under a content warning
   nothing of it shows.
 - After a relaunch, pictures and link cards that were seen before have their shape from the start.
 - A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
+- **A post that no relay has any more still shows when the repost brought it along**, as most do. It has to be the very
+  one the repost names, and its id and its signature are checked like any other's. It is taken only when a relay that
+  was asked for it answered, so that a deletion is known, and never when its author deleted it, asked for it not to be
+  spread (NIP-70) or let it end (NIP-40).
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
 - **A quote stands where the text names it**, in every list and on an opened post: between the words before it and the
   words after it. One without words after it stands last, below the pictures and the link card. A post has one quote
@@ -391,6 +401,8 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
   a further post or article shows as a short link that opens it, and is looked for where its address says. An address
   that names anything else (`naddr`: a list, a live stream) shows as the same short link, and a tap opens its page on the
   web. A hashtag opens the list of its posts.
+- A link card says the day its page was published, behind the host, when the page tells it. It stands in the same line,
+  so no card is higher for it. A page read before the app looked for the day has none until it is read again.
 
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
@@ -480,45 +492,74 @@ server sends it on to is not checked as for a picture; the app sends no cookies 
 ### Long press
 
 A long press lifts what the finger rests on off the list, as a card, and puts a short menu under it. It is the same in
-every timeline and in a post's detail: on a post, on a button under it, on somebody's picture, on a link's card and on a
-reaction under an opened post.
+every timeline and in a post's detail: on a post, on a button under it, on somebody's picture, on a picture in a post, on
+a link's card and on a reaction under an opened post.
+
+**A tap on the card opens what it shows:** a post its page, a person their profile, a link its page, a picture the full
+screen, the names over the heart or the repost button and a reaction the list of everybody. It never writes anything: a
+tap on a lifted heart does not react. What is open already, and a button that lifts without names, only closes.
 
 - **On somebody's picture** a small card of them opens: their banner, picture, name and address, up to four lines of
   their biography, whether they follow the account, how many people they follow and how many posts of them there are. A
   line under the numbers says they are what this device knows.
 - Its menu: Mention, Mute with its times (or Unmute and "Pause the mute"), Add to a list, Open profile, Share, and at its
-  end Follow or Unfollow, which asks first. A tap on the card opens the profile too. One's own picture has only Open
-  profile and Share, a read-only account no Mention, list or Follow.
+  end Follow or Unfollow, which asks first. One's own picture has only Open profile and Share, a read-only account no
+  Mention, list or Follow.
 - **On the heart and on the repost button** a card names who reacted, or reposted and quoted, over the entries of that
   button: for the heart a line for each of the three emoji used most and how many others there are, each with up to
   four people and the number of the rest. With nobody known there, the button lifts as every other does.
 - **On a link's card**: Open link, Copy link and Share.
+- **On a picture of a post**, in a row and in full screen: Copy, Save to Photos, Save to Files, Copy address and Share.
+  What is kept is always the original, byte for byte as its own site has it, never the preview server's small copy. It is
+  loaded at the tap, when the device does not have it yet, and nobody but the picture's site is asked. A small plate says
+  that it loads, with how much is there and a button that ends it, then that it was copied or saved, or why not.
 - **Nothing is asked of a relay for a long press.** What a card says is what the device has at that moment; only the
   pictures on it are loaded, the usual way.
+- **A lifted post can be dragged into another app**: whoever moves the finger as it lifts takes it along, and lets go of
+  it over a note, a mail or a message. What arrives there is its text with its `nostr:` address below, or the address
+  alone where only a link is taken. Of a post that stands behind a warning or is one line, only the address goes.
+- **A finger that rested on a button never reacts or sends**, also when the iPhone was too busy to open the menu. Then
+  nothing happens, and one presses again.
 
 **Chosen here:**
 
+- The card goes back to its place first, then the page comes. Nothing in the list moves for it.
+- A quote in a post of a list lifts the whole post, so the tap opens that post. In an opened post a quote has a row of
+  its own, and the tap opens the quoted one.
+- A post that is one line, muted or folded, opens its page too. A direct message has no page: a tap on it closes the
+  menu.
 - Up to 1,000 posts of a person are counted, then it says "1,000 or more posts". People they follow come from their
   follow list, when the device has it.
 - People the account mutes are left out of the card over the heart and the repost button, as out of every list of
   people.
 - A link with a card has the entries of "Links" in the post's own menu as before.
+- A picture is kept up to 20 MB. iOS is asked for leave to add to Photos at the first "Save to Photos", and for nothing
+  else: the app never sees what is in there. Without it the plate leads to the Settings app, and nothing is loaded.
+- A file is called what the picture's address calls it, without the signs a file's name cannot have.
+- A video, a landscape the app drew and a picture of a post that is still being written have no such menu. In full screen
+  VoiceOver has its entries as actions of the picture.
 - A picture that is not the one of a post's row (in a quote, in a sheet, on a profile's own page) has no card.
-- In what the search finds, on the page of all pinned posts and in the list of quotes, a long press anywhere on a post
-  lifts the whole post, with its whole menu: iOS gives a row of those lists one menu only. With another account on the
-  device that can sign, that menu has "From another account", which opens "Reply from …", "Repost from …" and "React
-  from …". The amounts of a zap are in its sheet.
+- In what the search finds, on the page of all pinned posts, in the quotes, the bookmarks and the reactions a long press
+  lifts the whole post wherever the finger rests, with its whole menu: iOS gives a row of those lists one menu only. A
+  tap on it opens its page. With another account on the device that can sign, that menu has "From another account",
+  which opens "Reply from …", "Repost from …" and "React from …". The amounts of a zap are in its sheet.
 
 ### Post detail
 
 - The opened post stands out: full text, nothing folded, its media, the exact date and time, and the action buttons.
+  Behind the date stands "via" and the name of the app it was written with, when the post itself says so. No list has it.
+- **One button at the top right loads the conversation again**, as a pull does. While relays are asked it is the small
+  turning planet, the only one on the page.
 - **It has a card for everything its text names**, each once: every quote in its place, and under the pictures every web
   link that is no picture or video, in the order of the text. Ten quotes and ten links at most: the others stay links,
   and a line under the cards says so. The posts above and below it have one of each, as in a list.
 - Above it, the posts it replies to, from the start of the conversation. With four or more, the ones furthest away
   collapse into "N earlier posts", which a tap opens.
 - Under it what people did with it, as chips: **each emoji with the number of people who reacted with it**, custom ones
-  as pictures (NIP-30), one's own marked, and beside them the reposts, the quotes and what it got in zaps.
+  as pictures (NIP-30), one's own marked, and beside them the reposts, the quotes and what it got in zaps. Over the
+  replies stands how many there are. **Only an opened post has numbers; the lists have none.**
+  - **A number that may be too low says so**: "40 or more replies", or a "+" behind it. That is so while relays are
+    asked, when one of them did not answer, and when one has more than the app fetches.
   - A tap on an emoji reacts with the same one; a second tap takes back only that one.
   - A plus opens a sheet with all emoji: those used last, the account's own list (NIP-51 kind 10030) and its sets (kind
     30030), each with its name, then the ordinary ones in nine kinds. An index at the bottom leads to each of them, and a
@@ -540,7 +581,8 @@ reaction under an opened post.
 - A post that is missing between two others has a place there, with the answers to it below, and is looked for by its id.
   When it cannot be found, its place says so.
 - A row under the replies says when relays did not answer, and asks them again on a tap. Where the app stopped at a
-  limit, it says that there may be more replies, and a tap looks for them.
+  limit, it says that there may be more replies, and a tap looks for them. Else it says nothing: that relays are asked
+  says the button at the top.
 - Any post in it opens its own detail, and any author their profile.
 
 **Chosen here:** the screen opens with the opened post at the top edge and its parents above it, reachable by scrolling
@@ -563,6 +605,9 @@ every one that was on the screen, since the reader may be at it. One alone does 
 place only when it is above the opened post or somebody answered it. A repost opens the post it reposts. When posts
 answer each other in a circle, each shows once.
 
+The app's name after "via" comes from the post's `client` tag (NIP-89), which anybody can fill: it is one line of at most
+40 characters, and a tap on it does nothing.
+
 Who reacted counts once for each emoji. "+", a red heart, words, and a custom emoji whose picture cannot be loaded are
 hearts; "-" is not counted. Reactions and reposts of muted people do not count, and the list of who zapped leaves them
 out. The emoji of the most people come first when the post opens; later ones go to the end and none changes its place
@@ -574,12 +619,15 @@ it, not by whose picture it is. It loads and waits as an avatar does; in a text 
 there until then. Without a tag it stays text. The key it is called by is read out to nobody: VoiceOver says "a person's
 picture".
 
-Reactions are asked for from the relays the replies are asked from, 500 on each at most, 40 on mobile data, and new
-ones with the new replies; a "+" behind the numbers says that relays have more. What is stored shows with the post, and
-what comes later moves only what is below it, not a reply that is being read. The same relays are asked whether somebody
-took a reaction back, once for each reaction and not on mobile data. The long press names eight people and leads to the
-list of all, which shows each with the two name lines of a post; no server is asked about their addresses for it. A
-read-only account sees all this, and a tap says what is missing.
+Reactions are asked for from the relays the replies are asked from, 500 on each at most, 40 on mobile data, and new ones
+with the new replies. A relay that has more than that, of them or of the replies, is asked for the number alone where it
+says that it can count (NIP-45): three relays at most, which are connected already, for ten seconds. The largest number
+shows, for the reactions as "900 or more reactions" behind the chips, which opens the list of everybody. It is the
+relay's word, with what muted people wrote in it, and so never more than "or more". What is stored shows with the post,
+and what comes later moves only what is below it, not a reply that is being read. The same relays are asked whether
+somebody took a reaction back, once for each reaction and not on mobile data. The long press names eight people and
+leads to the list of all, which shows each with the two name lines of a post; no server is asked about their addresses
+for it. A read-only account sees all this, and a tap says what is missing.
 
 A list opened from a row begins with what was asked for, then the rest of who did what. It shows whom the device knows of
 at once and asks the relays the detail would ask, for reactions, reposts and zaps alone. While nobody is known it says
@@ -698,9 +746,9 @@ or name, and as a tab for the account itself.
 - A tap on the image, the landscape or the avatar opens it full screen. On mobile data the first tap loads the pictures
   of the profile. A planet opens nothing.
 - The newest post the person pinned (NIP-51, kind 10001) stands above "Posts", marked "Pinned", a full post like the
-  others. It stays in its own place among them too. With more than one, "N more pinned" under it opens the others in a
-  list of their own, the newest pin first.
-- Only posts by the person themselves are shown. A pinned post that is not found takes no room and is not mentioned.
+  others, with the picture and the name of whoever wrote it. One's own stays in its place among the posts too. With more
+  than one, "N more pinned" under it opens the others in a list of their own, the newest pin first.
+- A pinned post that is not found takes no room and is not mentioned.
 - **It does not change before one's eyes.** The relays are asked at the tap, beside reading what is stored. A stored
   profile is held back until they answered, 0.3 seconds after the tap at most, while the screen slides in. What comes
   later fades in where it stands, and only the parts that changed: the name, the address, the bio, the follow count and
@@ -728,9 +776,9 @@ or name, and as a tab for the account itself.
   by page, older ones as the end comes near. A post the device lacks is looked for like a quoted one. A line under the
   list says how many are not shown because nobody had them, that bookmarks are public, and when another app keeps
   private ones in the list, which Astrenza does not show.
-- **A post of one's own is pinned from its menu**, "Pin to profile", and "Unpin" takes it down again. The list may be
-  another app's: it is read from the relays before every change, and without their answer nothing is changed. The profile
-  shows the change at once, and says so when no relay took it.
+- **Any post is pinned to one's own profile from its menu**, "Pin to your profile", whoever wrote it, and "Unpin" takes
+  it down again. The list may be another app's: it is read from the relays before every change, and without their answer
+  nothing is changed. The profile shows the change at once, and says so when no relay took it.
 
 **Chosen here:** the name stands under the avatar, over the whole width, and the button to follow or edit beside it. The
 bar has no title of its own; VoiceOver says the person's name there. The image fades into the list's colour towards the
@@ -782,21 +830,22 @@ that finds nothing reads five pages of older posts, and its last row then waits 
 the person reposted is under "Reposts" only. When a large text leaves the names of the four no room beside each other,
 they stand in two lines.
 
-The last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once.
-Of a long list the 21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that
-can be shown. Once the reader touched the profile, a pinned post waits until its place is off screen or for a pull, so
-nothing they read moves: the first one, another one in its place, and none at all. It does not go in with newer posts or
-on a return to the screen. Before that it goes in at once. A pull shows what it finds pinned, except a post that then
-has to be asked for by its id, which waits like any other. A pinned post its author deleted makes way for the next one
-at once. A muted one is left out, and on the profile of somebody muted it is one line, like their other posts. The list
-behind "N more pinned" follows the profile and has no pull of its own.
+The last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once. Of a long list the
+21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that can be shown. Once
+the reader touched the profile, a pinned post waits until its place is off screen or for a pull, so nothing they read
+moves: the first one, another one in its place, and none at all. It does not go in with newer posts or on a return to
+the screen. Before that it goes in at once. A pull shows what it finds pinned, except a post that then has to be asked
+for by its id, which waits like any other. A pinned post its author deleted makes way for the next one at once. One by
+somebody muted is left out, and on the profile of somebody muted it is one line, like their other posts. The list behind
+"N more pinned" follows the profile and has no pull of its own.
 
-The list of pinned posts is changed under the same conditions as the follow list ("Posting"), one change at a time. A new
-pin comes last, which makes it the newest, and the other pins, tags and the content of other apps stay. Notes of one's
-own can be pinned, replies too, once a relay may have them; what other apps pin of others stays in the list, and is not
-shown. A pin made here goes in at once also where the reader is at the top of the profile, for they asked for it. "Not
-sent" in Settings has a list no relay took, with Try again and Discard; once it is discarded, the one before counts again
-as soon as a relay brings it.
+The list of pinned posts is changed under the same conditions as the follow list ("Posting"), one change at a time. A
+new pin comes last, which makes it the newest, and the other pins, tags and the content of other apps stay. Notes can be
+pinned, whoever wrote them, replies too, one's own once a relay may have them. The list names each with its author and a
+relay they write to. The author is not told. What other apps pin of other kinds stays in the list, and is not shown. A
+pin made here goes in at once also where the reader is at the top of the profile, for they asked for it. "Not sent" in
+Settings has a list no relay took, with Try again and Discard; once it is discarded, the one before counts again as soon
+as a relay brings it.
 
 ### Relays and data
 
@@ -1058,7 +1107,7 @@ The first thing after the first release. An account opened with an npub stays re
 | W1 | **A button on Home opens the composer**: a sheet right above the keyboard with the text, the account's avatar, and Post. Without a text or a picture there is nothing to post. |
 | W2 | **Reply** opens it saying whom it answers, with the answered post above the text once there is room. The people of the conversation are told (`p` tags), but for those the user leaves out ("The composer"), and the reply names its root and its parent (NIP-10). |
 | W3 | **The heart reacts at once** and fills; a second tap takes that reaction back, not one with another emoji. Those are given in the post's detail, and with a long press on the heart. |
-| W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back. |
+| W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back, or to repost once more. |
 | W5 | **A post of one's own can be deleted**, after a question. It leaves every list at once. |
 | W6 | **What was written shows at once** and is sent in the background, also after a relaunch, until a relay took it. A post no relay took says so, with Try again and Discard. |
 | W7 | **Nothing written is lost.** Closing the composer keeps the text and the pictures as the draft of that place (a new post, a reply to that post, or a quote of it). Several new posts can be kept ("Drafts"). |
@@ -1084,6 +1133,9 @@ The first thing after the first release. An account opened with an npub stays re
 - Deleting a post that no relay can have yet takes it back: nothing is sent.
 - The heart and the repost button show the tap at once. When it could not be carried out they go back, and the app says
   why.
+- "Repost again" is for a post that is to come up once more. "Undo repost" takes all of them back. The same emoji twice
+  on one post is not possible: the second tap takes it back.
+- The sheet with all emoji stays open after a tap, for as many as one likes, and marks those given; "Done" closes it.
 - A long press on a button offers: on reply, the conversation; on repost, View quotes and View reposts, then Quote and
   Repost; on the heart, View reactions, then the reaction, the sheet with all emoji, which marks those one reacted
   with, and Bookmark; on the zap, View zaps, then the amounts, each of which opens the zap sheet with that amount; on
@@ -1115,7 +1167,8 @@ The first thing after the first release. An account opened with an npub stays re
   them. They take none from the writing: beside a picture, a warning or a message over the keyboard there are fewer of
   them, or none. On a phone held sideways one line shows where there is room.
 - A quote ends with the quoted post's `nostr:` address on a line of its own, where other apps look for it, and tells its
-  author. Without a text it is not posted: that is a repost.
+  author, unless the settings say otherwise ("Writing posts") or the user leaves them out. Without a text it is not
+  posted: that is a repost.
 - A follow list is changed only when at least half of the account's write relays (the first five are asked, also in
   "My relays only") said what the newest one is; a first list is written only when every write relay and every index
   relay answered that there is none. When it is not changed, the app names the relays that did not answer. All other
@@ -1214,6 +1267,9 @@ The first thing after the first release. An account opened with an npub stays re
   one line at the largest text sizes too, and no larger than the tools. On a phone held sideways it stands between the
   tools.
 - When nobody is left it says "Tells nobody", so that a tap still leads to the ticks.
+- With "Notify the person you quote" switched off, a new quote begins with its author unticked. They are on the page,
+  and a tick there or their name picked in the text tells them after all. A draft keeps the ticks it has. The quote
+  still names whose post it quotes, so another app may tell them all the same.
 - **A reply always says whose post it answers.** Mostly that is the first person it tells. Under a post of one's own, or
   when that person was left out, "Replying to" and the name stand before the people told, who are only their pictures where
   there is no room for more.
@@ -1436,6 +1492,8 @@ The first thing after the first release. An account opened with an npub stays re
 - The camera takes photos, no videos. It is asked for at the first tap; once refused, the app says where to allow it.
 - "Remind me to describe pictures" in Settings, under "Writing posts", off at first: Post then asks when a picture has no
   description, and leads to it or posts all the same.
+- "Name Astrenza in my posts", in the same place and off at first: posts, replies and quotes then have a `client` tag with
+  the app's name, for everybody to see. Reactions, reposts, lists and messages never have one.
 - The longest side is 2,048 pixels at most and a file 5 MB. It is a JPEG, or a PNG when one can see through it. A moving
   picture (GIF) loses its movement: its first picture is posted, and "Still" stands on it in the composer, or a sign for
   it where the picture is narrow. Colours are those of sRGB.
@@ -1840,7 +1898,15 @@ The first thing after the first release. An account opened with an npub stays re
   card a quoted one has everywhere.
 - A tap on an avatar opens that person. One on the sentence opens the person, or the list of everybody who did it, and so
   does one on the number of the others. The card does what a quoted post does, and an empty place opens the post.
-- A badge on the tab says how many came since the tab last showed its newest entry.
+- **"All" and "@"** in the place of the title switch between everything and only what others wrote: replies, mentions and
+  quotes. What the list leaves out does not stand between two others of a row either.
+- **How the reactions to one post and its reposts stand together** is chosen in the menu beside it: "Each on its own",
+  "Next to each other" as above, which it begins with, or "By post", where all of them are in one row whatever stands
+  between them: "**Minato** and 2 others liked and reposted".
+- Both are kept for each account. **A change moves nothing and loses nothing**: the entry being read stays where it is,
+  what is newer stands above it, and what the list left out is as new as it was.
+- A badge on the tab says how many came since the tab last showed its newest entry. It counts what the list shows: with
+  "@" no reaction.
 - The account's own posts, and people, words and conversations that are muted, are neither listed nor counted.
 
 **Chosen here:**
@@ -1850,6 +1916,12 @@ The first thing after the first release. An account opened with an npub stays re
 - A row stands where the newest of it stands. **A row that shows is never split or merged**, whatever comes in: what
   comes late between two of its people goes right below it, and what comes late next to it joins it. A list made anew
   goes by the order alone. Neither days nor numbers end a row.
+- After a change the first entry on the screen that both lists have stays in its place. When there is none, the next older
+  one takes the place of the first. The relays are asked for all of it whatever was chosen, so a change shows at once.
+  The notifications of iOS have a choice of their own (see "Notifications").
+- By post a row stands where its newest stood when the list was made. Who reacts later joins it as long as no other entry
+  stands above it, and begins a row of their own at the top else: a row that was read does not jump up. All of a post is
+  in one row again once the tab opens at its newest entry.
 - Somebody with two emoji counts once and stands at the newer. The badge counts what came, not the rows. Whoever is in a
   row was seen once its top shows, where the people stand: the foot of its card alone is not enough.
 - Whoever took a reaction back, or is muted, is neither in the row nor in its number, and what they did does not stand
@@ -1905,6 +1977,8 @@ The first thing after the first release. An account opened with an npub stays re
 - **Nothing written is lost, and nothing is sent twice.** A message shows at once and is sent in the background, also after
   a relaunch. It counts as sent once a relay of the other person took it. One that was not says "Not sent" and why, with
   Try again and Delete.
+- **A message its writer took back is gone here too**, whether that comes before the message or after it, and what was
+  new of it is not new any more. Only who wrote a message can take it back. A conversation goes with its last message.
 - Messages of the older kind (NIP-04) are in the same conversation, marked "Less private": everybody can see who wrote
   to whom and when. The app never writes that kind.
 - What was decrypted is encrypted again on this device, with a key of its own that is in the Keychain. It is deleted with
@@ -1962,7 +2036,13 @@ The first thing after the first release. An account opened with an npub stays re
 - A message has up to 28 kB, which is about 9,000 Japanese characters. One that holds a private key is refused, and the
   key is left out of the text that is kept.
 - What was typed and not sent is there again when the conversation is opened the next time.
-- Delete takes a message back that nobody got, on this device. Nothing that was sent can be deleted.
+- Delete takes a message back that nobody got, on this device. Nothing that was sent can be taken back with this app yet.
+- Another app takes one back with a deletion (kind 5, NIP-09) that is sealed and wrapped like a message; it may name up to
+  100. The text goes from this device, and the deletion stays, sealed, so that the message is left out when it comes
+  again. In an open conversation that is scrolled up it leaves once the reader is back at the end, so that nothing moves.
+  What the account took back with another app is not sent on to those who do not have it yet.
+- A deletion that no app sealed takes back no message: everybody would see whom it is for. A message of the older kind
+  cannot be taken back, and a notification that a message came stays.
 - Try again makes a new wrap, since the date of the first one may be too old by then to be asked for. The message in it is
   the same, so it shows once.
 - The question before an account is removed counts a message for a group once, and drafts of messages with the others.
@@ -2202,6 +2282,24 @@ The first thing after the first release. An account opened with an npub stays re
   account that never followed anybody sees every post whole.
 - Neither Home, somebody else's Home, a profile, Mentions, a conversation nor messages fold such posts.
 
+## Links from other apps
+
+- **A `nostr:` link in another app or on a web page opens Astrenza**, with the account that is shown and on the tab that
+  is shown: a person's profile, the page of a post or an article, the list of a hashtag (`nostr:t:word`).
+- **The address of a list of people** asks "Add this list to your timelines?" and then shows its timeline; one that is
+  there already opens at once. The address of a set of custom emoji opens that set.
+- **What it cannot show it says**, and opens nothing: a kind of event the app has no page for, or an address of which a
+  part is missing.
+- **A private key is refused**, an encrypted one too. It is neither kept nor shown nor written down anywhere.
+- **What is being written stays.** While the composer or a page with something typed in is open the link waits, as a
+  tapped notification does, and opens once it is closed. Anything else over the tabs makes way.
+
+**Chosen here:** anybody can write a link, so by itself one changes nothing: no account is switched, nobody is followed
+and no list is added without a yes. Of two links that wait the later one opens. One also waits for the start of the app
+and, where there is no account yet, for the first one. The relays an address names are asked as those in a post are. Of a
+link of more than 5,000 bytes nothing is read. When several apps on an iPhone open such links, iOS alone decides which
+one gets them, and has no setting for it.
+
 ## Preview server
 
 A server between the app and the web that hands this phone small copies of the pictures in its lists, and what linked
@@ -2298,9 +2396,9 @@ below the one for the whole app, since one looks for all of it in one place.
   data" (where posts are read from, how many relays, mobile data mode, the bootstrap relays), "Mutes and spam",
   "Timelines", "Custom emoji", "Preview server", "Upload server", "Wallet and zaps", and "Remove from this device". The
   page of an account that is not shown has "Show this account" and the removal.
-- **General**: "Display", "App icon", "Tabs", "Notifications" (with a page for each account, whether it is shown or not),
-  "Writing posts" (the reminder to describe pictures), "Gestures and feedback", "Links", "Language", "Storage" and "Data
-  use".
+- **General**: "Display", "App icon", "Tabs", "Notifications" (with a page for each account, whether it is shown or
+  not), "Writing posts" (whether a quote tells whose post it is, the reminder to describe pictures, the app's name in
+  posts), "Gestures and feedback", "Links", "Language", "Storage" and "Data use".
 - **About**: "Advanced" with the relay diagnostics and "Developer mode", and "About Astrenza" with the version, where
   the source is, the licences of the code by others in the app, and something to find ("The far side of the moon").
 - **What is chosen counts at once.** Only a change that connects the relays anew or publishes something, and the address
@@ -2376,11 +2474,17 @@ gives them their links by itself then. The menu names 20 links at most and none 
 - **Haptics** can be switched off: the light tap of the iPhone when one reacts and when a swipe is far enough, the two
   that a pull has ("A pull"), and the one that says that a repost or a reaction from another account is done
   ("Writing").
+- **Sounds** are off until they are switched on: a short, soft one when a post or a message is sent, for a reaction, for
+  a repost, and when a pull is far enough. They stop no music, and are silent when the iPhone is.
 
 **Chosen here:** a short swipe can do nothing, and a long one the same as the short one, which is the default to the
 right. What a post cannot do is left out: a long swipe does what the short one does then, and a side with nothing on it
 does not move the post. The app has no feedback for anything that did not happen under the finger, but for a repost or a
 reaction from another account: the buttons on the screen are not that account's, so nothing else says that it is done.
+
+A sound comes with the tap, like the filled heart, and not when a relay took what was written. Taking something back has
+none. The app computes the four itself, and iOS plays them like the sounds of its keyboard: as loud as the ringer, over
+what else is playing. Switching them on plays the one for a sent post.
 
 ### Show event
 
@@ -2592,9 +2696,22 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 - Settings have "Tabs", a list of the tabs to drag into the wanted order. It is one order for the whole app, whatever
   account is shown.
 - Every tab can be moved, and none can be hidden. The order starts as Home, Mentions, Messages, Search, Profile.
+- **A tap on the tab that is shown** goes back to the tab's first screen. There it takes the list to its top, and at the
+  top back to where the reader was, with what was unread there. It is the same in every tab.
+- **Home's tab has a dot** while another tab is shown and posts wait above the place in Home. It has no number: Home's pill
+  counts.
 
-**Chosen here:** the app opens on Home wherever Home stands. A tab that comes with a later version takes its default place
-in an order made before, and one that is gone, as Settings are, leaves it.
+**Chosen here:**
+
+- The app opens on Home wherever Home stands. A tab that comes with a later version takes its default place in an order
+  made before, and one that is gone, as Settings are, leaves it.
+- In a timeline the way back works after the pill and the status bar as well. What came meanwhile is unread too. The place
+  is forgotten once the reader scrolls on from elsewhere, and when the app ends. When its post is gone, the next older one
+  takes its place.
+- Messages and Search go back to the same distance from the top. They forget it in the same way, and Search with other
+  words in its field too.
+- The dot is there for posts by others alone, and for the timeline that Home shows, also one the user made. It stays until
+  Home is shown.
 
 ## Language
 

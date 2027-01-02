@@ -33,7 +33,10 @@ extension CollectionTimelineController {
       ) { _ in rows.perform(.conversation(.showEmojiSet(address))) }
     }
     return UIContextMenuConfiguration(
-      identifier: PartOfRow(frame: chip.convert(chip.bounds, to: cell)),
+      // The list of all, and not what a tap on the chip itself does.
+      identifier: PressedCard(frame: chip.convert(chip.bounds, to: cell)) {
+        rows.perform(.conversation(.showPeople(part)))
+      },
       actionProvider: { _ in
         UIMenu(
           title: Self.title(part),
@@ -61,10 +64,9 @@ extension CollectionTimelineController {
   func chipPreview(
     _ configuration: UIContextMenuConfiguration, of cell: UICollectionViewCell, in list: UICollectionView
   ) -> UITargetedPreview? {
-    guard let part = configuration.identifier as? PartOfRow,
-      let picture = cell.resizableSnapshotView(from: part.frame, afterScreenUpdates: false, withCapInsets: .zero)
+    guard let part = configuration.identifier as? PressedCard, let frame = part.frame,
+      let picture = cell.resizableSnapshotView(from: frame, afterScreenUpdates: false, withCapInsets: .zero)
     else { return nil }
-    let frame = part.frame
     let parameters = UIPreviewParameters()
     parameters.backgroundColor = .systemBackground
     parameters.visiblePath = UIBezierPath(roundedRect: picture.bounds, cornerRadius: part.radius)
@@ -72,19 +74,4 @@ extension CollectionTimelineController {
     return UITargetedPreview(
       view: picture, parameters: parameters, target: UIPreviewTarget(container: list, center: centre))
   }
-}
-
-/// Where in its cell the chip, the button or another part of a row is whose menu is open.
-final class PartOfRow: NSObject, NSCopying {
-  let frame: CGRect
-  /// Of its corners.
-  let radius: CGFloat
-  /// Whose picture it is.
-  let person: PublicKey?
-
-  init(frame: CGRect, radius: CGFloat? = nil, person: PublicKey? = nil) {
-    (self.frame, self.radius, self.person) = (frame, radius ?? frame.height / 2, person)
-  }
-
-  func copy(with zone: NSZone? = nil) -> Any { self }
 }

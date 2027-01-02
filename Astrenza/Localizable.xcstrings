@@ -3936,16 +3936,6 @@
         }
       }
     },
-    "Looking for more replies" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ほかの返信を探しています"
-          }
-        }
-      }
-    },
     "Looking for replies" : {
       "localizations" : {
         "ja" : {
@@ -7436,16 +7426,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "リアクションを取り消す"
-          }
-        }
-      }
-    },
-    "Take the repost back?" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リポストを取り消しますか？"
           }
         }
       }
@@ -13338,7 +13318,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ジェスチャと触覚"
+            "value" : "ジェスチャ・サウンド・触覚"
           }
         }
       }
@@ -15275,16 +15255,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "投稿のメニューから非表示にできます。このiPhoneだけに保存し、誰にも知らせません。"
-          }
-        }
-      }
-    },
-    "Pin to profile" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プロフィールに固定"
           }
         }
       }
@@ -18676,6 +18646,646 @@
           }
         }
       }
+    },
+    "%@ liked and reposted" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんがいいね・リポスト"
+          }
+        }
+      }
+    },
+    "%@ liked and reposted your post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんが投稿にいいねして、リポストしました"
+          }
+        }
+      }
+    },
+    "%@ reacted %@ and reposted" : {
+      "comment" : "Mentions: who, and the emoji",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ reacted %2$@ and reposted"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さんが %2$@ でリアクション・リポスト"
+          }
+        }
+      }
+    },
+    "%@ reacted with %@ to your post and reposted it" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ reacted with %2$@ to your post and reposted it"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さんが投稿に%2$@でリアクションして、リポストしました"
+          }
+        }
+      }
+    },
+    "%@ and %lld others liked and reposted" : {
+      "comment" : "Mentions: the last to do it, and how many more people",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ liked and reposted"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん ほか%2$lld人がいいね・リポスト"
+          }
+        }
+      }
+    },
+    "%@ and %lld others liked and reposted your post" : {
+      "comment" : "VoiceOver, Mentions: the last to do it, and how many more people",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ liked and reposted your post"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん、ほか%2$lld人が投稿にいいねやリポストをしました"
+          }
+        }
+      }
+    },
+    "%@ and %lld others reacted %@ and reposted" : {
+      "comment" : "Mentions: who, and the emoji",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ reacted %3$@ and reposted"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん ほか%2$lld人が %3$@ でリアクション・リポスト"
+          }
+        }
+      }
+    },
+    "%@ and %lld others reacted with %@ to your post and reposted it" : {
+      "comment" : "VoiceOver, Mentions: the last to do it, and how many more people, and the emoji",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ reacted with %3$@ to your post and reposted it"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん、ほか%2$lld人が投稿に%3$@でリアクションやリポストをしました"
+          }
+        }
+      }
+    },
+    "New posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿あり"
+          }
+        }
+      },
+      "comment" : "VoiceOver, the tab Home: it has a dot"
+    },
+    "Reactions and reposts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションとリポスト"
+          }
+        }
+      },
+      "comment" : "Mentions, a menu: how those to one post stand together"
+    },
+    "Each on its own" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1件ずつ"
+          }
+        }
+      },
+      "comment" : "Mentions: every reaction and repost has a row of its own"
+    },
+    "Next to each other" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "続いているものをまとめる"
+          }
+        }
+      },
+      "comment" : "Mentions: reactions to one post with nothing between them are one row"
+    },
+    "By post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿ごとにまとめる"
+          }
+        }
+      },
+      "comment" : "Mentions: all reactions to one post and its reposts are one row"
+    },
+    "Replies and mentions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信とメンション"
+          }
+        }
+      },
+      "comment" : "VoiceOver, Mentions: the switch's \"@\""
+    },
+    "No replies or mentions yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信やメンションはまだありません"
+          }
+        }
+      }
+    },
+    "mentions.all" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "All"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて"
+          }
+        }
+      },
+      "comment" : "Mentions, a switch of two: everything, beside \"@\"",
+      "extractionState" : "extracted_with_value"
+    },
+    "mentions.shows" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Shows"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示する通知"
+          }
+        }
+      },
+      "comment" : "VoiceOver, Mentions: everything, or only replies and mentions",
+      "extractionState" : "extracted_with_value"
+    },
+    "%lld replies" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld reply"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld replies"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信%lld件"
+          }
+        }
+      },
+      "comment" : "Over the replies of an opened post: how many there are"
+    },
+    "%lld or more replies" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信%lld件以上"
+          }
+        }
+      },
+      "comment" : "Over the replies of an opened post, when there may be more than were found"
+    },
+    "%lld or more reactions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクション%lld件以上"
+          }
+        }
+      },
+      "comment" : "Under an opened post, after the reactions that were fetched: how many a relay says it has"
+    },
+    "Load again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再読み込み"
+          }
+        }
+      },
+      "comment" : "The button at the top of an opened post, read out: asks the relays again"
+    },
+    "via %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@から投稿"
+          }
+        }
+      },
+      "comment" : "Under an opened post, behind its date: the app it was written with"
+    },
+    "Name Astrenza in my posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿にAstrenzaの名前を付ける"
+          }
+        }
+      }
+    },
+    "Your posts, replies and quotes then say which app they were written with. Everybody can see it, and other apps may show it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿、返信、引用に、どのアプリで書いたかが付きます。誰でも見ることができ、ほかのアプリに表示されることがあります。"
+          }
+        }
+      }
+    },
+    "Partly shown" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一部だけ表示中"
+          }
+        }
+      },
+      "comment" : "VoiceOver, of a picture in a list that is cut because it is very long"
+    },
+    "Repost again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度リポスト"
+          }
+        }
+      }
+    },
+    "You reposted this post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この投稿はリポスト済みです"
+          }
+        }
+      }
+    },
+    "Save to Photos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真に保存"
+          }
+        }
+      }
+    },
+    "Save to Files" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルに保存"
+          }
+        }
+      }
+    },
+    "Loading the original" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元の画像を読み込み中"
+          }
+        }
+      }
+    },
+    "Saved to Photos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真に保存しました"
+          }
+        }
+      }
+    },
+    "The original could not be loaded." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元の画像を読み込めませんでした。"
+          }
+        }
+      }
+    },
+    "The original is too large for the app: more than 20 MB." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元の画像が20 MBを超えているため、アプリでは読み込めません。"
+          }
+        }
+      }
+    },
+    "Astrenza may not add to your photos. You can allow it in the Settings app." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真への追加が許可されていません。設定アプリで許可できます。"
+          }
+        }
+      }
+    },
+    "The picture could not be saved to Photos." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真に保存できませんでした。"
+          }
+        }
+      }
+    },
+    "Notify the person you quote" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用した相手に通知"
+          }
+        }
+      }
+    },
+    "New quotes begin this way. To change it for one post, tap who is told above the keyboard. When this is off, everybody can still see the quote, and some apps may tell the person anyway." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しく引用するときの初期設定です。投稿ごとに変えるには、キーボードの上に出る通知先をタップします。オフにしても引用は誰でも見られ、アプリによっては相手に通知が届くことがあります。"
+          }
+        }
+      }
+    },
+    "Pin to your profile" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のプロフィールに固定"
+          }
+        }
+      },
+      "comment" : "The menu entry that pins a post, whoever wrote it, to the profile of the account shown"
+    },
+    "Sounds" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サウンド"
+          }
+        }
+      },
+      "comment" : "A switch: short sounds for what is done in the app"
+    },
+    "Short sounds when you send something, react or repost, and when a pull is far enough. They are silent when the iPhone is, and music goes on." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿やメッセージを送ったとき、リアクションやリポストをしたとき、下に引っ張って更新の位置に届いたときに、短い音が鳴ります。iPhoneが消音のときは鳴りません。再生中の音楽は止まりません。"
+          }
+        }
+      }
+    },
+    "Add this list to your timelines?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このリストをタイムラインに追加しますか？"
+          }
+        }
+      }
+    },
+    "The link leads to a list of people. Its timeline shows their posts, and stays on this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンク先は、人を集めたリストです。追加すると、その人たちの投稿を1つのタイムラインで読めます。タイムラインは、このiPhoneだけに保存します。"
+          }
+        }
+      }
+    },
+    "The link was not opened" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクを開けませんでした"
+          }
+        }
+      }
+    },
+    "It holds a private key, which is kept nowhere. Never give yours to anyone." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクに秘密鍵が含まれているため、開きませんでした。どこにも保存していません。秘密鍵は誰にも渡さないでください。"
+          }
+        }
+      },
+      "comment" : "Why a link from another app was not opened"
+    },
+    "It leads to something Astrenza cannot show yet." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンク先は、Astrenzaではまだ表示できません。"
+          }
+        }
+      },
+      "comment" : "Why a link from another app was not opened"
+    },
+    "It is not a whole Nostr address. Part of it may be missing." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nostrのアドレスとして読み取れません。途中で切れているかもしれません。"
+          }
+        }
+      },
+      "comment" : "Why a link from another app was not opened"
     }
   },
   "version" : "1.0"

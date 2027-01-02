@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// One entry of a post's menus. The timelines and a post's detail show them as a menu of UIKit's, the lists SwiftUI draws
-/// (`ListedPost`) as one of SwiftUI's (`PostMenuButtons`).
+/// One entry of a menu: of a post's, which the lists show as one of UIKit's, or of a person's and a message's, which
+/// SwiftUI shows (`MenuItems`).
 struct PostMenuItem {
   let title: String
   let symbol: String
