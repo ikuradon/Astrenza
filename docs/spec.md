@@ -330,6 +330,11 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - **The buttons stand at the same places on every post**, whoever wrote it: reply, repost, heart, zap, share and "…",
   even steps from the text's left edge to the right one, and under the opened post of a detail where they are under every
   other. The zap's place is empty for somebody who cannot be zapped and on the account's own posts.
+- **The buttons can be left out** ("Display"). Then a long press on a post has all they do, the other accounts included,
+  and VoiceOver has it as actions of the names and the text. What the buttons tell stands before the time instead: that
+  one reposted the post or reacted to it, a small ring with the number of relays while it is sent, and "Not sent", where
+  a tap asks whether to try again or to discard it. None of these signs changes the height of a row: the name gets
+  shorter. An opened post always has its buttons; the posts above and below it do not.
 - **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Bookmark, Pin to your
   profile, Copy address, Open in browser, View quotes, View reposts, View reactions, View zaps (for somebody who can be
   zapped), View details (not where they are open already), and at its end Mute, or Delete post on one's own. While a
@@ -2585,7 +2590,8 @@ below the one for the whole app, since one looks for all of it in one place.
   profile, messages, the accounts and the composer. They keep their size. A planet is as round as ever, and its sky fills
   the outline.
 - **Spacing**, the room between posts and in them: roomy, normal or compact. **Picture size**: large, medium or small.
-  Both count in every list, whatever account is shown.
+  **Buttons under posts**: shown, or hidden ("A post in a list"). All three count in every list, whatever account is
+  shown.
 - **Always open content warnings**: off, unless switched on ("A post in a list").
 - **Date format**: the age of a post, or its date and time.
 - **The post being read stays** where it is when any of this changes, though every row gets another height.
@@ -2595,7 +2601,8 @@ would move under the finger. Rounded corners are a fifth of the side, square one
 the two can be told apart at every size. The sign at the left of a muted or a missing post has the same outline, since
 it stands in the picture's place. Smaller pictures keep their shape and stand at the text's left edge. Full screen and
 the opened post of a detail show them as large as ever. The picture of a link card gets lower instead, so that the card
-keeps its width.
+keeps its width. Without the buttons a post that some relays refused has no ring once the sending is over: "Relays" in
+its menu says it. With large letters "Not sent" is its sign alone.
 
 ### Links
 

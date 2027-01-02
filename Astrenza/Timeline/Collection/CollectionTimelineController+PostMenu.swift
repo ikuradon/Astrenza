@@ -70,9 +70,11 @@ extension CollectionTimelineController {
       let button = bar.convert(bar.symbolFrame(of: place).insetBy(dx: -10, dy: -7), to: cell)
       return self.menu(groups, at: place, of: menu.post.id, in: button)
     }
+    // The opened post has its buttons in every look.
+    let hasButtons = look.buttons == .shown || menu.open == nil
     return UIContextMenuConfiguration(
       identifier: PressedCard(open: opens(menu, in: ids[indexPath.item])),
-      actionProvider: { _ in PostMenuItem.menu(menu.whole) })
+      actionProvider: { _ in PostMenuItem.menu(hasButtons ? menu.whole : menu.alone) })
   }
 
   /// What a tap on a lifted row opens; nil where that is open. A quote of an opened post is a row of its own: it opens

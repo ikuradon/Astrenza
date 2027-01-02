@@ -86,10 +86,24 @@ final class PostActionsUITests: XCTestCase {
     XCTAssertTrue(row(app, Self.own).waitForNonExistence(timeout: 5), "the deleted post is still in Home")
   }
 
+  /// Without the buttons under the posts "Not sent" stands over the line that opens the author, and has to take the tap.
   @MainActor
   func testAPostNoRelayTookIsTriedAgainOrDiscarded() {
     let app = launch("account-writer-refused")
     let own = row(app, Self.own)
+    app.openSettings("display")
+    app.pick("Hidden", of: "settings.postButtons")
+    app.closeSettings()
+    own.buttons["row.notSent"].tap()
+    let giveUp = app.buttons["row.notSent.discard"].firstMatch
+    XCTAssertTrue(giveUp.waitForExistence(timeout: 5), "the sign leads nowhere")
+    giveUp.tap()
+    XCTAssertTrue(app.alerts["Discard this post?"].waitForExistence(timeout: 5))
+    app.alerts.buttons["Cancel"].tap()
+    app.openSettings("display")
+    app.pick("Shown", of: "settings.postButtons")
+    app.closeSettings()
+
     let height = own.frame.height
     own.buttons["row.notSent.discard"].tap()
     let question = app.alerts["Discard this post?"]

@@ -39,8 +39,8 @@ struct PostMenu {
     ])
   }
 
-  /// The one menu of a post in a list SwiftUI draws: with what only those on the buttons have elsewhere. The amounts
-  /// of a zap stand in its sheet.
+  /// The one menu of a post without buttons, or in a list SwiftUI draws: with what only those on the buttons have
+  /// elsewhere. The amounts of a zap stand in its sheet.
   var alone: [[PostMenuItem]] {
     var groups = whole
     let others = otherAccounts.flatMap { [reply(from: $0), repost(from: $0), react(from: $0)].compactMap(\.self) }

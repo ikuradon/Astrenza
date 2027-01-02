@@ -31,6 +31,7 @@ final class AppPreferences {
     case avatarForm
     case rowDensity
     case pictureSize
+    case postButtons
     case opensWarnings
     case linkPlace
     case linksOpenTheirApps
@@ -103,6 +104,7 @@ final class AppPreferences {
     didSet {
       keep(rows.density.rawValue, as: .rowDensity)
       keep(rows.pictures.rawValue, as: .pictureSize)
+      keep(rows.buttons.rawValue, as: .postButtons)
     }
   }
   /// What a content warning covers is open in the posts a list takes from now on.
@@ -173,7 +175,9 @@ final class AppPreferences {
     }
     accent = choice(.accent) ?? .violet
     avatars = choice(.avatarForm) ?? .round
-    rows = RowLook(density: choice(.rowDensity) ?? .normal, pictures: choice(.pictureSize) ?? .large)
+    rows = RowLook(
+      density: choice(.rowDensity) ?? .normal, pictures: choice(.pictureSize) ?? .large,
+      buttons: choice(.postButtons) ?? .shown)
     opensWarnings = stored(.opensWarnings) ?? false
     linkPlace = choice(.linkPlace) ?? .app
     linksOpenTheirApps = stored(.linksOpenTheirApps) ?? false

@@ -85,12 +85,16 @@ struct HomePostBlock: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("row.name")
+        .spokenMenu(of: post, in: row)
+        .overlayPreferenceValue(NotSentPlace.self) { PostNotSentButton(post: post, place: $0) }
         ReplyingToLine(answered: post.answered)
         HomePostBody(post: post, row: row)
-        HomeActionBar(post: post, row: row)
+        if look.buttons == .shown { HomeActionBar(post: post, row: row) }
       }
     }
-    .background { HomeOpensNote(name: post.name, hasText: post.hasWords && !post.isCovered) }
+    .background {
+      HomeOpensNote(name: post.name, hasText: post.hasWords && !post.isCovered).spokenMenu(of: post, in: row)
+    }
   }
 }
 
@@ -215,6 +219,7 @@ struct HomePostBody: View {
         style: isOpened ? .title3 : .body, font: .role(isOpened ? .openedText : .postText)
       )
       .accessibilityIdentifier("row.text")
+      .spokenMenu(of: post, in: row)
     }
     if case .media(let media) = post.body {
       HomeMediaView(post: post, media: media, row: row)

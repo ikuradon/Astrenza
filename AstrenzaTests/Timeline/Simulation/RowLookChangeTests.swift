@@ -7,14 +7,14 @@ import UIKit
 @testable import Astrenza
 @testable import TimelineSources
 
-/// The spacing and the picture size chosen under "Display" (docs/spec.md) change how high the rows of Home are, and never
-/// where the post being read stands: as a change of the text size, at rest and while the list coasts.
+/// The spacing, the picture size and the buttons chosen under "Display" (docs/spec.md) change how high the rows of Home
+/// are, and never where the post being read stands: as a change of the text size, at rest and while the list coasts.
 @MainActor
 @Suite(.serialized)
 struct RowLookChangeTests {
   private nonisolated static let looks = [
     RowLook(density: .compact, pictures: .small), RowLook(density: .roomy, pictures: .medium),
-    RowLook(density: .normal, pictures: .small),
+    RowLook(density: .normal, pictures: .small), RowLook(buttons: .hidden),
   ]
 
   /// Home with every kind of row, read somewhere in the middle.
@@ -46,7 +46,7 @@ struct RowLookChangeTests {
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 
-  /// The spacing counts in a post that is opened too; its pictures stay as large as they get.
+  /// The spacing counts in a post that is opened too; its pictures stay as large as they get, and its buttons stay.
   @Test func theOpenedPostFollowsTheSpacingAlone() throws {
     let url = HomeMediaViewTests.urls[0]
     let post = try HomeMediaViewTests.post(url, tags: [["imeta", "url \(url)", "dim 1600x900"]])
@@ -59,7 +59,7 @@ struct RowLookChangeTests {
     let normal = height(RowLook())
     #expect(height(RowLook(density: .compact)) < normal - 5)
     #expect(height(RowLook(density: .roomy)) > normal + 5)
-    #expect(height(RowLook(pictures: .small)) == normal)
+    #expect(height(RowLook(pictures: .small)) == normal && height(RowLook(buttons: .hidden)) == normal)
   }
 
   @Test func whileTheListCoastsItWaitsForTheStop() {

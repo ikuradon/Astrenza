@@ -21084,6 +21084,72 @@
           }
         }
       }
+    },
+    "Buttons under posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿の下のボタン"
+          }
+        }
+      }
+    },
+    "buttons.shown" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Shown"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示"
+          }
+        }
+      },
+      "comment" : "The buttons under every post in a list",
+      "extractionState" : "extracted_with_value"
+    },
+    "buttons.hidden" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Hidden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示"
+          }
+        }
+      },
+      "comment" : "The buttons under every post in a list",
+      "extractionState" : "extracted_with_value"
+    },
+    "Without the buttons, a long press on a post has all that they do. What you did with a post then stands beside its time. An opened post always has its buttons." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示にしても、投稿を長押しすればボタンと同じ操作ができます。自分がしたリポストやいいねは、時刻の横に表示します。開いた投稿には、いつもボタンがあります。"
+          }
+        }
+      }
+    },
+    "You reacted to this post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この投稿はリアクション済みです"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

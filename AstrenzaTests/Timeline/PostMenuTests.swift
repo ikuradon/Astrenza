@@ -133,6 +133,18 @@ struct PostMenuTests {
     #expect(others.taps == [.reply(to: post.id), .repost(post.id), .react(to: post.id)])
   }
 
+  /// VoiceOver finds no buttons under a post there: what they do, their menus too, are actions, one after another.
+  @Test func withoutButtonsEverythingTheyDoIsSpoken() throws {
+    let others = Others()
+    others.accounts = [AccountListEntry(account: HomeFixtures.key(8), name: "Bob", canWrite: true)]
+    let spoken = menu(try post(by: alice, zaps: true), others: others).spoken
+    let titles = spoken.map(\.title)
+    #expect(titles.prefix(6) == ["Reply", "Repost", "Quote", "React", "Choose an emoji", "Zap"])
+    #expect(titles.contains("Share") && titles.contains("Relays") && titles.contains("Mute @Alice, For 1 day"))
+    try #require(spoken.first { $0.title == "From another account, React from Bob" }).perform()
+    #expect(others.taps.count == 1 && spoken.allSatisfy { $0.children.isEmpty })
+  }
+
   /// A long press opens a link where a tap does not, and copies it: with several it asks which. None of a covered post.
   @Test func aLongPressOffersTheLinksOfThePost() throws {
     AppPreferences.shared = AppPreferences(store: MemoryPreferences())

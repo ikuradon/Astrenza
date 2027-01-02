@@ -51,7 +51,7 @@ struct AppPreferencesTests {
     chosen.appearance = .dark
     chosen.textSize = .accessibility2
     (chosen.accent, chosen.avatars) = (.cherry, .square)
-    chosen.rows = RowLook(density: .compact, pictures: .medium)
+    chosen.rows = RowLook(density: .compact, pictures: .medium, buttons: .hidden)
     chosen.linkPlace = .browser
     chosen.linksOpenTheirApps = true
     chosen.postPages.viewer = .jumble

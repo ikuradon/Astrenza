@@ -70,7 +70,7 @@ struct DisplaySettingsView: View {
   }
 
   private var postsSection: some View {
-    Section("Posts") {
+    Section {
       Picker("Spacing", selection: $preferences.rows.density) {
         Text("Roomy").tag(RowLook.Density.roomy)
         Text(
@@ -85,6 +85,25 @@ struct DisplaySettingsView: View {
         Text("Small").tag(RowLook.Pictures.small)
       }
       .accessibilityIdentifier("settings.pictureSize")
+      Picker("Buttons under posts", selection: $preferences.rows.buttons) {
+        Text(
+          LocalizedStringResource(
+            "buttons.shown", defaultValue: "Shown", comment: "The buttons under every post in a list")
+        ).tag(RowLook.Buttons.shown)
+        Text(
+          LocalizedStringResource(
+            "buttons.hidden", defaultValue: "Hidden", comment: "The buttons under every post in a list")
+        ).tag(RowLook.Buttons.hidden)
+      }
+      .accessibilityIdentifier("settings.postButtons")
+    } header: {
+      Text("Posts")
+    } note: {
+      Text(
+        """
+        Without the buttons, a long press on a post has all that they do. What you did with a post then stands beside \
+        its time. An opened post always has its buttons.
+        """)
     }
   }
 }
