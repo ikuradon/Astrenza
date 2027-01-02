@@ -77,8 +77,10 @@ while off (0.4), and its tap for the finger, which it gives by itself when "Hapt
   wrapper at every place.
 - What opens something by being itself (a row, a name, a picture, a card) is no button of these kinds: `.plain`.
 - What cannot have the style, as a menu or a key that is held, calls `ButtonKind.quiet.feel()` itself.
+- A style that hears of the tap makes a button within the button, which doubles what it costs. The bar under every post
+  takes the look alone (`BareSignStyle`) and calls `ButtonKind.sign.feel()` in its actions. Nothing else needs that.
 - What only says something is no button that is off: it is a text in `.textSecondary`, as a follow count of nothing. A bar
-  that is off because it is a sample of one keeps its look (`.sign(_:showsOff:)`).
+  that is off because it is a sample of one keeps its look, as `BareSignStyle` does.
 
 ## Lists that can be edited
 

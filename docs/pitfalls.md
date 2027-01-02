@@ -275,6 +275,13 @@ The testing rule, verbatim:
   opening of the composer in thirty) says that one begins which runs already or is over, and one too many is counted
   until the app is started anew. Nothing runs in the app then. On the fixture account the app puts the count right
   (`FixtureAnimations`): a test that still waits there has met an animation without an end, so look for that one.
+- **The home replay can fail at the lift of a fling without a post having moved.** In a Debug build a tall row takes most of a
+  frame to draw. Where one comes into view just before the finger lifts, UIKit hears of the lift late and the first step
+  of the momentum is short, now and then by more than the point that is allowed; seed 5 has such a row. In the report
+  (`uitest-home-replay.json`) every visible row then moves by the same amount, no sample near the lift has a batch or a
+  changed height, and the gesture has no `listAtLiftUpdate`. Anything else there is a real fault.
+- **What stands in every row is counted, not timed.** Times on a busy Mac differ by more than what is looked for; the
+  instructions of the process (`proc_pid_rusage`) do not, to a hundredth.
 - **What lies under a bar of a sheet counts as hittable** (`safeAreaBar`), and a tap on it does nothing. Bring a row out
   from under the bar before tapping it; the emoji have their index for that.
 - **A paste handed to a text view in a unit test says nothing of a phone**: `paste(itemProviders:)` worked for a picture
