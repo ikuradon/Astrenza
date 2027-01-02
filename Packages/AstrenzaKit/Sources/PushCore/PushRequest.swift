@@ -143,8 +143,8 @@ public struct PushRefusal: Hashable, Sendable {
     let word = answer.json?["error"]?.text ?? ""
     reason = Self.words[word] ?? Self.statuses[answer.status] ?? (answer.status >= 500 ? .trouble : .request)
     retryAfter = answer.retryAfter
-    time = reason == .signature ? answer.json?["time"]?.number : nil
-    generation = reason == .generation ? answer.json?["generation"]?.number : nil
+    time = reason == .signature ? answer.json?["time"]?.counted : nil
+    generation = reason == .generation ? answer.json?["generation"]?.counted : nil
   }
 
   private static let words: [String: Reason] = [

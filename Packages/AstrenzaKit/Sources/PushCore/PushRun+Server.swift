@@ -91,7 +91,7 @@ extension PushRun {
     let status = answer.json?["status"]?.text.flatMap(PushRegistration.Status.init)
     if answer.status == 200, let status {
       (registration.status, registration.handle, registration.renewedAt) = (status, handle?.id, now)
-      registration.expiresAt = PushRegistration.date(answer.json?["expires_at"]) ?? registration.expiresAt
+      registration.expiresAt = answer.json?["expires_at"]?.counted ?? registration.expiresAt
       // A code it may wait for now comes to the notification extension, and goes back from there.
       return [.keep(.registration(registration, order.account))] + finish()
     }

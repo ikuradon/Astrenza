@@ -12,7 +12,7 @@ enum PushJSON: Hashable, Sendable {
   case list([PushJSON])
   case object([String: PushJSON])
 
-  /// Nil when it is no JSON.
+  /// Nil when it is no JSON, or nested deeper than anything that is read here.
   init?(_ data: Data) {
     guard let read = try? JSONDecoder().decode(PushJSON.self, from: data) else { return nil }
     self = read
@@ -24,6 +24,8 @@ enum PushJSON: Hashable, Sendable {
 
   var text: String? { if case .text(let text) = self { text } else { nil } }
   var number: Int64? { if case .number(let number) = self { number } else { nil } }
+  /// One that is counted with: no time or number of an honest server is so large that this fails.
+  var counted: Int64? { number.map { min(max($0, 0), 1 << 40) } }
   var isTrue: Bool { self == .flag(true) }
 
   /// A stranger's list, cut where no honest one ends.
@@ -40,7 +42,15 @@ enum PushJSON: Hashable, Sendable {
 }
 
 extension PushJSON: Codable {
+  /// Each level takes its share of the stack, and a thread in the background has little: some hundred levels of brackets
+  /// would end the app. Nothing that is read here has ten.
+  private static let maximumDepth = 32
+
   init(from decoder: any Decoder) throws {
+    guard decoder.codingPath.count <= Self.maximumDepth else {
+      throw DecodingError.dataCorrupted(
+        DecodingError.Context(codingPath: [], debugDescription: "nested too deep"))
+    }
     let value = try decoder.singleValueContainer()
     if value.decodeNil() {
       self = .null

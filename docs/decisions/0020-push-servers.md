@@ -75,6 +75,9 @@ signature, the server's answer.
   app looks for it before it takes the answer.
 - **One registration at a time has the phone's part.** The silent push does not say which handle it is for. Who waits for a
   signer is past that, and a signer may take hours.
+- **What a stranger wrote is bounded before it counts**: JSON nested deeper than 32 levels is none (`PushJSON`), since each
+  level takes stack and a thread in the background has little of it; and a number that is counted with is cut to what a
+  date can be (`counted`).
 - **Nothing is asked of a signer but by a tap**: "Turn on", "Turn on again", "Save", "Try again". So a change of what an
   account is told of waits for Save on the server's page, though it counts for the app itself at once.
 

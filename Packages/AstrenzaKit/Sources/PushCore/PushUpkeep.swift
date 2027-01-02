@@ -39,7 +39,7 @@ extension PushRegistration {
     }
     switch upkeep {
     case .renew:
-      if answer.status == 200, let date = Self.date(answer.json?["expires_at"]) {
+      if answer.status == 200, let date = answer.json?["expires_at"]?.counted {
         (new.expiresAt, new.renewedAt) = (date, now)
       } else if answer.status == 409, answer.refusal.reason == .gone {
         new.status = .gone

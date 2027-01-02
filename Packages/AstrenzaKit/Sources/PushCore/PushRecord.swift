@@ -220,16 +220,13 @@ public struct PushRegistration: Hashable, Sendable {
     createID = sent.createID
     (self.id, self.token, self.status) = (id, token, status)
     (self.handle, renewedAt) = (handle?.id ?? sent.handle, now)
-    expiresAt = Self.date(json?["expires_at"])
-    generation = json?["generation"]?.number ?? 1
+    expiresAt = json?["expires_at"]?.counted
+    generation = json?["generation"]?.counted ?? 1
     stored = PushWish(json?["preferences"])
     for list in json?["lists"]?.list ?? [] {
       if let kind = list["kind"]?.number.flatMap({ Int(exactly: $0) }) { lists[kind] = list["created_at"]?.number }
     }
   }
-
-  /// A server's word: no date is so far off that counting with it fails.
-  static func date(_ json: PushJSON?) -> Int64? { json?.number.map { min(max($0, 0), 1 << 40) } }
 }
 
 // MARK: - As it is kept
