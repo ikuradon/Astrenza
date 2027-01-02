@@ -153,15 +153,18 @@ final class AlertCheck {
   /// The mutes made on this device and those of the account's list. Its private part is read with the account's key, or
   /// is what a remote signer read of it before; a locked phone keeps back both. The account shown has it in memory, where
   /// a mute may have ended while the app stood still.
-  func mutes(of account: PublicKey) async -> MuteRules {
+  func mutes(of account: PublicKey) async -> MuteRules { await muteModel(of: account).rules }
+
+  func muteModel(of account: PublicKey) async -> MuteModel {
     if let session = app()?.tabs?.session, session.account == account {
       await session.mutes.load()
-      return session.mutes.recompile()
+      session.mutes.recompile()
+      return session.mutes
     }
     let source = AccountMutes(account: account, backend: backend)
     let mutes = MuteModel(account: account, source: source, now: now)
     await mutes.load()
-    return mutes.rules
+    return mutes
   }
 
   /// As the tab knew it last: no server is asked.

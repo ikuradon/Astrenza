@@ -22,6 +22,7 @@
     /// Who hears of both.
     var phone: @MainActor () -> PushServers? = { AppParts.alerts.push }
     let records = InMemoryPushRecordStore()
+    let folder = PushFolder(URL.temporaryDirectory.appending(path: "Push \(UUID())", directoryHint: .isDirectory))
     private let pause: Duration
     private var registered = 0
     private let pair = P256.KeyAgreement.PrivateKey()
@@ -34,7 +35,7 @@
       return PushParts(
         build: PushBuild(
           bridge: bridge, suggested: PushOrigin("push.example.org"), hasOneOperator: true, environment: .sandbox),
-        records: records, ask: { [self] in await answer($0) },
+        records: records, folder: folder, ask: { [self] in await answer($0) },
         page: { relay in
           RelayInformationDocument(
             pushGateway: relay == FixtureData.relays.first ? "https://push.example.com" : nil)

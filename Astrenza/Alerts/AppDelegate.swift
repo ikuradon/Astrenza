@@ -1,3 +1,4 @@
+import AlertCore
 import UIKit
 import UserNotifications
 
@@ -44,15 +45,21 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
     withCompletionHandler done: @escaping () -> Void
   ) {
-    if let target = AlertCard.Target(response.notification.request.content.userInfo) {
+    if let target = AlertLink(response.notification.request.content.userInfo).map(AlertCard.Target.init) {
       Task { @MainActor in AppParts.alerts.tapped(target) }
     }
     done()
   }
 
-  /// In front nothing is shown but the one to try: the tab's badge says what is new.
+  /// In front nothing is shown but the one to try: the tab's badge says what is new. What came by push still has to be
+  /// told, or is for the app alone.
   nonisolated func userNotificationCenter(
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
-  ) { done(notification.request.identifier == AlertCard.testID ? [.banner, .list, .sound] : []) }
+  ) {
+    if let link = AlertLink(notification.request.content.userInfo), link.server != nil {
+      Task { @MainActor in AppParts.alerts.pushCame(link) }
+    }
+    done(notification.request.identifier == AlertCard.testID ? [.banner, .list, .sound] : [])
+  }
 }

@@ -1,22 +1,28 @@
 #if DEBUG
+  import AlertCore
   import NostrCrypto
   import NostrKit
+  import PushCore
   import StoreCore
   import Sync
   import SyncCore
   import TimelineSources
   import UIKit
+  import UserNotifications
 
   extension FixtureAccountBackend {
     /// `-AstrenzaAccountFixture account-alerts`: two accounts, as in `account-two`, which know the relays they read on. The
     /// simulator has no scheduler for background work, so a look for news comes as soon as the app was left, and each
     /// brings both accounts a reply that was written just then.
     nonisolated static let looksWhenLeft = ProcessInfo.processInfo.arguments.contains("account-alerts")
+    /// `-AstrenzaAccountFixture account-pushes`: the same accounts. Once the app was left, one notification of each sort
+    /// comes as a push server's look: the simulator starts no extension without Apple.
+    nonisolated static let showsPushesWhenLeft = ProcessInfo.processInfo.arguments.contains("account-pushes")
   }
 
   extension Alerts {
     func lookInFixture() async {
-      guard FixtureAccountBackend.looksWhenLeft else { return }
+      guard FixtureAccountBackend.looksWhenLeft, way.looks else { return }
       let time = UIApplication.shared.beginBackgroundTask { self.endLook() }
       // The app follows its scene into the background a moment later.
       for _ in 0..<40 where isInFront() { try? await Task.sleep(for: .milliseconds(50)) }
@@ -24,6 +30,37 @@
       try? await Task.sleep(for: .seconds(1))
       await wake()
       UIApplication.shared.endBackgroundTask(time)
+    }
+
+    func showPushesInFixture() async {
+      guard FixtureAccountBackend.showsPushesWhenLeft, let account = backend.accounts.first else { return }
+      let time = UIApplication.shared.beginBackgroundTask {}
+      for (number, card) in Self.pushes(to: account).enumerated() {
+        let content = UNMutableNotificationContent()
+        content.show(card)
+        let request = UNNotificationRequest(identifier: "push.\(number)", content: content, trigger: nil)
+        try? await UNUserNotificationCenter.current().add(request)
+      }
+      UIApplication.shared.endBackgroundTask(time)
+    }
+
+    private static func pushes(to account: PublicKey) -> [PushCard] {
+      func news(_ kind: AlertKind, _ name: String, _ text: String? = nil, satoshis: Int64 = 0) -> PushCard.Words {
+        var alert = Alert(
+          account: account, kind: kind, event: FixtureTimeline.stored[0].id, person: FixtureData.account, name: name,
+          post: nil, text: text.flatMap { AlertText($0) }, at: 0)
+        alert.satoshis = satoshis
+        return .news(AlertNotice(alert))
+      }
+      let words: [PushCard.Words] = [
+        .something, .ending(server: "push.example.com"), .activation, .test, .more(8), .muted, news(.reply, ""),
+        news(.zap, "Example Person", satoshis: 2_100), news(.reaction, "Example Person"),
+        news(
+          .reply, "Example Person with a name that is a good deal longer", "A synthetic answer. It has two sentences."),
+      ]
+      let link = AlertLink(account: account)
+      return [PushCard(news(.message, ""), link: link)]
+        + words.map { PushCard($0, link: link, owner: "Example Reader") }
     }
   }
 

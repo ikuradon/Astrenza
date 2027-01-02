@@ -13,6 +13,8 @@ struct PushParts {
   /// Nil: this build cannot receive push, and nothing else here is used.
   let build: PushBuild?
   let records: any PushRecordStore
+  /// What the app and its notification extension leave each other; nil: nothing is left.
+  var folder: PushFolder?
   /// Nil: nobody answered.
   let ask: @Sendable (PushRequest) async -> PushAnswer?
   /// What a relay says of itself; nil when that cannot be read.
@@ -33,6 +35,7 @@ struct PushParts {
       userAgent: RelayPoolConfiguration(seed: 0).userAgent, timeout: 20, meter: DataUseMeter.app.of(.pushServers))
     return PushParts(
       build: build, records: KeychainPushRecordStore(group: setting("AstrenzaPushKeychainGroup")),
+      folder: PushFolder(group: setting("AstrenzaAppGroup")),
       ask: { request in
         let call = HTTPSCall(request.method.rawValue, request.url, headers: request.headers, json: request.body)
         // An error names no address, and what went wrong on the way changes nothing for the user.
@@ -62,9 +65,16 @@ extension PushEnvironment {
   }
 }
 
+extension PushParts {
+  /// At a launch: nothing of accounts that are not on this device any more.
+  func forgetOthers(than accounts: [PublicKey]) {
+    records.forgetOthers(than: accounts)
+    folder?.keepOnly(accounts)
+  }
+}
+
 extension PushRecordStore {
-  /// At a launch: nothing of accounts that are not on this device any more. The Keychain outlives the app, so what an
-  /// earlier installation left is found here, too.
+  /// The Keychain outlives the app, so what an earlier installation left is found here, too.
   func forgetOthers(than accounts: [PublicKey]) {
     guard let records = try? records() else { return }
     for var record in records where !record.registrations.keys.allSatisfy(accounts.contains) || accounts.isEmpty {

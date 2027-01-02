@@ -19,6 +19,8 @@ public struct AlertLink: Hashable, Sendable {
   /// Once the Mentions tab showed everything up to this second, the notification goes. Nil: reading that tab does not
   /// take it away.
   public var date: Int64?
+  /// It tells of what nobody wrote: a reaction, a repost or a zap. Mentions may leave those out, and then it stays.
+  public var isActivity = false
   /// Who sent it: a push server, and its name for the registration.
   public var server: String?
   public var registration: String?
@@ -27,7 +29,7 @@ public struct AlertLink: Hashable, Sendable {
     (self.account, self.tab, self.post) = (account, tab, post)
   }
 
-  private enum Key: String { case account, tab, post, event, date, server, registration }
+  private enum Key: String { case account, tab, post, event, date, activity, server, registration }
 
   public init?(_ info: [AnyHashable: Any]) {
     func text(_ key: Key) -> String? { info[key.rawValue] as? String }
@@ -36,6 +38,7 @@ public struct AlertLink: Hashable, Sendable {
       account: account, tab: text(.tab).flatMap(Tab.init) ?? .mentions, post: text(.post).flatMap(EventID.init(hex:)))
     event = text(.event).flatMap(EventID.init(hex:))
     date = info[Key.date.rawValue] as? Int64
+    isActivity = info[Key.activity.rawValue] as? Bool == true
     (server, registration) = (text(.server), text(.registration))
   }
 
@@ -48,6 +51,7 @@ public struct AlertLink: Hashable, Sendable {
     var info: [String: Any] = [:]
     for (key, text) in texts { info[key.rawValue] = text }
     info[Key.date.rawValue] = date
+    if isActivity { info[Key.activity.rawValue] = true }
     return info
   }
 

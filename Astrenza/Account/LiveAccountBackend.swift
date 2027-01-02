@@ -334,7 +334,7 @@ final class LiveAccountBackend: AccountBackend {
       }
     }
     LaunchDiary.forgetOthers(than: Array(listed), in: defaults)
-    push.records.forgetOthers(than: accounts)
+    push.forgetOthers(than: accounts)
   }
 }
 

@@ -33,7 +33,8 @@ import TimelineSources
   /// A remote signer (`FixtureSigner`) that holds the same key takes the app's code in every mode, as an app on this phone
   /// would. It signs a post after three seconds, and wants a page opened before it signs a reaction.
   /// In `account-two` the account that writes is on the device beside the one shown, in `account-alerts` too, where a look
-  /// for news brings something (`looksWhenLeft`).
+  /// for news brings something (`looksWhenLeft`), and in `account-pushes`, which shows what pushes say
+  /// (`showsPushesWhenLeft`).
   /// In `account-writer-reactions` people reacted to a post (`FixtureReactions`).
   /// In `account-writer-rows` another one that signs is beside it, and the newest posts are of every sort
   /// (`FixtureTimeline.rows`).
@@ -154,7 +155,7 @@ import TimelineSources
         launch: FixtureLaunch(mode: mode), asksWhoReads: mode == "account-writer-question",
         messages: ["account-writer-messages", "account-signer-messages"].contains(mode) ? FixtureMessages() : nil,
         positionFile: positionFile(arguments))
-      if ["account-two", "account-alerts"].contains(mode) {
+      if ["account-two", "account-alerts", "account-pushes"].contains(mode) {
         try? backend.keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
         backend.accounts.append(FixtureData.writerKey.publicKey)
       }

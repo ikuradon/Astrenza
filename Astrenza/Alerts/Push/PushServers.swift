@@ -72,6 +72,8 @@ final class PushServers {
   /// Registrations being ended, and those that could not be.
   var ending: Set<Place> = []
   var notEnded: Set<Place> = []
+  /// Their code is on its way back to the server, with no page open.
+  @ObservationIgnored var activating: Set<Place> = []
   @ObservationIgnored var tasks: [Place: [Task<Void, Never>]] = [:]
 
   /// Nil: this build cannot receive push.

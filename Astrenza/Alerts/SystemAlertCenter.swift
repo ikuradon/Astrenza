@@ -1,3 +1,4 @@
+import AlertCore
 import Foundation
 import NostrKit
 import UserNotifications
@@ -44,34 +45,28 @@ struct SystemAlertCenter: AlertCenter {
   @concurrent
   private nonisolated static func readShown() async -> [ShownAlert] {
     await UNUserNotificationCenter.current().deliveredNotifications().compactMap { shown in
-      let info = shown.request.content.userInfo
-      return AlertCard.Target(info).map {
+      AlertLink(shown.request.content.userInfo).map {
         ShownAlert(
-          id: shown.request.identifier, target: $0, date: info[AlertCard.dateKey] as? Int64,
-          tellsOfActivity: info[AlertCard.activityKey] as? Bool == true)
+          id: shown.request.identifier, target: AlertCard.Target($0), date: $0.date, tellsOfActivity: $0.isActivity)
       }
     }
   }
 }
 
 extension AlertCard {
-  fileprivate static let (accountKey, tabKey, postKey, dateKey) = ("account", "tab", "post", "date")
-  fileprivate static let activityKey = "activity"
-
-  /// No text and no name: only what the app needs to find the thing again.
+  /// No text and no name (`AlertLink`).
   var userInfo: [String: Any] {
     guard let target else { return [:] }
-    var info: [String: Any] = [Self.accountKey: target.account.hex, Self.tabKey: target.tab.rawValue]
-    (info[Self.postKey], info[Self.dateKey]) = (target.post?.hex, date)
-    if tellsOfActivity { info[Self.activityKey] = true }
-    return info
+    var link = AlertLink(
+      account: target.account, tab: AlertLink.Tab(rawValue: target.tab.rawValue) ?? .mentions, post: target.post)
+    (link.event, link.date, link.isActivity) = (event, date, tellsOfActivity)
+    return link.info
   }
 }
 
 extension AlertCard.Target {
-  init?(_ info: [AnyHashable: Any]) {
-    guard let account = (info[AlertCard.accountKey] as? String).flatMap(PublicKey.init(hex:)) else { return nil }
-    self.init(account: account, post: (info[AlertCard.postKey] as? String).flatMap(EventID.init(hex:)))
-    tab = (info[AlertCard.tabKey] as? String).flatMap(AccountTabsModel.Tab.init) ?? tab
+  init(_ link: AlertLink) {
+    self.init(
+      account: link.account, tab: AccountTabsModel.Tab(rawValue: link.tab.rawValue) ?? .mentions, post: link.post)
   }
 }

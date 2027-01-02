@@ -27,6 +27,8 @@ final class Alerts {
   /// The second way.
   @ObservationIgnored let push: PushServers
   @ObservationIgnored let isInFront: () -> Bool
+  /// What only an unlocked iPhone gives out cannot be read.
+  @ObservationIgnored var isLocked = { !UIApplication.shared.isProtectedDataAvailable }
   @ObservationIgnored let now: () -> Int64
   @ObservationIgnored private var check: AlertCheck?
   @ObservationIgnored private var looking: Task<Void, Never>?
@@ -65,21 +67,28 @@ final class Alerts {
 
   /// The app went to the background: from now on iOS may wake it.
   func appLeft() async {
+    await askForLooks()
+    await leaveNames()
+    #if DEBUG
+      await lookInFixture()
+      await showPushesInFixture()
+    #endif
+  }
+
+  private func askForLooks() async {
     guard way.looks else { return }
     let time = now()
     for account in backend.accounts where books.book(of: account, at: time)?.choices.people.isEmpty == false {
       books.change(account, at: time) { $0.left(at: time) }
     }
     await schedule.request()
-    #if DEBUG
-      await lookInFixture()
-    #endif
   }
 
   /// The app is in front again, perhaps from the settings of iOS.
   func appCame() async {
     endLook()
     await app?.sendWhatIsDue()
+    push.takeCodes()
     if way != .off || wasRefused { await readPermission() }
   }
 

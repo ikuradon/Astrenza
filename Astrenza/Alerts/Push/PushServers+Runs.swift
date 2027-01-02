@@ -2,6 +2,7 @@ import Foundation
 import NostrCrypto
 import NostrKit
 import PushCore
+import PushStore
 
 /// Registering at a push server, step by step (`PushRun` decides what is next), and ending it.
 extension PushServers {
@@ -43,7 +44,10 @@ extension PushServers {
       _ = machine.step(.notKept, now: now())
     }
     runs[place] = Run(machine: machine)
-    if isKept { step(place, .begin) }
+    guard isKept else { return }
+    step(place, .begin)
+    // From an earlier try.
+    takeCodes()
   }
 
   func isWorking(at place: Place) -> Bool {
@@ -130,6 +134,35 @@ extension PushServers {
   /// The bridge's code, by a push nobody sees. It does not say for what it is, and only one registration waits for one.
   func codeCame(_ code: String) {
     for place in runs.keys where isWorking(at: place) { step(place, .code(code)) }
+  }
+
+  /// The codes with which servers begin, as the notification extension left them. A registration whose page was left
+  /// meanwhile begins all the same: this takes no signature.
+  func takeCodes() {
+    for code in parts.folder?.pushed().codes(at: now()) ?? [] {
+      guard let record = open().values.first(where: { $0.server.name == code.server }) else { continue }
+      let waiting = runs.keys.filter { $0.server == record.server && isWorking(at: $0) }
+      for place in waiting { step(place, .activation(code.code, id: code.registration)) }
+      let registered = record.registrations.first { $0.value.id == code.registration && $0.value.status == .waiting }
+      guard let (account, registration) = registered else { continue }
+      let place = Place(server: record.server, account: account)
+      guard !waiting.contains(place), activating.insert(place).inserted else { continue }
+      Task {
+        await activate(registration, at: place, with: code.code)
+        activating.remove(place)
+      }
+    }
+  }
+
+  private func activate(_ registration: PushRegistration, at place: Place, with code: String) async {
+    var document = document(of: place.server)
+    if document == nil { document = await read(place.server) }
+    guard let request = document?.activate(registration, code: code), await parts.ask(request)?.status == 204 else {
+      return
+    }
+    // It may have ended or begun anew meanwhile.
+    guard records?[place.server]?.registrations[place.account] == registration, !isWorking(at: place) else { return }
+    _ = keep(.registration(registration.activated(), place.account), at: place.server)
   }
 
   // MARK: Ending it

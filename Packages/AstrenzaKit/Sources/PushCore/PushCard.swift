@@ -153,7 +153,7 @@ public struct PushReader: Sendable {
     // No tab lists it.
     case .post: (link.event, link.post, link.date) = (event.id, event.id, nil)
     // Which post it is about, the server does not say.
-    case .repost, .reaction, .zap: (link.event, link.date) = (event.id, date ?? 0)
+    case .repost, .reaction, .zap: (link.event, link.date, link.isActivity) = (event.id, date ?? 0, true)
     }
     card.hasSound = !event.kind.isPassive && !told.wasShown(event.id, to: account, pushed: shown)
     if let person = event.person, known?.muted.contains(person) == true {
