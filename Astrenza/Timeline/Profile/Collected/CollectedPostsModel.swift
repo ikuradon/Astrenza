@@ -199,10 +199,11 @@ final class CollectedPostsModel {
     let spec = CollectedPostsFeed.spec(
       of: collection, by: session.account, until: pull == nil ? older : nil, isMobileData: isMobileData)
     question = Task {
-      let (end, hasAnswer) = await pulls.ended(spec, on: sync, until: pull)
+      let answer = await pulls.answer(to: spec, on: sync, until: pull)
+      let end = answer.end
       // Another question took over, or the page is gone.
       guard !Task.isCancelled, self.sync === sync else { return }
-      failure = end.flatMap { ProfileCoverage.failure($0, grew: hasAnswer) }
+      failure = end.flatMap { ProfileCoverage.failure($0, grew: answer.isAnswered) }
       if failure == nil, PostDetailModel.isUnanswered(end) { failure = TimelineEnd.partlyReason }
       // Without a whole answer the same is asked for again, and what this device has shows meanwhile.
       older = failure == nil ? end?.cut : nil

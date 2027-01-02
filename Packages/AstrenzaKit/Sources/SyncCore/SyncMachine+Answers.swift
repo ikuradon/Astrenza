@@ -45,14 +45,16 @@ extension SyncMachine {
     let spec = queries.queries[query]?.spec
     takeQueryPage(rangeID, piece: piece, events, outcome, &output)
     guard outcome.allEOSE else { return }
-    let goesOn =
-      queries.ranges(of: query).contains { queries.ranges[$0]?.relay == relay }
-      || queries.held.contains { $0.query == query && $0.relay == relay }
-    if !goesOn {
+    let open =
+      queries.ranges(of: query).compactMap { queries.ranges[$0] }.filter { $0.relay == relay }.map(rest(of:))
+      + queries.held.filter { $0.query == query && $0.relay == relay }.map(\.until)
+    if let rest = open.max() {
+      answers.join(RelayAnswers(begun: [relay: rest]))
+    } else {
       answers.join(RelayAnswers(answered: [relay]))
-      queries.queries[query]?.answers = answers
       noteOwnListAnswer(of: relay, to: spec)
     }
+    queries.queries[query]?.answers = answers
     // Before what the page led to: the end of the query may be among it.
     output.insert(.report(.queryAnswered(query, answers)), at: place)
   }

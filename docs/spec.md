@@ -721,7 +721,8 @@ the account's other devices know of it.
   from, as it was.
 - What is between two posts is never missing unsaid. Towards now the posts are asked for a stretch of time at a time,
   from an hour to a year long, by how much somebody writes, and a stretch shows once it is whole. When relays do not
-  answer, nothing newer shows, and a pull asks again; below, the last row says it and takes a tap.
+  answer, nothing newer shows, and a pull asks again; below, the last row says it and takes a tap. Of a relay that
+  falls silent in the middle of its answer, what it sent counts, and it is asked for the rest again.
 - The relays are asked as for that person's profile. What the profile, Home or an earlier look covered already is read
   from the device. What is asked for here is kept like every post, but it counts as read nowhere else: the profile does
   not take the middle of somebody's past for its end.

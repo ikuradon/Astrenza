@@ -124,6 +124,28 @@ struct PostsAroundModelTests {
     #expect(shown(model).first == 22 * Self.day)
   }
 
+  /// A relay sends some of it and goes silent: what it sent shows, and only below that it is asked again. Taken for all
+  /// there is, the rest would be missing for good.
+  @Test func whatARelayDidNotSendAnyMoreIsAskedForAgain() async throws {
+    let posts = [19, 18, 10].map { note($0 * Self.day) }
+    let (model, sync) = try await model(relays: [])
+    await sync.setRelayPosts(nil)
+    // For the older posts, and for the newer ones, which are asked for beside them: of those nothing is left.
+    let some = FakeSync.QueryAnswer(
+      events: Array(posts.prefix(2)), end: .partial([.stopped(FakeSync.pageRelay, .stalled(.silent))]),
+      begun: [FakeSync.pageRelay: 18 * Self.day])
+    await sync.setPostAnswers([some, some])
+    let task = await running(model)
+    defer { task.cancel() }
+    await eventually { model.newerLoad == nil && !model.loadsOlder }
+    try #require(shown(model).first == 19 * Self.day && end(model) != .exhausted, "\(shown(model))")
+    await sync.setRelayPosts(posts)
+    try await readerComes(model, near: end)
+    await eventually { shown(model).count == 3 }
+    #expect(shown(model) == [19, 18, 10].map { $0 * Self.day })
+    #expect(await sync.postQueries.contains { $0.until == 18 * Self.day })
+  }
+
   /// When nobody answers, the list says so instead of showing nothing for good, and a tap looks again.
   @Test func aListWithoutAnAnswerSaysSo() async throws {
     let (model, sync) = try await model(relays: [])

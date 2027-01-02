@@ -33,8 +33,28 @@ struct QueryPagersTests {
       if case .queryAnswered(_, let answers) = report { answers } else { nil }
     }
     #expect(answers.count > 1 && answers.last == RelayAnswers(answered: [Fix.relayA]))
-    #expect(answers.dropLast().allSatisfy { $0 == RelayAnswers(asked: [Fix.relayA]) })
+    #expect(answers.dropLast().allSatisfy { $0.asked == [Fix.relayA] && $0.answered.isEmpty })
     #expect(Query.ended(driver) == .complete)
+  }
+
+  /// A relay that goes silent after a page is not told as one that has more, as one that ran out of pages is: what it
+  /// answered says down to where it came.
+  @Test func aRelaySilentAfterAPageSaysHowFarItCame() throws {
+    var driver = Query.driver(notes: 160)
+    driver.failAfter[Fix.relayA] = (fetches: 1, end: .timedOut)
+    var spec = Query.spec()
+    spec.recordsCoverage = false
+    Query.start(&driver, 1, spec)
+    let answers = driver.reports.compactMap { report -> RelayAnswers? in
+      if case .queryAnswered(_, let answers) = report { answers } else { nil }
+    }
+    let answer = try #require(answers.first)
+    #expect(answers.count == 1 && Query.ended(driver) == .partial([.stopped(Fix.relayA, .stalled(.silent))]))
+    // Of the oldest second of the page there may be more.
+    let page = try #require(driver.submitted(.fetch).first?.1.filters.first?.limit)
+    let sent = (driver.relayEvents[Fix.relayA] ?? []).map(\.createdAt).sorted(by: >).prefix(page)
+    let last = try #require(sent.last)
+    #expect(answer.answered.isEmpty && answer.begun == [Fix.relayA: last])
   }
 
   /// Coverage the store holds is not fetched again: a covered window asks nothing and is complete at once.

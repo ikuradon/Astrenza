@@ -18,12 +18,16 @@ extension FakeSync {
     var end: QueryEnd = .complete
     /// The relays that are named to have answered.
     var answered: Set<RelayURL> = []
+    /// Those that sent some of it, and from which second down they have more.
+    var begun: [RelayURL: Int64] = [:]
     /// Only for a question that asks for one of these, where several are asked at once; `nil`: for the next one.
     var kinds: Set<Int>?
   }
 
   func report(_ answer: QueryAnswer, to continuation: AsyncStream<QueryUpdate>.Continuation) {
-    if !answer.answered.isEmpty { continuation.yield(.answered(RelayAnswers(answered: answer.answered))) }
+    if !answer.answered.isEmpty || !answer.begun.isEmpty {
+      continuation.yield(.answered(RelayAnswers(answered: answer.answered, begun: answer.begun)))
+    }
     continuation.yield(.ended(answer.end))
   }
 

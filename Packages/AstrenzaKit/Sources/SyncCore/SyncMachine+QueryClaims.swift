@@ -85,8 +85,13 @@ extension SyncMachine {
   /// The second a range that ran out of pages or time has read down to, itself only in part; `nil` when it read nothing.
   private func cutSecond(of range: QueryRange, _ stop: RangeStop) -> Int64? {
     guard stop == .timeLimit || stop == .stalled(.pageBudget) else { return nil }
+    let rest = rest(of: range)
+    return rest >= range.since && rest < range.until ? rest : nil
+  }
+
+  /// The second from which down a range is still open: its top while it read nothing.
+  func rest(of range: QueryRange) -> Int64 {
     let bounds = range.pager.pieces.map { CoverageRecorder.provenBound(of: $0, since: range.since) ?? range.until + 1 }
-    guard let bound = bounds.max(), bound > range.since, bound <= range.until else { return nil }
-    return bound - 1
+    return (bounds.max() ?? range.until + 1) - 1
   }
 }

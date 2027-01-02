@@ -166,8 +166,8 @@ final class PostQuotesModel {
       await withTaskGroup(of: (PostQuotesFeed.Tag, QueryEnd?, Bool).self) { group in
         for (tag, spec) in specs {
           group.addTask {
-            let (end, isAnswered) = await self.pulls.ended(spec, on: sync, until: pull)
-            return (tag, end, isAnswered)
+            let answer = await self.pulls.answer(to: spec, on: sync, until: pull)
+            return (tag, answer.end, answer.isAnswered)
           }
         }
         for await (tag, end, isAnswered) in group {

@@ -92,10 +92,15 @@ extension PostsAroundModel {
     var spec = subject.spec(since: range.lowerBound, until: range.upperBound)
     spec.recordsCoverage = false
     if !hasPost { spec.timeLimit = Self.opening }
-    let (end, isAnswered) = await pulls.ended(spec, on: sync, until: pull)
-    guard let end, !Task.isCancelled else { return nil }
+    let answer = await pulls.answer(to: spec, on: sync, until: pull)
+    guard let end = answer.end, !Task.isCancelled else { return nil }
     // A relay that has more answered, however much is left.
-    return (end.cut, ProfileCoverage.failure(end, grew: isAnswered || end.cut != nil))
+    if let failure = ProfileCoverage.failure(end, grew: answer.isAnswered || answer.rest != nil) {
+      return (nil, failure)
+    }
+    // Nothing is known of the time when a relay got no further than its first second, or the app was left meanwhile.
+    let isOpen = answer.rest.map { $0 >= range.upperBound } ?? false
+    return isOpen || end.isPaused ? (nil, TimelineEnd.partlyReason) : (answer.rest, nil)
   }
 
   // MARK: Growing
