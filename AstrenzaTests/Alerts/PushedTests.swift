@@ -172,6 +172,20 @@ struct PushedTests {
     #expect(server.asked.count { $0 == activate } == 1)
   }
 
+  /// The server's first push can be quicker than its answer, so the code is here before anybody knows what it is for.
+  @Test func aCodeThatComesBeforeTheAnswerGoesBackToo() async throws {
+    try answersWaiting()
+    let (place, log, sign) = (try place(first), try pushed(code: true), alerts.push.sign)
+    alerts.push.sign = { account, draft throws(WriteProblem) in
+      server.folder.save(log)
+      guard let sign else { throw .notReady }
+      return try await sign(account, draft)
+    }
+    try await turnOn(first)
+    await eventually { alerts.push.registration(at: place)?.status == .active }
+    #expect(server.asked.count { $0 == activate } == 1 && alerts.push.runs.isEmpty)
+  }
+
   @Test func aLateCodeNeedsNoPageAndNoSignature() async throws {
     try answersWaiting()
     let place = try place(first)

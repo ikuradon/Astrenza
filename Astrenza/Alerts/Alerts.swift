@@ -49,8 +49,7 @@ final class Alerts {
     self.isInFront = isInFront
     self.now = now
     push = PushServers(backend: backend, center: center, now: now)
-    // The choice may be from a build that could receive push.
-    way = storedWay.map { $0 == .push && push.build == nil ? .wake : $0 } ?? .off
+    way = usedWay
     push.choices = { [weak self] in self?.choices[$0] }
     push.sign = { [weak self] account, draft throws(WriteProblem) in
       guard let app = self?.app else { throw .notReady }
@@ -62,6 +61,9 @@ final class Alerts {
   var storedWay: AlertWay? {
     (backend.preferences.object(forKey: AppPreferences.Name.alertWay.rawValue) as? String).flatMap(AlertWay.init)
   }
+
+  /// The choice may be from a build that could receive push.
+  private var usedWay: AlertWay { storedWay.map { $0 == .push && push.build == nil ? .wake : $0 } ?? .off }
 
   // MARK: When
 
@@ -113,7 +115,7 @@ final class Alerts {
   /// new.
   func look(limits: AlertCheck.Limits = .init()) async {
     // iOS may have started the app before anything could be read (`LiveAccountBackend.canReadStores`).
-    way = storedWay ?? .off
+    way = usedWay
     guard way.looks, !isInFront(), looking == nil else { return }
     let check = AlertCheck(backend: backend, app: { [weak self] in self?.app }, limits: limits, now: now)
     let looking = Task {

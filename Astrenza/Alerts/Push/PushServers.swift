@@ -175,7 +175,9 @@ final class PushServers {
   @discardableResult
   func read(_ server: PushOrigin) async -> PushServerDocument? {
     if !isRead(server) { pages[server] = .asking }
-    guard let request = PushServerDocument.address(of: server), let answer = await parts.ask(request) else {
+    guard let request = PushServerDocument.address(of: server), let answer = await parts.ask(request),
+      !answer.isPassing
+    else {
       // What it said before still holds.
       if !isRead(server) { pages[server] = .silent }
       return document(of: server)

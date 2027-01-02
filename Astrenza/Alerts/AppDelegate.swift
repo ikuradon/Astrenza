@@ -57,9 +57,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
-    if let link = AlertLink(notification.request.content.userInfo), link.server != nil {
-      Task { @MainActor in AppParts.alerts.pushCame(link) }
-    }
+    let link = AlertLink(notification.request.content.userInfo)
+    if link == nil || link?.server != nil { Task { @MainActor in AppParts.alerts.pushCame(link) } }
     done(notification.request.identifier == AlertCard.testID ? [.banner, .list, .sound] : [])
   }
 }

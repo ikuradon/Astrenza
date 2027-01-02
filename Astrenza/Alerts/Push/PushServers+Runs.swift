@@ -65,6 +65,8 @@ extension PushServers {
 
   /// Everything a step asks for is begun, and its outcome is the next step.
   func step(_ place: Place, _ input: PushRun.Input) {
+    // The server's first push can be quicker than its answer, and nobody knew yet what the code in it was for.
+    if case .answer = input, runs[place]?.step == .registration { takeCodes() }
     guard var run = runs[place] else { return }
     let commands = run.machine.step(input, now: now())
     run.isLate = false

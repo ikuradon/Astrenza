@@ -69,6 +69,9 @@ public struct PushAnswer: Sendable {
 
   public var refusal: PushRefusal { PushRefusal(self) }
 
+  /// It is in trouble for now, or was asked too often: this says nothing of what is at the address.
+  public var isPassing: Bool { [.away, .trouble, .rate].contains(refusal.reason) }
+
   /// To the end of a registration: it is gone, now or since longer, or this phone has no word in it any more.
   public var isEnded: Bool { status == 204 || status == 404 || needsSignature }
 

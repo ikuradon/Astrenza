@@ -170,6 +170,21 @@ struct PushServersTests {
     #expect((preferences as? [String: Any])?["categories"] as? [String] == [])
   }
 
+  /// A server that is being started again is still one. What it said before holds, and so does what it does not know yet.
+  @Test func aServerInTroubleForAMomentKeepsItsPage() async {
+    let (push, place) = (opened(), place(found, first))
+    await turnOn(place, push)
+    var choices = AlertChoices()
+    choices.kinds.insert(.reaction)
+    push.choices = { _ in choices }
+    for server in [found, suggested] {
+      self.server.instead["GET \(server.name)/.well-known/nostr-push.json"] = PushAnswer(status: 503, body: Data())
+      await push.read(server)
+    }
+    #expect(push.state(at: place) == .unsaved && push.offer(at: place) != nil)
+    #expect(push.pages[suggested] == .silent)
+  }
+
   /// Another way was chosen: no server goes on.
   @Test func theOtherWayEndsThem() async {
     backend.push = server.parts()
@@ -232,6 +247,8 @@ struct PushServersTests {
     backend.preferences.set(AlertWay.push.rawValue, forKey: AppPreferences.Name.alertWay.rawValue)
     let alerts = Alerts(backend: backend, center: center, isInFront: { false }, now: { 1_800_000_000 })
     #expect(alerts.way == .wake && alerts.push.build == nil)
+    await alerts.look()
+    #expect(alerts.way == .wake)
     await alerts.push.look(for: first)
     #expect(alerts.push.offered(to: first).isEmpty && alerts.push.readRelays.isEmpty)
   }

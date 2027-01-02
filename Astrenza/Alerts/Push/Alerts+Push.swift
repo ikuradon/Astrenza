@@ -35,9 +35,10 @@ extension Alerts {
   }
 
   /// One came while the app was in front, where the extension reads it all the same and nobody sees it. One without an
-  /// event is about the registration itself.
-  func pushCame(_ link: AlertLink) {
+  /// event is about the registration itself, and one without a link may have a code quicker than the server's answer.
+  func pushCame(_ link: AlertLink?) {
     push.takeCodes()
+    guard let link else { return }
     guard let event = link.event else {
       Task { await keepUpPushes(mends: true) }
       return

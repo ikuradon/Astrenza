@@ -71,6 +71,8 @@ signature, the server's answer.
   the same one and gets the registration that is there, not a second one.
 - **Everything is kept before what comes after it**: a handle before its code is waited for, a token before "on" is shown.
 - **A refused signature is made anew once**, with the server's clock where it says it, and never in a loop.
+- **The code of a server's first push may come before its answer does.** The extension cannot say then what it is for, so the
+  app looks for it before it takes the answer.
 - **One registration at a time has the phone's part.** The silent push does not say which handle it is for. Who waits for a
   signer is past that, and a signer may take hours.
 - **Nothing is asked of a signer but by a tap**: "Turn on", "Turn on again", "Save", "Try again". So a change of what an
@@ -98,7 +100,8 @@ of it in one place and holds no way to sign.
   for this phone. The registration stays in the record as `ended`, so that the page can say so. So does one whose server
   would now have to tell the bridge whose phone it is, which its page has to say before.
 - **A server's answer counts only by the protocol's own word.** A bare 404 may come from a page in between, and would end
-  what works.
+  what works. An error that will pass (429, 500 and above) in the place of its document is no answer at all: a server that
+  is being started again would else be none.
 
 ## How it ends
 
