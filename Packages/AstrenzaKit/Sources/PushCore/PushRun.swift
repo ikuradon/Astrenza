@@ -262,7 +262,7 @@ public struct PushRun: Sendable {
       case (_, .signature), (_, .gone):
         guard !hasNewHandle else { return fail(.refused(answer.refusal)) }
         hasNewHandle = true
-        return makeHandle()
+        return [.keep(.givenBack(known))] + makeHandle()
       default: return fail(.refused(answer.refusal))
       }
     }
@@ -295,8 +295,10 @@ public struct PushRun: Sendable {
       // It was one of an earlier try: the right one is on its way, or here already.
       return code == nil ? [.awaitPush] : verify()
     }
-    handle?.isVerified = true
-    return [.keep(.handle(handle))] + prove()
+    guard var proven = handle else { return fail(.nonsense) }
+    proven.isVerified = true
+    handle = proven
+    return [.keep(.handle(proven))] + prove()
   }
 
   mutating func prove() -> [Command] {

@@ -1,4 +1,5 @@
 import AlertCore
+import CryptoKit
 import Foundation
 import NostrCrypto
 import NostrKit
@@ -101,6 +102,25 @@ struct PushUpkeepTests {
     let asked = server.asked.count
     await push.keepUp(mends: true)
     #expect(server.asked.count == asked)
+  }
+
+  /// It sends with another key now, so it gets another address. Whoever has the old key finds nobody at the old one, which
+  /// goes back only after the server had the new one.
+  @Test func theOldAddressOfAServerWithANewKeyGoesBack() async throws {
+    _ = await turnedOn(place)
+    world.now += Self.day
+    server.pair = P256.KeyAgreement.PrivateKey()
+    let push = launched()
+    await push.keepUp(mends: true)
+    await eventually { count("PUT \(Self.registration)/endpoint") == 1 && push.runs.isEmpty }
+    let old = "DELETE bridge.example.org/v1/handles/handle-1"
+    await eventually { count(old) == 1 && push.handingBack.isEmpty }
+    let moved = try #require(server.asked.firstIndex(of: "PUT \(Self.registration)/endpoint"))
+    #expect(try moved < #require(server.asked.firstIndex(of: old)))
+    #expect(push.state(at: place) == .on && world.signed == 1)
+    await push.turnOff(place)
+    #expect(count(old) == 1 && count("DELETE bridge.example.org/v1/handles/handle-2") == 1)
+    #expect(server.records.records().isEmpty)
   }
 
   /// What looks after one server makes room for what the user taps, and no page shows it.

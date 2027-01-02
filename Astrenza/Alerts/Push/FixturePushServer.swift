@@ -31,7 +31,8 @@
     private var handles = 0
     /// The account's lists it was given, with their dates.
     private var lists: [[String: Any]] = []
-    private let pair = P256.KeyAgreement.PrivateKey()
+    /// Theirs for the push services.
+    var pair = P256.KeyAgreement.PrivateKey()
 
     init(pause: Duration = .milliseconds(300)) { self.pause = pause }
 

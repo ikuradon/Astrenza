@@ -89,9 +89,11 @@ of it in one place and holds no way to sign.
 - **When**: the app is opened, left, or woken by iOS. Nothing is asked when nothing is due.
 - **The way to this phone is looked after in front alone** (`PushRun.Purpose.mend`), once a day, since it may need the silent
   push. The bridge forgets a handle it does not hear of for 90 days, Apple may name the phone otherwise, and a server may
-  change its key. Where the address is another one in the end, the server gets it with `PUT /endpoint`, which also revives a
-  registration it gave up on. That run is the same machine as for registering, without the steps that ask somebody. It makes
-  room for whatever the user taps, and no page shows it.
+  change its key. An address is for one key, so the bridge gives out another one then; the old one goes back to it once no
+  registration is sent there any more, and not before, or pushes would get lost in between (`PushRecord.unused`). Where the
+  address is another one in the end, the server gets it with `PUT /endpoint`, which also revives a registration it gave up
+  on. That run is the same machine as for registering, without the steps that ask somebody. It makes room for whatever the
+  user taps, and no page shows it.
 - **What needs a signature ends there**: `not_found` and `invalid_token` mean that the server has no such registration, or not
   for this phone. The registration stays in the record as `ended`, so that the page can say so. So does one whose server
   would now have to tell the bridge whose phone it is, which its page has to say before.

@@ -2270,6 +2270,8 @@ The first thing after the first release. An account opened with an npub stays re
 - One server is turned on at a time. Waiting for a signer does not count, and holds up nobody.
 - A server that holds several back says how many: "8 more". One whose registration ends soon says that Astrenza has to be
   opened. Reposts, reactions, "8 more" and whatever came before make no sound.
+- A server that gives out another key gets another address of this iPhone by itself, and then the bridge forgets the old one.
+- A server that has trouble for a moment counts as one that does not answer: what it said of itself before holds.
 - Some servers begin only once the app sent a code back. It goes back by itself, also when their page was left; while the app
   is closed a notification asks for it to be opened.
 - The names come from a list that the app writes each time it is left: the chosen people, those of the last notifications and

@@ -14,6 +14,8 @@ public struct PushRecord: Sendable {
   public var name: String?
   let keys: PushKeys
   public internal(set) var handle: PushHandle?
+  /// Those before it, until the bridge took them back: whoever has the key one was made for could still send to it.
+  private var former: [PushHandle] = []
   public internal(set) var registrations: [PublicKey: PushRegistration] = [:]
   public private(set) var leaving: [PushLeaving] = []
 
@@ -25,7 +27,12 @@ public struct PushRecord: Sendable {
   /// Takes what a registration came to, and leaves what another one did meanwhile.
   public mutating func take(_ change: Change) {
     switch change {
-    case .handle(let handle): self.handle = handle
+    case .handle(let new):
+      if let handle, handle.id != new.id { former.append(handle) }
+      handle = new
+    case .givenBack(let old):
+      if handle?.id == old.id { handle = nil }
+      former.removeAll { $0.id == old.id }
     case .registration(let registration, let account):
       let old = registrations[account]
       registrations[account] = registration
@@ -38,7 +45,9 @@ public struct PushRecord: Sendable {
   }
 
   public enum Change: Sendable {
-    case handle(PushHandle?)
+    case handle(PushHandle)
+    /// The bridge has it no more, and hands nothing on from there.
+    case givenBack(PushHandle)
     /// Nil: nobody wants it any more. What the server has of it is still to be ended (`leaving`).
     case registration(PushRegistration?, PublicKey)
     case name(String?)
@@ -62,11 +71,18 @@ public struct PushRecord: Sendable {
     for (account, registration) in registrations where registration.id == nil || !accounts.contains(account) {
       take(.registration(nil, account))
     }
-    return !registrations.isEmpty || !leaving.isEmpty || handle != nil
+    return !isOver
   }
 
-  /// Something is to be ended at the server or at the bridge.
-  public var hasGoodbyes: Bool { !leaving.isEmpty || registrations.isEmpty }
+  /// Nobody wants anything here, and nothing is to be ended: the keys can go.
+  public var isOver: Bool { registrations.isEmpty && leaving.isEmpty && handle == nil && former.isEmpty }
+
+  /// What the bridge is to take back, as the server sends nobody's pushes there. Where the server gave out another key,
+  /// its registrations move to another address one by one, and need the old one until then.
+  public var unused: [PushHandle] {
+    let used = registrations.values.filter { !$0.hasStopped }.map(\.handle)
+    return former.filter { !used.contains($0.id) } + (registrations.isEmpty ? handle.map { [$0] } ?? [] : [])
+  }
 
   /// Whether pushes of this account may have lost their way, or nobody looked for a day. `device`: Apple's name for this
   /// phone now, if it is known.
@@ -224,6 +240,19 @@ private struct StoredHandle: Codable {
   let device: String
   let isVerified: Bool
   let checkedAt: Int64
+
+  init(_ handle: PushHandle) {
+    (id, secret, endpoint) = (handle.id, handle.secret, handle.endpoint)
+    (key, bridge, environment) = (handle.key.text, handle.bridge.name, handle.environment)
+    (device, isVerified, checkedAt) = (handle.device, handle.isVerified, handle.checkedAt)
+  }
+
+  var handle: PushHandle? {
+    guard let key = PushPoint(key), let bridge = PushOrigin(bridge) else { return nil }
+    return PushHandle(
+      id: id, secret: secret, endpoint: endpoint, key: key, bridge: bridge, environment: environment, device: device,
+      isVerified: isVerified, checkedAt: checkedAt)
+  }
 }
 
 private struct StoredRegistration: Codable {
@@ -246,6 +275,7 @@ private struct StoredRecord: Codable {
   let name: String?
   let pair, secret: Data
   let handle: StoredHandle?
+  let former: [StoredHandle]
   let registrations: [String: StoredRegistration]
   let leaving: [StoredLeaving]
 }
@@ -255,11 +285,7 @@ extension PushRecord {
   package var stored: Data {
     let stored = StoredRecord(
       server: server.name, name: name, pair: keys.pair.rawRepresentation, secret: keys.secret,
-      handle: handle.map {
-        StoredHandle(
-          id: $0.id, secret: $0.secret, endpoint: $0.endpoint, key: $0.key.text, bridge: $0.bridge.name,
-          environment: $0.environment, device: $0.device, isVerified: $0.isVerified, checkedAt: $0.checkedAt)
-      },
+      handle: handle.map(StoredHandle.init), former: former.map(StoredHandle.init),
       registrations: Dictionary(
         uniqueKeysWithValues: registrations.map { account, one in
           (
@@ -281,12 +307,7 @@ extension PushRecord {
     else { return nil }
     self.init(server: server, keys: keys)
     name = stored.name
-    handle = stored.handle.flatMap { one in
-      guard let key = PushPoint(one.key), let bridge = PushOrigin(one.bridge) else { return nil }
-      return PushHandle(
-        id: one.id, secret: one.secret, endpoint: one.endpoint, key: key, bridge: bridge, environment: one.environment,
-        device: one.device, isVerified: one.isVerified, checkedAt: one.checkedAt)
-    }
+    (handle, former) = (stored.handle?.handle, stored.former.compactMap(\.handle))
     leaving = stored.leaving.map { PushLeaving(id: $0.id, token: $0.token, until: $0.until) }
     for (account, one) in stored.registrations {
       guard let account = PublicKey(hex: account) else { continue }

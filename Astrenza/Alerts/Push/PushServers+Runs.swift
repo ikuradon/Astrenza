@@ -79,7 +79,11 @@ extension PushServers {
     guard run.step == nil else { return }
     if run.isQuiet {
       forget(place)
-      Task { await mend() }
+      Task {
+        // It may have moved away from another address.
+        await handBack(to: place.server)
+        await mend()
+      }
     } else if run.machine.phase == .done {
       forget(place)
       forgetDraft(at: place)

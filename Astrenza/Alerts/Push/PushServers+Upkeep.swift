@@ -156,21 +156,21 @@ extension PushServers {
     return await parts.ask(request)?.isEnded == true
   }
 
-  /// Nobody of this phone is at the server any more: the bridge hands nothing on from there, also while the server itself
-  /// does not answer. Once both know, the keys go.
-  private func handBack(to server: PushOrigin) async {
-    func isUnused() -> Bool {
-      records?[server]?.registrations.isEmpty == true && !runs.keys.contains { $0.server == server }
-    }
-    guard isUnused(), let record = records?[server], handingBack.insert(server).inserted else { return }
+  /// Gives back the addresses nobody of this phone is sent to any more: the bridge hands nothing on from there, also
+  /// while the server itself does not answer. Once both know that nobody is left, the keys go.
+  func handBack(to server: PushOrigin) async {
+    guard handingBack.insert(server).inserted else { return }
     defer { handingBack.remove(server) }
-    if let handle = record.handle, let request = PushRequest.giveUp(handle) {
+    var isFree: Bool { !runs.keys.contains { $0.server == server } }
+    var asked: Set<PushHandle> = []
+    while isFree, let handle = records?[server]?.unused.first(where: { !asked.contains($0) }) {
+      asked.insert(handle)
+      guard let request = PushRequest.giveUp(handle) else { continue }
       let answer = await parts.ask(request)
-      // Somebody may have begun anew there, who has to ask for another handle.
-      guard records?[server]?.handle == handle else { return }
-      if answer?.isHandedBack == true || handle.isOver(at: now()) { _ = keep(.handle(nil), at: server) }
+      // Who began anew there meanwhile asks for another one.
+      if answer?.isHandedBack == true || handle.isOver(at: now()) { _ = keep(.givenBack(handle), at: server) }
     }
-    guard isUnused(), let record = records?[server], record.handle == nil, record.leaving.isEmpty else { return }
+    guard isFree, records?[server]?.isOver == true else { return }
     if (try? parts.records.remove(server)) != nil { records?[server] = nil }
   }
 

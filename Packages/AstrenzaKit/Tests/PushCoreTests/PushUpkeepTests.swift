@@ -184,10 +184,27 @@ struct PushUpkeepTests {
     #expect(changed.record.handle?.key.text == key.text && changed.signed.isEmpty)
   }
 
+  /// Whoever has the server's old key could send to the address before. It is given back once the server has the new one,
+  /// and not earlier: until then pushes come there.
+  @Test func anAddressGoesBackOnceNobodySendsThere() throws {
+    let record = try registered().record
+    let old = try #require(record.handle)
+    let key = try #require(try PushFixtures.read("keys")["gateways"]?.list?.last?["vapid_public_key"])
+    let server = try PushFixtures.server { $0["vapid_public_key"] = key }
+    var silent = try PushPhone(server, me, record: record, purpose: .mend)
+    silent.odd = [("/endpoint", nil)]
+    try silent.begin()
+    #expect(silent.record.handle?.id != old.id && silent.record.unused.isEmpty)
+    var moved = try PushPhone(server, me, record: silent.record, purpose: .mend)
+    try moved.begin()
+    let kept: PushRecord = try #require(PushRecord(stored: moved.record.stored))
+    #expect(moved.run.phase == .done && kept.unused == [old])
+  }
+
   /// The bridge would hear whose phone it is: that was said before the last tap, and has to be said before the next.
   @Test func nobodyIsNamedToTheBridgeWithoutATap() throws {
     var record = try registered().record
-    record.take(.handle(nil))
+    record.take(.givenBack(try #require(record.handle)))
     let server = try PushFixtures.server { $0["features"] = [] }
     var phone = try PushPhone(server, me, record: record, purpose: .mend)
     try phone.begin()
@@ -200,7 +217,7 @@ struct PushUpkeepTests {
   @Test func anAccountLeavesOnlyTheTokenToEndItWith() throws {
     var record = try registered().record
     let isLeft = record.keepOnly([other.publicKey])
-    #expect(isLeft && record.registrations.isEmpty && record.hasGoodbyes)
+    #expect(isLeft && record.registrations.isEmpty && record.unused.first == record.handle)
     let kept = try #require(String(data: record.stored, encoding: .utf8))
     #expect(!kept.contains(me.publicKey.hex))
     let leaving = try #require(record.leaving.first)
@@ -212,7 +229,7 @@ struct PushUpkeepTests {
     }
     #expect(!answer(503).isEnded && !answer(401, ["error": "auth"]).isEnded)
     record.take(.left(leaving))
-    record.take(.handle(nil))
+    record.take(.givenBack(try #require(record.handle)))
     let isStillLeft = record.keepOnly([other.publicKey])
     #expect(!isStillLeft)
   }
