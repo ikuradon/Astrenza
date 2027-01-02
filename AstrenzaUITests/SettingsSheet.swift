@@ -49,6 +49,8 @@ extension XCUIApplication {
       here = way
       try look(page)
     }
+    // Not by looking whether the first page is there: its "Done" can be in the bar still while the last page comes in.
+    for _ in here { navigationBars.buttons.firstMatch.tap() }
     backToSettings(file: file, line: line)
   }
 
