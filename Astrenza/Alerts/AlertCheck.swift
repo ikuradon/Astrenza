@@ -152,14 +152,15 @@ final class AlertCheck {
 
   /// The mutes made on this device and those of the account's list. Its private part is read with the account's key, or
   /// is what a remote signer read of it before; a locked phone keeps back both. The account shown has it in memory, where
-  /// a mute may have ended while the app stood still.
+  /// a mute may have ended while the app stood still, unless its signer did not read a newer list yet: then what it read
+  /// before counts here too, and nobody is asked.
   func mutes(of account: PublicKey) async -> MuteRules { await muteModel(of: account).rules }
 
   func muteModel(of account: PublicKey) async -> MuteModel {
     if let session = app()?.tabs?.session, session.account == account {
       await session.mutes.load()
       session.mutes.recompile()
-      return session.mutes
+      guard session.mutes.lacksPrivatePart, session.mutes.privateItems.isEmpty else { return session.mutes }
     }
     let source = AccountMutes(account: account, backend: backend)
     let mutes = MuteModel(account: account, source: source, now: now)

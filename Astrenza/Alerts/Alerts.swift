@@ -27,8 +27,6 @@ final class Alerts {
   /// The second way.
   @ObservationIgnored let push: PushServers
   @ObservationIgnored let isInFront: () -> Bool
-  /// What only an unlocked iPhone gives out cannot be read.
-  @ObservationIgnored var isLocked = { !UIApplication.shared.isProtectedDataAvailable }
   @ObservationIgnored let now: () -> Int64
   @ObservationIgnored private var check: AlertCheck?
   @ObservationIgnored private var looking: Task<Void, Never>?

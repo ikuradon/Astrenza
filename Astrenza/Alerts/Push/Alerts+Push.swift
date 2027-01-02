@@ -119,10 +119,17 @@ extension Alerts {
     else { return before }
     let mutes = await AlertCheck(backend: backend, app: { [weak self] in self?.app }, now: now).muteModel(of: account)
     var muted = mutes.rules.peopleEnds
-    // A locked iPhone does not give out whom the account muted privately, but it was known before.
-    if mutes.isPrivatePartUnread, isLocked() { muted.merge(before?.muted ?? [:]) { max($0, $1) } }
+    var privately = Set(mutes.privateItems.filter { $0.kind == .person }.compactMap { PublicKey(hex: $0.value) })
+    privately.formIntersection(muted.keys)
+    // A locked iPhone does not give out whom the account muted privately, and a signer may not have said it yet. It was
+    // known before, and no push may name just them.
+    if mutes.lacksPrivatePart, let before {
+      privately.formUnion(before.privately)
+      for person in before.privately { muted[person] = .max }
+    }
     return PushNames.Account(
-      owner: await owner(of: account), people: people.map { ($0.person, $0.name) }, muted: muted, limit: limit)
+      owner: await owner(of: account), people: people.map { ($0.person, $0.name) }, muted: muted,
+      privately: privately, limit: limit)
   }
 
   /// The account left this device. What the extension noted of it goes with the whole file, so the others learn first

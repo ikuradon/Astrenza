@@ -183,8 +183,10 @@ No message, list of follows, draft or post is in them. The names are of people f
 notifications and not marked, and the user's own names for people are among them.
 
 **Whom the account muted privately is in `names.json`** as readable as the rest. Without it a push would name just those people
-on the lock screen. A phone that is locked when the app is left cannot read the private part of the list: the people of the
-last time stay then.
+on the lock screen. What a remote signer read last counts here, also of an older list (`AlertCheck.muteModel`). And while the
+private part cannot be read, as on a phone that is locked when the app is left, the people it named the last time stay:
+they are marked in the file for that, so that somebody who was muted for everybody to see and is not any more does not
+stay with them.
 
 ## Told once
 

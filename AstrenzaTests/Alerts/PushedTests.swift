@@ -106,19 +106,26 @@ struct PushedTests {
   }
 
   /// A locked iPhone does not give out whom the account muted privately: without those of the last time, a push would name
-  /// just them on its screen.
-  @Test func whoWasMutedPrivatelyStaysWhileThePhoneIsLocked() async throws {
+  /// just them on its screen. Whom it muted for everybody to see is known, and so is whom it does not mute any more.
+  @Test func whoWasMutedPrivatelyStaysUntilTheListCanBeRead() async throws {
     try await turnOn(first)
-    server.folder.save(PushNames([first: PushNames.Account(owner: nil, people: [], muted: [second: .max])]))
-    let store = try #require(try backend.timelineStore(for: first) as? FixtureEventStore)
-    store.add([
-      try FixtureData.writerKey.sign(
-        EventDraft(kind: 10_000, content: "what cannot be read now", tags: [], createdAt: Self.now - 9))
-    ])
-    alerts.isLocked = { true }
-    await alerts.leaveNames()
-    #expect(server.folder.names().accounts[first]?.isMuted(second, at: Self.now) == true)
-    alerts.isLocked = { false }
+    let (other, store) = (
+      FixtureData.key(7), try #require(try backend.timelineStore(for: first) as? FixtureEventStore)
+    )
+    func list(_ content: String, at time: Int64) throws -> Event {
+      try FixtureData.writerKey.sign(EventDraft(kind: 10_000, content: content, tags: [], createdAt: time))
+    }
+    server.folder.save(
+      PushNames([
+        first: PushNames.Account(owner: nil, people: [], muted: [second: .max, other: .max], privately: [second])
+      ]))
+    store.add([try list("what cannot be read now", at: Self.now - 9)])
+    for _ in 1...2 {
+      await alerts.leaveNames()
+      let names = server.folder.names().accounts[first]
+      #expect(names?.isMuted(second, at: Self.now) == true && names?.isMuted(other, at: Self.now) == false)
+    }
+    store.add([try list(try FixtureData.writerKey.encryptNIP44("[]", to: first), at: Self.now - 8)])
     await alerts.leaveNames()
     #expect(server.folder.names().accounts[first]?.isMuted(second, at: Self.now) == false)
   }

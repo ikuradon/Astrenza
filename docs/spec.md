@@ -2184,7 +2184,7 @@ The first thing after the first release. An account opened with an npub stays re
   message that is still to be sent: it would light up another device at night.
 - Whoever is muted is not told of. The private part of the account's mute list cannot be read while the phone is locked,
   so somebody who is only there can come through then, and the account's page says so. With a remote signer what it
-  decrypted last counts.
+  decrypted last counts, also while it did not read a newer list yet.
 - Changing what an account is told of begins anew: what came until then is not told.
 - What came while the app was in front, and was not looked at in the tab, is told at the next look.
 - What is open over the tabs makes way for what a tap opens, unless something is being written there, a payment is on its
@@ -2236,7 +2236,9 @@ The first thing after the first release. An account opened with an npub stays re
   by a part of the app that asks no relay and no server, and can reach no account's key. What cannot be opened says "New
   notification" and nothing else, as until the iPhone was unlocked for the first time after a start.
 - **Somebody the account muted stays quiet**, in whatever way they are muted: "Something from a person you muted", without a
-  name, a text and a sound. iOS shows something for every push, so it cannot be left out.
+  name, a text and a sound. iOS shows something for every push, so it cannot be left out. While the private part of the
+  account's list cannot be read, as on a locked iPhone or before a signer answered, whom it named the last time still
+  counts.
 - **Nothing rings twice**, whoever tells of it first. When a second server sends the same, or one sends what the app told of
   itself, the new one takes the place of the old one without a sound, and the app is silent about what a push showed. What
   the Mentions tab showed leaves the notification centre, whoever brought it.
