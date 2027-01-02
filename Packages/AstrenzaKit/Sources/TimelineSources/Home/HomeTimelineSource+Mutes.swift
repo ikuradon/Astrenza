@@ -154,6 +154,12 @@ extension HomeTimelineSource {
     for id in settled.leaving { leave(id, asked: true) }
   }
 
+  /// Entries of Mentions that count no more: their rows go as those of deleted posts do.
+  public func withdraw(_ entries: [EventID]) {
+    let update = materializer.withdraw(entries)
+    if !update.isEmpty { pending.append(update) }
+  }
+
   /// The muted post `id` goes: at once when it has no row, else as a removal, which waits under R11 unless the user
   /// asked for it.
   func leave(_ id: EventID, asked: Bool) {

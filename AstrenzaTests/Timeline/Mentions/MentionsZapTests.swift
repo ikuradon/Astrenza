@@ -44,6 +44,29 @@ struct MentionsZapTests {
     #expect(world.rows(next) == [zap.createdAt])
   }
 
+  /// The account gave up its address on another device. What came to it is no zap any more, in the list and in the badge
+  /// alike, and nothing else goes.
+  @Test func aZapLeavesWithTheAddressItCameTo() async throws {
+    let world = try World()
+    let profile = world.me.sign(createdAt: 100, kind: 0, content: #"{"lud16":"me@example.com"}"#)
+    let receiver = ZapReceiver(
+      world.me.publicKey, address: try #require(LightningAddress("me@example.com")),
+      receiptKey: FixtureZapServers.key.publicKey)
+    let zap = try ZapReceipt.madeUp(
+      satoshis: 21, to: receiver, at: World.ago(60), sender: world.alice.accountKey.sign,
+      provider: FixtureZapServers.key.sign)
+    let mention = World.mention(World.ago(90), by: world.bob, of: world.me)
+    world.store.add([profile, zap, mention])
+    let (model, sync) = try await world.launch()
+    let task = await world.running(model, sync)
+    defer { task.cancel() }
+    await eventually { world.rows(model) == [zap.createdAt, mention.createdAt] }
+    let without = world.me.sign(createdAt: World.ago(10), kind: 0, content: #"{"name":"me"}"#)
+    world.store.add([without])
+    await sync.store([without])
+    await eventually { world.rows(model) == [mention.createdAt] }
+  }
+
   /// VoiceOver calls a post the account's own only once it is known to be.
   @Test func aZapForSomebodyElsesPostIsNotCalledTheAccounts() throws {
     let world = try World()

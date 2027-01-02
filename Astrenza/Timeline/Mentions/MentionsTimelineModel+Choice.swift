@@ -42,10 +42,7 @@ extension MentionsTimelineModel {
     for batch in missed { await show(batch) }
     // They may have changed during the reads.
     if session.mutes.rules.version > rules.version { setMutes(session.mutes.rules) }
-    if zapReceiver != receiver {
-      await next.setZaps(zapReceiver)
-      await readNewest(next)
-    }
+    if zapReceiver != receiver { await takeZaps(zapReceiver, into: next) }
     await count()
     if wasLower { Task { await look(.recent) } }
     return true

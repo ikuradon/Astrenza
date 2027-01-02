@@ -70,10 +70,20 @@ public actor MentionsFeed {
 
   public func setMutes(_ rules: MuteRules) { mutes = rules }
 
-  /// For every later read: whoever shows a list reads its newest entries again.
+  /// For every later read: whoever shows a list reads its newest entries again, and takes out what counts no more.
   public func setZaps(_ receiver: ZapReceiver?) {
     guard zaps != receiver else { return }
     (zaps, checkedZaps, zapRows) = (receiver, [:], [:])
+  }
+
+  /// The receipts among `listed` that count no more: the account has another address now, or none, or its server signs
+  /// with another key.
+  public func zapsGone(among listed: [EventID]) throws -> [EventID] {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    guard !listed.isEmpty else { return [] }
+    let receipts = try store.events(matching: Filter(ids: listed, kinds: [ZapReceipt.kind]))
+    let counting = Set(try members(receipts).map(\.id))
+    return receipts.map(\.id).filter { !counting.contains($0) }
   }
 
   /// How many entries came after `seen`, `cap` at most: those the list shows.
