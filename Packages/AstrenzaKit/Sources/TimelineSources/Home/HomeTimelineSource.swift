@@ -44,7 +44,11 @@ public final class HomeTimelineSource: TimelineSource {
   /// (a gap row) the post `placedPost(near:)` picked then.
   @ObservationIgnored var readPost: (id: EventID, offset: CGFloat)?
   /// Where the list lays out a row now: the offset of the post saved for a reading position that is not saved itself.
-  @ObservationIgnored public weak var rowPlacement: (any TimelineRowPlacement)?
+  @ObservationIgnored public weak var rowPlacement: (any TimelineRowPlacement)? {
+    didSet { if rowPlacement != nil, rowPlacement !== oldValue { listCame() } }
+  }
+  /// A list laid out the rows already, this one or one that is gone.
+  @ObservationIgnored var hadList = false
   /// Anchor to restore when its row shows (a relaunch, `restore(_:)`), cleared by `didRestore()`.
   public private(set) var pendingRestore: TimelineAnchor? { didSet { rest.wake() } }
   /// Set before the list shows, by who opens it knowing that no place was saved.

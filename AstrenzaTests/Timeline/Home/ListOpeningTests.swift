@@ -58,4 +58,34 @@ struct ListOpeningTests {
     #expect(source.rowIDs.first == HomeTimelineSource.rowID(Self.post(3_200).id))
     #expect(try isOnTop(3_100), "the list moved to a post that came later")
   }
+
+  /// The tab that made room for the button for a new post is closed and opened again from a menu (docs/spec.md, "The
+  /// compose button"), and another bar makes the lists of all tabs anew: the rows are the same, and so is the place.
+  @Test(arguments: Kind.allCases)
+  func aListMadeAnewBeginsWhereTheLastOneStood(_ kind: Kind) throws {
+    let source =
+      kind == .hashtag
+      ? HomeTimelineSource(hashtag: "walks", account: Self.me, host: .display())
+      : HomeTimelineSource(mentionsOf: Self.me, host: .display())
+    source.opensAtNewest = true
+    source.start((1...30).map { Self.post(Int64($0) * 100) }, cut: false)
+    source.opened()
+    let first = ContainerSimulation(home: source)
+    first.beginSetup("first")
+    first.idle(3)
+    first.momentum.isTracking = true
+    for _ in 0..<10 { first.step(scroll: 70) }
+    first.momentum.isTracking = false
+    first.idle(3)
+    let place = try #require(source.readingAnchor)
+    #expect(place.rowID != source.rowIDs.first)
+    first.tearDown()
+
+    let next = ContainerSimulation(home: source)
+    defer { next.tearDown() }
+    next.beginSetup("next")
+    next.idle(3)
+    #expect(source.readingAnchor == place)
+    #expect(abs(try #require(next.offset(of: place.rowID)) - place.offset) <= ContainerSimulation.threshold)
+  }
 }

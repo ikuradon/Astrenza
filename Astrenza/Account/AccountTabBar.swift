@@ -8,12 +8,26 @@ struct AccountTabBar<Screen: View>: View {
   let tabs: AccountTabsModel
   let preferences: AppPreferences
   @ViewBuilder let screen: (AccountTabsModel.Tab) -> Screen
+
+  var body: some View {
+    TabsInBar(tabs: tabs, bar: tabs.bar, screen: screen)
+      // Another bar for another choice, never the same one with its tabs changed: iOS hangs or ends the app then.
+      .id(tabs.bar)
+      .onChange(of: TabOrder.bar(preferences.tabs, preferences.composePlace), initial: true) { tabs.barChanged() }
+  }
+}
+
+/// One bar, which holds the same as long as it is there.
+private struct TabsInBar<Screen: View>: View {
+  let tabs: AccountTabsModel
+  let bar: [BarPlace]
+  @ViewBuilder let screen: (AccountTabsModel.Tab) -> Screen
+  @State private var gate = BarGate()
   @Environment(\.accent) private var accent
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.colorSchemeContrast) private var contrast
 
   var body: some View {
-    let places = TabOrder.bar(preferences.tabs, preferences.composePlace)
     TabView(
       selection: Binding {
         BarPlace.tab(tabs.shownTab)
@@ -21,15 +35,15 @@ struct AccountTabBar<Screen: View>: View {
         if case .tab(let tab) = place { tabs.tapped(tab) } else { compose() }
       }
     ) {
-      ForEach(places, id: \.self) { place in
+      ForEach(bar, id: \.self) { place in
         switch place {
         case .tab(let tab):
           Tab(tab.title, systemImage: tab.symbol, value: place) {
-            // Home is there from the start and as long as the bar.
-            if tab == .home {
-              screen(tab).background { BarGate(button: places.firstIndex(of: .compose), press: compose) }
-            } else {
-              screen(tab)
+            // In every tab: each is made when it is shown first, and Home need not be the first.
+            screen(tab).background {
+              if let button = bar.firstIndex(of: .compose) {
+                GateFinder(gate: gate, button: button, press: compose)
+              }
             }
           }
           .badge(tabs.badge(of: tab).map { Text(verbatim: $0) })
@@ -46,7 +60,6 @@ struct AccountTabBar<Screen: View>: View {
         }
       }
     }
-    .onChange(of: preferences.composePlace.missing) { tabs.barChanged() }
   }
 
   private func compose() { tabs.session.writer.compose(at: .newPost) }
@@ -82,56 +95,65 @@ private enum ComposeDisc {
 }
 
 /// Refuses the choice of the button before iOS makes it. Refused in the selection's binding alone, the button's own empty
-/// screen shows for some frames (decision 0021).
-private struct BarGate: UIViewControllerRepresentable {
+/// screen shows for some frames (decision 0021). It stands before the delegate SwiftUI gave the controller of the bar,
+/// which goes on hearing everything.
+private final class BarGate: NSObject, UITabBarControllerDelegate {
   /// Its place in the bar, from the left.
-  let button: Int?
+  var button: Int?
+  var press: @MainActor () -> Void = {}
+  /// Read where UIKit asks for it, which is on the main thread.
+  nonisolated(unsafe) private weak var swiftUI: (any UITabBarControllerDelegate)?
+
+  func stand(before controller: UITabBarController) {
+    guard controller.delegate !== self else { return }
+    swiftUI = controller.delegate
+    controller.delegate = self
+  }
+
+  func tabBarController(_ controller: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
+    if let button, controller.tabs.firstIndex(of: tab) == button {
+      press()
+      return false
+    }
+    return swiftUI?.tabBarController?(controller, shouldSelectTab: tab) ?? true
+  }
+
+  override nonisolated func responds(to selector: Selector?) -> Bool {
+    super.responds(to: selector) || swiftUI?.responds(to: selector) == true
+  }
+
+  override nonisolated func forwardingTarget(for selector: Selector?) -> Any? { swiftUI }
+}
+
+/// Finds the controller of the bar for the gate: it is in a tab, and so below that one.
+private struct GateFinder: UIViewControllerRepresentable {
+  let gate: BarGate
+  let button: Int
   let press: @MainActor () -> Void
 
-  func makeUIViewController(context: Context) -> Finder { Finder() }
+  func makeUIViewController(context: Context) -> Finder { Finder(gate) }
 
   func updateUIViewController(_ finder: Finder, context: Context) {
-    (finder.keeper.button, finder.keeper.press) = (button, press)
+    (gate.button, gate.press) = (button, press)
     finder.install()
   }
 
-  /// In a tab, and so below the controller of the bar.
   final class Finder: UIViewController {
-    let keeper = Keeper()
+    private let gate: BarGate
+
+    init(_ gate: BarGate) {
+      self.gate = gate
+      super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override func viewIsAppearing(_ animated: Bool) {
       super.viewIsAppearing(animated)
       install()
     }
 
-    func install() { if let tabBarController { keeper.stand(before: tabBarController) } }
-  }
-
-  /// Stands before the delegate SwiftUI gave the controller, which goes on hearing everything.
-  final class Keeper: NSObject, UITabBarControllerDelegate {
-    var button: Int?
-    var press: @MainActor () -> Void = {}
-    /// Read where UIKit asks for it, which is on the main thread.
-    nonisolated(unsafe) private weak var swiftUI: (any UITabBarControllerDelegate)?
-
-    func stand(before controller: UITabBarController) {
-      guard controller.delegate !== self else { return }
-      swiftUI = controller.delegate
-      controller.delegate = self
-    }
-
-    func tabBarController(_ controller: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
-      if let button, controller.tabs.firstIndex(of: tab) == button {
-        press()
-        return false
-      }
-      return swiftUI?.tabBarController?(controller, shouldSelectTab: tab) ?? true
-    }
-
-    override nonisolated func responds(to selector: Selector?) -> Bool {
-      super.responds(to: selector) || swiftUI?.responds(to: selector) == true
-    }
-
-    override nonisolated func forwardingTarget(for selector: Selector?) -> Any? { swiftUI }
+    func install() { if let tabBarController { gate.stand(before: tabBarController) } }
   }
 }

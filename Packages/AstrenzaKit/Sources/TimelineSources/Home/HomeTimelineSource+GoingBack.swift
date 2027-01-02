@@ -9,8 +9,16 @@ struct PlaceLeft {
   let unread: HomeUnread
 }
 
-/// To the top and back (docs/spec.md, "Tabs").
+/// To the top and back (docs/spec.md, "Tabs"), and back from a screen that was closed.
 extension HomeTimelineSource {
+  /// Another list shows the rows now. It begins where the last one was: the screen was closed and opened again, or all the
+  /// tabs were made anew. The first one has no place to come back to but the saved one (`restore(_:)`).
+  func listCame() {
+    defer { hadList = true }
+    guard hadList, pendingRestore == nil, let readingAnchor, index(of: readingAnchor.rowID) != nil else { return }
+    requestRestore(readingAnchor, holdsPosition: true)
+  }
+
   /// The tab, the pill or the status bar was tapped, and the list is not at its top.
   public func leftForTop() {
     placeLeft = readingAnchor.map { PlaceLeft(anchor: $0, order: order($0.rowID), unread: unread) }

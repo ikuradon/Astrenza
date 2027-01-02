@@ -4,7 +4,8 @@ import SwiftUI
 /// over Home's, and all that it opens comes over that. Not a tab that the bar hides: iOS shows no more than five, puts the
 /// others under "More", and ends the app that chooses a hidden one.
 extension AccountTabsModel {
-  private var missing: Tab? { AppPreferences.shared.composePlace.missing }
+  /// The tab that is not in the bar.
+  var missing: Tab? { Tab.allCases.first { !bar.contains(.tab($0)) } }
 
   /// What is chosen in the bar.
   var shownTab: Tab { selection == missing ? .home : selection }
@@ -33,9 +34,12 @@ extension AccountTabsModel {
     tab == missing ? top(of: tab) != .tab(tab) : !self[keyPath: path(of: tab)].isEmpty
   }
 
-  /// Another tab makes room now, or none: nobody stays at a tab that is gone, and one that is back in the bar is not over
+  /// The user chose what the bar holds. Nobody stays at a tab that is gone, and one that is back in the bar is not over
   /// Home as well.
   func barChanged() {
+    let chosen = TabOrder.bar(AppPreferences.shared.tabs, AppPreferences.shared.composePlace)
+    guard chosen != bar else { return }
+    bar = chosen
     selection = shownTab
     for case (let place, .tab(let tab)) in homePath.map(\.target).enumerated() where tab != missing {
       return homePath.removeSubrange(place...)

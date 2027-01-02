@@ -105,6 +105,8 @@ final class AccountTabsModel {
   }
 
   var selection = Tab.home
+  /// What the tab bar holds, from the left (`barChanged()`).
+  var bar = TabOrder.bar(AppPreferences.shared.tabs, AppPreferences.shared.composePlace)
   /// The list on the first screen of each.
   @ObservationIgnored let taps = Dictionary(uniqueKeysWithValues: Tab.allCases.map { ($0, TabTaps()) })
   /// The settings are open, in a sheet over the tabs. Their model stays when it closes, with every change not saved yet.

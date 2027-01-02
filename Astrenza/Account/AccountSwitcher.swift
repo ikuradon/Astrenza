@@ -13,7 +13,7 @@ struct AccountSwitcher: View {
   @State private var news: Text?
 
   var body: some View {
-    let missing = app.preferences.composePlace.missing
+    let missing = tabs.missing
     Menu {
       if let missing {
         Button {

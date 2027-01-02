@@ -7,7 +7,8 @@ final class ComposeButtonUITests: XCTestCase {
   }
 
   /// Dragged to the left edge, it stands there in Home, and a drag from it opens its fan. In the tab bar a tap opens the
-  /// composer and the tab stays, and the tab that made room opens from the menu of the account's picture.
+  /// composer and the tab stays, and the tab that made room opens from the menu of the account's picture. Chosen anew while
+  /// another tab than Home is shown, the bar changes under it.
   @MainActor
   func testTheButtonIsMovedAndPutIntoTheTabBar() {
     let app = XCUIApplication.inEnglish()
@@ -39,6 +40,28 @@ final class ComposeButtonUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 5))
     app.navigationBars.buttons.firstMatch.tap()
     XCTAssertTrue(app.buttons["home.accounts"].waitForExistence(timeout: 5))
+    changesUnderAnotherTab(app)
+  }
+
+  /// From the settings of the profile, which is a tab again.
+  @MainActor
+  private func changesUnderAnotherTab(_ app: XCUIApplication) {
+    app.openSettings("composeButton")
+    app.pick("Messages", of: "settings.composeReplaces")
+    app.pick("Left", of: "settings.composeSlot")
+    app.closeSettings()
+    let bar = app.tabBars.firstMatch
+    bar.buttons["Profile"].tap()
+    app.buttons["profile.settings"].tap()
+    XCTAssertTrue(app.buttons["settings.done"].waitForExistence(timeout: 5))
+    app.openSettings("composeButton")
+    app.pick("Mentions", of: "settings.composeReplaces")
+    app.pick("Middle", of: "settings.composeSlot")
+    app.closeSettings()
+    XCTAssertEqual(
+      bar.buttons.allElementsBoundByIndex.map(\.label), ["Home", "Messages", "New post", "Search", "Profile"])
+    XCTAssertTrue(bar.buttons["Profile"].isSelected)
+    XCTAssertTrue(app.descendants(matching: .any)["profile.header"].isHittable)
   }
 
   @MainActor

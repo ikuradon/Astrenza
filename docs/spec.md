@@ -2900,8 +2900,9 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
   then, and the list scrolls from it as before.
 - **In the tab bar**, it is the left, the middle or the right one of the five places the bar has. A tap opens the composer,
   and the tab that is shown stays. One tab makes room, Profile until another is chosen. It is then the first entry in the
-  menu of the account's picture on Home, with its dot or number, and opens over Home with a way back. Whatever leads to
-  that tab leads there: a tapped notification, a link, "Requests" in Messages.
+  menu of the account's picture on Home, with its dot or number, and opens over Home with a way back, at the place where
+  it was left as in the bar. Whatever leads to that tab leads there: a tapped notification, a link, "Requests" in
+  Messages.
 
 **Chosen here:**
 
@@ -2913,7 +2914,9 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 - In the bar the button is a disc of 44 points without a word under it. Messages keep the floating one, which writes a
   message and no post.
 - The room at the end of a list is the same whatever is chosen, so that choosing moves nothing in an open list.
-- Whoever has the tab open that makes room finds Home in its place.
+- Whoever has the tab open that makes room finds Home in its place. Any other tab stays open when the bar changes, and
+  each timeline, profile and list of posts stays where it was. Messages and Search begin at their top then, and also each
+  time they are opened over Home.
 - The fan has only what leads somewhere: no drafts where there are none, no camera on a device without one, and nothing at
   all on a read-only account. Photos and the camera begin with the new post a tap would open, and the camera asks for its
   permission only when it is chosen. "Drafts" are all of them, and the last one is the one written last, of any kind.

@@ -299,6 +299,8 @@ The testing rule, verbatim:
 - **Two files of entitlements** (`Config/`), chosen by `ASTRENZA_PUSH` (decision 0020). The one without push stays as it is
   for a free team, which cannot sign `aps-environment`. In the other the app's own Keychain group stands first: items
   without a group go into the first one.
+- **Never change the tabs of a `TabView` that is there**, not even their order: iOS 27 hangs, ends the app or shows one
+  tab's screen under another. Another choice is another `TabView` (`AccountTabBar`, decision 0021).
 - **A tab of SwiftUI's that must not be chosen** is refused by a delegate before the bar's own. Refused in the binding, its
   screen flashes, and choosing a tab with `.hidden(true)` ends the app (decision 0021).
 - **The notification extension has its own pair of them**, and no group of the app's own keys may ever be in it. Look at what was

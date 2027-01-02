@@ -96,6 +96,7 @@ struct ComposePlaceTests {
     await app.launch()
     let tabs = try #require(app.tabs)
     (app.preferences.composePlace.isInBar, app.preferences.composePlace.replaced) = (true, .mentions)
+    tabs.barChanged()
     let post = HomeFixtures.event(FixtureData.account, 100, content: "a post").id
     let notification = AlertCard.Target(account: FixtureData.account, post: post)
     tabs.selection = .search
