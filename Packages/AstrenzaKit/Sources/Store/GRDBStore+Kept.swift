@@ -51,7 +51,8 @@ extension GRDBStore {
     return requests.compactMap { try? Event(json: $0) }.map(\.pubkey.hex)
   }
 
-  /// SQLite gives the number of a deleted newest event to the next one: the trigger has that read as well.
+  /// SQLite gives the number of a deleted newest event to the next one: the trigger has that one read as well, and
+  /// forgets what the one before it linked to, which the next would seem to show.
   private static let linkTables = """
     CREATE TEMP TABLE IF NOT EXISTS link (
       value TEXT NOT NULL,
@@ -60,8 +61,10 @@ extension GRDBStore {
     ) WITHOUT ROWID;
     CREATE TEMP TABLE IF NOT EXISTS looked_at (id INTEGER PRIMARY KEY CHECK (id = 1), seq INTEGER NOT NULL);
     INSERT OR IGNORE INTO temp.looked_at (id, seq) VALUES (1, 0);
-    CREATE TEMP TRIGGER IF NOT EXISTS look_again AFTER INSERT ON main.event BEGIN
-      UPDATE looked_at SET seq = NEW.seq - 1 WHERE seq >= NEW.seq;
+    CREATE TEMP TRIGGER IF NOT EXISTS look_again AFTER INSERT ON main.event
+    WHEN NEW.seq <= (SELECT seq FROM looked_at) BEGIN
+      UPDATE looked_at SET seq = NEW.seq - 1;
+      DELETE FROM link WHERE source >= NEW.seq;
     END;
     """
 

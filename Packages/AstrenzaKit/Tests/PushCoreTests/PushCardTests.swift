@@ -181,11 +181,48 @@ struct PushCardTests {
   /// The extension may not grow with the accounts: iOS would end it, and every push would only say that something came.
   @Test func manyAccountsShareTheRoomForNames() throws {
     #expect([1, 3, 4, 10, 5_000].map(PushNames.limit) == [1_000, 1_000, 750, 300, 0])
-    let keys = try (0..<50).map { try #require(PublicKey(hex: String(repeating: "0", count: 60) + "\(1_000 + $0)")) }
-    let account = PushNames.Account(
-      owner: nil, people: keys.map { ($0, "Somebody") },
-      muted: Dictionary(uniqueKeysWithValues: keys.map { ($0, .max) }), limit: 10)
-    #expect(Set(account.names.keys) == Set(keys.prefix(10)) && Set(account.muted.keys) == Set(keys.prefix(20)))
+    let keys = try people(50)
+    let account = PushNames.Account(owner: nil, people: keys.map { ($0, "Somebody") }, muted: [:], limit: 10)
+    #expect(Set(account.names.keys) == Set(keys.prefix(10)) && !account.isCut)
+  }
+
+  private func people(_ count: Int) throws -> [PublicKey] {
+    try (0..<count).map { try #require(PublicKey(hex: String(repeating: "0", count: 59) + "\(10_000 + $0)")) }
+  }
+
+  /// A list with more people than there is room for: nobody it may have left out is named, and who is known still is. It
+  /// does not call them muted, and leaves it to the next look to tell of them, which knows.
+  @Test func aLongListOfMutesNamesNobodyItLeftOut() throws {
+    let (reply, keys) = (try sealed("reply with name and text"), try people(55))
+    // The sender comes last by key, and has a name.
+    for (names, count) in [([(sender, "Alice")], 50), ([], 55)] {
+      let muted = Dictionary(uniqueKeysWithValues: keys.prefix(count).map { ($0, Int64.max) })
+      let account = PushNames.Account(
+        owner: nil, people: names, muted: muted.merging([sender: .max]) { $1 }, privately: [sender], limit: 10)
+      #expect(account.isCut && account.muted.count == 50 && account.privately.all == [sender])
+      let kept = try JSONDecoder().decode(PushNames.self, from: JSONEncoder().encode(PushNames([me: account])))
+      #expect(kept == PushNames([me: account]))
+      let card = reader(kept).card(for: reply)
+      let isKnown = !names.isEmpty
+      #expect(card.words == (isKnown ? .muted : .unsure) && (card.shown != nil) == isKnown)
+      #expect(!card.hasSound && card.isPassive && card.link?.post == nil)
+      // A look told of it before, so they are not muted: this takes its place and says no less.
+      var told = AppAlertLog()
+      told.told.note(AlertLog.Entry(account: me, event: try #require(card.link?.event), date: nil, shownAt: Self.now))
+      let after = reader(kept, told: told).card(for: reply)
+      #expect(news(after)?.kind == (isKnown ? nil : .reply) && !after.hasSound)
+      // Who wrote a message is never known, and it comes as ever.
+      #expect(news(reader(kept).card(for: try sealed("message")))?.kind == .message)
+    }
+    // Somebody it does not mute is told of by name, and everybody is where all of them had room.
+    let friend = PushNames.Account(
+      owner: nil, people: [(sender, "Alice")], muted: Dictionary(uniqueKeysWithValues: keys.map { ($0, .max) }),
+      limit: 10)
+    #expect(friend.isCut && news(reader(PushNames([me: friend])).card(for: reply))?.name == "Alice")
+    let whole = PushNames.Account(
+      owner: nil, people: [], muted: Dictionary(uniqueKeysWithValues: keys.map { ($0, .max) }))
+    #expect(!whole.isCut && keys.allSatisfy { whole.isMuted($0, at: Self.now) })
+    #expect(news(reader(PushNames([me: whole])).card(for: reply))?.text != nil)
   }
 
   // MARK: Told once
@@ -268,7 +305,9 @@ struct PushCardTests {
     log.note(PushCard(), at: Self.now + 90_000)
     #expect(log.codes.isEmpty)
   }
+}
 
+extension PushCardTests {
   /// As a push server does it (RFC 8291).
   private static func seal(_ plain: Data, for keys: PushKeys) throws -> Data {
     let pair = P256.KeyAgreement.PrivateKey()

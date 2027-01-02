@@ -73,6 +73,8 @@ private struct ComposesOverList: ViewModifier {
         if let problem {
           BottomBanner(problem, systemImage: "exclamationmark.triangle").lineLimit(2)
             .accessibilityIdentifier("\(identifier).problem")
+        } else if let remote = writer?.remote, remote.relayWaits {
+          SignerBanner(remote: remote)
         }
       }
       .accessibilityElement(children: .contain)

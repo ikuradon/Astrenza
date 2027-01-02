@@ -99,7 +99,8 @@ struct SignerConnectView: View {
 
   private var bunker: some View {
     Section {
-      TextField("Address of your signer", text: $model.bunker, prompt: Text(verbatim: "bunker://…"))
+      // Its secret lets whoever reads it ask the signer.
+      SecureField("Address of your signer", text: $model.bunker, prompt: Text(verbatim: "bunker://…"))
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .keyboardType(.URL)

@@ -73,6 +73,18 @@ struct EntryModelKeyTests {
     #expect(backend.syncs.isEmpty)
   }
 
+  /// The secret of a signer's address lets whoever reads it ask the signer. The address stays in the field while its
+  /// signer is asked and when that came to nothing, and is looked up like any other.
+  @Test func anAddressWithASecretIsHiddenAndStillLookedUp() async {
+    let model = model()
+    model.text = "bunker://signer?relay=wss%3A%2F%2Frelay.example.com"
+    #expect(!model.hidesText, "nothing in it is secret")
+    model.text += "&secret=abc"
+    #expect(model.hidesText && !model.holdsKey)
+    await model.lookUp()
+    #expect(model.status == .failed(.bunker(.notAnAddress)) && model.hidesText)
+  }
+
   @Test func anAccountWhoseKeyTheKeychainRefusesStillOpensReadOnly() async throws {
     let keys = LockableKeyStore(locked: true)
     backend.keys = keys

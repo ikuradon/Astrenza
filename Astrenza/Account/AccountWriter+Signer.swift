@@ -72,13 +72,13 @@ extension AccountWriter {
   func handOverSigner() async {
     let signer = signer
     syncSigns = signer != nil
-    await sync?.setSigner(signer)
+    await sync?.setSigner(signer.map { $0.mayTakeLong ? RelaySigner(signer: $0, remote: remote) : $0 })
     // Before anything is written: the first answer takes a few seconds, and Settings say whether it came.
     remote.open()
   }
 
   /// `draft` as the signer returned it: exactly that, by this account, or nothing is stored or sent. The one way to a
-  /// signature.
+  /// signature for what the account writes.
   func signed(_ draft: EventDraft) async throws(WriteProblem) -> Event {
     guard let signer else { throw .readOnly }
     let event: Event
@@ -95,5 +95,19 @@ extension AccountWriter {
     // The user stopped it while the signer still signed.
     guard !Task.isCancelled else { throw .signer(.ended) }
     return event
+  }
+}
+
+/// The account's remote signer as its relays have it sign who reads and writes there (AUTH). Its user may have to say yes
+/// first, and until then a relay keeps back what it has: the screens say what is waited for.
+private struct RelaySigner: EventSigner {
+  let signer: any EventSigner
+  let remote: RemoteSignerModel
+
+  var publicKey: PublicKey { signer.publicKey }
+  var mayTakeLong: Bool { true }
+
+  func sign(_ draft: EventDraft) async throws -> Event {
+    try await remote.whileWaiting(for: .relay) { try await signer.sign(draft) }
   }
 }

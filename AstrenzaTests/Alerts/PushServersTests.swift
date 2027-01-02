@@ -170,6 +170,23 @@ struct PushServersTests {
     #expect((preferences as? [String: Any])?["categories"] as? [String] == [])
   }
 
+  /// It has nothing but messages: the page waits for the yes that makes it of use, and then it can be turned on.
+  @Test func aServerOfMessagesAloneCanBeTurnedOn() async {
+    server.preferences = ["categories": ["dm"]]
+    let (push, place) = (opened(), place(found, first))
+    await push.read(found)
+    #expect(push.offer(at: place)?.needsYes == true && push.state(at: place) == .off)
+    push.choices = { _ in
+      var choices = AlertChoices()
+      choices.kinds.insert(.message)
+      return choices
+    }
+    push.agree(to: .message, true, at: place)
+    await turnOn(place, push)
+    let sent = server.bodies["POST push.example.com/v1/subscriptions"]?["preferences"] as? [String: Any]
+    #expect(sent?["categories"] as? [String] == ["dm"] && push.state(at: place) == .on)
+  }
+
   /// A server that is being started again is still one. What it said before holds, and so does what it does not know yet.
   @Test func aServerInTroubleForAMomentKeepsItsPage() async {
     let (push, place) = (opened(), place(found, first))
@@ -266,5 +283,47 @@ struct PushServersTests {
     let reader = FixtureData.account
     #expect(app.pushSigning(of: reader) == .never)
     await #expect(throws: WriteProblem.readOnly) { try await app.sign(draft, for: reader) }
+  }
+}
+
+// MARK: - What the page says
+
+extension PushServersTests {
+  /// The account is told of no messages any more: the switch for them is off with that, or the page would ask for what is
+  /// on. And what failed before makes room for that, since another try could do nothing.
+  @Test func messagesSwitchedOffElsewhereAreOffOnThePageToo() async throws {
+    server.preferences = ["categories": ["dm"]]
+    let (push, place) = (opened(), place(found, first))
+    var choices = AlertChoices()
+    choices.kinds.insert(.message)
+    push.choices = { _ in choices }
+    push.sign = { _, _ throws(WriteProblem) in throw .notSigned }
+    await push.read(found)
+    push.agree(to: .message, true, at: place)
+    #expect(push.isSwitchedOn(.message, at: place))
+    await push.turnOn(place)
+    await eventually { phase(place, push) == .failed(.signature, .notSigned) }
+    #expect(push.shownRun(at: place, for: try #require(push.offer(at: place))) != nil)
+    choices.kinds.remove(.message)
+    let offer = try #require(push.offer(at: place))
+    #expect(offer.needsYes && !push.isSwitchedOn(.message, at: place))
+    #expect(push.shownRun(at: place, for: offer) == nil)
+  }
+
+  /// It has no room for anybody at the moment, which says nothing about the account.
+  @Test func aFullServerSaysToTryAgainLater() async {
+    let (push, place) = (opened(), place(found, first))
+    await push.read(found)
+    server.instead["POST push.example.com/v1/subscriptions"] = PushAnswer(
+      status: 503, body: Data(#"{"error":"capacity"}"#.utf8))
+    await push.turnOn(place)
+    await eventually { push.run(at: place)?.step == nil }
+    guard case .failed(let step, let problem) = phase(place, push) else {
+      Issue.record("It did not fail")
+      return
+    }
+    #expect(
+      problem.line(at: step, unsigned: nil)
+        == "The server did not take it. It is full at the moment. Try again later.")
   }
 }

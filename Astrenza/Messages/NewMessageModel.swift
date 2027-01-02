@@ -92,6 +92,9 @@ final class NewMessageModel {
     }
   }
 
+  /// The sheet was closed: whoever is still asked for opens no conversation any more.
+  func close() { text = "" }
+
   private static func message(_ failure: AccountEntry.Failure) -> String {
     if case .unrecognised = failure {
       return String(localized: "This is not an npub, an nprofile or an address such as name@example.com.")

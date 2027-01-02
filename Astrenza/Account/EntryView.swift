@@ -4,7 +4,8 @@ import SwiftUI
 import Sync
 
 /// The entry: an npub, a private key, a NIP-05 address or a remote signer's, the account it names, and the confirmation.
-/// A private key is never on the screen: whole, it leaves the field for the model; before that, dots stand for it.
+/// A private key is never on the screen: whole, it leaves the field for the model; before that, dots stand for it, as they
+/// do for an address with a secret.
 struct EntryView: View {
   @Bindable var model: EntryModel
   let pictures: AccountPictures
@@ -80,7 +81,11 @@ struct EntryView: View {
     .keyboardType(.asciiCapable)
     .submitLabel(.search)
     .onSubmit { Task { await model.lookUp() } }
-    .accessibilityValue(model.hidesText ? Text("Private key, hidden") : Text(verbatim: model.text))
+    .accessibilityValue(
+      model.holdsKey
+        ? Text("Private key, hidden")
+        : model.hidesText ? Text("Address with a secret, hidden") : Text(verbatim: model.text)
+    )
     .accessibilityIdentifier("entry.field")
     .privacySensitive()
     // Covered, not made a secure field or masked: either one ends the typing after "nsec1".
@@ -97,7 +102,9 @@ struct EntryView: View {
       }
     }
     .overlay(alignment: .trailing) {
-      if model.hidesText { ClearKeyButton { model.text = "" } }
+      if model.hidesText {
+        ClearKeyButton(title: model.holdsKey ? "Clear the private key" : "Clear the address") { model.text = "" }
+      }
     }
   }
 

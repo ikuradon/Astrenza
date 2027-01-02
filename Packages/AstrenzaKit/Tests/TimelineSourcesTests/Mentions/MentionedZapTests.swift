@@ -100,4 +100,29 @@ struct MentionedZapTests {
     #expect(source.rowIDs == MentionsTests.ids([shown]) + [HomeTimelineSource.gapRowID])
     #expect(try await feed.newCount(after: .above(second: 0), now: 1_000, cap: 100) == 1)
   }
+
+  /// The account took another address, or none: what the server of the old one signed goes from the list as a deleted
+  /// post does, and comes back with the address.
+  @Test func aZapThatCountsNoMoreLeavesTheList() async throws {
+    let (zap, mention) = (
+      try zap(200, by: MentionsTests.alice), MentionsTests.note(100, by: MentionsTests.bob, to: [Self.me])
+    )
+    let feed = feed([zap, mention], zaps: receiver)
+    let source = MentionsTests.source(try await feed.page(below: nil))
+    #expect(source.rowIDs == MentionsTests.ids([zap, mention]) + [HomeTimelineSource.gapRowID])
+    #expect(try await feed.zapsGone(among: source.materializer.entriesRead).isEmpty)
+    await feed.setZaps(nil)
+    let gone = try await feed.zapsGone(among: source.materializer.entriesRead)
+    #expect(gone == [zap.id])
+    source.withdraw(gone)
+    source.tick(now: 2)
+    #expect(source.rowIDs == MentionsTests.ids([mention]) + [HomeTimelineSource.gapRowID])
+
+    await feed.setZaps(receiver)
+    let page = try await feed.page(below: nil)
+    source.receive(page.events, context: page.context, muted: page.muted)
+    source.refresh()
+    source.tick(now: 3)
+    #expect(source.rowIDs == MentionsTests.ids([zap, mention]) + [HomeTimelineSource.gapRowID])
+  }
 }

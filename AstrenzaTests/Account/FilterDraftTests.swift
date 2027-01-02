@@ -1,13 +1,14 @@
 import NostrKit
 import NostrTestSupport
 import RelayCore
+import Sync
 import SyncCore
 import Testing
 
 @testable import Astrenza
 
 /// A timeline's own filter while it is typed (docs/spec.md, "Timelines").
-@MainActor
+@MainActor @Suite(.hangCap)
 struct FilterDraftTests {
   static let account = TestSigner(label: "filter-me").publicKey
   static let person = TestSigner(label: "filter-person").publicKey
@@ -33,6 +34,47 @@ struct FilterDraftTests {
     #expect(FilterDraft(account: Self.account, draft.filter).fields == draft.fields, "it opens in the form again")
     draft.fields.hashtags = "nostr a/b"
     #expect(draft.filter == nil, "a word that is no hashtag is not left out silently")
+  }
+
+  /// The keyboard's curly quotes are made straight where they stand for the marks of the JSON. Within a value, as a
+  /// pasted filter may have them, they belong to it. The words of a search ask for the same as in the field.
+  @Test func quotesWithinAValueStayAsTheyAre() {
+    let address = "https://example.com/“cats”"
+    var draft = FilterDraft(account: Self.account)
+    draft.relays = [Self.relay]
+    draft.write(##"{"kinds":[1],"#r":["\##(address)"]}"##)
+    #expect(draft.problem == nil && draft.filter?.posts.tagValues["r"] == [address])
+
+    draft.write(#"{"kinds":[1],"search":"“harbour lamps” -boats"}"#)
+    #expect(draft.problem == nil && draft.filter?.posts.search == #""harbour lamps" -boats"#)
+    let typed = FilterDraft(account: Self.account, searching: "“harbour lamps” -boats", on: [Self.relay])
+    #expect(draft.filter == typed.filter)
+  }
+
+  /// A form that was changed meanwhile is not saved for the person it asked for before.
+  @Test func whoWasAskedForBeforeTheFormChangedIsNotFound() async {
+    let backend = FakeBackend()
+    backend.holdLookups = true
+    let timelines = TimelinesModel(
+      account: Self.account, store: nil,
+      lookUp: { address throws(AccountEntry.Failure) in try await backend.resolve(address) })
+    let (person, before, now) = (PersonEntry(), Found(), Found())
+    person.text = "somebody@example.com"
+    person.find(with: timelines) { before.people.append($0) }
+    await eventually { backend.heldLookupCount == 1 }
+    person.clear()
+    #expect(person.isEmpty && !person.isLooking)
+    person.text = "another@example.com"
+    person.find(with: timelines) { now.people.append($0) }
+    await eventually { backend.heldLookupCount == 2 }
+    backend.releaseLookup()
+    backend.releaseLookup()
+    await eventually { !now.people.isEmpty }
+    #expect(before.people.isEmpty)
+  }
+
+  @MainActor private final class Found {
+    var people: [PublicKey] = []
   }
 
   /// What the form cannot show stays a text, also when the timeline is changed later.

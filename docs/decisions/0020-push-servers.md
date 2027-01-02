@@ -104,8 +104,11 @@ of it in one place and holds no way to sign.
 - **What is due is decided by `PushRegistration.upkeep`**, from what the record says and what the store has: the time is
   extended at half of it, each of the account's lists goes when it is newer than the server's, and the chosen people go when
   they are others. The record notes only a hash of these people, as the server does not say whom it has. An answer that
-  says nothing for good (a silence, an error of something in between) leaves it due for the next time.
-- **When**: the app is opened, left, or woken by iOS. Nothing is asked when nothing is due.
+  says nothing for good (a silence, an error of something in between) leaves it due for the next time. A refusal is for
+  good only by a word of the protocol that says so, or when the list is too large (413).
+- **When**: the app is opened, left, or woken by iOS. Nothing is asked when nothing is due, but for one case: where an
+  account chose more people than a server takes, what the server says of itself is read once while the app runs, as it may
+  take more by now.
 - **The way to this phone is looked after in front alone** (`PushRun.Purpose.mend`), once a day, since it may need the silent
   push. The bridge forgets a handle it does not hear of for 90 days, Apple may name the phone otherwise, and a server may
   change its key. An address is for one key, so the bridge gives out another one then; the old one goes back to it once no
@@ -207,6 +210,14 @@ private part cannot be read, as on a phone that is locked when the app is left, 
 they are marked in the file for that, so that somebody who was muted for everybody to see and is not any more does not
 stay with them. Somebody whose mute is paused here keeps the mark, and counts as muted again when the pause is over.
 
+**There is room for 5,000 muted people of an account**, and with more than three accounts for 15,000 of all of them: a list of
+so many is larger than most relays take. What is beyond that is not in the file, and the file says that something is missing
+(`isCut`). The muted people who have a name there are the first to be kept, so that a name is never one of a muted person.
+Whoever has no name there then may be muted, and may as well be followed, as only 1,000 people have one. So a push from them
+says that something came, and no more: no name, no text, no sound, and no word of a mute (`PushCard.Words.unsure`). It is not
+noted as shown, so that the next look, which has the whole list, tells of it. While the private part cannot be read after
+that, nobody gets a name who had none before.
+
 ## Told once
 
 Each side asks the other's log before it makes a sound.
@@ -215,17 +226,19 @@ Each side asks the other's log before it makes a sound.
   event or, for messages, of any message of the account. iOS gives a push an id nobody can choose here, so the new one takes the
   place of the old one and not the other way round.
 - **A look** takes what `pushed.json` has into the account's `AlertBook` right before it tells of anything, and is silent about
-  it.
+  it. What a push left open is not in there (`unsure`, above): the look tells of it, and takes away what the push showed.
 - **In front** the extension runs all the same and notes the push, but iOS shows nothing. The app then writes the event down as
   hidden. Until it is shown after that, it counts as not told.
 
 ## Memory
 
 iOS ends an extension of this sort at some 24 MB. A Release build of the code that opens a push, run on a Mac with the largest
-files there can be and the largest push, took 9.4 MB after sixty pushes in a row. Most of that are the names: with those of one
-account it was 7.3 MB, and with ten accounts of 1,000 people each 17 after three. So all accounts share the room of three
-(`PushNames.limit`). What the Keychain and the notification centre take on a phone comes on top and was not measured. Measure
-again before more goes into a file, or a picture into a notification.
+files there can be and the largest push, took 10 MB after sixty pushes in a row, and 8 with one account. Most of that are the
+names: ten accounts of 1,000 people each took 17 after three. So all accounts share the room of three (`PushNames.limit`).
+Whom they muted is kept as bytes, one key after the other, and looked up as it stands (`PushPeople`): 5,000 take less than
+2,000 did as words in a dictionary. Twice as many would be 17 MB with three accounts. What the Keychain and the
+notification centre take on a phone comes on top and was not measured. Measure again before more goes into a file, or a
+picture into a notification.
 
 ## Why the looks go on
 

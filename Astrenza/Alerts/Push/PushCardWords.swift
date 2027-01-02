@@ -9,7 +9,8 @@ import UserNotifications
 extension AlertWords {
   init(_ words: PushCard.Words) {
     switch words {
-    case .something:
+    // It names nobody, and says nothing of a mute that may not be there.
+    case .something, .unsure:
       self.init(
         title: String(
           localized: "New notification",

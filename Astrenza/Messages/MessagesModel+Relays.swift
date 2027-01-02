@@ -64,6 +64,9 @@ extension MessagesModel {
 
   // MARK: - Relays
 
+  /// The relays are known and can be asked.
+  static func isReady(_ state: SyncState) -> Bool { state.paused == nil && state.discovery.phase == .finished }
+
   func follow(_ sync: any AccountSync) async {
     for await state in await sync.states() {
       guard self.sync === sync else { return }
@@ -72,7 +75,7 @@ extension MessagesModel {
       writeRelays = session.settings.mode == .ownRelays ? readRelays : await sync.writeRelays()
       isOnMobileData = state.mobileData
       let wasReady = isReady
-      isReady = state.paused == nil && state.discovery.phase == .finished
+      isReady = Self.isReady(state)
       if !isReady, state.paused != nil, end == .loading { end = .more }
       guard isReady else { continue }
       if !wasReady {

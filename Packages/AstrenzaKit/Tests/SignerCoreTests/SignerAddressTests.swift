@@ -53,6 +53,14 @@ struct BunkerAddressTests {
     #expect(SignerRelays.forInvitation(bootstrap: [relay.string]).allSatisfy { !$0.isOnThisDevice })
   }
 
+  /// However its name is written, a secret that would be used is known as one, and so is one in an unfinished address.
+  @Test(arguments: ["secret", "%73ecret", "se%63%72et", "%73%65%63%72%65%74"])
+  func aSecretIsKnownByAnEscapedNameToo(_ name: String) throws {
+    let text = "bunker://\(signer.hex)?relay=wss://relay.example.com&\(name)=abc"
+    #expect(try BunkerAddress(text).secret?.isSame(as: "abc") == true && BunkerAddress.holdsSecret(text))
+    #expect(BunkerAddress.holdsSecret("bunker://\(signer.hex.prefix(9))?\(name)=") && !BunkerAddress.holdsSecret("%7"))
+  }
+
   @Test(arguments: ["bunker://", "bunker://name@example.com?relay=wss://relay.example.com", "nostrconnect://abc"])
   func refusesAnythingElse(_ text: String) {
     #expect(throws: BunkerAddress.Refusal.notAnAddress) { try BunkerAddress(text) }

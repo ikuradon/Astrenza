@@ -1047,6 +1047,8 @@ The first thing after the first release. An account opened with an npub stays re
 - A whole private key leaves the entry field at once: the screen then says that one was entered, for which account, with a
   button to forget it. While it is typed, or when it is damaged, dots stand for it. It is saved only when the account is
   confirmed, and another entry drops it. When the Keychain refuses it, the account can still be opened read-only.
+- Dots also stand for an address with a secret in it, such as most `bunker://` addresses: while it is in the field, while
+  its signer is asked, and when that came to nothing. The field of "Connect a signer" never shows what is in it.
 - Only "Remove private key" in Settings and removing the account delete the key, each after a question. Without the key
   the account's messages leave this device too, with their drafts and those that were not sent yet, and the question says
   so. The encrypted ones that were received stay, so with the key they can be read again. Disconnecting a signer does the
@@ -1083,6 +1085,9 @@ The first thing after the first release. An account opened with an npub stays re
   that the length may be why: not every signer and relay takes that.
 - Cancel works while the signer is waited for: in the composer the text stays as the draft, in the profile's editor what
   was typed stays in the fields.
+- A relay that wants to know who reads or writes there (AUTH) waits for the signer too, and sends and takes nothing
+  before. When that takes longer than five seconds, "Waiting for your signer" shows over the lists, after a problem or a
+  question that stands there already. Sheets, the settings among them, do not show it.
 - The signer is asked for its account once when the account opens, so Settings can say whether it answers. "Ask it
   again" asks once more.
 - When the signer wants to be reached on other relays, the app follows, to public `wss` relays only. An address of this
@@ -1570,7 +1575,8 @@ The first thing after the first release. An account opened with an npub stays re
   one, and to the index relays.
 - A relay the new list adds for writing gets the account's profile and follow list as they are, or others would find no
   name there. Both are asked for before the save, from the relays that are left; without an answer the ones on this
-  device go there.
+  device go there. One that no relay took before goes there too, and is tried for another three days.
+- What another app wrote behind the use of a relay goes with that use when it is changed.
 - The suggestions come from what the app noticed while it did other things: no relay is asked for them, and none is
   connected to. "Did not answer" counts the days on which it was tried in vain while other relays opened, from seven on,
   and says so: days on which the app was not open count for nothing. "Refused" counts the newest posts of the account's
@@ -1739,7 +1745,8 @@ The first thing after the first release. An account opened with an npub stays re
   user is not asked for such a timeline alone. Index relays hold no posts and are refused.
 - A filter can name up to 500 people and tags together. Kinds other than posts (1) and reposts (6) are left out of it,
   and so are times and a limit, since the timeline pages by itself; the form says each. A filter for certain posts
-  (`ids`) or for other kinds alone is refused with the reason.
+  (`ids`) or for other kinds alone is refused with the reason. Curly quotation marks become straight where the JSON needs
+  them and in the words of a search; within any other value they stay as they are.
 - A search is kept with the relays it goes to when it is saved: a search list that changes later does not change it. One
   kept from the Search tab has no reposts, as the results there. Quotation marks the keyboard made curly go out
   straight. Words too long for a relay are not cut; the relay's refusal is shown.
@@ -2109,8 +2116,11 @@ The first thing after the first release. An account opened with an npub stays re
 - In Mentions a zap is a row of its own: who it is from, below it the amount, large and never cut, up to three lines of
   the comment, and the post as its card; one for the person has no card. Zaps are listed once the server of the account's
   address has said which key signs its receipts. That is asked at a launch, at a pull and for a new profile, and kept.
+  When the profile has another address or none any more, the zaps to the old one leave the list as deleted posts do, and
+  all of them come back when the address does.
 - What a post got stands among the reactions under it, and a tap lists who zapped and how much. The receipts are asked as
-  the replies are, and the server of the author's address only when there are any.
+  the replies are, and the server of the author's address only when there are any. One that comes while the post is open
+  is added to the sum.
 - Several receipts for one payment are one zap, in Mentions, in its badge and in a post's total.
 - A known limit: a receipt is the word of the address's server. Whoever has an account with the same provider can make it
   write receipts for sums that this account never got, and NIP-57 has no check against it.
@@ -2131,7 +2141,8 @@ The first thing after the first release. An account opened with an npub stays re
 - iOS asks for its permission when one of them is turned on, and never elsewhere. Without it notifications stay off, and
   a line leads to the settings of the iPhone. When the permission or Background App Refresh is taken away later, the page and the
   row that leads there say so. They also do on a new iPhone, where a backup brings the choice but not the permission: the
-  page has a button that asks for it.
+  page has a button that asks for it. Where a parent or an administrator restricts Background App Refresh both say that,
+  with no button, since the user cannot change it.
 - **Each account chooses for itself**, whether it is shown or not: on or off, which of replies, mentions, quotes, zaps,
   reposts, reactions and direct messages, and from everyone or only from the people it follows. All of it counts at once.
   Reposts, reactions and messages are off at first.
@@ -2161,6 +2172,10 @@ The first thing after the first release. An account opened with an npub stays re
 - "From" is about what Mentions lists. A message is told of as the badge of Messages counts it, and a chosen person's
   posts whether the account follows them or not.
 - The first one of a look makes a sound. Reposts and reactions make none and do not light up the screen.
+- Whose post somebody answers or quotes is known only when that post is on this device. Until then the tags say it, and
+  anybody can write those: what is a reply or a quote by its tags alone is told only when mentions are chosen too.
+- A look goes through the newest 2,000 entries of the kinds that are chosen, so an older reply is not lost below many
+  mentions or reactions that are off.
 - What the timelines fold as spam is not told, though Mentions shows it. Something dated later than now is told when its
   time has come, and a post past its end is not.
 - A look asks three of the first eight relays the account reads on, the first two always and the others in turn, for one
@@ -2210,10 +2225,11 @@ The first thing after the first release. An account opened with an npub stays re
     bridge whose iPhone it is.
 - **One that cannot be used says why**: it costs something, it does not send to this app's bridge, it cannot keep to the
   people one follows though that was chosen, it has nothing of what the account is told of, the account's notifications
-  are off, it speaks a newer version, or it does not answer.
+  are off, it speaks a newer version, or it does not answer. One that has nothing but messages or new posts of chosen
+  people asks for the yes these need, and "Turn on" comes with it.
 - **"Turn on" takes one signature of the account** and a few steps, each named while it goes on. One that fails says
   which it was and why, and "Try again" goes on from there. iOS may hold the bridge's silent push back: after 30 seconds the
-  page says so, and goes on waiting until "Stop".
+  page says so, and goes on waiting until "Stop". Where a server is full, the page says to try again later.
 - **A change of what the account is told of reaches a server only by "Save"** on its page, since it needs a signature. Until
   then "Not saved" stands on its row, and the account's page says so. When nothing is left that the server tells of,
   "Save" tells it that, and it sends nothing. When it cannot do what was chosen now, its page says that it goes on with what
@@ -2227,11 +2243,14 @@ The first thing after the first release. An account opened with an npub stays re
     works with a remote signer as well;
   - "Announce new posts of people you chose": the server gets the list of these people, and the relays it asks learn that
     somebody there wants to hear of them. Any other server never hears of them, and Astrenza looks for their posts itself.
+    A server may take fewer than were chosen: it gets those chosen first, the page says how many, and Astrenza looks for
+    the posts of the others itself.
 - **Only the account's own signature is a yes.** When a server says that it announces messages or new posts though that was
   not asked for, it gets neither that list nor a word about the account's messages, and its page shows the switch off and
   "Not saved". A yes that is taken back counts from "Save" or "Turn on again" on, whether the server answers or not.
 - **How much a server could have told of** stands on its row: "Its relays had 93 of your last 100 notifications", counted on
-  this iPhone by where each was seen, once there were 20. One that cannot be used has no such line.
+  this iPhone by where each was seen, once there were 20. One that cannot be used has no such line, and neither has one
+  that tells only of messages or new posts, which are not counted.
 - **What is on goes on by itself, without a signature.** The app extends it in time, hands on the account's new lists and the
   people it chose since, and tells the bridge when Apple names this iPhone otherwise. When a server gave up on this
   iPhone, or the bridge forgot it, the app mends that the same way.
@@ -2245,6 +2264,10 @@ The first thing after the first release. An account opened with an npub stays re
   name, a text and a sound. iOS shows something for every push, so it cannot be left out. While the private part of the
   account's list cannot be read, as on a locked iPhone or before a signer answered, whom it named the last time still
   counts, unless that mute is paused here.
+- **An account that muted more than 5,000 people** has more of them than fit in what the app leaves for a push; with more
+  than three accounts all of them share the room for 15,000. A push from anybody without a name there then says only "New
+  notification", without a sound: it may be a muted person, and as well somebody the account follows. The app's next look
+  knows, tells of it unless they are muted, and takes its place.
 - **Nothing rings twice**, whoever tells of it first. When a second server sends the same, or one sends what the app told of
   itself, the new one takes the place of the old one without a sound, and the app is silent about what a push showed. What
   the Mentions tab showed leaves the notification centre, whoever brought it.
@@ -2268,8 +2291,8 @@ The first thing after the first release. An account opened with an npub stays re
   the bridge whether it still has this iPhone. What does not go well there is tried again an hour later.
 - Before the account's own copy of a message goes to a relay, a server that announces messages is told not to announce it.
   The copy waits three seconds for that at most, and the messages to others do not wait.
-- "Announce messages" turns messages on for the account, too. For them a server that opens any relay also watches those the
-  account takes messages on. The page says when it watches none of them.
+- "Announce messages" turns messages on for the account, too, and is off once they are switched off there. For them a
+  server that opens any relay also watches those the account takes messages on. The page says when it watches none of them.
 - The count is of what the account is told of now, by everybody it is told of, but without zaps, and a relay counts once the
   app saw the event there itself.
 - Of an account that was removed only what is needed to end its registration stays, without its name, until the server has

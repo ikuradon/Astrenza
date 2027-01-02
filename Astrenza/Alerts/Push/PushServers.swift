@@ -214,6 +214,13 @@ final class PushServers {
   /// Of messages and new posts, those the user lets the server tell of: as they chose on its page, or as they signed for.
   func agreed(at place: Place) -> Set<AlertKind> { drafts[place] ?? registration(at: place)?.agreed ?? [] }
 
+  /// What the switch for it says. That for messages is off as well once the account is told of none: it turns them on for
+  /// the account too.
+  func isSwitchedOn(_ kind: AlertKind, at place: Place) -> Bool {
+    agreed(at: place).contains(kind)
+      && (kind != .message || choices(place.account)?.kinds.contains(.message) == true)
+  }
+
   /// Nothing leaves this phone for it: the server hears of it when the account signs.
   func agree(to kind: AlertKind, _ isAgreed: Bool, at place: Place) {
     var kinds = agreed(at: place)

@@ -168,6 +168,22 @@ struct RelayListDraftTests {
     #expect(try EventDraft.relayList(newest, edited: shown, from: shown, createdAt: now) == nil)
   }
 
+  /// A relay can have a tag for each use, and each with something of its own behind it, which goes with that use.
+  @Test func whatStandsBehindAUseGoesWithThatUse() throws {
+    let rest: NostrKit.Tag = ["r", Self.url("b")]
+    let newest = Self.list([["r", Self.url("a"), "write", "one"], rest, ["r", Self.url("a"), "read", "two"]])
+    let shown = OwnRelays.relays(in: newest)
+    #expect(shown == [Self.relay("a"), Self.relay("b")])
+    let cases: [(RelayListEntry, NostrKit.Tag)] = [
+      (Self.relay("a", write: false), ["r", Self.url("a"), "read", "two"]),
+      (Self.relay("a", read: false), ["r", Self.url("a"), "write", "one"]),
+    ]
+    for (edited, tag) in cases {
+      let draft = try EventDraft.relayList(newest, edited: [edited, Self.relay("b")], from: shown, createdAt: now)
+      #expect(draft?.tags == [tag, rest])
+    }
+  }
+
   /// Another app added a relay and changed one while the list was edited here.
   @Test func whatAnotherAppChangedMeanwhileStays() throws {
     let shown = [Self.relay("a"), Self.relay("b"), Self.relay("c")]

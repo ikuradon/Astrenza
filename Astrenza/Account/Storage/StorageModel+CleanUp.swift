@@ -1,6 +1,7 @@
 import Foundation
 import NostrKit
 import Store
+import Synchronization
 
 // Deleting what is old, and giving the room back.
 extension StorageModel {
@@ -176,14 +177,26 @@ extension StorageModel {
       }
     }
     var report: RetentionReport?
-    await app.change { [backend] in
-      guard app.tabs?.session.account != account, app.closing[account] == nil, backend.accounts.contains(account)
-      else { return }
-      report = await storage.evict(
-        RetentionPolicy(
-          before: second, accounts: [account], keptEvents: drafts.union(backend.draftKeepers.targets(of: account)),
-          from: from))
+    let wait = StepWait()
+    await withTaskCancellationHandler {
+      await app.change { [backend] in
+        guard !wait.isOver.withLock({ $0 }), app.tabs?.session.account != account, app.closing[account] == nil,
+          backend.accounts.contains(account)
+        else { return }
+        report = await storage.evict(
+          RetentionPolicy(
+            before: second, accounts: [account], keptEvents: drafts.union(backend.draftKeepers.targets(of: account)),
+            from: from))
+      }
+    } onCancel: {
+      wait.isOver.withLock { $0 = true }
     }
     return report
   }
+}
+
+/// Whether the clean-up that asked for a step was cancelled. The step runs in a task of its own behind other changes
+/// (`AppModel.change`), which hears nothing of that.
+private final class StepWait: Sendable {
+  let isOver = Mutex(false)
 }

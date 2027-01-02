@@ -14,7 +14,8 @@ import TimelineSources
 /// for of its relays (`MessagesModel+Relays`), and the opening of what they send, a few at a time in the background.
 ///
 /// `run()` runs while the tab is hidden too, since the tab's badge counts, and returns when the task is cancelled or
-/// the sync stops. Without the account's private key or a remote signer it asks no relay and opens nothing.
+/// the sync stops. Without the account's private key or a remote signer it asks no relay for messages and opens nothing:
+/// what it does then is for the names of the people other lists show (`people`).
 @MainActor @Observable
 final class MessagesModel {
   /// Where others reach the account (its kind 10050).
@@ -83,6 +84,8 @@ final class MessagesModel {
   @ObservationIgnored private var isAway = false
   /// The list, and each conversation, that is on screen.
   @ObservationIgnored private var watching = 0
+  /// The conversations opened, also those under another tab.
+  @ObservationIgnored private let screens = NSHashTable<ConversationModel>.weakObjects()
   /// Hears that the messages are before the user's eyes.
   @ObservationIgnored var wasSeen: (() -> Void)?
   /// Hears of the account's own copy of a message before a relay has it.
@@ -130,7 +133,8 @@ final class MessagesModel {
       guard let read = try await session.profileInputs(), !isLeft else { return }
       guard session.writer.canWrite else {
         problem = nil
-        return await close()
+        await close()
+        return await readNames(by: read)
       }
       isClosed = false
       inputs = read
@@ -155,6 +159,20 @@ final class MessagesModel {
     defer { states.cancel() }
     owed = .deep
     for await batch in inputs.events { await received(batch) }
+  }
+
+  /// For an account that only reads. Its lists show people too, and ask `people` for them.
+  private func readNames(by inputs: ProfileTimelineInputs) async {
+    let states = Task { [people] in
+      var wasReady = false
+      for await state in await inputs.sync.states() {
+        let isReady = Self.isReady(state)
+        if isReady, !wasReady { people.look(with: inputs.sync) }
+        wasReady = isReady
+      }
+    }
+    defer { states.cancel() }
+    for await batch in inputs.events { await people.received(batch) }
   }
 
   private func received(_ batch: [Event]) async {
@@ -236,6 +254,8 @@ final class MessagesModel {
     await delivery.value
   }
 
+  func opened(_ screen: ConversationModel) { screens.add(screen) }
+
   /// Lets go of the box, and shows nothing of it any more. When this returns nothing opens, seals or sends with it, and
   /// what a late screen still gives it is not written: another one may be made for the account, or what it kept be
   /// deleted. `isLeft`: no run opens another one here.
@@ -249,6 +269,7 @@ final class MessagesModel {
     while let delivery = deliveries.values.first { await delivery.value }
     await box?.close()
     (box, summaries, isLoaded, signerNotice) = (nil, [], false, nil)
+    if !isLeft { for screen in screens.allObjects { screen.forget() } }
     changes += 1
   }
 

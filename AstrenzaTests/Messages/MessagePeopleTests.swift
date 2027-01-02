@@ -54,6 +54,48 @@ struct MessagePeopleTests {
     #expect(people.pictures.loaded[addresses[0]] != nil)
   }
 
+  /// Anybody can name anybody in a message, with a picture on a server of their own, which would learn who reads it and
+  /// when. Nor is it loaded when the person is asked for again, once there are relays. The one the conversation is with
+  /// gets theirs.
+  @Test func whoIsOnlyNamedHasNoPictureLoadedWhenTheRelaysAreAskedAgain() async throws {
+    let world = try MessagesHarness()
+    let (sites, sync) = (PictureSites(), FakeSync())
+    let people = MessagePeople(session: world.session, images: sites.cache())
+    let (writer, named) = (world.alice, world.bob)
+    people.look(with: sync)
+    people.show([writer.publicKey])
+    people.show([named.publicKey], onlyNames: true)
+    await eventually { await sync.profileLookups.asked.joined().count == 2 }
+    try world.keep([
+      profile(of: writer, with: "https://media.example.com/writer.png"),
+      profile(of: named, with: "https://media.example.com/named.png"),
+    ])
+    people.look(with: sync)
+    await eventually {
+      people.profile(of: named.publicKey) != nil && people.pictures.ready > 0 && people.pictures.loading.isEmpty
+    }
+    #expect(sites.asked == ["https://media.example.com/writer.png": 1])
+  }
+
+  /// An account without a key has no messages, but it has lists of people too: whom nothing is stored of is looked up, and
+  /// a profile that comes later shows.
+  @Test func anAccountThatOnlyReadsGetsTheNamesOfPeople() async throws {
+    let world = try MessagesHarness(hasKey: false)
+    let (people, alice, bob) = (world.model.people, world.alice.publicKey, world.bob.publicKey)
+    let sync = try await world.launch()
+    let run = Task { await world.model.run() }
+    defer { run.cancel() }
+    people.show([alice])
+    await eventually { await sync.profileLookups.asked.joined().contains(alice) }
+    // Shown once the relays are known, and found by another look.
+    people.show([bob])
+    await eventually { await sync.profileLookups.asked.joined().contains(bob) }
+    await sync.store([world.bob.sign(createdAt: 1_700_000_000, kind: 0, content: #"{"name":"Bob"}"#)])
+    await eventually { people.name(of: bob) == "Bob" }
+    #expect(!world.session.writer.canWrite && world.model.box == nil)
+    #expect(await !sync.queries.contains { [4, 1059].contains($0.spec.kinds.first) })
+  }
+
   private func profile(of person: TestSigner, with picture: String) -> Event {
     person.sign(createdAt: 1_700_000_000, kind: 0, tags: [], content: #"{"picture":"\#(picture)"}"#)
   }

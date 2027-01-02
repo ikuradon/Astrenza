@@ -16,6 +16,9 @@ public struct Alert: Hashable, Sendable {
   /// What it says, or the account's post it is about. Nil when there are no words, as under a picture.
   public let text: AlertText?
   public let at: Int64
+  /// What it is when its tags are wrong about whose post it answers or quotes, which anybody can write: that post is not
+  /// stored. Nil when what is known says it.
+  public var otherwise: AlertKind?
   /// What somebody reacted with.
   public var emoji: ReactionEmoji?
   /// What a zap brought, and whether it was for a post of the account.
@@ -44,24 +47,26 @@ public struct Alert: Hashable, Sendable {
 }
 
 /// Reads what the events that name an account are to it, by what the store holds: whose a post is only a stored post
-/// says, and until it is stored the tags do, as in Mentions.
+/// says, and until it is stored the tags do, as in Mentions (`Alert.otherwise`).
 public struct AlertReader: Sendable {
   private let account: PublicKey
   private let posts: [EventID: Event]
+  private let articles: Set<EventCoordinate>
   private let names: [PublicKey: String]
 
   /// `posts`: the stored ones among `postsNamed(by:)`. `names`: of `people(in:)`, as far as they are known.
   public init(account: PublicKey, posts: [Event], names: [PublicKey: String]) {
     self.account = account
     self.posts = Dictionary(posts.map { ($0.id, $0) }) { first, _ in first }
+    articles = Set(posts.compactMap(\.articleAddress))
     self.names = names.compactMapValues(Self.shown)
   }
 
-  public static func postsNamed(by events: [Event]) -> Set<EventID> {
+  public static func postsNamed(by events: [Event]) -> Set<PostName> {
     Set(
-      events.flatMap { event -> [EventID] in
-        guard event.kind == 1 else { return [HomeActivity.target(of: event)?.id].compactMap(\.self) }
-        return [event.replyReferences?.parent.id].compactMap(\.self) + event.quotes.compactMap(\.post?.id)
+      events.flatMap { event -> [PostName] in
+        guard event.kind == 1 else { return [HomeActivity.target(of: event)?.id].compactMap { $0.map(PostName.id) } }
+        return [event.replyReferences?.parent.id].compactMap { $0.map(PostName.id) } + event.quotes.compactMap(\.post)
       })
   }
 
@@ -75,7 +80,12 @@ public struct AlertReader: Sendable {
       })
   }
 
-  public func alert(for event: Event) -> Alert? { kind(of: event).flatMap { alert(for: event, as: $0) } }
+  public func alert(for event: Event) -> Alert? {
+    guard let kind = kind(of: event, trustingTags: true), var alert = alert(for: event, as: kind) else { return nil }
+    let known = self.kind(of: event, trustingTags: false)
+    alert.otherwise = known == kind ? nil : known
+    return alert
+  }
 
   /// A new post of somebody the account chose, whatever else it is to the account.
   public func alert(forPost event: Event) -> Alert? { event.kind == 1 ? alert(for: event, as: .post) : nil }
@@ -94,14 +104,19 @@ public struct AlertReader: Sendable {
     return alert
   }
 
-  private func kind(of event: Event) -> AlertKind? {
+  private func kind(of event: Event, trustingTags: Bool) -> AlertKind? {
+    func isOwn(_ post: EventID, by claimed: PublicKey?) -> Bool {
+      (posts[post]?.pubkey ?? (trustingTags ? claimed : nil)) == account
+    }
     switch event.kind {
     case 1:
       if let parent = event.replyReferences?.parent, isOwn(parent.id, by: parent.author) { return .reply }
       let quotesOwn = event.quotes.contains { quote in
         switch quote {
         case .event(let id, _, let author): isOwn(id, by: author)
-        case .address(let address, _): PostName(address) != nil && address.pubkey == account
+        case .address(let address, _):
+          // It names the account, but not every address is one of an article.
+          PostName(address) != nil && address.pubkey == account && (trustingTags || articles.contains(address))
         }
       }
       return quotesOwn ? .quote : .mention
@@ -110,10 +125,6 @@ public struct AlertReader: Sendable {
     case ZapReceipt.kind: return .zap
     default: return nil
     }
-  }
-
-  private func isOwn(_ post: EventID, by claimed: PublicKey?) -> Bool {
-    (posts[post]?.pubkey ?? claimed) == account
   }
 
   private func name(of person: PublicKey) -> String { names[person] ?? Self.shortKey(of: person) }

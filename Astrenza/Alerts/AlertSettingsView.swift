@@ -104,12 +104,12 @@ private struct TroubleSection: View {
   var body: some View {
     Section {
       SettingsNotice(trouble.line)
-      if let page = trouble.page {
-        Button("Open iPhone Settings") { if let url = URL(string: page) { openURL(url) } }
-          .accessibilityIdentifier("alerts.openSettings")
-      } else {
+      if trouble == .notAsked {
         Button("Allow notifications") { Task { await alerts.allow() } }
           .accessibilityIdentifier("alerts.allow")
+      } else if let page = trouble.page {
+        Button("Open iPhone Settings") { if let url = URL(string: page) { openURL(url) } }
+          .accessibilityIdentifier("alerts.openSettings")
       }
     }
   }
@@ -122,13 +122,14 @@ extension Alerts.Trouble {
     case .notAsked: String(localized: "Notifications are not allowed yet")
     case .notAllowed: String(localized: "iOS does not allow notifications")
     case .noBackgroundRefresh: String(localized: "Background App Refresh is off")
+    case .refreshRestricted: String(localized: "Background App Refresh is restricted on this iPhone")
     }
   }
 
-  /// Nil: iOS can be asked here.
+  /// Where in iOS's settings the user can change it.
   fileprivate var page: String? {
     switch self {
-    case .notAsked: nil
+    case .notAsked, .refreshRestricted: nil
     case .notAllowed: UIApplication.openNotificationSettingsURLString
     case .noBackgroundRefresh: UIApplication.openSettingsURLString
     }

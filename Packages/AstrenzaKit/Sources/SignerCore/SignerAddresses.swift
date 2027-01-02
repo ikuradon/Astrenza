@@ -87,6 +87,14 @@ public struct BunkerAddress: Sendable {
     trimmed(text).lowercased().hasPrefix("bunker:")
   }
 
+  /// Whether a secret stands in `text` as such an address has it, whatever else is wrong with the text: whoever reads it
+  /// can ask the signer, or a wallet whose address is written the same way. `init` reads a name with its letters escaped
+  /// too, so each escape that is whole counts as its letter here, also in an address that is still being typed.
+  public static func holdsSecret(_ text: String) -> Bool {
+    let plain = text.replacing(#/%[0-9A-Fa-f]{2}/#) { String($0.output).removingPercentEncoding ?? "" }
+    return plain.range(of: "secret=", options: .caseInsensitive) != nil
+  }
+
   /// The refusal carries nothing of the text, which may hold a secret.
   public init(_ text: String) throws(Refusal) {
     let text = Self.trimmed(text)

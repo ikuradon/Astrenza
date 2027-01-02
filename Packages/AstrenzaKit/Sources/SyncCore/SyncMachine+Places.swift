@@ -61,11 +61,13 @@ extension SyncMachine {
 
   // MARK: - Another machine beside this one
 
-  /// The relays Home reads changed: the timeline in its place gives up what is above the number for both.
+  /// The relays Home reads changed: the timeline in its place gives up what is above the number for both. Where that
+  /// number left no place, somebody may be read nowhere for want of one, and may have one now.
   mutating func othersRead(_ relays: Set<RelayURL>, _ output: inout [SyncCommand]) {
     guard relays != reservedSockets else { return }
+    let wasFull = reservedSockets.union(plan.relays).count >= config.budget.socketCap
     reservedSockets = relays
-    guard account != nil, relays.union(plan.relays).count > config.budget.socketCap else { return }
+    guard account != nil, wasFull || relays.union(plan.relays).count > config.budget.socketCap else { return }
     apply(replan(), &output)
   }
 

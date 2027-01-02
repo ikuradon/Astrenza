@@ -32,4 +32,31 @@ struct PictureLimitsTests {
     await disk.store(Data(count: 100), for: "https://img.example.com/4")
     #expect(await disk.size() == 100)
   }
+
+  /// A row draws a picture that is in memory without its file, which would go as one nobody saw. It counts as shown, and
+  /// once a day is enough: every row that is drawn asks for it.
+  @Test(.hangCap) func aPictureShownFromMemoryCountsAsShown() async throws {
+    let directory = scratchDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let (picture, url) = (try png(width: 40, height: 40), "https://img.example.com/1")
+    let cache = ImageCache(
+      pixelSizes: [.avatar: 20], directory: directory,
+      limits: PictureLimits(capacity: 1 << 20, maximumAge: .seconds(30 * 86_400))
+    ) { _, _ in picture }
+    #expect(await cache.load(url, .avatar))
+    let file = directory.appending(path: ImageDiskCache.fileName(url)).path
+    func markedAt() throws -> Date? {
+      try FileManager.default.attributesOfItem(atPath: file)[.modificationDate] as? Date
+    }
+    func isMarked(_ time: Date) throws -> Bool { try markedAt().map { abs($0.timeIntervalSince(time)) < 1 } == true }
+    // The app runs on for weeks, and the picture never leaves its memory.
+    let later = Date().addingTimeInterval(40 * 86_400)
+    #expect(cache.image(.picture(url, .avatar), now: later) != nil)
+    while try !isMarked(later) { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(cache.image(.picture(url, .avatar), now: later.addingTimeInterval(3_600)) != nil)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(try isMarked(later), "written again the same day")
+    await cache.disk?.trim(now: later.addingTimeInterval(86_400))
+    #expect(await cache.disk?.holds(url) == true)
+  }
 }

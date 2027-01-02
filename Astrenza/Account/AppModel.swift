@@ -52,7 +52,7 @@ final class AppModel {
   @ObservationIgnored private(set) var isOpen = false
   /// The account tapped last: a switch that finds another one here gives way to it.
   @ObservationIgnored private var wanted: PublicKey?
-  @ObservationIgnored private var lastChange: Task<Void, Never>?
+  @ObservationIgnored private(set) var lastChange: Task<Void, Never>?
   /// The accounts left whose session has not stopped yet, and those whose outbox is being sent.
   @ObservationIgnored var closing: [PublicKey: (signer: RemoteSignerModel, end: Task<Void, Never>)] = [:]
   @ObservationIgnored private var senders: [PublicKey: OutboxSender] = [:]

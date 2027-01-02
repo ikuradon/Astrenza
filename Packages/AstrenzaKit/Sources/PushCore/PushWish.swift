@@ -95,6 +95,9 @@ public struct PushOffer: Hashable, Sendable {
   /// to what it learns by that.
   public let offersMessages: Bool
   public let offersPosts: Bool
+  /// It takes only so many of the people the account chose, those chosen first: the app looks for posts of the others.
+  /// Nil: all of them.
+  public let peopleTaken: Int?
   /// Whether it watches a relay messages of the account come to.
   public let seesMessages: Bool
   /// It may sign in to the account's relays as the account (a personal gateway).
@@ -124,7 +127,8 @@ public struct PushOffer: Hashable, Sendable {
     }
     offersMessages = offered.contains(AlertKind.message.pushCategory)
     // Only where it has to be asked for by name does a server know the way to say whose.
-    offersPosts = server.optional.contains(AlertKind.post.pushCategory)
+    offersPosts = server.optional.contains(AlertKind.post.pushCategory) && server.maximumPeople > 0
+    peopleTaken = choices.people.count > server.maximumPeople ? server.maximumPeople : nil
     // Also while nobody is chosen: whoever is chosen later needs no signature.
     if choices.isOn, offersPosts, agreed.contains(.post) { has.insert(.post) }
     seesMessages = server.watchesAnyRelay || messageRelays.contains(where: isAttached)
@@ -141,12 +145,16 @@ public struct PushOffer: Hashable, Sendable {
         .off
       } else if has.isEmpty {
         .nothing
-      } else if choices.from == .follows, !server.senders.contains(PushWish.follows) {
+      } else if !wish.fromFollows.isEmpty, !server.senders.contains(PushWish.follows) {
         .follows
       } else {
         nil
       }
   }
+
+  /// It is of use once the user says yes to messages or to new posts, and not before: it has nothing else of what the
+  /// account is told of.
+  public var needsYes: Bool { obstacle == .nothing && (offersMessages || offersPosts) }
 
   /// What it is going to tell of.
   public var kinds: Set<AlertKind> { wish.kinds }
@@ -155,9 +163,9 @@ public struct PushOffer: Hashable, Sendable {
   public var takesChange: Bool { obstacle == nil || obstacle == .nothing }
 
   /// Of the account's last notifications, each with the relays it was seen on, how many this server could have told of.
-  /// Nil: too few to say anything by.
+  /// Nil: too few to say anything by, or it has nothing but messages and new posts, which are not among them.
   public func share(of last: [Set<RelayURL>]) -> Share? {
-    guard last.count >= 20 else { return nil }
+    guard last.count >= 20, !kinds.isSubset(of: [.message, .post]) else { return nil }
     return Share(seen: last.count { !$0.isDisjoint(with: watched) }, all: last.count)
   }
 

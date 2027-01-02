@@ -88,6 +88,11 @@ struct PageEncodingTests {
   @Test func aPageInUTF8StaysAsItIs() async {
     #expect(await Self.card(Self.html().utf8, header: "Shift_JIS")?.title == Self.title)
     #expect(await Self.card("<title>Café \u{E001}</title>".utf8, header: "ISO-8859-1")?.title == "Café \u{E001}")
+    // Its last character whole, and cut by the end of the load.
+    for cut in 0..<4 {
+      let page = Array("<title>Café</title>🌊".utf8).dropLast(cut)
+      #expect(await Self.card(page, header: "utf-8")?.title == "Café", "\(cut) bytes short")
+    }
     #expect(await Self.card("<title>Café</title>é".utf8.dropLast())?.title == "Café")
     let wide = "\u{FEFF}<title>灯台</title>".utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
     #expect(await Self.card(wide)?.title == "灯台")

@@ -188,4 +188,18 @@ struct OutboxPlannerDecisionTests {
         follows: Array(Planner.authors[0..<3]), routes: Planner.routes([0: [9], 1: [7], 2: [7]]), budget: 1))
     #expect(healthy.unrouted == [Planner.authors[0]: .outsideBudget])
   }
+
+  /// Home holds the last place, and somebody of the timeline beside it is read nowhere. Once Home gives the place up,
+  /// they are read.
+  @Test func aPlaceHomeGivesUpIsTaken() {
+    var config = SyncFixtures.config
+    config.budget.socketCap = 2
+    var driver = SyncDriver(config: config)
+    var setup = SyncFixtures.setup([0: [SyncFixtures.relayA], 1: [SyncFixtures.relayB]])
+    setup.reservedSockets = [SyncFixtures.relayC]
+    driver.send(.start(setup))
+    #expect(driver.machine.plan.relays.count == 1)
+    driver.send(.othersRead([]))
+    #expect(Set(driver.machine.plan.relays) == [SyncFixtures.relayA, SyncFixtures.relayB])
+  }
 }

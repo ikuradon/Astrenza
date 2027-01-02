@@ -256,7 +256,7 @@ extension View {
   func pushedScreens(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
     opensScreens(tabs, on: tab)
       // The others have a place for it beside their button.
-      .signerBanner(tab == .search ? tabs.session.writer.remote : nil)
+      .signerBanner(tab == .search ? tabs.session.writer.remote : nil, tellsOfRelays: true)
       .navigationDestination(for: PushedRoute.self) { route in
         Group {
           let screen = tabs.screen(for: route)
@@ -275,7 +275,7 @@ extension View {
           }
         }
         .opensScreens(tabs, on: tab)
-        .signerBanner(route.hasSignerBanner ? nil : tabs.session.writer.remote)
+        .signerBanner(route.hasSignerBanner ? nil : tabs.session.writer.remote, tellsOfRelays: true)
       }
   }
 

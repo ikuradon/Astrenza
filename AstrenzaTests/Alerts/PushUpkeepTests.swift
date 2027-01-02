@@ -241,6 +241,24 @@ struct PushUpkeepTests {
     #expect(count(list) == 2 && world.signed == 2)
     #expect(push.knowsPeople(of: me))
   }
+
+  /// A server that takes fewer people than were chosen gets those chosen first, its page says so, and the app goes on
+  /// looking for the posts of all of them. Once it takes more it gets the others too.
+  @Test func aServerMayTakeFewerPeopleThanWereChosen() async {
+    world.choices.people = [9, 7, 8].map(FixtureData.key)
+    server.mostPeople = 2
+    let push = await turnedOn(suggested, [.post])
+    let list = "PUT push.example.org/v1/subscriptions/c3Vic2NyaXB0aW9u/authors"
+    #expect(server.bodies[list]?["authors"] as? [String] == [9, 7].map { FixtureData.key($0).hex })
+    #expect(push.offer(at: suggested)?.peopleTaken == 2)
+    for _ in 1...2 { await push.keepUp() }
+    #expect(count(list) == 1)
+    server.mostPeople = nil
+    let next = launched()
+    await next.keepUp()
+    #expect(server.bodies[list]?["authors"] as? [String] == [9, 7, 8].map { FixtureData.key($0).hex })
+    #expect(next.offer(at: suggested)?.peopleTaken == nil)
+  }
 }
 
 /// Notes what it is given.

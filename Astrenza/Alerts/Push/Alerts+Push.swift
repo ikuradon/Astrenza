@@ -27,11 +27,14 @@ extension Alerts {
     return Set(pushed.map(\.event))
   }
 
-  /// A push that brings the same later makes no sound.
-  func noteTold(_ alerts: [Alert], to account: PublicKey) {
+  /// A push that brings the same later makes no sound. One that came before only said that something came, as it did not
+  /// know whether they are muted (`PushCard.Words.unsure`), and goes now. `id`: of the notification that says more.
+  func noteTold(_ alerts: [Alert], to account: PublicKey, by id: String) async {
     guard let folder = push.parts.folder, pushedAccounts?.contains(account) == true else { return }
     folder.note(
       told: alerts.map { AlertLog.Entry(account: account, event: $0.event, date: $0.at, shownAt: now()) })
+    let events = Set(alerts.map(\.event))
+    await clear { $0.id != id && $0.target.account == account && $0.event.map(events.contains) == true }
   }
 
   /// One came while the app was in front, where the extension reads it all the same and nobody sees it. One without an
@@ -114,24 +117,28 @@ extension Alerts {
     let petnames = await backend.petnames(of: account)
     let chosen = books.book(of: account, at: now())?.choices.people ?? []
     let feed = MentionsFeed(store: store, account: account)
-    guard
-      let people = try? await feed.peopleToName(chosen: chosen, petnames: petnames, limit: limit)
-    else { return before }
+    guard var people = try? await feed.peopleToName(chosen: chosen, petnames: petnames, limit: limit) else {
+      return before
+    }
     let mutes = await AlertCheck(backend: backend, app: { [weak self] in self?.app }, now: now).muteModel(of: account)
     var muted = mutes.rules.peopleEnds
     var privately = Set(mutes.privateItems.filter { $0.kind == .person }.compactMap { PublicKey(hex: $0.value) })
     privately.remove(account)
     // A locked iPhone does not give out whom the account muted privately, and a signer may not have said it yet. It was
     // known before, and no push may name just them. A pause is known here in any case.
+    let lacksSome = mutes.lacksPrivatePart && before?.isCut == true
     if mutes.lacksPrivatePart, let before {
-      privately.formUnion(before.privately)
-      for person in before.privately where !mutes.isPaused(MuteItem(kind: .person, value: person.hex)) {
+      let known = before.privately.all
+      privately.formUnion(known)
+      for person in known where !mutes.isPaused(MuteItem(kind: .person, value: person.hex)) {
         muted[person] = .max
       }
+      // Some had no room then, and who of them has a name only now is not known.
+      if lacksSome { people.removeAll { before.names[$0.person] == nil } }
     }
     return PushNames.Account(
       owner: await owner(of: account), people: people.map { ($0.person, $0.name) }, muted: muted,
-      privately: privately, limit: limit)
+      privately: privately, isCut: lacksSome, limit: limit)
   }
 
   /// The account left this device. What the extension noted of it goes with the whole file, so the others learn first

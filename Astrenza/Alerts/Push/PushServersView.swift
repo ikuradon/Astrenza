@@ -215,7 +215,8 @@ extension PushServers {
     return switch pages[place.server] {
     case .silent: .silent
     case .unreadable: .unusable
-    case .read, .asking, nil: [nil, .off].contains(offer(at: place)?.obstacle) ? .off : .unusable
+    case .read, .asking, nil:
+      [nil, .off].contains(offer(at: place)?.obstacle) || offer(at: place)?.needsYes == true ? .off : .unusable
     }
   }
 

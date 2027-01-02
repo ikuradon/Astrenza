@@ -5,8 +5,10 @@ import NostrKit
 import NostrTestSupport
 import PushCore
 import SignerCore
+import SwiftUI
 import Testing
 import TimelineSources
+import UIKit
 
 @testable import Astrenza
 
@@ -39,6 +41,48 @@ extension RemoteSignerAccountTests {
     #expect(model.isPosted && server.uploads.count == 1)
     // The one that was stopped, two for the picture, and the post.
     #expect(signer.asked.filter { $0 == "sign_event" }.count == 4)
+  }
+
+  /// A relay hands out nothing before the signer signed who asks, and the signer's user did not say yes yet: the lists
+  /// tell of it. A sheet does not, where it would look like the sheet's own work, and the settings are one.
+  @Test func aRelayThatWaitsForTheSignerIsToldOfOverTheListsAlone() async throws {
+    backend.timelineStore = FixtureEventStore([])
+    try Self.connect(in: backend)
+    (backend.accounts, backend.currentAccount) = ([Self.account], Self.account)
+    let app = AppModel(backend: backend)
+    await app.launch()
+    let tabs = try #require(app.tabs)
+    let remote = tabs.session.writer.remote
+    let sync = try #require(tabs.session.writer.sync as? FakeSync)
+    signer.answers { _ in .nothing }
+    await eventually { await sync.signer != nil }
+    let signer = try #require(await sync.signer)
+    let signing = Task { try await signer.sign(EventDraft(kind: 22_242, content: "", createdAt: 1_700_000_000)) }
+    await eventually { remote.relayWaits }
+    #expect(!remote.isWaiting && !remote.wantsBanner)
+
+    let list = try HomeLatePictureTests.window(
+      showing: UIHostingController(rootView: Color.clear.signerBanner(remote, tellsOfRelays: true)))
+    let settings = try HomeLatePictureTests.window(
+      showing: UIHostingController(rootView: SettingsView(app: app, tabs: tabs)))
+    defer { (list.isHidden, settings.isHidden) = (true, true) }
+    await eventually { Self.turns(in: list) }
+    settings.layoutIfNeeded()
+    #expect(!Self.turns(in: settings))
+    // What the user did is told of there.
+    let save = Task { try await remote.whileWaiting { try await Task.sleep(for: .seconds(60)) } }
+    await eventually { Self.turns(in: settings) }
+    save.cancel()
+    _ = await save.result
+
+    signing.cancel()
+    _ = await signing.result
+    #expect(!remote.relayWaits)
+  }
+
+  /// The banner's turning wheel is in `view`.
+  private static func turns(in view: UIView) -> Bool {
+    view is UIActivityIndicatorView || view.subviews.contains(where: turns)
   }
 
   /// The next account shows at once, and the signer still has some seconds for the tap. Going back does not wait for one

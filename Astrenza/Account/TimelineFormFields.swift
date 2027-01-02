@@ -83,6 +83,12 @@ final class PersonEntry {
     }
   }
 
+  /// The form asks for something else now: nothing of this counts there.
+  func clear() {
+    stop()
+    (text, problem) = ("", nil)
+  }
+
   /// The form went away.
   func stop() {
     lookup?.cancel()

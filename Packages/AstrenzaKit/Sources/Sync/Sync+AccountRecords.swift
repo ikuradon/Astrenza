@@ -220,8 +220,9 @@ extension Sync {
     for record in [AccountRecord.profile, .follows] {
       guard let event = try? stored(record) else { continue }
       if let entry = outbox.entries[event.id] {
-        let known = entry.relays.map(\.relay)
-        inputs.append(.planned(event.id, known + added.filter { !known.contains($0) }))
+        // Its time begins anew with them: what no relay took for days would be given up there before it was sent.
+        let lacking = added.filter { relay in !entry.relays.contains { $0.relay == relay && $0.progress == .taken } }
+        if !lacking.isEmpty { inputs.append(.broadcast(event.id, lacking)) }
         continue
       }
       let holders = (try? store.relays(seen: event.id)) ?? []

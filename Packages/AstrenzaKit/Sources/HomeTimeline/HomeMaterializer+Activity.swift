@@ -82,6 +82,22 @@ extension HomeMaterializer {
     return update
   }
 
+  /// Every entry the list read, also those a mute leaves out.
+  public var entriesRead: [EventID] { Array(posts.keys) + hidden.keys }
+
+  /// Entries that count no more, though nobody deleted them: they go as deleted ones do, and may come back.
+  public mutating func withdraw(_ entries: [EventID]) -> HomeUpdate {
+    var update = HomeUpdate()
+    for id in entries {
+      hidden[id] = nil
+      guard !removed.contains(id), let post = posts.removeValue(forKey: id) else { continue }
+      if let index = order.firstIndex(of: post.order) { order.remove(at: index) }
+      stopWaiting(post)
+      update.removed.append(id)
+    }
+    return inRows(update)
+  }
+
   /// The row as it is drawn now; `nil` once nobody is in it.
   func drawn(_ row: HomeActivityRows.Row) -> HomePost? {
     guard let newest = row.people.places.first, var post = posts[newest.id] else { return nil }

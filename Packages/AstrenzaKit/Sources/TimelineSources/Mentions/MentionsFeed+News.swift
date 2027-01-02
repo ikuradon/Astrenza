@@ -4,6 +4,7 @@ import HomeTimeline
 import NostrKit
 import RelayCore
 import StoreCore
+import ZapCore
 
 /// What a look for news asks the store (docs/spec.md, "Notifications").
 public struct NewsQuestion: Sendable {
@@ -31,8 +32,11 @@ public struct NewsQuestion: Sendable {
 }
 
 extension MentionsFeed {
-  /// Entries looked at for news, the newest.
-  static let newsLimit = 500
+  /// Entries looked at for news, the newest. Replies, mentions and quotes are one kind of event, so those the user did
+  /// not choose are among them, and an older one that was chosen must not be lost behind them.
+  static let newsReach = 2_000
+  /// For the names, and for what a push server could have told of.
+  private static let lastLimit = 500
 
   /// What is to be told of now: what the account chose, and nothing twice. A post by one of the chosen people that names
   /// the account is told of as what it is to the account.
@@ -49,14 +53,14 @@ extension MentionsFeed {
     let (book, now) = (question.book, question.now)
     let begin = book.newsBegins(at: now)
     // With those told before: a text is repeated also when it comes one look later.
-    let new = try newEntries(after: question.seen ?? .above(second: begin), now: now, cap: Self.newsLimit)
+    let new = try newEntries(
+      after: question.seen ?? .above(second: begin), now: now, cap: Self.newsReach, of: book.choices.eventKinds)
     let folded = question.spam?.folded(among: new) ?? []
     let news = new.filter { event in
       event.createdAt > begin && !event.hasEnded(at: now) && !book.isAnnounced(event.id) && !folded.contains(event.id)
     }
     guard !news.isEmpty else { return [] }
-    let named = AlertReader.postsNamed(by: news)
-    let posts = named.isEmpty ? [] : try store.events(matching: Filter(ids: named.sorted()))
+    let posts = try store.posts(named: AlertReader.postsNamed(by: news))
     let reader = AlertReader(account: account, posts: posts, names: try names(in: news + posts, question.petnames))
     return news.compactMap(reader.alert(for:)).filter { book.choices.wants($0, follows: question.follows) }
   }
@@ -67,9 +71,8 @@ extension MentionsFeed {
   public func relaysOfLast(
     _ limit: Int, for choices: AlertChoices, follows: Set<PublicKey>?, now: Int64
   ) throws -> [Set<RelayURL>] {
-    let last = try newEntries(after: .above(second: 0), now: now, cap: Self.newsLimit)
-    let named = AlertReader.postsNamed(by: last)
-    let posts = named.isEmpty ? [] : try store.events(matching: Filter(ids: named.sorted()))
+    let last = try newEntries(after: .above(second: 0), now: now, cap: Self.lastLimit, of: choices.eventKinds)
+    let posts = try store.posts(named: AlertReader.postsNamed(by: last))
     let reader = AlertReader(account: account, posts: posts, names: [:])
     return try last.compactMap(reader.alert(for:)).filter { choices.wants($0, follows: follows) }
       .prefix(limit).map { try store.relays(seen: $0.event) }
@@ -82,7 +85,7 @@ extension MentionsFeed {
     let begin = book.postsBegin(at: now)
     guard !book.choices.people.isEmpty, begin < now else { return [] }
     let filter = Filter(
-      authors: book.choices.people, kinds: [1], since: begin + 1, until: now, limit: Self.newsLimit)
+      authors: book.choices.people, kinds: [1], since: begin + 1, until: now, limit: Self.newsReach)
     let posts = try store.events(matching: filter).filter { post in
       post.replyReferences == nil && !post.hasEnded(at: now) && !book.isAnnounced(post.id)
     }
@@ -102,7 +105,7 @@ extension MentionsFeed {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let last = try store.timelinePage(
       matching: Filter(kinds: Self.kinds, tagValues: ["p": [account.hex]]), from: nil, direction: .older,
-      inclusive: false, limit: Self.newsLimit)
+      inclusive: false, limit: Self.lastLimit)
     let list = try store.events(
       matching: Filter(authors: [account], kinds: [RelayLists.contactListKind], limit: 1)
     ).first
@@ -138,8 +141,24 @@ extension MentionsFeed {
 }
 
 extension AlertChoices {
-  /// Of what names the account. `follows`: nil when it is not known, and then nobody is followed.
+  /// Of what names the account. `follows`: nil when it is not known, and then nobody is followed. What is one thing by
+  /// its tags alone is told only when what it else is was chosen too: a stranger writes them.
   fileprivate func wants(_ alert: Alert, follows: Set<PublicKey>?) -> Bool {
-    kinds.contains(alert.kind) && (from == .everyone || follows?.contains(alert.person) == true)
+    kinds.contains(alert.kind) && alert.otherwise.map(kinds.contains) != false
+      && (from == .everyone || follows?.contains(alert.person) == true)
+  }
+
+  /// The kinds of events that can be what was chosen, of those that name the account.
+  fileprivate var eventKinds: Set<Int> {
+    Set(
+      kinds.compactMap { kind in
+        switch kind {
+        case .reply, .mention, .quote: 1
+        case .repost: 6
+        case .reaction: 7
+        case .zap: ZapReceipt.kind
+        case .message, .post: nil
+        }
+      })
   }
 }

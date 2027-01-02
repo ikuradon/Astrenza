@@ -101,11 +101,32 @@ extension PostDetailModel {
 
   func askForZaps(_ sync: any AccountSync) async {
     guard ZapFeature.isOn, let author = source.openedAuthor, let post = source.thread?.opened.id else { return }
-    await countZaps(of: post, by: author)
+    await countZaps()
     let end = await ended(Self.zapsSpec(of: post, author: author), on: sync)
     guard end != nil, isCurrent(sync) else { return }
-    await countZaps(of: post, by: author)
+    await countZaps()
     source.reactions.askedForZaps(isUnanswered: Self.isUnanswered(end))
+  }
+
+  /// Whether a batch the store took has a receipt for the post: others ask for them too, as Mentions does.
+  func hasReceipt(_ batch: [Event]) -> Bool {
+    guard ZapFeature.isOn, let post = source.thread?.opened.id.hex else { return false }
+    return batch.contains { $0.kind == ZapReceipt.kind && $0.tags(named: "e").first?.value == post }
+  }
+
+  /// One count at a time, and one for all who ask meanwhile: a count that waits for a slow server would put what it read
+  /// before over a later sum.
+  func countZaps() async {
+    zapsAreDue = true
+    while let counting { await counting.value }
+    guard zapsAreDue, let author = source.openedAuthor, let post = source.thread?.opened.id else { return }
+    zapsAreDue = false
+    let count = Task {
+      await countZaps(of: post, by: author)
+      counting = nil
+    }
+    counting = count
+    await count.value
   }
 
   /// The sum counts whoever sent it; the list of them leaves out whom the account mutes.

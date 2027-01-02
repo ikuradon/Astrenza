@@ -17,8 +17,19 @@ final class RemoteSignerModel {
   private(set) var isChecking = false
   /// The page the signer wants opened, to ask the user about.
   private(set) var page: SignerPage?
-  /// Something the user did waits for the signer, for longer than one that signs by itself takes.
-  private(set) var isWaiting = false
+  /// Who waits for the signer.
+  enum Waiter {
+    /// Something the user did.
+    case user
+    /// A relay that wants to know who reads or writes there (AUTH): nothing goes on there before.
+    case relay
+  }
+
+  /// Those who wait for longer than a signer that signs by itself takes.
+  private var late: Set<Waiter> = []
+  /// Something the user did waits for the signer.
+  var isWaiting: Bool { late.contains(.user) }
+  var relayWaits: Bool { late.contains(.relay) }
   /// What signs, and reads the account's private lists. It stays the same until the connection changes, also once it was
   /// closed: it then says so to whoever asks.
   @ObservationIgnored private(set) var signer: RemoteSigner?
@@ -28,10 +39,12 @@ final class RemoteSignerModel {
   @ObservationIgnored private var generation = 0
   @ObservationIgnored private var isOpened = false
   @ObservationIgnored private var isClosed = false
-  @ObservationIgnored private var waits = 0
-  @ObservationIgnored private var notice: Task<Void, Never>?
+  @ObservationIgnored private var waits: [Waiter: Int] = [:]
+  @ObservationIgnored private var notices: [Waiter: Task<Void, Never>] = [:]
   /// How long an answer takes that nobody has to be told about.
   @ObservationIgnored private let patience: Duration
+  /// The same for a relay. Nobody did anything for that, and at a launch the signer itself is only being connected to.
+  private static let relayPatience = Duration.seconds(5)
 
   init(account: PublicKey, backend: any AccountBackend, patience: Duration = .seconds(1)) {
     self.account = account
@@ -93,20 +106,23 @@ final class RemoteSignerModel {
     }
   }
 
-  /// Runs what the user waits for, and says so when it takes a while.
-  func whileWaiting<Value>(_ work: () async throws -> Value) async throws -> Value {
-    waits += 1
-    if waits == 1 {
-      notice = Task { [weak self, patience] in
+  /// Runs what the user or a relay waits for, and says so when it takes a while.
+  func whileWaiting<Value>(
+    for waiter: Waiter = .user, _ work: () async throws -> Value
+  ) async throws -> Value {
+    waits[waiter, default: 0] += 1
+    if waits[waiter] == 1 {
+      let patience = waiter == .user ? patience : Self.relayPatience
+      notices[waiter] = Task { [weak self] in
         try? await Task.sleep(for: patience)
-        if !Task.isCancelled { self?.isWaiting = true }
+        if !Task.isCancelled { self?.late.insert(waiter) }
       }
     }
     defer {
-      waits -= 1
-      if waits == 0 {
-        notice?.cancel()
-        isWaiting = false
+      waits[waiter, default: 1] -= 1
+      if waits[waiter] == 0 {
+        notices[waiter]?.cancel()
+        late.remove(waiter)
       }
     }
     return try await work()

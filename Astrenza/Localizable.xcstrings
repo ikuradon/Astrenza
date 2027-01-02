@@ -1635,6 +1635,16 @@
         }
       }
     },
+    "Address with a secret, hidden" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シークレットを含むアドレス（非表示）"
+          }
+        }
+      }
+    },
     "Addresses" : {
       "localizations" : {
         "ja" : {
@@ -2297,6 +2307,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "消去"
+          }
+        }
+      }
+    },
+    "Clear the address" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アドレスを消去"
           }
         }
       }
@@ -14582,6 +14602,17 @@
       },
       "comment" : "The name iOS has for this setting"
     },
+    "Background App Refresh is restricted on this iPhone" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneではアプリのバックグラウンド更新が制限されています"
+          }
+        }
+      },
+      "comment" : "Settings, Notifications: by a parent or an administrator. The name iOS has for this setting"
+    },
     "Open iPhone Settings" : {
       "localizations" : {
         "ja" : {
@@ -19518,6 +19549,16 @@
         }
       }
     },
+    "It is full at the moment. Try again later." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバ全体の登録数が上限に達しています。しばらくしてからお試しください。"
+          }
+        }
+      }
+    },
     "It stands beside none of the relays you read, so little or nothing may come from it." : {
       "localizations" : {
         "ja" : {
@@ -19958,6 +19999,16 @@
         }
       }
     },
+    "This server has nothing else for this account. Switch on something above first." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントに通知できるものが、ほかにありません。先に上のスイッチをオンにしてください。"
+          }
+        }
+      }
+    },
     "This server has nothing of what this account is told of." : {
       "localizations" : {
         "ja" : {
@@ -19984,6 +20035,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Astrenzaがまだ対応していない新しい方式のサーバのため、使えません。"
+          }
+        }
+      }
+    },
+    "This server takes %lld of them at most: whoever you chose first. Astrenza looks for new posts of the others itself." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバに渡せるのは、先に選んだ%lld人までです。ほかの人の新しい投稿は、Astrenzaが自分で確認します。"
           }
         }
       }

@@ -46,8 +46,8 @@ public struct PushServerDocument: Hashable, Sendable {
   let maximumBody: Int
   /// Of the relays somebody reads it watches this many, in the order of their list. Nil: it does not say.
   let maximumReadRelays: Int?
-  /// Of the people whose new posts it tells of.
-  let maximumPeople: Int
+  /// Of the people whose new posts it tells of it takes so many.
+  public let maximumPeople: Int
   let categories: Set<String>
   let optional: Set<String>
   let senders: Set<String>

@@ -110,8 +110,12 @@ final class EntryModel {
     }
   }
 
-  /// The field holds the start of a private key, a damaged one, or a whole one among other text: it is not shown.
-  var hidesText: Bool { AccountEntry.beginsPrivateKey(text) || DraftTags.containsPrivateKey(text) }
+  /// The field holds the start of a private key, a damaged one, or a whole one among other text.
+  var holdsKey: Bool { AccountEntry.beginsPrivateKey(text) || DraftTags.containsPrivateKey(text) }
+
+  /// What the field holds is not shown: a private key, or an address with a secret, which stays there while its signer is
+  /// asked and when that came to nothing.
+  var hidesText: Bool { holdsKey || BunkerAddress.holdsSecret(text) }
 
   /// The account opened now can write: its key was entered or its signer connected, or it could before.
   var opensWriting: Bool { credential != nil || session?.writer.canWrite == true }
@@ -190,7 +194,7 @@ final class EntryModel {
     if status == .unanswered, let session { return await session.discoverAgain() }
     lookups += 1
     let lookup = lookups
-    guard !hidesText else {
+    guard !holdsKey else {
       stage = .failed(.damagedKey)
       return
     }

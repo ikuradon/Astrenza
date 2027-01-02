@@ -141,6 +141,33 @@ struct PushedTests {
     #expect(server.folder.names().accounts[first]?.isMuted(second, at: Self.now) == false)
   }
 
+  /// The list cannot be read, and last time not everybody on it had room: whoever has a name only now could be one of
+  /// those.
+  @Test func nobodyGetsANameWhileSomeOfTheMutedAreNotKnown() async throws {
+    try await turnOn(first)
+    let (friend, new) = (FixtureData.key(7), FixtureData.key(8))
+    let store = try #require(try backend.timelineStore(for: first) as? FixtureEventStore)
+    store.add([
+      try FixtureData.writerKey.sign(
+        EventDraft(kind: 10_000, content: "what cannot be read now", tags: [], createdAt: Self.now - 9)),
+      try FixtureData.writerKey.sign(
+        EventDraft(
+          kind: 3, content: "", tags: [["p", friend.hex], ["p", new.hex]], createdAt: Self.now - 9)),
+      FixtureTimeline.event(author: 7, at: Self.now - 9, kind: 0, tags: [], content: #"{"name":"A friend"}"#),
+      FixtureTimeline.event(author: 8, at: Self.now - 9, kind: 0, tags: [], content: #"{"name":"Somebody new"}"#),
+    ])
+    server.folder.save(
+      PushNames([
+        first: PushNames.Account(
+          owner: nil, people: [(friend, "A friend")], muted: [second: .max], privately: [second], isCut: true)
+      ]))
+    await alerts.leaveNames()
+    let names = try #require(server.folder.names().accounts[first])
+    #expect(names.names[friend] == "A friend" && names.names[new] == nil && names.isCut)
+    #expect([friend, new, second].map { names.isMuted($0, at: Self.now) } == [false, false, true])
+    #expect([friend, new, second].map(names.mayBeMuted) == [false, true, false])
+  }
+
   // MARK: Told once
 
   /// What a push showed is not told again. What came while the app was in front was not shown, and is.
@@ -158,6 +185,20 @@ struct PushedTests {
     // The extension hears of both.
     #expect(server.folder.told().told.entries.map(\.event) == [hidden.event, new.event])
     #expect(center.cards.first?.userInfo["event"] as? String == hidden.event.hex)
+  }
+
+  /// A push said only that something came, as too many are muted to know who is. The look tells of it, and the other goes.
+  @Test func aLookTellsOfWhatAPushLeftOpen() async throws {
+    try await turnOn(first)
+    let (open, other) = try (alert(1), alert(2))
+    center.pushes = [open, other].map { alert in
+      ShownAlert(
+        id: "push of \(alert.event.hex)", target: AlertCard.Target(account: first), date: alert.at,
+        tellsOfActivity: false, event: alert.event)
+    }
+    await alerts.tell([open], of: first)
+    #expect(center.cards.map(\.event) == [open.event] && center.cards.first?.hasSound == true)
+    #expect(center.pushes.map(\.event) == [other.event])
   }
 
   // MARK: The code
@@ -237,6 +278,7 @@ struct PushedTests {
     )
     #expect(AlertWords(.something).title == "New notification" && AlertWords(.more(8)).title == "8 more")
     #expect(AlertWords(.muted) == AlertWords(title: "Something from a person you muted"))
+    #expect(AlertWords(.unsure) == AlertWords(.something))
     #expect(AlertWords(.ending(server: "push.example.com")).body.contains("push.example.com"))
   }
 
@@ -266,9 +308,11 @@ struct PushedTests {
     #expect(words.localizedString(forKey: "New reply", value: "", table: nil) == "新しい返信が届きました")
     #expect(service.url(forResource: "PrivacyInfo", withExtension: "xcprivacy") != nil)
   }
+}
 
-  // MARK: The files
+// MARK: - The files
 
+extension PushedTests {
   /// A push comes to a locked iPhone, so they can be read from the first unlock on, and are in no backup.
   @Test func theFilesAreReadableFromTheFirstUnlockOnAndInNoBackup() throws {
     let directory = URL.temporaryDirectory.appending(path: "Push \(UUID())", directoryHint: .isDirectory)

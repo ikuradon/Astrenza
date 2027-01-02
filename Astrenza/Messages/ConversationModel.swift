@@ -43,6 +43,7 @@ final class ConversationModel {
     self.conversation = conversation
     self.messages = messages
     subject = messages.summaries.first { $0.conversation == conversation }?.subject
+    messages.opened(self)
   }
 
   var account: PublicKey { messages.session.account }
@@ -69,9 +70,17 @@ final class ConversationModel {
     try? await messages.box?.saveDraft(text, of: conversation)
   }
 
+  /// The key was taken away: nothing of the messages stays here, or the draft would be kept again once the key is back.
+  func forget() {
+    // What a read under way finds does not show any more.
+    reads += 1
+    (shown, subject, text, knowsDraft) = ([], nil, "", false)
+  }
+
   private func readDraft(from box: MessageBox) async {
     guard !knowsDraft else { return }
     let draft = await box.draft(of: conversation)
+    guard box === messages.box else { return }
     knowsDraft = true
     if text.isEmpty { text = draft }
   }

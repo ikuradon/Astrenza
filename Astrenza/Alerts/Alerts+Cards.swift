@@ -20,7 +20,7 @@ extension Alerts {
       guard await center.show(card) else { return }
       if card.hasSound { hasSounded = true }
       books.change(account, at: now()) { $0.announce(notice.alerts, at: now()) }
-      noteTold(notice.alerts, to: account)
+      await noteTold(notice.alerts, to: account, by: card.id)
     }
   }
 
@@ -57,11 +57,11 @@ extension Alerts {
     Task { await push.endLeft() }
   }
 
-  private func takeAway(where isOver: @escaping (ShownAlert) -> Bool) {
-    Task {
-      let ids = await center.shown().filter(isOver).map(\.id)
-      if !ids.isEmpty { center.takeAway(ids) }
-    }
+  private func takeAway(where isOver: @escaping (ShownAlert) -> Bool) { Task { await clear(where: isOver) } }
+
+  func clear(where isOver: (ShownAlert) -> Bool) async {
+    let ids = await center.shown().filter(isOver).map(\.id)
+    if !ids.isEmpty { center.takeAway(ids) }
   }
 
   // MARK: A tap

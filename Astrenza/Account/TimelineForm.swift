@@ -105,8 +105,10 @@ struct TimelineForm: View {
     // Also when the languages open over it.
     .onDisappear(perform: person.stop)
     .onChange(of: person.text) { problem = nil }
+    // As text a filter takes nobody from the field: whoever is still asked for would save the form without that person.
+    .onChange(of: filter.isText, person.stop)
     .onChange(of: origin) {
-      person = PersonEntry()
+      person.clear()
       problem = nil
       if !sorts.contains(sort) { sort = .everything }
     }

@@ -69,8 +69,8 @@ public struct PushAnswer: Sendable {
 
   public var refusal: PushRefusal { PushRefusal(self) }
 
-  /// It is in trouble for now, or was asked too often: this says nothing of what is at the address.
-  public var isPassing: Bool { [.away, .trouble, .rate].contains(refusal.reason) }
+  /// It is in trouble or full for now, or was asked too often: this says nothing of what is at the address.
+  public var isPassing: Bool { [.away, .trouble, .rate, .full].contains(refusal.reason) }
 
   /// The protocol's word for what went wrong. Without one it may be the page of something in between, which knows
   /// nothing of what is registered.
@@ -90,10 +90,13 @@ public struct PushAnswer: Sendable {
   /// The token is worth nothing any more: what goes on from here the account has to sign.
   var needsSignature: Bool { word.map(["not_found", "invalid_token", "endpoint_exists"].contains) ?? false }
 
-  /// Taken, or refused in a way that the same again would be too.
+  /// Taken, or refused in a way that the same again would be too: by a word of the protocol that says so, or as too
+  /// large. Any other refusal may come from something in between, or be over the next time.
   var isLastWord: Bool {
-    200..<300 ~= status || [.request, .limit, .tooLarge].contains(refusal.reason)
+    200..<300 ~= status || status == 413 || word.map(Self.lastWords.contains) == true
   }
+
+  private static let lastWords = ["bad_request", "preference", "relay", "too_many", "limit", "too_large"]
 }
 
 extension PushAnswer: CustomStringConvertible, CustomReflectable {
@@ -127,8 +130,10 @@ public struct PushRefusal: Hashable, Sendable {
     /// Apple does not know this installation of the app, or not under this kind of build.
     case device
     case tooLarge
-    /// A number the server allows is reached: another try changes nothing.
+    /// A number the server allows an account is reached: another try changes nothing.
     case limit
+    /// It has no room for anybody at the moment.
+    case full
     /// Too often: later.
     case rate
     /// The app asked for something the server does not have, or wrote it wrong.
@@ -159,7 +164,7 @@ public struct PushRefusal: Hashable, Sendable {
     "auth": .signature, "invalid_token": .signature, "origin_change_requires_nip98": .signature,
     "payment": .paid, "closed": .closed, "not_found": .gone, "generation": .generation, "gone": .gone,
     "endpoint_exists": .request, "too_large": .tooLarge, "endpoint": .bridge, "relay": .request,
-    "bridge_proof": .proof, "limit": .limit, "rate": .rate, "bridge_unavailable": .away, "capacity": .limit,
+    "bridge_proof": .proof, "limit": .limit, "rate": .rate, "bridge_unavailable": .away, "capacity": .full,
     "internal": .trouble,
     // The bridge's own.
     "unverified": .proof, "challenge": .code, "proof_input": .request, "revoked": .gone, "device_token": .device,
@@ -168,6 +173,7 @@ public struct PushRefusal: Hashable, Sendable {
   ]
 
   private static let statuses: [Int: Reason] = [
-    401: .signature, 402: .paid, 403: .closed, 404: .gone, 410: .gone, 413: .tooLarge, 429: .rate, 503: .away,
+    401: .signature, 402: .paid, 403: .closed, 404: .gone, 408: .trouble, 410: .gone, 413: .tooLarge, 425: .trouble,
+    429: .rate, 503: .away,
   ]
 }

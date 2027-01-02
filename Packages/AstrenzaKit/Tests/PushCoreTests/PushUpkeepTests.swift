@@ -99,6 +99,23 @@ struct PushUpkeepTests {
     #expect(registration.after(.list(newer), answer(429), at: phone.now) == nil)
   }
 
+  /// What something in between says, or a server that is full for now, is no answer to a list or to the chosen people:
+  /// they would not be sent again until they change.
+  @Test func onlyAKnownRefusalIsTheLastWord() throws {
+    let phone = try registered(agreed: [.post])
+    let registration = try registration(phone)
+    let page = PushAnswer(status: 400, body: Data("<html>".utf8))
+    let passing = [408, 425, 418, 403, 502].map { answer($0) } + [page, answer(503, ["error": "capacity"])]
+    let final =
+      ["bad_request", "relay", "too_many", "limit"].map { answer(400, ["error": .text($0)]) } + [answer(413)]
+    for sent in [PushUpkeep.list(list(3, at: 100)), .people(people)] {
+      for answer in passing { #expect(registration.after(sent, answer, at: phone.now) == nil, "\(answer)") }
+      for answer in final { #expect(registration.after(sent, answer, at: phone.now) != nil, "\(answer)") }
+    }
+    // Nor does it say that there is no push server.
+    #expect([408, 425].allSatisfy { answer($0).isPassing } && answer(503, ["error": "capacity"]).isPassing)
+  }
+
   /// Whose new posts are told of goes there once the user agreed, and nowhere before.
   @Test func theChosenPeopleGoWhereItWasAgreed() throws {
     let without = try registered()

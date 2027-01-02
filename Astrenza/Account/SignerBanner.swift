@@ -1,8 +1,8 @@
 import SignerCore
 import SwiftUI
 
-/// The remote signer over the bottom of a screen: that the user waits for it, or the page it wants opened. An overlay,
-/// so it moves nothing under it, and the app stays usable meanwhile.
+/// The remote signer over the bottom of a screen: that the user or a relay waits for it, or the page it wants opened. An
+/// overlay, so it moves nothing under it, and the app stays usable meanwhile.
 struct SignerBanner: View {
   let remote: RemoteSignerModel
 
@@ -11,7 +11,7 @@ struct SignerBanner: View {
       SignerPageQuestion(page: page) { await remote.answer(page, open: $0) }
         .bottomBannerStyle()
         .id(page)
-    } else if remote.isWaiting {
+    } else if remote.isWaiting || remote.relayWaits {
       HStack(spacing: 10) {
         ProgressView()
         Text("Waiting for your signer").font(.callout)
@@ -24,14 +24,17 @@ struct SignerBanner: View {
 }
 
 extension RemoteSignerModel {
+  /// Before anything else a screen says. That a relay waits comes after a problem or a question there, and not in a
+  /// sheet, where it would look like the sheet's own work.
   var wantsBanner: Bool { page != nil || isWaiting }
 }
 
 extension View {
-  /// Over this screen's bottom, above the tab bar; nil: another view of it shows the signer's state.
-  func signerBanner(_ remote: RemoteSignerModel?) -> some View {
+  /// Over this screen's bottom, above the tab bar; nil: another view of it shows the signer's state. `tellsOfRelays`:
+  /// also that a relay waits, on the screens of a tab. The settings are a sheet.
+  func signerBanner(_ remote: RemoteSignerModel?, tellsOfRelays: Bool = false) -> some View {
     overlay(alignment: .bottom) {
-      if let remote {
+      if let remote, tellsOfRelays || remote.wantsBanner {
         SignerBanner(remote: remote)
           .padding(.horizontal, 12)
           .padding(.bottom, 8)

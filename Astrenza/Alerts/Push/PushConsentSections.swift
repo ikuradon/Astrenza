@@ -46,12 +46,23 @@ struct PushConsentSections: View {
           .disabled(!canSign)
           .accessibilityIdentifier("push.posts")
       } footer: {
-        Text(
-          """
-          For that the server gets the list of them, and whoever runs it learns whose posts you want to hear of. The \
-          relays it asks learn that somebody at this server does. You choose people with “Notify me of new posts” in the \
-          menu of their profile.
-          """)
+        VStack(alignment: .leading, spacing: 8) {
+          Text(
+            """
+            For that the server gets the list of them, and whoever runs it learns whose posts you want to hear of. The \
+            relays it asks learn that somebody at this server does. You choose people with “Notify me of new posts” in \
+            the menu of their profile.
+            """)
+          if let taken = offer.peopleTaken {
+            Text(
+              """
+              This server takes \(taken) of them at most: whoever you chose first. Astrenza looks for new posts of \
+              the others itself.
+              """
+            )
+            .accessibilityIdentifier("push.peopleTaken")
+          }
+        }
       }
     }
   }
@@ -59,7 +70,7 @@ struct PushConsentSections: View {
   /// The server hears of it when the account signs, with "Turn on" or "Save".
   private func isAgreed(to kind: AlertKind) -> Binding<Bool> {
     Binding(
-      get: { push.agreed(at: place).contains(kind) },
+      get: { push.isSwitchedOn(kind, at: place) },
       set: { isAgreed in
         push.agree(to: kind, isAgreed, at: place)
         // Who wants it from here wants it at all.
