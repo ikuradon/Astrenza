@@ -70,9 +70,8 @@ struct PostDetailModelTests {
     let (session, sync) = try await session(store)
     await sync.setRelayPosts([])
     let cut = QueryPartialReason.cut(FakeSync.pageRelay, 100)
-    // For the zaps, too, whichever is asked for first.
-    let answer = FakeSync.QueryAnswer(events: [reaction("🎉", 200, to: opened)], end: .partial([cut]))
-    await sync.setOtherAnswers([answer, answer])
+    let answer = FakeSync.QueryAnswer(events: [reaction("🎉", 200, to: opened)], end: .partial([cut]), kinds: [7])
+    await sync.setOtherAnswers([answer])
     let model = PostDetailModel(session: session, post: opened.id)
     var shown: PostThreadReactions { model.source.reactions.shown(on: opened.id) }
     let run = Task { await model.run() }
@@ -291,7 +290,8 @@ extension PostDetailModelTests {
     // However often it is asked for the rest.
     await sync.setPostAnswers(
       Array(repeating: .init(events: [reply(300, to: opened, root: opened)], end: cut), count: 100))
-    await sync.setOtherAnswers(Array(repeating: .init(events: [reaction("+", 200, to: opened)], end: cut), count: 4))
+    let liked = FakeSync.QueryAnswer(events: [reaction("+", 200, to: opened)], end: cut, kinds: [7])
+    await sync.setOtherAnswers(Array(repeating: liked, count: 4))
     let model = PostDetailModel(session: session, post: opened.id)
     var replies: PostThreadReplies? {
       model.rows.tick(now: 1)

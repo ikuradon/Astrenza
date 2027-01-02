@@ -229,7 +229,7 @@ actor FakeSync: AccountSync {
     } else if posts, spec.tags["q"] == nil, !postAnswers.isEmpty {
       answer = postAnswers.removeFirst()
     }
-    if !posts, !otherAnswers.isEmpty { answer = otherAnswers.removeFirst() }
+    if !posts, let other = nextOther(to: spec) { answer = other }
     if !answer.events.isEmpty {
       answerStore?.add(answer.events)
       store(answer.events)

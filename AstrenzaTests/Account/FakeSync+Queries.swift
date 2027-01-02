@@ -18,6 +18,8 @@ extension FakeSync {
     var end: QueryEnd = .complete
     /// The relays that are named to have answered.
     var answered: Set<RelayURL> = []
+    /// Only for a question that asks for one of these, where several are asked at once; `nil`: for the next one.
+    var kinds: Set<Int>?
   }
 
   func report(_ answer: QueryAnswer, to continuation: AsyncStream<QueryUpdate>.Continuation) {
@@ -146,6 +148,12 @@ extension FakeSync {
   func setAnswersPulls(_ answers: Bool) { answersPulls = answers }
   func setPostAnswers(_ answers: [QueryAnswer]) { postAnswers = answers }
   func setOtherAnswers(_ answers: [QueryAnswer]) { otherAnswers = answers }
+
+  func nextOther(to spec: QuerySpec) -> QueryAnswer? {
+    let next = otherAnswers.firstIndex { $0.kinds.map { !$0.isDisjoint(with: spec.kinds) } ?? true }
+    return next.map { otherAnswers.remove(at: $0) }
+  }
+
   func setHeldNotes(_ notes: [Event]) { heldNotes = notes }
   func setRelayPosts(_ posts: [Event]) { relayPosts = posts }
   func setSearchFinds(_ finds: [[Event]]) { searchFinds = finds }
