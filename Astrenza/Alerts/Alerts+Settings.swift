@@ -5,12 +5,14 @@ import UIKit
 
 /// What the pages of the settings show and change (docs/spec.md, "Notifications").
 extension Alerts {
-  /// Why nothing comes although it was chosen: iOS has to be told otherwise.
+  /// Why nothing comes although it was chosen.
   enum Trouble {
     /// The choice came from another iPhone with a backup, the permission did not: iOS never asked here.
     case notAsked
     case notAllowed
     case noBackgroundRefresh
+    /// A parent or an administrator switched it off, and the user cannot change it.
+    case refreshRestricted
   }
 
   /// Nothing without a way, but right after iOS said no to one.
@@ -19,7 +21,7 @@ extension Alerts {
     return switch permission {
     case .notAsked: .notAsked
     case .refused: .notAllowed
-    case .given: mayRefresh ? nil : .noBackgroundRefresh
+    case .given: refreshTrouble
     }
   }
 
@@ -65,10 +67,13 @@ extension Alerts {
   func readPermission() async {
     permission = await center.permission()
     if permission == .given { wasRefused = false }
-    // It may be switched off in Low Power Mode alone, which the page tells of anyway. Where it is restricted, the user
-    // cannot change it.
-    mayRefresh =
-      UIApplication.shared.backgroundRefreshStatus != .denied || ProcessInfo.processInfo.isLowPowerModeEnabled
+    refreshTrouble =
+      switch refreshStatus() {
+      case .restricted: .refreshRestricted
+      // It may be switched off in Low Power Mode alone, which the page tells of anyway.
+      case .denied where !ProcessInfo.processInfo.isLowPowerModeEnabled: .noBackgroundRefresh
+      default: nil
+      }
   }
 
   /// All that the pages show.

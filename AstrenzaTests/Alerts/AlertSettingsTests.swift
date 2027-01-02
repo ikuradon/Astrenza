@@ -40,6 +40,17 @@ struct AlertSettingsTests {
     #expect(alerts.trouble == .notAllowed)
   }
 
+  /// A parent or an administrator can keep iOS from waking the app. The user cannot change that, but has to hear of it.
+  @Test func aRestrictedBackgroundRefreshIsSaid() async {
+    let alerts = alerts(at: 1_800_000_000)
+    alerts.refreshStatus = { .restricted }
+    await alerts.choose(.wake)
+    #expect(alerts.trouble == .refreshRestricted && alerts.way == .wake)
+    alerts.refreshStatus = { .available }
+    await alerts.appCame()
+    #expect(alerts.trouble == nil)
+  }
+
   /// A backup brings the choice to a new iPhone, and not the permission.
   @Test func aChoiceFromABackupStillNeedsTheYesOfIOS() async throws {
     let now: Int64 = 1_800_000_000

@@ -14602,6 +14602,17 @@
       },
       "comment" : "The name iOS has for this setting"
     },
+    "Background App Refresh is restricted on this iPhone" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneではアプリのバックグラウンド更新が制限されています"
+          }
+        }
+      },
+      "comment" : "Settings, Notifications: by a parent or an administrator. The name iOS has for this setting"
+    },
     "Open iPhone Settings" : {
       "localizations" : {
         "ja" : {

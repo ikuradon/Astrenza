@@ -18,7 +18,7 @@ final class Alerts {
   var wasRefused = false
   /// What iOS lets the app do, as it was read last.
   var permission = AlertPermission.given
-  var mayRefresh = true
+  var refreshTrouble: Trouble?
   /// When the relays of one of the accounts were asked last, and what each account chose.
   var lastLook: Int64?
   var choices: [PublicKey: AlertChoices] = [:]
@@ -27,6 +27,7 @@ final class Alerts {
   /// The second way.
   @ObservationIgnored let push: PushServers
   @ObservationIgnored let isInFront: () -> Bool
+  @ObservationIgnored var refreshStatus = { UIApplication.shared.backgroundRefreshStatus }
   @ObservationIgnored let now: () -> Int64
   @ObservationIgnored private var check: AlertCheck?
   @ObservationIgnored private var looking: Task<Void, Never>?
