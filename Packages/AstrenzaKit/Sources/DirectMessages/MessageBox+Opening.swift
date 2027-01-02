@@ -39,7 +39,7 @@ extension MessageBox {
   /// In one step with the write: a message shows only once its text can be read.
   func takeIn(_ found: [(event: EventID, content: Result<WrapContent, MessageProblem>)]) throws {
     guard !found.isEmpty else { return }
-    let before = (conversations, known, marks, takenBack)
+    let before = (conversations, known, copies, marks, takenBack)
     if let refused = marks.refused {
       let left = refused.filter { id in !found.contains { $0.event.hex == id } }
       marks.refused = left.isEmpty ? nil : left
@@ -54,7 +54,7 @@ extension MessageBox {
           }
         })
     } catch {
-      (conversations, known, marks, takenBack) = before
+      (conversations, known, copies, marks, takenBack) = before
       throw error
     }
   }
@@ -118,6 +118,7 @@ extension MessageBox {
       conversations[conversation] = left.isEmpty ? nil : left
       forgetNew(of: writer, in: conversation)
       events += gone.compactMap { if case .event(let event) = $0.source { event } else { nil } }
+      events += gone.flatMap { copies.removeValue(forKey: $0.place.id) ?? [] }
     }
     return events.map(Self.takenBack)
   }

@@ -71,6 +71,8 @@ public actor MessageBox {
   var conversations: [Conversation: [Entry]] = [:]
   /// One message may come in several wraps.
   var known: Set<EventID> = []
+  /// The other events that a message came in, by its id: each of them keeps the text.
+  var copies: [EventID: Set<EventID>] = [:]
   /// What their writers took back, also before it came (`MessageBox+Opening`).
   var takenBack: [PublicKey: Set<EventID>] = [:]
   /// What the account wrote and is not done with yet, by the message's id (`MessageBox+Sending`).
@@ -111,7 +113,7 @@ public actor MessageBox {
   /// Reads what was kept, once. What this device's key does not open any more is opened again from its event.
   public func load() throws {
     guard !isLoaded else { return }
-    (conversations, known, outgoing, takenBack) = ([:], [], [:], [:])
+    (conversations, known, copies, outgoing, takenBack) = ([:], [], [:], [:], [:])
     if let kept = try storedMarks() {
       marks = kept
     } else {
@@ -136,7 +138,10 @@ public actor MessageBox {
       for (event, sealed) in batch {
         switch content(in: sealed, of: event) {
         case (.message(let message), let time)?:
-          guard known.insert(message.id).inserted else { continue }
+          guard known.insert(message.id).inserted else {
+            copies[message.id, default: []].insert(event)
+            continue
+          }
           conversations[message.conversation, default: []].append(Self.entry(message, at: time, from: .event(event)))
         case (.deletion(let deletion), _)?: takenBack[deletion.author, default: []].formUnion(deletion.messages)
         case nil: stale.append(event)
@@ -196,7 +201,7 @@ public actor MessageBox {
   func add(_ message: DirectMessage, at time: Int64, from source: Source) -> Bool {
     guard !isTakenBack(message.id, by: message.author) else { return false }
     guard known.insert(message.id).inserted else {
-      if case .event = source { copyCame(back: message, as: source) }
+      if case .event(let event) = source { came(again: message, in: event) }
       return false
     }
     let entry = Self.entry(message, at: time, from: source)

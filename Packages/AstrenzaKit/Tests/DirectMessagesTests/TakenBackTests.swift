@@ -2,6 +2,8 @@ import Compose
 import DirectMessages
 import NostrKit
 import NostrTestSupport
+import RelayCore
+import Store
 import Testing
 
 private typealias Bed = BoxBed
@@ -107,5 +109,33 @@ struct TakenBackTests {
     await next.box.deliver(by: Bed.me, through: carrier)
     #expect(try await carrier.waiting(for: Bed.alice).isEmpty)
     #expect(try bed.store.outgoingMessages().isEmpty)
+  }
+
+  /// The word that it is taken back comes while it is being sent: nobody gets it from then on.
+  @Test(arguments: Carrier.Step.allCases) func whatIsTakenBackWhileItIsSentGoesToNobody(step: Carrier.Step) async throws
+  {
+    let bed = try await bed()
+    let carrier = Carrier(bed.store)
+    await carrier.set(Bed.bob, [RelayURL("wss://bob.example.com")])
+    let id = try await bed.box.write("not meant for you", to: Bed.conversation(Bed.alice, Bed.bob))
+    await carrier.during(step) {
+      try bed.insert([try await Bed.takingBack([id], by: Bed.me, at: start + 110)])
+      try await bed.openAll()
+    }
+    await bed.box.deliver(by: Bed.me, through: carrier)
+    #expect(try bed.store.outbox(account: Bed.me.publicKey).isEmpty)
+    #expect(try bed.store.outgoingMessages().isEmpty)
+  }
+
+  /// A message may come in several wraps, and each keeps the text: none is left on the device.
+  @Test func noCopyOfItsTextIsKept() async throws {
+    let bed = try await bed()
+    let message = try Bed.message("a mistake", at: start + 20)
+    for time in 20...22 { try bed.insert([try await Bed.wrap(message, at: start + Int64(time))]) }
+    try await bed.openAll()
+    let next = try await bed.relaunched()
+    try bed.insert([try await Bed.takingBack([message.id], at: start + 30)])
+    try await next.openAll()
+    #expect(try bed.store.sealedMessages(after: nil, limit: 10).count == 1, "the word that it was taken back")
   }
 }
