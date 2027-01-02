@@ -113,7 +113,7 @@ struct PushUpkeepTests {
       for answer in final { #expect(registration.after(sent, answer, at: phone.now) != nil, "\(answer)") }
     }
     // Nor does it say that there is no push server.
-    #expect([408, 425].allSatisfy { answer($0).isPassing })
+    #expect([408, 425].allSatisfy { answer($0).isPassing } && answer(503, ["error": "capacity"]).isPassing)
   }
 
   /// Whose new posts are told of goes there once the user agreed, and nowhere before.

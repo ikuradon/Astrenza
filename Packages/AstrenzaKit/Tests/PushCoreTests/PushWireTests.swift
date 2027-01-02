@@ -19,7 +19,7 @@ struct PushWireTests {
     #expect(
       reasons[0].map(\.reason) == [
         .request, .request, .limit, .request, .signature, .signature, .signature, .paid, .closed, .gone, .generation,
-        .gone, .request, .tooLarge, .bridge, .request, .proof, .limit, .rate, .away, .limit, .trouble,
+        .gone, .request, .tooLarge, .bridge, .request, .proof, .limit, .rate, .away, .full, .trouble,
       ])
     #expect(
       reasons[1].map(\.reason) == [

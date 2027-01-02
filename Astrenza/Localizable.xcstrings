@@ -19549,6 +19549,16 @@
         }
       }
     },
+    "It is full at the moment. Try again later." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバ全体の登録数が上限に達しています。しばらくしてからお試しください。"
+          }
+        }
+      }
+    },
     "It stands beside none of the relays you read, so little or nothing may come from it." : {
       "localizations" : {
         "ja" : {

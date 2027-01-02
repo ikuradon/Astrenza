@@ -103,6 +103,7 @@ extension PushRefusal.Reason {
     case .bridgeBroken: String(localized: "The bridge has a problem with Apple, which only whoever runs it can solve.")
     case .device: String(localized: "Apple does not know this installation of Astrenza. Try again.")
     case .rate: String(localized: "That was too often. Try again later.")
+    case .full: String(localized: "It is full at the moment. Try again later.")
     case .trouble: String(localized: "It has a problem itself. Try again later.")
     }
   }

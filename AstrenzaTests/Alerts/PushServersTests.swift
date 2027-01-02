@@ -285,3 +285,24 @@ struct PushServersTests {
     await #expect(throws: WriteProblem.readOnly) { try await app.sign(draft, for: reader) }
   }
 }
+
+// MARK: - What the page says
+
+extension PushServersTests {
+  /// It has no room for anybody at the moment, which says nothing about the account.
+  @Test func aFullServerSaysToTryAgainLater() async {
+    let (push, place) = (opened(), place(found, first))
+    await push.read(found)
+    server.instead["POST push.example.com/v1/subscriptions"] = PushAnswer(
+      status: 503, body: Data(#"{"error":"capacity"}"#.utf8))
+    await push.turnOn(place)
+    await eventually { push.run(at: place)?.step == nil }
+    guard case .failed(let step, let problem) = phase(place, push) else {
+      Issue.record("It did not fail")
+      return
+    }
+    #expect(
+      problem.line(at: step, unsigned: nil)
+        == "The server did not take it. It is full at the moment. Try again later.")
+  }
+}

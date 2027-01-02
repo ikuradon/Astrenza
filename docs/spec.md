@@ -2229,7 +2229,7 @@ The first thing after the first release. An account opened with an npub stays re
   people asks for the yes these need, and "Turn on" comes with it.
 - **"Turn on" takes one signature of the account** and a few steps, each named while it goes on. One that fails says
   which it was and why, and "Try again" goes on from there. iOS may hold the bridge's silent push back: after 30 seconds the
-  page says so, and goes on waiting until "Stop".
+  page says so, and goes on waiting until "Stop". Where a server is full, the page says to try again later.
 - **A change of what the account is told of reaches a server only by "Save"** on its page, since it needs a signature. Until
   then "Not saved" stands on its row, and the account's page says so. When nothing is left that the server tells of,
   "Save" tells it that, and it sends nothing. When it cannot do what was chosen now, its page says that it goes on with what

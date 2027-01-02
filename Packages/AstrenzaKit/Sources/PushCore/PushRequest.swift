@@ -69,8 +69,8 @@ public struct PushAnswer: Sendable {
 
   public var refusal: PushRefusal { PushRefusal(self) }
 
-  /// It is in trouble for now, or was asked too often: this says nothing of what is at the address.
-  public var isPassing: Bool { [.away, .trouble, .rate].contains(refusal.reason) }
+  /// It is in trouble or full for now, or was asked too often: this says nothing of what is at the address.
+  public var isPassing: Bool { [.away, .trouble, .rate, .full].contains(refusal.reason) }
 
   /// The protocol's word for what went wrong. Without one it may be the page of something in between, which knows
   /// nothing of what is registered.
@@ -130,8 +130,10 @@ public struct PushRefusal: Hashable, Sendable {
     /// Apple does not know this installation of the app, or not under this kind of build.
     case device
     case tooLarge
-    /// A number the server allows is reached: another try changes nothing.
+    /// A number the server allows an account is reached: another try changes nothing.
     case limit
+    /// It has no room for anybody at the moment.
+    case full
     /// Too often: later.
     case rate
     /// The app asked for something the server does not have, or wrote it wrong.
@@ -162,7 +164,7 @@ public struct PushRefusal: Hashable, Sendable {
     "auth": .signature, "invalid_token": .signature, "origin_change_requires_nip98": .signature,
     "payment": .paid, "closed": .closed, "not_found": .gone, "generation": .generation, "gone": .gone,
     "endpoint_exists": .request, "too_large": .tooLarge, "endpoint": .bridge, "relay": .request,
-    "bridge_proof": .proof, "limit": .limit, "rate": .rate, "bridge_unavailable": .away, "capacity": .limit,
+    "bridge_proof": .proof, "limit": .limit, "rate": .rate, "bridge_unavailable": .away, "capacity": .full,
     "internal": .trouble,
     // The bridge's own.
     "unverified": .proof, "challenge": .code, "proof_input": .request, "revoked": .gone, "device_token": .device,
