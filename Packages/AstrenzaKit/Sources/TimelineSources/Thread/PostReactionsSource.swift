@@ -118,6 +118,15 @@ public final class PostReactionsSource {
     }
   }
 
+  /// When somebody of `people(of:on:)` did it, as far as the last read says; not of zaps, of which one can give several.
+  public func time(of person: PublicKey, in part: PostReactionsPart) -> Int64? {
+    switch part {
+    case .reaction(let emoji): read?.reactions.time(of: person, reacting: emoji)
+    case .reposts: read?.reactions.time(of: person, reacting: nil)
+    case .zaps: nil
+    }
+  }
+
   /// Everything anybody did, for the list of who did it: of a flood of emoji the first.
   public func parts(on post: EventID) -> [PostReactionsPart] {
     let mine = mine(on: post).filter { !emoji.contains($0) }

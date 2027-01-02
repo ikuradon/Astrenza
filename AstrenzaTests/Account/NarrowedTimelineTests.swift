@@ -95,6 +95,46 @@ struct NarrowedTimelineTests {
     }
   }
 
+  /// Home around a moment is a list of its own over the tab it was opened on: Home's place, what is unread there and its
+  /// list stay as they are, also once that list was scrolled and left.
+  @Test func homeAroundAMomentLeavesHomeAsItIs() async throws {
+    let events = (1...9).map { note(Int64($0) * 100) }
+    backend.timelineStore = RecordingStore(events)
+    let marker = HomeOrder(createdAt: 700, id: events[6].id)
+    let saved = HomeSavedPosition(post: events[7].id, offset: -12, marker: marker)
+    try backend.positions.saveHomePosition(saved)
+    let (tabs, sync) = try await tabs()
+    let runs = [Task { await tabs.runHome() }, Task { await tabs.runPushed() }]
+    defer { for run in runs { run.cancel() } }
+    let home = try await list(tabs.home)
+    let unread = home.unreadCount
+    tabs.selection = .mentions
+    #expect(tabs.session.writer.around?.home(450) == nil, "nobody knows yet down to where Home is whole")
+    await sync.publish { $0.homeFloor = 300 }
+    await eventually { tabs.session.state.homeFloor == 300 }
+    #expect(tabs.session.writer.around?.home(299) == nil)
+    let open = try #require(tabs.session.writer.around?.home(450))
+    for _ in 0..<2 { open() }
+    #expect(tabs.mentionsPath.map(\.target) == [.homeAround(450)])
+    guard case .home(let model, _)? = tabs.mentionsPath.first.flatMap(tabs.screen(for:)) else {
+      throw CocoaError(.featureUnsupported)
+    }
+    let around = try await list(model)
+    #expect(around.pendingRestore == TimelineAnchor(rowID: HomeTimelineSource.rowID(events[3].id), offset: 0))
+    #expect(posts(around) == posts(home) && around.unreadCount == unread)
+    around.didRestore()
+    around.readingAnchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(events[8].id), offset: 0)
+    await model.savePositionNow()
+    tabs.mentionsPath = []
+    await tabs.home.savePositionNow()
+    #expect(try backend.positions.homePosition() == saved)
+    #expect(tabs.home.source === home && home.unreadCount == unread && tabs.homeRuns == 1)
+
+    // A repost in Home stands at its time already.
+    tabs.selection = .home
+    #expect(tabs.session.writer.around?.home(450) == nil)
+  }
+
   /// A timeline with posts of its own keeps its sync, which the narrowed list is read with too.
   @Test func aTimelineWithPostsOfItsOwnIsNarrowedOverTheSyncItHas() async throws {
     backend.timelineStore = RecordingStore([note(1_000), picture(900), note(800)])

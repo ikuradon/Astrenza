@@ -48,6 +48,7 @@ private struct HomeActionButtons: View {
   let writer: AccountWriter?
   let isOwn: Bool
   @State private var anchor = PostBarAnchor()
+  @Environment(\.repostMoment) private var repostMoment
   @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
@@ -85,7 +86,8 @@ private struct HomeActionButtons: View {
     writer.map { writer in
       let open: @MainActor (PostName) -> Void = { [actions] in actions.openNote($0) }
       return PostMenu(
-        post: post, row: row, writer: writer, open: isOpened ? nil : open, perform: actions.perform)
+        post: post, row: row, repostMoment: repostMoment, writer: writer, open: isOpened ? nil : open,
+        perform: actions.perform)
     }
   }
 

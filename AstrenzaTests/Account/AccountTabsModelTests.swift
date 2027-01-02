@@ -123,6 +123,34 @@ struct AccountTabsModelTests {
     #expect(tabs.people.model == nil)
   }
 
+  /// What somebody wrote around a moment, on the tab shown and once; the sheet it is chosen in closes. Another moment of
+  /// theirs is another screen.
+  @Test func thePostsAroundAMomentOpenOnTheTabShown() async throws {
+    let post = alice.sign(createdAt: 100, kind: 1, content: "a post")
+    backend.timelineStore = RecordingStore([post])
+    let (tabs, _) = try await tabs()
+    let run = Task { await tabs.runPushed() }
+    defer { run.cancel() }
+    tabs.selection = .mentions
+    let writer = tabs.session.writer
+    writer.openList?(.reactions, post.id)
+    await eventually { writer.reacting != nil }
+    let (first, second) = try (
+      #require(PersonMoment(alice.publicKey, nil, at: 200)), #require(PersonMoment(alice.publicKey, nil, at: 300))
+    )
+    for moment in [first, first, second] { writer.around?.posts(moment) }
+    #expect(tabs.mentionsPath.map(\.target) == [.around(alice.publicKey, 200), .around(alice.publicKey, 300)])
+    #expect(writer.reacting == nil && tabs.homePath.isEmpty)
+    guard case .around(let model) = tabs.screen(for: try #require(tabs.mentionsPath.first)) else {
+      Issue.record("no list")
+      return
+    }
+    await eventually { model.source != nil }
+    #expect(model.moment == 200 && model.source?.heldPosts == [post.id])
+    tabs.mentionsPath = []
+    #expect(tabs.pushedRunCount == 0)
+  }
+
   /// What the search field names opens on the Search tab.
   @Test func theSearchFieldOpensOnItsOwnTab() async throws {
     let (tabs, _) = try await tabs()

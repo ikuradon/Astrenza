@@ -51,10 +51,15 @@ public struct ProfileHeaderRow: Hashable, Sendable {
 /// A bounded list's part of a `HomeTimelineSource`: the end row, a profile's header row, and what changed in them since
 /// the last tick.
 public struct ProfileListState {
-  /// `nil`: the list starts with its newest post (Mentions, a hashtag).
+  /// `nil`: the list starts with its newest post (Mentions, a hashtag), or somewhere in the middle (posts around a moment).
   var row: ProfileHeaderRow?
   /// The hashtag whose posts these are.
   var hashtag: String?
+  /// Whose posts these are, in a list without a header.
+  var author: PublicKey?
+  /// Newer posts than the list has, for one that began in the middle: the next ones load as the reader comes near its
+  /// first row.
+  var newer = NewerPosts.none
   /// What the model says of loading older posts.
   var end: TimelineEnd = .loading
   /// Older pages in a row that brought no row, and the rows the list had when the one that runs was asked.
@@ -101,6 +106,13 @@ public struct ProfileListState {
   }()
 }
 
+/// Whether there are posts above a list's first one that it did not ask for yet.
+public enum NewerPosts: Hashable, Sendable {
+  case none
+  case more
+  case loading
+}
+
 /// The end row's load on a list that showed no post: it runs, or it ended and the updates received before its end (the
 /// first `updates` the list holds) still take the fill in the next tick, however late that tick comes (a hidden tab
 /// does not tick); those received after it are late inserts again.
@@ -124,6 +136,8 @@ public enum ProfileListAction: Hashable, Sendable {
   /// Everybody who did something with a post, beginning with this part of it.
   case showPeople(EventID, PostReactionsPart)
   case loadOlder
+  /// The reader came near the first row of a list that has newer posts to ask for (`NewerPosts.more`).
+  case loadNewer
   /// The reader came near a stretch whose posts may be missing.
   case loadHole(ClosedRange<Int64>)
   /// The newest post of a list without a header came on screen, or left it (`nil`).

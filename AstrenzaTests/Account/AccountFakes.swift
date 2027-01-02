@@ -223,9 +223,8 @@ actor FakeSync: AccountSync {
     var answer = QueryAnswer()
     if let relay {
       answer = inboxAnswer(spec, relay)
-    } else if posts, let relayPosts, !spec.tags.isEmpty {
-      let filter = Filter(kinds: spec.kinds, tagValues: spec.tags, since: spec.since, until: spec.until)
-      answer.events = relayPosts.filter(filter.matches)
+    } else if posts, let found = heldPosts(spec) {
+      answer.events = found
     } else if posts, spec.tags["q"] == nil, !postAnswers.isEmpty {
       answer = postAnswers.removeFirst()
     }

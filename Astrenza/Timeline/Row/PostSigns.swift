@@ -129,13 +129,15 @@ private struct SpokenPostMenu: ViewModifier {
   @Environment(\.accountWriter) private var writer
   @Environment(\.rowLook) private var look
   @Environment(\.timelineRowActions) private var actions
+  @Environment(\.repostMoment) private var repostMoment
   /// The entries follow all the account does: only for who hears them.
   @Environment(\.accessibilityEnabled) private var isHeard
 
   func body(content: Content) -> some View {
     if look.buttons == .hidden, isHeard, let writer {
       let menu = PostMenu(
-        post: post, row: row, writer: writer, open: { [actions] in actions.openNote($0) }, perform: actions.perform)
+        post: post, row: row, repostMoment: repostMoment, writer: writer,
+        open: { [actions] in actions.openNote($0) }, perform: actions.perform)
       content.accessibilityActions {
         ForEach(Array(menu.spoken.enumerated()), id: \.offset) { _, entry in
           Button(entry.title) { entry.perform() }

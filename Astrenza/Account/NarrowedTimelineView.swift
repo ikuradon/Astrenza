@@ -6,10 +6,22 @@ import TimelineSources
 struct NarrowedTimelineView: View {
   let tabs: AccountTabsModel
   let narrowed: NarrowedTimeline
+
+  var body: some View {
+    BesideHome(model: narrowed.model, identifier: "narrowed")
+      .toolbar { ToolbarItem(placement: .principal) { TimelineMenu(tabs: tabs, sort: narrowed.sort) } }
+      .navigationTitle(narrowed.sort.title)
+      .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+/// A list beside the one in the Home tab, pushed for a moment (`HomeNarrowedFrom`).
+struct BesideHome: View {
+  let model: HomeTimelineModel
+  let identifier: String
   @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
-    let model = narrowed.model
     Group {
       if let source = model.source {
         CollectionTimelineList(source: source)
@@ -23,12 +35,9 @@ struct NarrowedTimelineView: View {
         Color.clear
       }
     }
-    .composesOverList(problem: model.problem, identifier: "narrowed")
-    .toolbar { ToolbarItem(placement: .principal) { TimelineMenu(tabs: tabs, sort: narrowed.sort) } }
-    .navigationTitle(narrowed.sort.title)
-    .navigationBarTitleDisplayMode(.inline)
-    .onAppear { narrowed.model.appeared() }
-    .onDisappear { narrowed.model.disappeared() }
-    .onChange(of: scenePhase) { _, phase in narrowed.model.sceneChanged(background: phase == .background) }
+    .composesOverList(problem: model.problem, identifier: identifier)
+    .onAppear { model.appeared() }
+    .onDisappear { model.disappeared() }
+    .onChange(of: scenePhase) { _, phase in model.sceneChanged(background: phase == .background) }
   }
 }

@@ -5,13 +5,16 @@ import ResolverCore
 import SwiftUI
 import TimelineSources
 
-/// Who reacted to a post, reposted it and zapped it (docs/spec.md, "Post detail"). A tap on somebody opens their profile.
+/// Who reacted to a post, reposted it and zapped it (docs/spec.md, "Post detail"). A tap on somebody opens their profile,
+/// and a long press offers what they wrote around then.
 struct PostPeopleView: View {
   let source: PostThreadSource
   let post: EventID
   /// What was tapped: its people come first.
   let start: PostPeopleStart
-  let open: (PublicKey) -> Void
+  let open: @MainActor (PublicKey) -> Void
+  /// Whose posts open from here (`AccountWriter.around`); it closes the sheet.
+  let writer: AccountWriter?
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
@@ -32,6 +35,7 @@ struct PostPeopleView: View {
               ) {
                 open(person)
               }
+              .background { ListedMenuMark(menu: menu(of: person, in: part)) }
               .onAppear { source.appeared(person: person) }
               .onDisappear { source.disappeared(person: person) }
             }
@@ -42,6 +46,7 @@ struct PostPeopleView: View {
         }
       }
       .listStyle(.plain)
+      .background { ListedPostMenus().accessibilityHidden(true) }
       .navigationTitle("Reactions")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -51,6 +56,13 @@ struct PostPeopleView: View {
       }
     }
     .presentationDetents([.medium, .large])
+  }
+
+  /// None of a zap's time: several of somebody are one row.
+  private func menu(of person: PublicKey, in part: PostReactionsPart) -> ListedMenu {
+    let pressed = PressedPerson(
+      key: person, profile: source.profile(of: person, in: part), second: source.reactions.time(of: person, in: part))
+    return ListedMenu(groups: { PersonMenu.row(of: pressed, writer: writer, open: open) }, open: { open(person) })
   }
 
   private func satoshis(of person: PublicKey, in part: PostReactionsPart) -> Int64? {

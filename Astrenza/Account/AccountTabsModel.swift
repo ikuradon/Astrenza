@@ -4,90 +4,6 @@ import NostrKit
 import Observation
 import TimelineSources
 
-/// A profile, a post's detail, a hashtag's list or a screen of the messages pushed on a tab's navigation stack, and the
-/// push's number (the same author pushed twice is two screens, each with its model).
-struct PushedRoute: Hashable {
-  enum Target: Hashable {
-    case profile(PublicKey)
-    case post(PostName)
-    case conversation(Conversation)
-    case messageRequests
-    case messageRelays
-    /// In lower case, as its tag is written (NIP-24).
-    case hashtag(String)
-    /// A list that the person's profile opens.
-    case page(ProfilePage, of: PublicKey)
-    /// The posts that quote it.
-    case quotes(EventID)
-    /// Fewer posts of the timeline in the Home tab, for a moment.
-    case narrowed
-    /// The search in that timeline.
-    case timelineSearch
-    case diagnostics
-    case unrouted(UnroutedPeople)
-    /// The first screen of a tab that is not in the bar.
-    case tab(AccountTabsModel.Tab)
-  }
-
-  let target: Target
-  let number: Int
-
-  /// The screen has a place of its own for `WriterBanner`.
-  var hasWriterBanner: Bool {
-    switch target {
-    case .conversation, .profile, .hashtag, .narrowed: true
-    case .tab(let tab): tab != .search
-    case .post, .messageRequests, .messageRelays, .page, .quotes, .timelineSearch, .diagnostics, .unrouted: false
-    }
-  }
-}
-
-/// The model of a pushed screen.
-enum PushedScreen {
-  case profile(ProfileTimelineModel)
-  case post(PostDetailModel)
-  case conversation(ConversationModel)
-  /// Screens over what lives with the tabs: they run nothing of their own.
-  case messageRequests(MessagesModel)
-  case messageRelays(OwnRelaysModel)
-  case hashtag(ProfileTimelineModel, String)
-  case pins(PinnedPostsModel)
-  case followed(FollowedPeople)
-  case collected(CollectedPostsModel)
-  case quotes(PostQuotesModel)
-  case search(SearchModel)
-  case narrowed(NarrowedTimeline)
-  case diagnostics
-  case unrouted(UnroutedPeople)
-
-  @MainActor func run() async {
-    switch self {
-    case .profile(let model), .hashtag(let model, _): await model.run()
-    case .post(let model): await model.run()
-    case .pins(let model): await model.run()
-    case .collected(let model): await model.run()
-    case .quotes(let model): await model.run()
-    case .search(let model): await model.run()
-    case .narrowed(let narrowed): await narrowed.run()
-    case .conversation, .messageRequests, .messageRelays, .followed, .diagnostics, .unrouted: break
-    }
-  }
-
-  @MainActor func setMutes(_ rules: MuteRules) {
-    switch self {
-    case .profile(let model), .hashtag(let model, _): model.setMutes(rules)
-    case .post(let model): model.setMutes(rules)
-    case .pins(let model): model.setMutes(rules)
-    case .collected(let model): model.setMutes(rules)
-    case .quotes(let model): model.setMutes(rules)
-    case .search(let model): model.setMutes(rules)
-    case .narrowed(let narrowed): narrowed.model.setMutes(rules)
-    // The messages were read again without the people muted.
-    case .conversation, .messageRequests, .messageRelays, .followed, .diagnostics, .unrouted: break
-    }
-  }
-}
-
 /// The account's tabs: the one shown, each tab's pushed screens, and their models, made once for the session and kept
 /// while the account is open, so another tab and back keeps Home's timeline and the account's profile, their lists and
 /// their pending changes. The models of the pushed screens live here too, as long as their route is on a stack: a screen
@@ -163,6 +79,8 @@ final class AccountTabsModel {
     profile.openPage = { [weak self] in self?.open($0, of: session.account, on: .profile) }
     timelines.changed = { [weak self] in self?.showChosenTimeline() }
     session.writer.openList = { [weak self] in self?.open($0, of: $1) }
+    session.writer.around = AroundRoutes(
+      posts: { [weak self] in self?.open(around: $0) }, home: { [weak self] in self?.homeOpens(around: $0) })
   }
 
   /// A tap on `tab`. On the one that is shown, its list goes to its top or back (`TabTaps`); a screen pushed on it is left,

@@ -44,9 +44,10 @@ struct HomeRepostStrip: View {
             author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, size: avatarSize,
             waiting: !waiting.isEmpty
           )
-          .pressed(.person(PressedPerson(key: post.author, profile: post.profile)))
           words.foregroundStyle(.textSecondary).font(.role(.detailStrong)).lineLimit(1)
         }
+        // All of it is about them, as the tap is, and not about the post below.
+        .pressed(.person(PressedPerson(key: post.author, profile: post.profile, second: post.createdAt)))
         Spacer(minLength: 4)
         HomeRowTime(createdAt: post.createdAt, isBesideName: true)
       }

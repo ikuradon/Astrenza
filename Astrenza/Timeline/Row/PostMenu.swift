@@ -13,6 +13,8 @@ struct PostMenu {
   let post: HomePost
   /// The event of the row, when that is another one: the repost.
   var row: EventID?
+  /// Who reposted it there, and when.
+  var repostMoment: PersonMoment?
   let writer: AccountWriter
   /// Opens the post's detail; nil where that is open.
   let open: (@MainActor (PostName) -> Void)?
@@ -26,14 +28,14 @@ struct PostMenu {
   var more: [[PostMenuItem]] {
     filled([
       [hide], [relays], [translate, bookmark, pin], [copyAddress, browser],
-      PostList.allCases.map(view) + [details], isOwn ? [delete] : mutes, [event],
+      PostList.allCases.map(view) + [details], around, isOwn ? [delete] : mutes, [event],
     ])
   }
 
   /// A long press on the post.
   var whole: [[PostMenuItem]] {
     filled([
-      [reply, repost, repostAgain, quote, react, chooseEmoji, zap], links, [hide], [relays],
+      [reply, repost, repostAgain, quote, react, chooseEmoji, zap], around, links, [hide], [relays],
       [translate, bookmark, pin, copyText, copyAddress, share, browser], PostList.allCases.map(view),
       isOwn ? [delete] : mutes, [event],
     ])
@@ -196,6 +198,9 @@ struct PostMenu {
       }
     return PostMenuItem(title: title, symbol: symbol) { open(list, id) }
   }
+
+  /// What the person who reposted it wrote around then, and Home.
+  private var around: [PostMenuItem] { PostMenuItem.around(repostMoment.map { [$0] } ?? [], writer: writer) }
 
   private var translate: PostMenuItem? {
     guard PostTranslation.isOffered(for: post) else { return nil }

@@ -149,7 +149,8 @@ app's planet and name stand before Home for a moment, and Home opens behind them
 A profile, a hashtag and the like are ordinary lists: they open at the newest posts, load older ones by themselves at
 the bottom, and ask for new ones on a pull. No restored place, gap markers, pill or following: once the newest posts
 came, a new one goes in above and what is being read stays where it is. The timelines the user makes behave like Home
-instead (see "Timelines"). What a search finds is listed as "Search and hashtags" says.
+instead (see "Timelines"). What a search finds is listed as "Search and hashtags" says. Somebody's posts around a moment
+are the one list that begins in the middle ("Posts around a moment").
 
 **Chosen here:** a profile shows what is stored after a moment ("Profile") and puts the newest posts in on top when they
 arrived. Posts that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After
@@ -516,11 +517,15 @@ tap on a lifted heart does not react. What is open already, and a button that li
   line under the numbers says they are what this device knows.
 - Its menu: Mention, Mute with its times (or Unmute and "Pause the mute"), Add to a list, Open profile, Share, and at its
   end Follow or Unfollow, which asks first. One's own picture has only Open profile and Share, a read-only account no
-  Mention, list or Follow.
+  Mention, list or Follow. The line "NAME reposted" lifts the same card, and from there and from every picture in a row of
+  Mentions one comes to what they wrote then too ("Posts around a moment").
 - **On the heart and on the repost button** a card names who reacted, or reposted and quoted, over the entries of that
   button: for the heart a line for each of the three emoji used most and how many others there are, each with up to
   four people and the number of the rest. With nobody known there, the button lifts as every other does.
 - **On a link's card**: Open link, Copy link and Share.
+- **On a row of Mentions that says who reacted, reposted or zapped, and on somebody in the list of who reacted to a
+  post**: the way to what they wrote then ("Posts around a moment"). A tap on the lifted row does what one on the row
+  does, in Mentions the one beside its words: it opens the post.
 - **On a picture of a post**, in a row and in full screen: Copy, Save to Photos, Save to Files, Copy address and Share.
   What is kept is always the original, byte for byte as its own site has it, never the preview server's small copy. It is
   loaded at the tap, when the device does not have it yet, and nobody but the picture's site is asked. A small plate says
@@ -691,6 +696,39 @@ the ones where the post was seen or that a link to it names. A relay that has mo
 the rest. A relay of the last two kinds that does not answer at all is not mentioned. While the screen is open, the
 relays are asked for new replies every 30 seconds, not on mobile data or in Low Power Mode. "My relays only"
 asks nobody else, and mobile data only the first two kinds.
+
+### Posts around a moment
+
+Somebody one does not know reposts or reacts: what are they writing just now? **"Posts by NAME around this time"** opens
+their list at that moment, on a screen of its own: the post nearest to it stands at the top edge, newer ones above it and
+older ones below, replies and reposts too, and both directions load on as one scrolls. The entry is
+
+- in every menu of a repost, the button's and the long press's on the post, and in the long press on the line "NAME
+  reposted", which lifts the card of that person;
+- in the long press on a row of Mentions, and on each picture in it. Where the row tells of several, the entry is "Posts
+  around this time" and has their names, the newest ten;
+- in the long press on somebody in the list of who reacted to a post or reposted it.
+
+**"Home around this time"**, below it, opens Home the same way: the newest post of that moment at the top edge. It is a list
+of its own over the screen one is on. Home itself stays where it stood, with its place, what is unread in it and what
+the account's other devices know of it.
+
+**Chosen here:**
+
+- A moment nobody can know has no entry: one that is still to come, and a zap in the list of who reacted, where one line
+  can stand for several. Of somebody who did several things in one row of Mentions the newest counts.
+- Nothing in the list marks the moment: it stands under the title, with its date. Going back leads to the list one came
+  from, as it was.
+- What is between two posts is never missing unsaid. Towards now the posts are asked for a stretch of time at a time,
+  from an hour to a year long, by how much somebody writes, and a stretch shows once it is whole. When relays do not
+  answer, nothing newer shows, and a pull asks again; below, the last row says it and takes a tap.
+- The relays are asked as for that person's profile. What the profile, Home or an earlier look covered already is read
+  from the device. What is asked for here is kept like every post, but it counts as read nowhere else: the profile does
+  not take the middle of somebody's past for its end.
+- The list has no header, no pill and no number. The posts of somebody muted are one line each, as on their profile.
+- "Home around this time" goes as far back as Home is whole, which is where its gap markers begin. Further down the device
+  has only some people's posts, and there is no such entry. In Home itself a repost has none: it stands at its time
+  already. The list begins with what is unread in Home, and nothing read in it counts as read there.
 
 ### The quotes of a post
 
@@ -1966,8 +2004,9 @@ The first thing after the first release. An account opened with an npub stays re
   after it cut, which in Japanese end with the verb. At the accessibility text sizes the sentence has two lines of its
   own, and there the name goes down to four letters before an emoji does. VoiceOver says the whole name.
 - On mobile data avatars and emoji wait for a tap, one for all of the row.
-- The row of a reaction, a repost or a zap has no menu and no swipes: nobody answers a reaction. The page of its post, a
-  tap on the card away, has the post's menu.
+- The row of a reaction, a repost or a zap has no swipes, and a menu with nothing but the way to what its people wrote
+  then ("Posts around a moment"): nobody answers a reaction. The page of its post, a tap on the card away, has the
+  post's menu.
 - Only the account's own read relays are asked, where others send what is meant for it: up to 8, or 3 on mobile data.
   They are asked at launch, when the app comes back or the tab opens, on a pull, and every minute while the tab is on
   screen. For an account that is not shown only a look for notifications asks (see "Notifications").

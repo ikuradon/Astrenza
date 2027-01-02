@@ -153,10 +153,12 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells, and the swipes; `Timeline/Row/`:
   the rows, `TimelineLayoutPolicy` and the look chosen for them (`RowLook`); `Timeline/Home/`: the home model over
   `TimelineSources`' `HomeTimelineSource`, its frames (`HomeSourceHost.display()`), the stored reading position, the gap
-  row, a timeline narrowed for a moment (`HomeTimelineModel+Narrowed.swift`); `Timeline/Profile/`: a profile's model
-  and rows (its lists are the home source over one author, with its header, pinned post and end row; its banner and
-  avatar, `ProfileTop`, are no rows), the list of the other pinned posts, the people somebody follows, the account's
-  bookmarks and reactions (`Collected/`), and a hashtag's list, the same model over a hashtag; `Timeline/Detail/`: a
+  row, a list beside Home for a moment, narrowed or at another time (`HomeTimelineModel+Narrowed.swift`);
+  `Timeline/Profile/`: a profile's model and rows (its lists are the home source over one author, with its header,
+  pinned post and end row; its banner and avatar, `ProfileTop`, are no rows), the list of the other pinned posts, the
+  people somebody follows, the account's bookmarks and reactions (`Collected/`), what somebody wrote around a moment
+  (`Around/`, over `TimelineSources`' `MomentStretch`), and a hashtag's list, the same model over a hashtag;
+  `Timeline/Detail/`: a
   post's detail, the timeline list over `TimelineSources`' `PostThreadRows`, and what asks the relays as `SyncCore`'s
   `ConversationWalk` says, and the list of its quotes (`PostQuotesModel`); `Timeline/Search/`: the Search tab, a
   SwiftUI list over `SearchSource`, and the same view over a profile or Home for that list alone (`SearchedList`);

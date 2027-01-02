@@ -8,7 +8,7 @@
   /// modes that end in `-reactions`. By nobody who is followed, so Home shows no row of it.
   extension FixtureTimeline {
     static func everyReaction(of account: PublicKey) -> [Event] {
-      reactions + emoji(of: account) + crowd(of: account, now: Int64(Date.now.timeIntervalSince1970))
+      reactions + aroundRepost + emoji(of: account) + crowd(of: account, now: Int64(Date.now.timeIntervalSince1970))
     }
 
     static let cat = CustomEmoji(tag: ["emoji", "synthetic_cat", "https://media.example.com/cat.png"])
@@ -40,6 +40,17 @@
       return hearts + parties + [reaction(140, ":synthetic_cat:", petCat), reaction(141, "\u{1F525}")] + reposts + [
         quote
       ]
+    }()
+
+    /// One of those who reposted the note, and what they wrote before and after it.
+    private static let aroundRepost: [Event] = {
+      let name = event(author: 139, at: start, kind: 0, tags: [], content: #"{"name":"Example Person 139"}"#)
+      let posts = (1...16).map { number in
+        event(
+          author: 139, at: start - 50 + Int64(number * 2 - 17) * 300, kind: 1, tags: [],
+          content: "Synthetic words \(number) around a repost, long enough to stand on two lines of a phone.")
+      }
+      return [name] + posts
     }()
 
     /// The emoji list of an account, which names a set by somebody else and one that nobody has, and another set of that

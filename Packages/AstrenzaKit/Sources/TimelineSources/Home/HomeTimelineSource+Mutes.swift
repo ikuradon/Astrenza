@@ -70,7 +70,7 @@ extension HomeTimelineSource {
     case nil: break
     }
     if let hashtag = profile?.hashtag { return mutes.rules.isMuted(hashtag: hashtag) }
-    return (profile?.row?.header.author).map(mutes.rules.people.contains) ?? false
+    return (profile?.row?.header.author ?? profile?.author).map(mutes.rules.people.contains) ?? false
   }
 
   /// The verdict that came with some events, as the materializer takes it: one by the rules the list has now replaces

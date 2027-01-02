@@ -147,7 +147,7 @@ private struct HomeActivityFace: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .pressed(.person(PressedPerson(key: person.author, profile: person.profile)))
+    .pressed(.person(PressedPerson(key: person.author, profile: person.profile, second: person.createdAt)))
   }
 }
 

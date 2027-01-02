@@ -114,6 +114,21 @@ public actor HomeFeed {
     return HomeOpening(window: try await window(restore, limit: limit), restore: restore, isFirst: isFirst)
   }
 
+  /// For a list that shows Home as it was at `second`: the newest of these posts that is no newer than that becomes the
+  /// place it opens at, unless it has one already. `home`: where Home's own place is kept. What counts as read there
+  /// counts here, and that place is only read.
+  public func begin(at second: Int64, readAs home: (any HomePositionStore)?) {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    guard let positions, (try? positions.homePosition()) == nil, !authors.isEmpty,
+      let post = try? store.timelineEvents(
+        matching: Filter(authors: authors, kinds: [1, 6], until: second, limit: 1)
+      ).first
+    else { return }
+    let read = try? home?.homePosition()
+    try? positions.saveHomePosition(
+      HomeSavedPosition(post: post.id, offset: 0, marker: read?.marker, unreadRange: read?.unreadRange))
+  }
+
   private func window(_ restore: HomeRestore?, limit: Int64?) async throws -> HomeStoreWindow {
     if let narrowed {
       var window = try await narrowed.window(around: restore?.through, marker: restore?.marker, limit: limit)

@@ -45,10 +45,12 @@ private struct ReactionSheets: ViewModifier {
       writer?.sheetClosed()
       closed()
     } content: { sheet in
-      PostPeopleView(source: sheet.source, post: sheet.post, start: sheet.start) { person in
-        writer?.reacting = nil
-        openAuthor.handler(person)
-      }
+      PostPeopleView(
+        source: sheet.source, post: sheet.post, start: sheet.start,
+        open: { person in
+          writer?.reacting = nil
+          openAuthor.handler(person)
+        }, writer: writer)
     }
   }
 

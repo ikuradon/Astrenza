@@ -12,8 +12,24 @@ struct ListedPostMark: UIViewRepresentable {
   func updateUIView(_ view: ListedPostMarkView, context: Context) { view.post = post }
 }
 
+/// What a row that is no post offers: its menu, made when it opens, and what a tap on the lifted row opens.
+struct ListedMenu {
+  let groups: @MainActor () -> [[PostMenuItem]]
+  let open: @MainActor () -> Void
+}
+
+/// Where such a row is.
+struct ListedMenuMark: UIViewRepresentable {
+  let menu: ListedMenu
+
+  func makeUIView(context: Context) -> ListedPostMarkView { ListedPostMarkView() }
+
+  func updateUIView(_ view: ListedPostMarkView, context: Context) { view.menu = menu }
+}
+
 final class ListedPostMarkView: UIView {
   fileprivate(set) var post: HomePost?
+  fileprivate(set) var menu: ListedMenu?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -31,11 +47,11 @@ final class ListedPostMarkView: UIView {
   }
 }
 
-/// The long press on a post in a list SwiftUI draws (docs/spec.md, "Long press"): one menu of UIKit's for the whole list.
-/// A `.contextMenu` of each row would tell nobody of a tap on what it lifted.
+/// The long press on a post in a list SwiftUI draws (docs/spec.md, "Long press"), and on a row with a `ListedMenu`: one
+/// menu of UIKit's for the whole list. A `.contextMenu` of each row would tell nobody of a tap on what it lifted.
 struct ListedPostMenus: UIViewRepresentable {
-  let writer: AccountWriter?
-  let actions: TimelineRowActions
+  var writer: AccountWriter?
+  var actions = TimelineRowActions.none
 
   func makeUIView(context: Context) -> FinderView { FinderView() }
 
@@ -75,12 +91,18 @@ struct ListedPostMenus: UIViewRepresentable {
     func contextMenuInteraction(
       _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
     ) -> UIContextMenuConfiguration? {
-      guard let writer, let list, let cell = list.indexPathForItem(at: location).flatMap(list.cellForItem),
-        let row = ListedPostMarkView.find(at: list.convert(location, to: cell), in: cell)?.post, let post = row.drawn
+      guard let list, let cell = list.indexPathForItem(at: location).flatMap(list.cellForItem),
+        let mark = ListedPostMarkView.find(at: list.convert(location, to: cell), in: cell)
       else { return nil }
       lifted = cell
+      if let menu = mark.menu {
+        return UIContextMenuConfiguration(
+          identifier: PressedCard(open: menu.open), actionProvider: { _ in PostMenuItem.menu(menu.groups()) })
+      }
+      guard let writer, let row = mark.post, let post = row.drawn else { return nil }
       let menu = PostMenu(
-        post: post, row: row.id, writer: writer, open: { [actions] in actions.openNote($0) }, perform: actions.perform)
+        post: post, row: row.id, repostMoment: row.repostMoment, writer: writer,
+        open: { [actions] in actions.openNote($0) }, perform: actions.perform)
       return UIContextMenuConfiguration(
         identifier: PressedCard { [actions] in actions.openNote(post.name) },
         actionProvider: { _ in PostMenuItem.menu(menu.alone) })

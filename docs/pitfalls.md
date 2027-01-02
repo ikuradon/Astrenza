@@ -411,6 +411,10 @@ The testing rule, verbatim:
   The query layer's ranges claim through the same recorder under the same rules, and retention waits for them too, and
   the end of Home's slices page as gap fills under them (0002, "End slices"): asked slices are ranges, never a floor. A
   recorded shape covers a read only if it implies it: a recorded tag, kinds or authors the read lacks never cover it.
+- **A question for the middle of somebody's past records no coverage** (`PostsAroundModel`,
+  `QuerySpec.recordsCoverage`). A profile takes the lowest covered second for its end, and Home begins an author's gaps
+  at their first covered one: a stretch in the middle would move both over posts nobody asked for. The list keeps what it
+  knows to be whole itself (`MomentStretch`).
 - **The automatic backfill runs only on a free path and never on a gap row on screen.** After a return it loads the
   gap rows of the 24 hours before it, up to 1,000 posts per absence (the time since the previous return; an older
   absence keeps what is left of its own bound, and loads only inside the 24 hours before this return; older parts stay

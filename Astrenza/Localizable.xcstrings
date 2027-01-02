@@ -21938,6 +21938,39 @@
           }
         }
       }
+    },
+    "Posts by %@ around this time" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この前後の%@の投稿"
+          }
+        }
+      },
+      "comment" : "Menu entry on a repost or a reaction: opens that person's posts from just before and after it. %@ is the person's name"
+    },
+    "Home around this time" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この前後のホーム"
+          }
+        }
+      },
+      "comment" : "Menu entry on a repost or a reaction: opens the home timeline at that time"
+    },
+    "Posts around this time" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この前後の投稿"
+          }
+        }
+      },
+      "comment" : "Menu entry on a row that tells of several people who reacted or reposted. Below it stand their names, and a name opens that person's posts from just before and after it"
     }
   },
   "version" : "1.0"

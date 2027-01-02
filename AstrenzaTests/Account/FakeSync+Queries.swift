@@ -155,7 +155,17 @@ extension FakeSync {
   }
 
   func setHeldNotes(_ notes: [Event]) { heldNotes = notes }
-  func setRelayPosts(_ posts: [Event]) { relayPosts = posts }
+  func setRelayPosts(_ posts: [Event]?) { relayPosts = posts }
+  /// What the relays have of a question by tags, or for what somebody wrote in a time of which the profile hears nothing;
+  /// `nil`: of any other, or when the test said nothing of them.
+  func heldPosts(_ spec: QuerySpec) -> [Event]? {
+    guard let relayPosts, !spec.tags.isEmpty || !(spec.recordsCoverage || spec.authors.isEmpty) else { return nil }
+    let authors = spec.tags.isEmpty ? spec.authors : nil
+    let filter = Filter(
+      authors: authors, kinds: spec.kinds, tagValues: spec.tags, since: spec.since, until: spec.until)
+    return relayPosts.filter(filter.matches)
+  }
+
   func setSearchFinds(_ finds: [[Event]]) { searchFinds = finds }
   func setAnswerStore(_ store: RecordingStore) { answerStore = store }
   func setMessageStore(_ store: GRDBStore) { messageStore = store }

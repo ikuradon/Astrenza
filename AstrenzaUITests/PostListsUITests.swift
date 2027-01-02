@@ -31,6 +31,11 @@ final class PostListsUITests: XCTestCase {
     app.buttons["View reposts"].tap()
     XCTAssertTrue(person.waitForExistence(timeout: 5))
     attach(app, "lists-reposts")
+    around(app)
+    XCTAssertTrue(post.isHittable, "Home moved")
+    post.buttons["row.action.more"].tap()
+    app.buttons["View reposts"].firstMatch.tap()
+    XCTAssertTrue(person.waitForExistence(timeout: 5))
     // Somebody in it opens on the same tab.
     person.tap()
     let profile = app.descendants(matching: .any)["profile.header"]
@@ -58,6 +63,34 @@ final class PostListsUITests: XCTestCase {
   }
 
   // MARK: Steps
+
+  /// From somebody in the list of who reposted to what they wrote then, which begins at the repost and goes on both ways,
+  /// and back.
+  @MainActor
+  private func around(_ app: XCUIApplication) {
+    let reposter = app.buttons.matching(
+      NSPredicate(format: "identifier == 'people.person' AND label BEGINSWITH 'Example Person 139'")
+    ).firstMatch
+    reposter.press(forDuration: 1.2)
+    let entry = app.buttons["Posts by Example Person 139 around this time"]
+    XCTAssertTrue(entry.waitForExistence(timeout: 5), "no menu")
+    attach(app, "lists-person-menu")
+    entry.tap()
+    let bar = app.navigationBars["Posts by Example Person 139"]
+    XCTAssertTrue(bar.waitForExistence(timeout: 5))
+    let repost = app.cells.containing(NSPredicate(format: "label CONTAINS %@", Self.reposted)).firstMatch
+    XCTAssertTrue(repost.waitForExistence(timeout: 5))
+    attach(app, "lists-around")
+    XCTAssertEqual(repost.frame.minY, bar.frame.maxY, accuracy: 12, "the list does not begin at the repost")
+    func words(_ number: Int) -> XCUIElement {
+      app.cells.containing(NSPredicate(format: "label CONTAINS 'Synthetic words \(number) '")).firstMatch
+    }
+    XCTAssertTrue(words(8).exists, "nothing older below")
+    app.swipeDown(velocity: .slow)
+    XCTAssertTrue(words(9).waitForExistence(timeout: 5), "nothing newer above")
+    bar.buttons.firstMatch.tap()
+    XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
+  }
 
   /// From the menu of its repost button, and back.
   @MainActor

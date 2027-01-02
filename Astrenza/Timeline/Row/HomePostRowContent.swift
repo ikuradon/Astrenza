@@ -32,7 +32,7 @@ struct HomePostRowContent: View {
       VStack(alignment: .leading, spacing: TimelineLayoutPolicy.repostStripSpacing) {
         if post.morePins == nil { HomeRepostStrip(post: post) } else { HomePinnedStrip() }
         if let target {
-          HomePostBlock(post: target, row: post.id)
+          HomePostBlock(post: target, row: post.id).environment(\.repostMoment, post.repostMoment)
         } else {
           HomeRepostPlaceholder(
             content: .repost(
