@@ -23,7 +23,7 @@ struct PushServerDocumentTests {
     #expect(throws: problem) { try PushFixtures.server { $0["version"] = .text(version) } }
   }
 
-  /// A page of something else, an API in the local network, and a key that is none.
+  /// A page of something else, an API in the local network or at somebody else's, and a key that is none.
   @Test func somethingElseIsNoPushServer() throws {
     let origin = try #require(PushOrigin("push.example.com"))
     for text in ["<html>", "[]", "{}"] {
@@ -31,7 +31,10 @@ struct PushServerDocumentTests {
         try PushServerDocument(PushAnswer(status: 200, body: Data(text.utf8)), from: origin)
       }
     }
-    for api in ["http://push.example.com/v1", "https://192.168.0.1/v1", "https://push.example.com/v1?a=b"] {
+    for api in [
+      "http://push.example.com/v1", "https://192.168.0.1/v1", "https://push.example.com/v1?a=b",
+      "https://push.example.net/v1", "https://push.example.com:8443/v1",
+    ] {
       #expect(throws: PushServerDocument.Unreadable.notAPushServer) {
         try PushFixtures.server { $0["api"] = .text(api) }
       }

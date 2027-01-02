@@ -63,7 +63,8 @@ public struct PushServerDocument: Hashable, Sendable {
       throw .notAPushServer
     }
     guard version == "1" else { throw .otherVersion }
-    guard let api = json["api"]?.text.flatMap(Self.base),
+    // Somewhere else the token of one server could be another's.
+    guard let api = json["api"]?.text.flatMap(Self.base), PushOrigin(api) == origin,
       let key = json["vapid_public_key"]?.text.flatMap(PushPoint.init)
     else { throw .notAPushServer }
     self.origin = origin
