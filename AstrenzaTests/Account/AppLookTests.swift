@@ -3,6 +3,7 @@ import HomeTimeline
 import Resolvers
 import SwiftUI
 import Testing
+import TimelineSources
 import UIKit
 
 @testable import Astrenza
@@ -48,6 +49,22 @@ struct AppLookTests {
       let expected = form.corner(of: 40) * (1 - 0.5.squareRoot())
       #expect(abs(Double(corner.begins) - expected) <= 1, "\(form): \(corner.begins), not \(expected)")
     }
+  }
+
+  /// A sample of a post and the preview of one have no account that could act: the signs under it look as in a list.
+  @Test func theSignsUnderASampleLookAsInAList() throws {
+    let (account, backend) = (HomeFixtures.key(1), FakeBackend())
+    let writer = AccountWriter(account: account, activity: OwnActivityModel(account: account), backend: backend)
+    let event = HomeFixtures.event(HomeFixtures.key(3), 100, content: "hello")
+    let bar = HomeActionBar(post: try #require(HomePost(event: event))).frame(width: 320)
+    let drawn = try [nil, writer].map { writer in
+      let host = UIHostingController(rootView: bar.environment(\.accountWriter, writer))
+      let window = try HomeLatePictureTests.window(showing: host)
+      defer { window.isHidden = true }
+      window.overrideUserInterfaceStyle = .light
+      return try #require(HomeLatePictureTests.pixels(of: window))
+    }
+    #expect(drawn[0].contains { $0 < 200 } && drawn[0] == drawn[1])
   }
 
   /// How high the first thing at the left edge of `view` is, and where its diagonal begins, in points.

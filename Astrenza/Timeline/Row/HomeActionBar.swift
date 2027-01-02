@@ -8,7 +8,8 @@ import ZapCore
 /// and "Writing"), each at its own place (`PostBarPlace`) on every post, in lists and in the detail. The zap's is empty
 /// for somebody who cannot be zapped and on the account's own posts. One no relay took says so instead of the buttons.
 /// One height in every state, from the first frame on. They write through the account's writer, handed to the rows like
-/// `TimelineRowActions`; a list without an account shows them disabled.
+/// `TimelineRowActions`. A sample post and the composer's preview have no writer: there they do nothing, and look as in a
+/// list.
 ///
 /// Plain buttons that open a dialog or a menu of their own, never a `Menu`: a finger that rests on one for a moment
 /// could not scroll the list.
@@ -70,7 +71,7 @@ private struct HomeActionButtons: View {
       HomeMenuButton(post: post.id, writer: writer, menu: menu, anchor: anchor)
     }
     .background { PostBarAnchorArea(anchor: anchor) }
-    .buttonStyle(.sign)
+    .buttonStyle(.sign(.inLine, showsOff: false))
     .disabled(writer == nil)
     .font(HomeActionBar.font)
     .imageScale(.medium)

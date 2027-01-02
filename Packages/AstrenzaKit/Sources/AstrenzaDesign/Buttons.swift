@@ -65,6 +65,7 @@ public struct KindButtonStyle: PrimitiveButtonStyle {
   let kind: ButtonKind
   let form: ButtonForm
   var isChosen = false
+  var showsOff = true
 
   public func makeBody(configuration: Configuration) -> some View {
     let kind = configuration.role == .destructive ? .destroys : kind
@@ -75,7 +76,7 @@ public struct KindButtonStyle: PrimitiveButtonStyle {
     } label: {
       configuration.label
     }
-    .buttonStyle(KindLook(kind: kind, form: form, isChosen: isChosen))
+    .buttonStyle(KindLook(kind: kind, form: form, isChosen: isChosen, showsOff: showsOff && form != .row))
   }
 }
 
@@ -88,8 +89,10 @@ extension PrimitiveButtonStyle where Self == KindButtonStyle {
     Self(kind: .quiet, form: form, isChosen: isChosen)
   }
   public static var sign: Self { .sign(.inLine) }
-  /// In another form it stands over a picture.
-  public static func sign(_ form: ButtonForm) -> Self { Self(kind: .sign, form: form) }
+  /// In another form it stands over a picture. `showsOff`: false where the whole bar is off because it is a sample of one.
+  public static func sign(_ form: ButtonForm, showsOff: Bool = true) -> Self {
+    Self(kind: .sign, form: form, showsOff: showsOff)
+  }
 }
 
 /// How high the buttons are that have a ground of their own.
@@ -104,11 +107,12 @@ private struct KindLook: ButtonStyle {
   let kind: ButtonKind
   let form: ButtonForm
   let isChosen: Bool
+  let showsOff: Bool
   @Environment(\.isEnabled) private var isEnabled
 
   func makeBody(configuration: Configuration) -> some View {
     shaped(configuration.label)
-      .opacity(configuration.isPressed ? ButtonKind.pressed : isEnabled || form == .row ? 1 : ButtonKind.off)
+      .opacity(configuration.isPressed ? ButtonKind.pressed : isEnabled || !showsOff ? 1 : ButtonKind.off)
   }
 
   @ViewBuilder private func shaped(_ label: Configuration.Label) -> some View {

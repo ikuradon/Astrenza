@@ -229,12 +229,12 @@ struct ProfileHeaderRowContent: View {
     return Later([header.followCount, awaitsCount], alignment: .trailing) {
       if awaitsCount {
         GreyBox(width: 90)
-      } else if let count = header.followCount {
+      } else if let count = header.followCount, count > 0 {
         lineButton(Text("\(count) following")) { actions.perform(.showPage(.followed)) }
-          .disabled(count == 0)
           .accessibilityIdentifier("profile.following")
       } else {
-        Text("Following not known")
+        // Nobody followed is something to read, and no button that is off.
+        (header.followCount == nil ? Text("Following not known") : Text("\(0) following"))
           .foregroundStyle(.textSecondary)
           .lineLimit(1)
           .accessibilityIdentifier("profile.following")
