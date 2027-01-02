@@ -37,8 +37,9 @@ struct DisplaySettingsView: View {
         }
         .accessibilityIdentifier("settings.avatars")
       }
-      AccentSection(accent: $preferences.accent)
+      // Before the accent, or the slider would come below the end of the screen when its switch is turned off.
       TextSizeSection(size: $preferences.textSize, held: $held)
+      AccentSection(accent: $preferences.accent)
       postsSection
       Section {
         Toggle("Always open content warnings", isOn: $preferences.opensWarnings)
