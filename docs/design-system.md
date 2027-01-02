@@ -105,6 +105,7 @@ while off (0.4), and its tap for the finger, which it gives by itself when "Hapt
 | Part | For |
 | --- | --- |
 | `Banner` | Something to say over the bottom of a screen that moves nothing under it: a sign, whole sentences, answers (`BannerAnswers`) and a cross that puts it away |
+| `ListBottomBar`, `composesOverList` | In the app: the button for a new post over a list, where the user wants it, and the banner beside it |
 | `UndoBanner` | What was just done and the button that takes it back |
 | `FloatingPill` | A few words over a list that come and go |
 | `LoadRow` | The row of a list that loads, offers to, or says why it does not. One height whatever it says |

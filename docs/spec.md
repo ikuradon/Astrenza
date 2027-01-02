@@ -1174,9 +1174,9 @@ The first thing after the first release. An account opened with an npub stays re
 - A post deleted with another app is not sent any more to the relays that did not have it yet. A delete goes to every
   relay that may have the post, those it was sent on to included. Those that another account of this device sent it on to
   are not among them: an account knows only what it sent itself.
-- The button that opens the composer is a round one at the bottom right of Home, Mentions, a profile, a hashtag's list
-  and the user's timelines, always at the same place, a white pencil on a circle in the accent colour. Messages have
-  it too, for a new message. On a read-only account it says what is missing and leads to "Private key or signer".
+- The button that opens the composer is a round one over Home, Mentions, a profile, a hashtag's list and the user's
+  timelines, always at the same place, which the user chooses ("The compose button"). Messages have one too, for a new
+  message. On a read-only account it says what is missing and leads to "Private key or signer".
 - A draft is kept when the composer closes, when the app leaves the screen, and at every pause in the writing, so a
   crash loses little. The app never stands still for it: the text goes to the store behind the screen, the last one
   always, and the app asks iOS for the time to finish when it is left. A post that failed leaves the composer open with
@@ -2542,9 +2542,9 @@ below the one for the whole app, since one looks for all of it in one place.
   data" (where posts are read from, how many relays, mobile data mode, the bootstrap relays), "Mutes and spam",
   "Timelines", "Custom emoji", "Preview server", "Upload server", "Wallet and zaps", and "Remove from this device". The
   page of an account that is not shown has "Show this account" and the removal.
-- **General**: "Display", "App icon", "Tabs", "Notifications" (with a page for each account, whether it is shown or
-  not), "Writing posts" (whether a quote tells whose post it is, the reminder to describe pictures, the app's name in
-  posts), "Gestures and feedback", "Links", "Language", "Storage" and "Data use".
+- **General**: "Display", "App icon", "Tabs", "Compose button", "Notifications" (with a page for each account, whether
+  it is shown or not), "Writing posts" (whether a quote tells whose post it is, the reminder to describe pictures, the
+  app's name in posts), "Gestures and feedback", "Links", "Language", "Storage" and "Data use".
 - **About**: "Advanced" with the relay diagnostics and "Developer mode", and "About Astrenza" with the version, where
   the source is, the licences of the code by others in the app, and something to find ("The far side of the moon").
 - **What is chosen counts at once.** Only a change that connects the relays anew or publishes something, and the address
@@ -2856,7 +2856,8 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 
 - Settings have "Tabs", a list of the tabs to drag into the wanted order. It is one order for the whole app, whatever
   account is shown.
-- Every tab can be moved, and none can be hidden. The order starts as Home, Mentions, Messages, Search, Profile.
+- Every tab can be moved, and none can be lost: one can make room for the button for a new post ("The compose button"),
+  and is then in the menu of the account's picture. The order starts as Home, Mentions, Messages, Search, Profile.
 - **A tap on the tab that is shown** goes back to the tab's first screen. There it takes the list to its top, and at the
   top back to where the reader was, with what was unread there. It is the same in every tab.
 - **Home's tab has a dot** while another tab is shown and posts wait above the place in Home. It has no number: Home's pill
@@ -2873,6 +2874,34 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
   words in its field too.
 - The dot is there for posts by others alone, and for the timeline that Home shows, also one the user made. It stays until
   Home is shown.
+
+### The compose button
+
+- It is a filled circle in the accent colour with a white pencil, 56 points wide, and no larger with large text: the
+  system shows it large while a finger rests on it. The end of a list keeps room for it, so that it never covers the last
+  post's buttons where it stands to begin with.
+- "Compose button" in the settings chooses between **Floating**, which is the default, and **In the tab bar**. It counts
+  for every list and every account on this device.
+- **Floating**, it stands at the bottom right until it is moved. "Move it" shows it over a sample list: dragged and let
+  go, it goes to the nearer edge of the screen, at that height. It is never in the middle, where it would cover the posts,
+  and never under a bar. "Put it back" returns it to the bottom right. VoiceOver moves it up, down and to the other edge
+  with actions. Only there does a drag move it.
+- **In the tab bar**, it is the left, the middle or the right one of the five places the bar has. A tap opens the composer,
+  and the tab that is shown stays. One tab makes room, Profile until another is chosen. It is then the first entry in the
+  menu of the account's picture on Home, with its dot or number, and opens over Home with a way back. Whatever leads to
+  that tab leads there: a tapped notification, a link, "Requests" in Messages.
+
+**Chosen here:**
+
+- Kept is the edge and the share of the height between the bars, so the place holds with another text size, on another
+  phone and held sideways.
+- A banner at the bottom has the whole width, and stays on the free side of the button only where the two would meet.
+- Home cannot make room: its menu leads to the tab that did. "Tabs" goes on listing that tab, with a line that says
+  where it is, and remembers its place in the order.
+- In the bar the button is a disc of 44 points without a word under it. Messages keep the floating one, which writes a
+  message and no post.
+- The room at the end of a list is the same whatever is chosen, so that choosing moves nothing in an open list.
+- Whoever has the tab open that makes room finds Home in its place.
 
 ## Language
 

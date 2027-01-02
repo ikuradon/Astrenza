@@ -54,6 +54,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | conversation | 会話 | |
 | thread (posts one writes one after the other) | スレッド | |
 | zap | Zap | 「Zapする」「Zapを送る」, sats: 「100 sats」 |
+| compose button (a new post), tab bar | 投稿ボタン, タブバー | |
 | follow, unfollow, following, followers | フォロー, フォローを解除, フォロー中, フォロワー | the people one follows: フォロー中の人, their relays: フォロー先のリレー |
 | mute, unmute | ミュート, ミュートを解除 | without an end: 無期限 |
 | muted word, words of a timeline or a search | キーワード | never 言葉 |

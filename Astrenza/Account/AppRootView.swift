@@ -135,56 +135,49 @@ struct AccountTabs: View {
   }
 
   var body: some View {
-    TabView(selection: Binding(get: { tabs.selection }, set: { tabs.tapped($0) })) {
-      ForEach(app.preferences.tabs, id: \.self) { tab in
-        Tab(tab.title, systemImage: tab.symbol, value: tab) { screen(of: tab) }
-          .badge(badge(of: tab).map { Text(verbatim: $0) })
-          // The badge alone is not read out.
-          .accessibilityValue(spokenBadge(of: tab))
+    AccountTabBar(tabs: tabs, preferences: app.preferences) { screen(of: $0) }
+      .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.open($0) })
+      .overlay { MediaViewerOverlay(presenter: viewer) }
+      .onChange(of: tabs.openedAlerts) { viewer.close() }
+      .presentsReactions(of: tabs.people.model?.source, closed: tabs.people.closed)
+      // For that sheet: a screen of a tab has its own.
+      .environment(\.timelineOpenAuthor, TimelineOpenAuthor { [tabs] in tabs.open($0, on: tabs.selection) })
+      .environment(\.showSettings, ShowSettings { [tabs] in tabs.showSettings($0) })
+      .environment(\.alerts, app.alerts)
+      .presentsWriting(of: tabs.session.writer, isCovered: tabs.isShowingSettings) { tabs.showSettings($0) }
+      .presentsEmojiSets(of: tabs.session.writer, people: tabs.messages.people)
+      .sheet(isPresented: $tabs.isShowingSettings) {
+        SettingsView(app: app, tabs: tabs)
+          .modifier(AppDialogs(app: app))
+          .modifier(WritingDialogs(writer: tabs.session.writer))
       }
-    }
-    .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.open($0) })
-    .overlay { MediaViewerOverlay(presenter: viewer) }
-    .onChange(of: tabs.openedAlerts) { viewer.close() }
-    .presentsReactions(of: tabs.people.model?.source, closed: tabs.people.closed)
-    // For that sheet: a screen of a tab has its own.
-    .environment(\.timelineOpenAuthor, TimelineOpenAuthor { [tabs] in tabs.open($0, on: tabs.selection) })
-    .environment(\.showSettings, ShowSettings { [tabs] in tabs.showSettings($0) })
-    .environment(\.alerts, app.alerts)
-    .presentsWriting(of: tabs.session.writer, isCovered: tabs.isShowingSettings) { tabs.showSettings($0) }
-    .presentsEmojiSets(of: tabs.session.writer, people: tabs.messages.people)
-    .sheet(isPresented: $tabs.isShowingSettings) {
-      SettingsView(app: app, tabs: tabs)
-        .modifier(AppDialogs(app: app))
-        .modifier(WritingDialogs(writer: tabs.session.writer))
-    }
-    .presentsGuestReply(of: app)
-    .announcesTimelines(tabs.timelines, isCovered: tabs.isShowingSettings) { tabs.showHome($0) }
-    .onChange(of: scenePhase) { _, phase in
-      if phase == .background {
-        Task { await tabs.session.keptLinks.save() }
-        Task { await tabs.messages.appLeft() }
+      .presentsGuestReply(of: app)
+      .announcesTimelines(tabs.timelines, isCovered: tabs.isShowingSettings) { tabs.showHome($0) }
+      .onChange(of: scenePhase) { _, phase in
+        if phase == .background {
+          Task { await tabs.session.keptLinks.save() }
+          Task { await tabs.messages.appLeft() }
+        }
+        guard phase == .active else { return }
+        tabs.session.mediaServer.appBecameActive()
+        tabs.mentions.appBecameActive()
+        tabs.messages.appBecameActive()
       }
-      guard phase == .active else { return }
-      tabs.session.mediaServer.appBecameActive()
-      tabs.mentions.appBecameActive()
-      tabs.messages.appBecameActive()
-    }
-    // Each home sync gets its timeline, its mentions and the profiles: a restart with new settings starts another, and all are
-    // built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch, and
-    // adding the key's changes Home's when only the messages need it.
-    .task(id: tabs.homeRunKey) {
-      async let home: Void = tabs.runHome()
-      async let mentions: Void = tabs.runMentions()
-      async let search: Void = tabs.runSearch()
-      async let profile: Void = tabs.runProfile()
-      async let pushed: Void = tabs.runPushed()
-      async let mutes: Void = tabs.runMutes()
-      _ = await (home, mentions, search, profile, pushed, mutes)
-    }
-    .task(id: tabs.messagesRunKey) { await tabs.runMessages() }
-    // Last, so that the sheets and the full screen load by it too.
-    .environment(\.pictureRoute, tabs.session.mediaServer.route)
+      // Each home sync gets its timeline, its mentions and the profiles: a restart with new settings starts another, and all are
+      // built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch, and
+      // adding the key's changes Home's when only the messages need it.
+      .task(id: tabs.homeRunKey) {
+        async let home: Void = tabs.runHome()
+        async let mentions: Void = tabs.runMentions()
+        async let search: Void = tabs.runSearch()
+        async let profile: Void = tabs.runProfile()
+        async let pushed: Void = tabs.runPushed()
+        async let mutes: Void = tabs.runMutes()
+        _ = await (home, mentions, search, profile, pushed, mutes)
+      }
+      .task(id: tabs.messagesRunKey) { await tabs.runMessages() }
+      // Last, so that the sheets and the full screen load by it too.
+      .environment(\.pictureRoute, tabs.session.mediaServer.route)
   }
 
   @ViewBuilder private func screen(of tab: AccountTabsModel.Tab) -> some View {
@@ -197,45 +190,20 @@ struct AccountTabs: View {
       .editsTimelines(tabs.timelines, people: tabs.messages.people)
     case .mentions:
       NavigationStack(path: $tabs.mentionsPath) {
-        MentionsView(model: tabs.mentions, isCovered: !tabs.mentionsPath.isEmpty, taps: tabs.taps[.mentions])
-          .pushedScreens(tabs, on: .mentions)
+        FirstScreen(tab: .mentions, tabs: tabs).pushedScreens(tabs, on: .mentions)
       }
     case .messages:
       NavigationStack(path: $tabs.messagesPath) {
-        MessagesView(
-          model: tabs.messages, openRequests: tabs.openMessageRequests, chooseRelays: tabs.openMessageRelays,
-          taps: tabs.taps[.messages]
-        )
-        .pushedScreens(tabs, on: .messages)
+        FirstScreen(tab: .messages, tabs: tabs).pushedScreens(tabs, on: .messages)
       }
     case .search:
       NavigationStack(path: $tabs.searchPath) {
-        SearchView(model: tabs.search, timelines: tabs.timelines, taps: tabs.taps[.search])
-          .pushedScreens(tabs, on: .search)
+        FirstScreen(tab: .search, tabs: tabs).pushedScreens(tabs, on: .search)
       }
     case .profile:
       NavigationStack(path: $tabs.profilePath) {
-        ProfileView(model: tabs.profile, timelines: tabs.timelines, taps: tabs.taps[.profile])
-          .pushedScreens(tabs, on: .profile)
+        FirstScreen(tab: .profile, tabs: tabs).pushedScreens(tabs, on: .profile)
       }
-    }
-  }
-
-  private func badge(of tab: AccountTabsModel.Tab) -> String? {
-    switch tab {
-    case .mentions: return tabs.mentions.badge
-    case .messages: return tabs.messages.unread > 0 ? tabs.messages.unread.formatted() : nil
-    // A dot. Home itself has the pill, and asks nobody here how many there are.
-    case .home: return tabs.selection != .home && tabs.home.source?.hasNew == true ? "" : nil
-    case .search, .profile: return nil
-    }
-  }
-
-  private func spokenBadge(of tab: AccountTabsModel.Tab) -> Text {
-    switch badge(of: tab) {
-    case ""?: Text("New posts", comment: "VoiceOver, the tab Home: it has a dot")
-    case let count?: Text("\(count) new")
-    case nil: Text(verbatim: "")
     }
   }
 }
@@ -250,6 +218,25 @@ extension EnvironmentValues {
   @Entry var showSettings: ShowSettings?
 }
 
+/// The first screen of a tab, of any but Home: in its place in the bar, or over Home's while it has none there.
+private struct FirstScreen: View {
+  let tab: AccountTabsModel.Tab
+  let tabs: AccountTabsModel
+
+  var body: some View {
+    let taps = tabs.taps[tab]
+    switch tab {
+    case .home: EmptyView()
+    case .mentions: MentionsView(model: tabs.mentions, isCovered: tabs.isCovered(tab), taps: taps)
+    case .messages:
+      MessagesView(
+        model: tabs.messages, openRequests: tabs.openMessageRequests, chooseRelays: tabs.openMessageRelays, taps: taps)
+    case .search: SearchView(model: tabs.search, timelines: tabs.timelines, taps: taps)
+    case .profile: ProfileView(model: tabs.profile, timelines: tabs.timelines, taps: taps)
+    }
+  }
+}
+
 extension View {
   /// A row's author opens their profile on `tab`'s navigation stack, a post its detail and a hashtag its list, and a
   /// pushed screen opens more the same way.
@@ -260,6 +247,7 @@ extension View {
       .navigationDestination(for: PushedRoute.self) { route in
         Group {
           let screen = tabs.screen(for: route)
+          if case .tab(let tab) = route.target { FirstScreen(tab: tab, tabs: tabs) }
           switch screen {
           case .profile(let model): ProfileView(model: model, timelines: tabs.timelines)
           case .post(let model): PostDetailView(model: model)

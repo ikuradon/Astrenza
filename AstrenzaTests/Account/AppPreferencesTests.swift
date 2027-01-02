@@ -28,7 +28,7 @@ struct AppPreferencesTests {
     #expect(preferences.linkPlace == .app && preferences.swipes == SwipeChoices())
     #expect(preferences.postPages == WebPages() && preferences.articlePages == WebPages())
     #expect(!preferences.remindsOfDescriptions && !preferences.namesApp)
-    #expect(preferences.tellsQuoted && !preferences.sounds)
+    #expect(preferences.tellsQuoted && !preferences.sounds && preferences.composePlace == ComposePlace())
   }
 
   /// "Haptics" was a switch: whoever had it off feels nothing after an update either.
@@ -61,6 +61,8 @@ struct AppPreferencesTests {
     chosen.sounds = true
     chosen.tellsQuoted = false
     chosen.developerMode = true
+    chosen.composePlace = ComposePlace(
+      isInBar: true, spot: ComposeSpot(edge: .left, height: 0.4), slot: .right, replaced: .search)
     let next = AppPreferences(store: try files.backend().preferences)
     #expect(next.absoluteTimes && next.appearance == .dark && next.textSize == .accessibility2)
     #expect(next.accent == .cherry && next.avatars == .square)
@@ -68,7 +70,7 @@ struct AppPreferencesTests {
     #expect(next.linkPlace == .browser && next.linksOpenTheirApps)
     #expect(next.postPages == chosen.postPages && next.articlePages == chosen.articlePages)
     #expect(next.haptics == .buttons && next.developerMode && next.remindsOfDescriptions && next.namesApp)
-    #expect(next.sounds && !next.tellsQuoted)
+    #expect(next.sounds && !next.tellsQuoted && next.composePlace == chosen.composePlace)
     // The size follows iOS again.
     next.textSize = nil
     #expect(AppPreferences(store: try files.backend().preferences).textSize == nil)
@@ -83,10 +85,15 @@ struct AppPreferencesTests {
     store.set("star", forKey: "avatarForm")
     store.set("another", forKey: "postViewer")
     store.set("example.com", forKey: "postAddress")
+    store.set("top", forKey: "composeEdge")
+    store.set(Double.infinity, forKey: "composeHeight")
+    // Its menu leads to the tab that makes room.
+    store.set("home", forKey: "composeReplaces")
     store.set(["shortRight": "teleport", "shortLeft": "", "longLeft": "zap"], forKey: "swipes")
     let preferences = AppPreferences(store: store)
     #expect(preferences.appearance == .system && preferences.rows.density == .normal)
     #expect(preferences.accent == .violet && preferences.avatars == .round)
+    #expect(preferences.composePlace == ComposePlace())
     #expect(preferences.swipes[.shortRight] == .reply && preferences.swipes[.shortLeft] == nil)
     #expect(preferences.swipes[.longLeft] == .zap)
     #expect(preferences.postPages == WebPages(address: "example.com"))

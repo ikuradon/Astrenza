@@ -41,7 +41,7 @@ struct HomeView: View {
         Color.clear
       }
     }
-    .overlay(alignment: .bottom) {
+    .overlay {
       HomeBottomBar(
         session: session, problem: Self.banner(session: session, status: status, model: model),
         notice: tabs.timelines.notice(notice(of: model)), openDiagnostics: tabs.openDiagnostics,

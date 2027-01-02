@@ -23,6 +23,7 @@ enum SettingsPage: Hashable {
   case links
   case gestures
   case tabs
+  case composeButton
   case alerts
   /// What one account is told of.
   case accountAlerts(PublicKey)
@@ -70,9 +71,8 @@ enum SettingsPage: Hashable {
     case .farSideLook, .farSideFound, .farSideStarts: [.about, .farSide, self]
     case .accountAlerts, .pushServers: [.alerts, self]
     case .pushServer(let place): [.alerts, .pushServers(place.account), self]
-    case .unsent, .account, .display, .links, .gestures, .tabs, .alerts, .appIcon, .writing, .storage, .dataUse,
-      .advanced,
-      .about:
+    case .unsent, .account, .display, .links, .gestures, .tabs, .composeButton, .alerts, .appIcon, .writing,
+      .storage, .dataUse, .advanced, .about:
       [self]
     }
   }
@@ -122,6 +122,7 @@ struct SettingsPageView: View {
     case .links: LinksSettingsView(preferences: app.preferences)
     case .gestures: GestureSettingsView(preferences: app.preferences)
     case .tabs: TabOrderView(preferences: app.preferences)
+    case .composeButton: ComposeButtonSettingsView(preferences: app.preferences)
     case .alerts: AlertSettingsView(app: app)
     case .accountAlerts(let account): AccountAlertsView(account: account, app: app)
     case .pushServers(let account): PushServersView(account: account, app: app)

@@ -54,6 +54,7 @@ COMPOSER_SHEET = os.path.join("Astrenza", "Account", "ComposerSheet.swift")
 COMPOSER_SHEET_PULL = os.path.join("Astrenza", "Account", "ComposerSheetPull.swift")
 COMPOSER_TEXT_EDIT = os.path.join("Astrenza", "Account", "ComposerTextEdit.swift")
 EVENT_TEXT = os.path.join("Astrenza", "Account", "Events", "EventText.swift")
+COMPOSE_SPOT = os.path.join("Astrenza", "Account", "Settings", "ComposeButtonSettingsView.swift")
 LISTED_POST = os.path.join("Astrenza", "Timeline", "Row", "ListedPost.swift")
 LISTED_POST_MENUS = os.path.join("Astrenza", "Timeline", "Row", "ListedPostMenus.swift")
 # What a file may use although it is forbidden elsewhere. The naive negative-control list is itself a SwiftUI scroll
@@ -89,6 +90,8 @@ ALLOWED = {
     EMOJI_GRID: re.compile(r"\bScrollView\s*[({]"),
     EMOJI_INDEX: re.compile(r"\bScrollView\s*[({]"),
     COMPOSER_TEXT_EDIT: re.compile(r"\bUITextView\b"),
+    # Over the whole screen, with the button for a new post over a sample that does not scroll.
+    COMPOSE_SPOT: re.compile(r"\.highPriorityGesture\(|\bDragGesture\b"),
     # The whole sheet's own, which the system's pan of the same sheet waits for.
     COMPOSER_SHEET: re.compile(r"\.gesture\("),
     COMPOSER_SHEET_PULL: re.compile(

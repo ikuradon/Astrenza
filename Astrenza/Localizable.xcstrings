@@ -20784,6 +20784,243 @@
           }
         }
       }
+    },
+    "Compose button" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿ボタン"
+          }
+        }
+      }
+    },
+    "Floating" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面に浮かべる"
+          }
+        }
+      },
+      "comment" : "The button for a new post: over the lists, and not in the tab bar"
+    },
+    "In the tab bar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タブバーに入れる"
+          }
+        }
+      },
+      "comment" : "Where the button for a new post stands"
+    },
+    "It stands at the same place over every list, for every account on this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どの一覧でも、どのアカウントでも、同じ場所に表示します。"
+          }
+        }
+      }
+    },
+    "Move it" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置を変える"
+          }
+        }
+      },
+      "comment" : "The button for a new post"
+    },
+    "Drag it to the left or the right edge of the screen, as high as you like." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面の左端か右端の、好きな高さまでドラッグします。"
+          }
+        }
+      }
+    },
+    "Place in the bar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バーでの位置"
+          }
+        }
+      },
+      "comment" : "Of the button for a new post: left, middle or right"
+    },
+    "bar.left" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Left"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左"
+          }
+        }
+      },
+      "comment" : "A place in the tab bar",
+      "extractionState" : "extracted_with_value"
+    },
+    "bar.middle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Middle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中央"
+          }
+        }
+      },
+      "comment" : "A place in the tab bar",
+      "extractionState" : "extracted_with_value"
+    },
+    "bar.right" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Right"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右"
+          }
+        }
+      },
+      "comment" : "A place in the tab bar",
+      "extractionState" : "extracted_with_value"
+    },
+    "Makes room for it" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "代わりに外すタブ"
+          }
+        }
+      },
+      "comment" : "The tab whose place the button for a new post takes in the tab bar"
+    },
+    "The bar has five places. The tab that makes room is the first entry in the menu of your picture, at the top left of Home. Messages keep the floating button, for a new message." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バーに並ぶのは5つまでです。外したタブは、ホームの左上にある自分のアイコンのメニューから開けます。「メッセージ」では、新しいメッセージを書くボタンを画面に浮かべたままにします。"
+          }
+        }
+      }
+    },
+    "Put it back" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元の位置に戻す"
+          }
+        }
+      },
+      "comment" : "The button for a new post, to the bottom right"
+    },
+    "Move up" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上へ移動"
+          }
+        }
+      },
+      "comment" : "VoiceOver, the button for a new post"
+    },
+    "Move down" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下へ移動"
+          }
+        }
+      },
+      "comment" : "VoiceOver, the button for a new post"
+    },
+    "Move to the left edge" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左端へ移動"
+          }
+        }
+      },
+      "comment" : "VoiceOver, the button for a new post"
+    },
+    "Move to the right edge" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右端へ移動"
+          }
+        }
+      },
+      "comment" : "VoiceOver, the button for a new post"
+    },
+    "At the left edge, %lld percent of the way down" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左端、上から%lldパーセント"
+          }
+        }
+      },
+      "comment" : "VoiceOver, where the button for a new post stands"
+    },
+    "At the right edge, %lld percent of the way down" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右端、上から%lldパーセント"
+          }
+        }
+      },
+      "comment" : "VoiceOver, where the button for a new post stands"
+    },
+    "In the menu of your picture on Home" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ホームの自分のアイコンのメニューにあります"
+          }
+        }
+      },
+      "comment" : "Under a tab that is not in the tab bar"
     }
   },
   "version" : "1.0"

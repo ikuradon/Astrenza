@@ -61,7 +61,8 @@ enum TimelineLayoutPolicy {
   /// A home gap row (UX-3): its range line and a line reserved for why its last load failed.
   static let homeGapRowHeight: CGFloat = 52
   /// Blank room below the last row of Home, part of its fixed height: the button that opens the composer and a banner lie
-  /// over it, not over the row's own button.
+  /// over it, not over the row's own button. The same wherever that button was put, in the tab bar too: a choice in the
+  /// settings changes no row.
   static let endRowRoom: CGFloat = ComposeButton.size + 84
   /// A profile header (decision 0002, "Profiles"; its top: `ProfileTopPlaces`): the avatar, the name line (the address
   /// line is a row's), the most lines of the bio before "more", the line of the website and the lightning address, the

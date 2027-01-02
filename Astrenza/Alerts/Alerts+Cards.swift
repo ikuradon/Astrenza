@@ -91,11 +91,10 @@ extension AppModel {
     guard let tabs, tabs.session.account == target.account else { return }
     OpenSheets.atOnce {
       tabs.openedAlerts += 1
-      tabs.selection = target.tab
+      tabs.show(target.tab)
       if let post = target.post { return tabs.open(post: post, on: target.tab) }
       switch target.tab {
-      case .mentions: tabs.mentionsPath = []
-      case .messages: tabs.messagesPath = []
+      case .mentions, .messages: tabs.backToFirstScreen(of: target.tab)
       // Home keeps its place and what is open over it.
       case .home, .search, .profile: break
       }

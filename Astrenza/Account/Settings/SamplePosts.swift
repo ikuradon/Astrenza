@@ -35,7 +35,7 @@ struct SamplePosts: View {
     .accessibilityIdentifier("display.sample")
   }
 
-  private static func make(now: Int64) -> [HomePost] {
+  static func make(now: Int64) -> [HomePost] {
     [
       post(
         1, by: String(localized: "Vega"),
