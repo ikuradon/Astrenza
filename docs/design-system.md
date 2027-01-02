@@ -51,8 +51,10 @@ Navigation titles, form rows and section headers keep the system's letters.
   `MeasuresTests` holds a changed colour to it.
 - Never colour alone: a sign or a word says the same.
 - The tint is for what can be tapped or is chosen, `accentFill` for what lies under the white words of a main button;
-  `.ownMark` is the same, pale, under what is one's own. Deleting is the button's role and the system's red, no colour
-  of ours.
+  `.ownMark` is the same, pale, under what is one's own. All three follow the accent the user chose (`Accent`, five of
+  them), in UIKit too, where the tint is `UIColor.appAccent`; `Color.appAccent` is for where `.tint` cannot be written.
+  What is drawn into a picture is kept by the accent it was drawn in. A chart keeps the violet.
+- Deleting is the button's role and the system's red, no colour of ours.
 - Grounds and lines: `surface`, `control` (can be tapped or typed into), `standIn` (a picture not there yet), `border`,
   `overPicture` (white words on a picture).
 - In a view that has one of these colours already, write `Color.primary` and not `.primary`, which would be a shade of it.
@@ -91,7 +93,8 @@ while off (0.4), and its tap for the finger, which it gives by itself when "Hapt
 - `Corner`: `small` 4, `card` 8 for what stands in a row, `panel` 12 for a box of a page, `bubble` 20, and capsules.
 - `Tap`: `usual` 44 for what stands alone, `chip` 32 for several beside each other, `least` 28 within a post.
   `.takesTaps(_:)` and `.takesTapsInLine(_:)` go into the label.
-- `AvatarSize`: 16, 24, 32, 40, 48, 72.
+- `AvatarSize`: 16, 24, 32, 40, 48, 72. The outline of an avatar is `.avatar`, and `.avatar(ring:)` round it, never a
+  circle: the user chooses it (`AvatarForm`).
 - `Motion`: `answer` 0.15 s, `fade` 0.2 s, `move` 0.35 s. With Reduce Motion nothing travels.
 - The heights of the rows of a timeline are in `TimelineLayoutPolicy` in the app and nowhere else (TL-1).
 

@@ -142,7 +142,7 @@ struct HomeAvatar: View {
       HomeAvatarCircle(
         author: author, profile: profile, picturesReady: picturesReady, size: size, waiting: !waiting.isEmpty
       )
-      .contentShape(Circle())
+      .contentShape(.avatar)
     }
     .buttonStyle(.plain)
     .pressed(.person(PressedPerson(key: author, profile: profile, verdict: verdict)))

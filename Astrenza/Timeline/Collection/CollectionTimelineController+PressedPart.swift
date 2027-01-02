@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import TimelineSources
 import UIKit
@@ -20,7 +21,10 @@ extension CollectionTimelineController {
       // Read while the finger still rests: the card has its size when it opens.
       let reading = writer.glance(at: person.key).begin()
       return UIContextMenuConfiguration(
-        identifier: PressedCard(frame: frame) { [weak self] in self?.openAuthor.handler(person.key) },
+        identifier: PressedCard(frame: frame, radius: AppPreferences.shared.avatars.corner(of: frame.height)) {
+          [weak self] in
+          self?.openAuthor.handler(person.key)
+        },
         previewProvider: { [cardLook] in cardLook.preview(PersonCard(person: person, reading: reading)) },
         actionProvider: { [weak self] _ in
           PostMenuItem.menu(PersonMenu.card(of: person, writer: writer) { self?.openAuthor.handler($0) })
@@ -76,7 +80,9 @@ extension CollectionTimelineController {
   }
 
   private var cardLook: PressCardLook {
-    PressCardLook(route: pictureRoute, dynamicTypeSize: dynamicTypeSize, style: traitCollection.userInterfaceStyle)
+    PressCardLook(
+      route: pictureRoute, dynamicTypeSize: dynamicTypeSize, style: traitCollection.userInterfaceStyle,
+      accent: traitCollection.accent)
   }
 
   func collectionView(

@@ -1511,6 +1511,16 @@
         }
       }
     },
+    "Accent colour" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクセントカラー"
+          }
+        }
+      }
+    },
     "Accounts" : {
       "localizations" : {
         "ja" : {
@@ -2113,6 +2123,60 @@
         }
       }
     },
+    "avatars.round" : {
+      "comment" : "The outline of people's pictures",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Round"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "丸"
+          }
+        }
+      }
+    },
+    "avatars.rounded" : {
+      "comment" : "Squares with round corners",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Rounded"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "角丸"
+          }
+        }
+      }
+    },
+    "avatars.square" : {
+      "comment" : "The outline of people's pictures",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Square"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "四角"
+          }
+        }
+      }
+    },
     "backfill stopped" : {
       "localizations" : {
         "ja" : {
@@ -2291,6 +2355,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "確認中…"
+          }
+        }
+      }
+    },
+    "Cherry" : {
+      "comment" : "An accent colour of the app: pink",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "桜"
           }
         }
       }
@@ -6014,6 +6089,16 @@
         }
       }
     },
+    "Profile pictures" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコンの形"
+          }
+        }
+      }
+    },
     "profile.edit" : {
       "comment" : "On the own profile, at the right of the picture",
       "extractionState" : "extracted_with_value",
@@ -7412,6 +7497,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "日の出"
+          }
+        }
+      }
+    },
+    "Sunset" : {
+      "comment" : "An accent colour of the app: orange",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "夕焼け"
           }
         }
       }
@@ -12740,6 +12836,17 @@
         }
       }
     },
+    "Forest" : {
+      "comment" : "An accent colour of the app: green",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "森"
+          }
+        }
+      }
+    },
     "General" : {
       "localizations" : {
         "ja" : {
@@ -15373,6 +15480,17 @@
         }
       }
     },
+    "Violet" : {
+      "comment" : "An accent colour of the app",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すみれ"
+          }
+        }
+      }
+    },
     "No quotes found" : {
       "localizations" : {
         "ja" : {
@@ -17535,6 +17653,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "画面の読み上げでは読まれないことがあります。"
+          }
+        }
+      }
+    },
+    "Sea" : {
+      "comment" : "An accent colour of the app: blue",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "海"
           }
         }
       }

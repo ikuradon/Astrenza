@@ -100,9 +100,10 @@ struct HomeRepostPlaceholder: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: 10) {
-      Circle()
+      Rectangle()
         .fill(.standIn)
         .frame(width: avatarSize, height: avatarSize)
+        .clipShape(.avatar)
       VStack(alignment: .leading, spacing: 6) {
         Text(verbatim: content.title ?? String(localized: "Reposted post"))
           .font(.role(.rowName))

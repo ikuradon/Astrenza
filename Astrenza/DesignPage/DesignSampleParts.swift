@@ -39,6 +39,14 @@ struct ColourSamples: View {
       }
       .font(.role(.detail))
       Text(verbatim: "textSecondary").font(.role(.detail)).foregroundStyle(.textSecondary)
+      ForEach(Accent.allCases, id: \.self) { accent in
+        HStack(spacing: Space.small) {
+          Text(verbatim: accent.rawValue).foregroundStyle(accent.words.color)
+          Text(verbatim: says.answer).foregroundStyle(.white)
+            .padding(.horizontal, Space.small).background(accent.fill.color, in: .rect(cornerRadius: Corner.small))
+        }
+        .font(.role(.detail))
+      }
       ground("control", .control)
       ground("surface", .surface)
       ground("standIn", .standIn)
@@ -69,6 +77,13 @@ struct MeasureSamples: View {
           RoundedRectangle(cornerRadius: corner).fill(.control)
             .overlay { Text(verbatim: "\(Int(corner))").font(.role(.smallest)) }
             .frame(width: 36, height: 36)
+        }
+      }
+      HStack(spacing: Space.usual) {
+        ForEach(AvatarForm.allCases, id: \.self) { form in
+          AvatarShape(form).fill(.control)
+            .overlay { Text(verbatim: form.rawValue).font(.role(.smallest)) }
+            .frame(width: AvatarSize.large, height: AvatarSize.large)
         }
       }
       HStack(spacing: Space.usual) {

@@ -51,7 +51,7 @@ struct AccountSwitcher: View {
 
   private var waiting: some View {
     ZStack {
-      Circle().fill(.overPicture)
+      Rectangle().fill(.overPicture).clipShape(.avatar)
       ProgressView().controlSize(.small).tint(.white)
     }
   }

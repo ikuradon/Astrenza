@@ -51,7 +51,7 @@ struct ComposerAvatar: View {
     if model.author.choices.isEmpty {
       picture
     } else {
-      ComposerAccountMenu(model: model) { picture.contentShape(.circle) }
+      ComposerAccountMenu(model: model) { picture.contentShape(.avatar) }
         // The pill says the same, and has the name.
         .accessibilityHidden(true)
     }

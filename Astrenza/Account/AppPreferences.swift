@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Foundation
 import HomeTimeline
 import Observation
@@ -20,6 +21,8 @@ final class AppPreferences {
     case namesApp
     case appearance
     case textSize
+    case accent
+    case avatarForm
     case rowDensity
     case pictureSize
     case opensWarnings
@@ -64,6 +67,13 @@ final class AppPreferences {
   /// The size of every text of the app; nil: the one iOS has.
   var textSize: DynamicTypeSize? {
     didSet { keep(textSize.map { UIContentSizeCategory($0).rawValue }, as: .textSize) }
+  }
+  var accent: Accent {
+    didSet { keep(accent.rawValue, as: .accent) }
+  }
+  /// The outline of every avatar (`AvatarShape`).
+  var avatars: AvatarForm {
+    didSet { keep(avatars.rawValue, as: .avatarForm) }
   }
   var rows: RowLook {
     didSet {
@@ -131,6 +141,8 @@ final class AppPreferences {
     textSize = stored(.textSize, as: String.self).flatMap {
       DynamicTypeSize(UIContentSizeCategory(rawValue: $0))
     }
+    accent = choice(.accent) ?? .violet
+    avatars = choice(.avatarForm) ?? .round
     rows = RowLook(density: choice(.rowDensity) ?? .normal, pictures: choice(.pictureSize) ?? .large)
     opensWarnings = stored(.opensWarnings) ?? false
     linkPlace = choice(.linkPlace) ?? .app

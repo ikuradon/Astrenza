@@ -292,7 +292,7 @@ struct PostMissingRow: View {
     HStack(spacing: 10) {
       Image(systemName: symbol)
         .frame(width: column, height: column)
-        .background(.surface, in: .circle)
+        .background(.surface, in: .avatar)
       text
       Spacer(minLength: 0)
     }

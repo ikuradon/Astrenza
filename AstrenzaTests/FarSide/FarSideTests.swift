@@ -148,7 +148,7 @@ struct FarSideTests {
     let pictures = SurprisePictures(account: String(repeating: "0b", count: 32))
     for (isDark, isShape) in [(false, false), (true, false), (false, true)] {
       let all = AppSurprise.allCases.map {
-        ($0, pictures.picture(of: $0, isDark: isDark, isShape: isShape).pngData() ?? Data())
+        ($0, pictures.picture(of: $0, isDark: isDark, in: .violet, isShape: isShape).pngData() ?? Data())
       }
       let empty = UIGraphicsImageRenderer(size: CGSize(width: 72, height: 72)).image { _ in }.pngData()
       for (surprise, picture) in all {

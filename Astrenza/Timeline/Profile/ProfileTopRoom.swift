@@ -55,7 +55,7 @@ private struct ProfilePictureButton: View {
       } label: {
         switch picture {
         case .banner: Color.clear.contentShape(Rectangle())
-        case .avatar: Color.clear.contentShape(Circle())
+        case .avatar: Color.clear.contentShape(.avatar)
         }
       }
       .buttonStyle(.plain)

@@ -576,8 +576,8 @@ tap on a lifted heart does not react. What is open already, and a button that li
   - Where a custom emoji says which set it is from, the long press has "Emoji set of …" too, with the name of whoever
     made the set: it opens the set, which can be added there ("Custom emoji").
   - **Somebody's picture can be an emoji**: `:npub1…:` with its address, as nostter and lumilumi write it, here and in
-    every text. It is round, as avatars are. The search in the sheet finds people by name too, those with a picture,
-    from this device.
+    every text. It has the outline of the avatars. The search in the sheet finds people by name too, those with a
+    picture, from this device.
   - The same lists open from the menus of the post's row in every list, over it: "View reposts", "View reactions" and
     "View zaps".
 - Below it, every reply, oldest first, with replies to replies under the one they answer. Lines lead from a post to the
@@ -622,8 +622,8 @@ under a finger, until a pull sorts them again. Up to 24 emoji show, and the acco
 mobile data a custom emoji that waits shows its name, and for somebody's picture their planet stands there.
 
 Somebody's picture is the one the post or the reaction names, also after that person took another. Mutes go by who wrote
-it, not by whose picture it is. It loads and waits as an avatar does; in a text a circle in that person's colour stands
-there until then. Without a tag it stays text. The key it is called by is read out to nobody: VoiceOver says "a person's
+it, not by whose picture it is. It loads and waits as an avatar does; in a text that person's colour stands there until
+then. Without a tag it stays text. The key it is called by is read out to nobody: VoiceOver says "a person's
 picture".
 
 Reactions are asked for from the relays the replies are asked from, 500 on each at most, 40 on mobile data, and new ones
@@ -2578,6 +2578,11 @@ below the one for the whole app, since one looks for all of it in one place.
 - **Text size** follows iOS. When that is switched off, a slider sets the size of every text of the app, with the steps
   iOS has. What has no room to grow, as a button in a row of buttons, stops at a size of its own ("Letters, colours and
   sheets").
+- **Accent colour**, one of five: violet, which is the icon's, sea, forest, sunset and cherry, with a link, a reaction and
+  a button above them that show it ("Icon and colour").
+- **Profile pictures** are round, rounded or square, everywhere a person's picture stands: in the lists, the quotes, a
+  profile, messages, the accounts and the composer. They keep their size. A planet is as round as ever, and its sky fills
+  the outline.
 - **Spacing**, the room between posts and in them: roomy, normal or compact. **Picture size**: large, medium or small.
   Both count in every list, whatever account is shown.
 - **Always open content warnings**: off, unless switched on ("A post in a list").
@@ -2585,9 +2590,11 @@ below the one for the whole app, since one looks for all of it in one place.
 - **The post being read stays** where it is when any of this changes, though every row gets another height.
 
 **Chosen here:** the slider begins at the size iOS has, and while a finger holds it only the two posts follow: the page
-would move under the finger. Smaller pictures keep their shape and stand at the text's left edge. Full screen and the
-opened post of a detail show them as large as ever. The picture of a link card gets lower instead, so that the card keeps
-its width.
+would move under the finger. Rounded corners are a fifth of the side, square ones those of other small things, so that
+the two can be told apart at every size. The sign at the left of a muted or a missing post has the same outline, since
+it stands in the picture's place. Smaller pictures keep their shape and stand at the text's left edge. Full screen and
+the opened post of a detail show them as large as ever. The picture of a link card gets lower instead, so that the card
+keeps its width.
 
 ### Links
 
@@ -2887,17 +2894,20 @@ its list; with another one than these two, the app speaks English.
 - "App icon" in Settings shows six to choose from, each with its name: that one, a striped planet, an A with a ring, a
   comet, a sunrise and a speech bubble with a ring. The one in use has a check, and a tap on another one changes it. iOS
   says so itself. It is one choice for the whole app, whatever account is shown.
-- The app's own colour is the icon's violet: links, people's names in a text, what can be tapped, what is chosen, and the
-  filled buttons. It is a dark one on light screens and a light one on dark screens, readable as text on all of them.
+- The app's own colour is the icon's violet, unless another one is chosen under "Display": links, people's names in a
+  text, what can be tapped, what is chosen, and the filled buttons. Each of the five is a dark one on light screens and
+  a light one on dark screens, readable as text on all of them. The choice counts at once in the whole app: in an open
+  sheet, for the planet that turns, for the start and for the drawings of a pull.
 
 **Chosen here:** what has a meaning of its own keeps its colour: green for a repost, orange for a zap and for a warning,
 pink for a like, red for what went wrong and for what deletes, and the system's green for switches. The signs of the
 swipes have the app's colour, but for the one that reposts, the one that reacts and the one that zaps. A filled button
-has a deeper violet on dark screens than a text, so that the words on it can be read. The bars of "Storage" and "Data use" begin with
-that violet; the other colours in them were picked so that every two can be told apart, by people who see few colours
-too, and every part has its name and its size below the bar. The planet that turns while something loads is
-the one of the app's own icon, whichever icon was chosen. The app that is built for working on the code is called
-"Astrenza Dev" and has the same planet in other colours, so that it stands beside the one for every day.
+has a deeper colour on dark screens than a text, so that the words on it can be read. The bars of "Storage" and "Data
+use" begin with the violet whichever colour is chosen; the others in them were picked so that every two can be told
+apart, by people who see few colours too, and every part has its name and its size below the bar. The planet that turns
+while something loads is the one of the app's own icon, whichever icon was chosen. The app that is built for working on
+the code is called "Astrenza Dev" and has the same planet in other colours, so that it stands beside the one for every
+day.
 
 ### Letters, colours and sheets
 
@@ -2912,7 +2922,7 @@ the one of the app's own icon, whichever icon was chosen. The app that is built 
   left, and while something is edited "Done" ends that first. A sheet that does something has "Cancel" at the left and
   what it does at the right.
 - **There are four kinds of button and no more.** The main one is what the screen is there for: white words on the app's
-  deeper violet (Post, Save, Zap, Follow, the one that opens an account). A quiet one has words in the app's colour, or
+  deeper colour (Post, Save, Zap, Follow, the one that opens an account). A quiet one has words in the app's colour, or
   a grey capsule where it stands beside others. One that takes something away is red. A sign stands in a bar or over a
   picture, where it is white on a dark ground. Each looks the same everywhere, also while it is pressed and while it is
   off. What iOS draws, as the buttons in a bar, menus, questions and the rows of a form, stays as iOS has it.

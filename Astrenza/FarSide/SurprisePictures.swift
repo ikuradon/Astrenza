@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import QuartzCore
 import UIKit
 
@@ -10,6 +11,7 @@ final class SurprisePictures {
   private struct Look: Hashable {
     let surprise: AppSurprise
     let isDark: Bool
+    let accent: Accent
     let isShape: Bool
   }
 
@@ -20,10 +22,13 @@ final class SurprisePictures {
   init(account: String?) { self.account = account }
 
   /// `isShape`: only what is of it, without a ground, for its shadow.
-  func picture(of surprise: AppSurprise, isDark: Bool, isShape: Bool) -> UIImage {
-    let look = Look(surprise: surprise, isDark: isDark, isShape: isShape)
+  func picture(of surprise: AppSurprise, isDark: Bool, in accent: Accent, isShape: Bool) -> UIImage {
+    let look = Look(surprise: surprise, isDark: isDark, accent: accent, isShape: isShape)
     if let picture = made[look] { return picture }
-    let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+    let traits = UITraitCollection {
+      $0.userInterfaceStyle = isDark ? .dark : .light
+      $0.accent = accent
+    }
     let picture = UIGraphicsImageRenderer(size: CGSize(width: Self.side, height: Self.side)).image { context in
       Drawing(context: context.cgContext, traits: traits, account: account, isShape: isShape).draw(surprise)
     }
@@ -125,7 +130,7 @@ final class SurprisePictures {
 
     private func stage(at time: Double) -> LaunchStage {
       let stage = LaunchStage(
-        colors: LaunchColors(traits, tint: .accent), stillAt: time, typeset: { _, _, _, _, _ in nil })
+        colors: LaunchColors(traits, tint: .appAccent), stillAt: time, typeset: { _, _, _, _, _ in nil })
       stage.fill(CGSize(width: LaunchPlace.x * 2, height: 844))
       return stage
     }

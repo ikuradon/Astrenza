@@ -21,7 +21,23 @@ struct DisplaySettingsView: View {
           Text("Dark").tag(Appearance.dark)
         }
         .accessibilityIdentifier("settings.appearance")
+        Picker("Profile pictures", selection: $preferences.avatars) {
+          Text(
+            LocalizedStringResource("avatars.round", defaultValue: "Round", comment: "The outline of people's pictures")
+          )
+          .tag(AvatarForm.round)
+          Text(
+            LocalizedStringResource("avatars.rounded", defaultValue: "Rounded", comment: "Squares with round corners")
+          ).tag(AvatarForm.rounded)
+          Text(
+            LocalizedStringResource(
+              "avatars.square", defaultValue: "Square", comment: "The outline of people's pictures")
+          )
+          .tag(AvatarForm.square)
+        }
+        .accessibilityIdentifier("settings.avatars")
       }
+      AccentSection(accent: $preferences.accent)
       TextSizeSection(size: $preferences.textSize, held: $held)
       postsSection
       Section {

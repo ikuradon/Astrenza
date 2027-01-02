@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HTTPFetch
 import HomeTimeline
 import NostrKit
@@ -6,8 +7,19 @@ import Resolvers
 import SwiftUI
 import TimelineSources
 
-/// A person's avatar at `size`: their loaded picture cropped into a circle, or while a newer one is on its way the one
-/// before it, else their planet (`Stellarid`), else a circle of the person's own colour, while their profile or their
+extension Shape where Self == AvatarShape {
+  /// The outline chosen for every avatar (docs/spec.md, "Display"). Asked while a view is drawn, another choice draws it
+  /// anew.
+  @MainActor static var avatar: AvatarShape { avatar(ring: 0) }
+
+  /// Of a ring so wide round one.
+  @MainActor static func avatar(ring: CGFloat) -> AvatarShape {
+    AvatarShape(AppPreferences.shared.avatars, ring: ring)
+  }
+}
+
+/// A person's avatar at `size`, in the outline chosen: their loaded picture cropped into it, or while a newer one is on its
+/// way the one before it, else their planet (`Stellarid`), else the person's own colour, while their profile or their
 /// picture is on its way: a planet never shows just before a picture (`ResolverDisplay.standsIn`).
 struct HomeAvatarCircle: View {
   let author: PublicKey
@@ -30,7 +42,7 @@ struct HomeAvatarCircle: View {
     let picture = current ?? display.formerImage(profile?.formerPicture, before: profile?.picture, .avatar)
     let hasPlanet = picture == nil && !waiting && display.standsIn(for: author, profile)
     let drawn = picture.map { ObjectIdentifier($0.cgImage) }
-    Circle()
+    Rectangle()
       .fill(TimelineAuthorIdentity.publicKey(author).placeholderColor.gradient)
       .overlay {
         ZStack {
@@ -49,7 +61,7 @@ struct HomeAvatarCircle: View {
         .animation(fades ? .later : nil, value: hasPlanet)
       }
       .frame(width: size, height: size)
-      .clipShape(Circle())
+      .clipShape(.avatar)
       .accessibilityHidden(true)
   }
 }

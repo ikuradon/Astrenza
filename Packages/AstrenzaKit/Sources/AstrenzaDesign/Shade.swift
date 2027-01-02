@@ -25,12 +25,12 @@ public struct Shade: Sendable, Equatable {
   }
 
   #if canImport(UIKit)
-    public var uiColor: UIColor {
-      UIColor { traits in
-        let value = value(isDark: traits.userInterfaceStyle == .dark, isStrong: traits.accessibilityContrast == .high)
-        let parts = Self.parts(of: value)
-        return UIColor(red: parts[0], green: parts[1], blue: parts[2], alpha: 1)
-      }
+    public var uiColor: UIColor { UIColor { uiColor(for: $0) } }
+
+    func uiColor(for traits: UITraitCollection) -> UIColor {
+      let value = value(isDark: traits.userInterfaceStyle == .dark, isStrong: traits.accessibilityContrast == .high)
+      let parts = Self.parts(of: value)
+      return UIColor(red: parts[0], green: parts[1], blue: parts[2], alpha: 1)
     }
   #endif
 

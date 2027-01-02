@@ -195,7 +195,7 @@ final class LoadingPlanetView: MovingView {
     moon.addSublayer(guest)
     layer.addSublayer(drawing)
     lay()
-    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in view.lay() }
+    registerForTraitChanges([UITraitUserInterfaceStyle.self, AccentTrait.self]) { (view: Self, _) in view.lay() }
   }
 
   override func layoutSubviews() {
@@ -229,8 +229,9 @@ final class LoadingPlanetView: MovingView {
     // Where it stands when nothing moves: before the planet's side.
     let still = scene.way[scene.way.count * 3 / 8]
     (moon.position, moon.zPosition) = (still.point, Self.depth(isBehind: still.isBehind))
-    for layer in [behind, before, moon] { layer.fillColor = tintColor.cgColor }
-    light.lay(scene, in: tintColor.cgColor)
+    let color = tintColor.resolvedColor(with: traitCollection).cgColor
+    for layer in [behind, before, moon] { layer.fillColor = color }
+    light.lay(scene, in: color)
     trail.opacity = light.ringLight
     CATransaction.commit()
   }

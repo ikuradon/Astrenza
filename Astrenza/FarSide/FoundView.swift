@@ -54,10 +54,11 @@ private struct FoundCell: View {
   let isSeen: Bool
   let pictures: SurprisePictures
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.accent) private var accent
 
   var body: some View {
     let picture = Image(
-      uiImage: pictures.picture(of: surprise, isDark: colorScheme == .dark, isShape: !isSeen))
+      uiImage: pictures.picture(of: surprise, isDark: colorScheme == .dark, in: accent, isShape: !isSeen))
     VStack(spacing: 6) {
       ZStack {
         if isSeen {

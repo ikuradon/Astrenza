@@ -262,7 +262,7 @@ private struct ComposerPeopleFaces: View {
       ForEach(people, id: \.self) { person in
         SheetAvatar(author: person, profile: model.profile(of: person), size: 22)
           .padding(1.5)
-          .background(Color(.systemBackground), in: .circle)
+          .background(Color(.systemBackground), in: .avatar(ring: 1.5))
           .zIndex(-Double(people.firstIndex(of: person) ?? 0))
       }
     }

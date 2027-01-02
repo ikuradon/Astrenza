@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Testing
 import UIKit
 
@@ -35,9 +36,9 @@ struct PlanetPickTests {
     pick.end()
     hand.now = 5
     hand.throwing = [0.99]
-    let comet = try #require(pick.begin()?.scene(.regular, .light))
+    let comet = try #require(pick.begin()?.scene(.regular, .accent(.violet, isDark: false)))
     #expect(comet.trail != nil && comet.isIcon)
-    #expect(pick.begin()?.scene(.small, .dark)?.trail != nil)
+    #expect(pick.begin()?.scene(.small, .accent(.violet, isDark: true))?.trail != nil)
     for _ in 0..<2 { pick.end() }
     hand.now = 10
     hand.throwing = [0]
@@ -55,9 +56,9 @@ struct PlanetPickTests {
   }
 
   @Test(arguments: PlanetKind.all.map(\.name)) func aKindHasItsPicturesInEverySizeAndColour(_ name: String) throws {
-    let film = PlanetFilm(try #require(PlanetKind.all.first { $0.name == name }))
+    let film = PlanetFilm(try #require(PlanetKind.all.first { $0.name == name }), in: .cherry)
     for size in [LoadingPlanet.Size.small, .picture, .regular] {
-      for tint in PlanetTint.allCases {
+      for tint in [PlanetTint.accent(.cherry, isDark: false), .accent(.cherry, isDark: true), .picture] {
         let scene = try #require(film.scene(size, tint))
         for strip in [scene.ball, scene.trail, scene.guest].compactMap(\.self) {
           #expect(strip.picture != nil && !strip.parts.isEmpty)

@@ -127,7 +127,7 @@ private struct PullSample: View {
   private static let length = 3.2
 
   var body: some View {
-    let tint = Color.accentColor.resolve(in: environment).cgColor
+    let tint = Color.appAccent.resolve(in: environment).cgColor
     TimelineView(.animation(minimumInterval: 1 / 30, paused: Stillness.isOn)) { timeline in
       let reach = Stillness.isOn ? 0.7 : Self.reach(timeline.date.timeIntervalSinceReferenceDate)
       Canvas { context, size in

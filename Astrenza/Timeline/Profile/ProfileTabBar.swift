@@ -47,7 +47,7 @@ struct ProfileTabBar: View {
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottom) {
-              Rectangle().fill(tab == shown ? Color.accentColor : .clear).frame(height: 2)
+              Rectangle().fill(tab == shown ? Color.appAccent : .clear).frame(height: 2)
             }
             .contentShape(Rectangle())
         }

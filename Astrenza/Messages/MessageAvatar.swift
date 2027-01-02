@@ -16,7 +16,7 @@ struct MessageAvatar: View {
         picture(of: shown[1], size: size * 0.68).frame(width: size, height: size, alignment: .topTrailing)
         picture(of: shown[0], size: size * 0.68)
           .padding(1.5)
-          .background(.background, in: .circle)
+          .background(.background, in: .avatar(ring: 1.5))
           .frame(width: size, height: size, alignment: .bottomLeading)
       } else if let person = shown.first {
         picture(of: person, size: size)

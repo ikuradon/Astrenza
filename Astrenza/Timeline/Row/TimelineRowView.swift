@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HTTPFetch
 import SwiftUI
 import TimelineSources
@@ -313,7 +314,7 @@ extension Text {
     case .mention(let author):
       self = MentionLabelImage.text(for: author, resolved: state.isResolved(.mentionProfiles), size: dynamicTypeSize)
     case .noteLink(let link):
-      self = Text(verbatim: link).foregroundStyle(Color.accentColor)
+      self = Text(verbatim: link).foregroundStyle(Color.appAccent)
     }
   }
 }

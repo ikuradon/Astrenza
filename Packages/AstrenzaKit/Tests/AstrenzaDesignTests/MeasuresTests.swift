@@ -30,11 +30,38 @@ struct MeasuresTests {
   }
 
   @Test func whiteWordsStandOutFromWhatIsUnderThem() {
-    for (name, shade) in Meaning.allCases.map({ ("\($0)", $0.fill) }) + [("main button", .accentFill)] {
+    for (name, shade) in Meaning.allCases.map({ ("\($0)", $0.fill) }) + Accent.allCases.map({ ("\($0)", $0.fill) }) {
       for (isDark, isStrong) in [(false, false), (false, true), (true, false), (true, true)] {
         let fill = Contrast.parts(shade.value(isDark: isDark, isStrong: isStrong))
         #expect(Contrast.between(Contrast.parts(0xFFFFFF), fill) >= 4.5, "\(name)")
       }
+    }
+  }
+
+  /// Links stand on a page, on a cell and in the bubble of a message, which is a control or a mark of one's own on a page.
+  /// Elsewhere the words on those two are black or white. iOS writes on the main button of a bar in black on a dark screen.
+  @Test(arguments: Accent.allCases) func everyAccentCanBeReadAndWrittenOn(_ accent: Accent) {
+    for isDark in [false, true] {
+      let pages: [UInt32] = isDark ? [0x000000, 0x1C1C1E, 0x2C2C2E] : [0xFFFFFF, 0xF2F2F7]
+      let bubbles = pages.prefix(isDark ? 2 : 1).flatMap { page in
+        let page = Contrast.parts(page)
+        return [Grounds.control(on: page, isDark: isDark), Grounds.own(accent, on: page, isDark: isDark)]
+      }
+      for isStrong in [false, true] {
+        let words = Contrast.parts(accent.words.value(isDark: isDark, isStrong: isStrong))
+        for ground in pages.map(Contrast.parts) + bubbles {
+          #expect(Contrast.between(words, ground) >= 4.5, "on \(ground), dark: \(isDark), strong: \(isStrong)")
+        }
+      }
+    }
+    let fill = Contrast.parts(accent.fill.value(isDark: true, isStrong: false))
+    #expect(Contrast.between(Contrast.parts(0x000000), fill) >= 4.5)
+  }
+
+  @Test func smallSquareAvatarsAreNoRounderThanRoundedOnes() {
+    for side in [16.0, 24, 30, 40, 72, 104] {
+      let corners = [AvatarForm.round, .rounded, .square].map { $0.corner(of: side) }
+      #expect(corners[0] == side / 2 && corners[1] < corners[0] && corners[2] < corners[1], "\(side)")
     }
   }
 }
@@ -47,15 +74,19 @@ private enum Grounds {
       isDark
       ? [("page", 0x000000), ("cell or sheet", 0x1C1C1E), ("cell of a sheet", 0x2C2C2E)]
       : [("page", 0xFFFFFF), ("grouped page", 0xF2F2F7)]
-    let control = (colour: Contrast.parts(0x767680), share: isDark ? 0.24 : 0.12)
-    let own = (colour: Contrast.parts(isDark ? 0xA39DFF : 0x5048D6), share: 0.15)
     return pages.flatMap { name, page in
       let page = Contrast.parts(page)
-      return [
-        (name, page), ("control on \(name)", Contrast.laid(control.colour, control.share, on: page)),
-        ("own mark on \(name)", Contrast.laid(own.colour, own.share, on: page)),
-      ]
+      return [(name, page), ("control on \(name)", control(on: page, isDark: isDark))]
+        + Accent.allCases.map { ("\($0) mark on \(name)", own($0, on: page, isDark: isDark)) }
     }
+  }
+
+  static func control(on page: [Double], isDark: Bool) -> [Double] {
+    Contrast.laid(Contrast.parts(0x767680), isDark ? 0.24 : 0.12, on: page)
+  }
+
+  static func own(_ accent: Accent, on page: [Double], isDark: Bool) -> [Double] {
+    Contrast.laid(Contrast.parts(accent.words.value(isDark: isDark, isStrong: false)), 0.15, on: page)
   }
 }
 

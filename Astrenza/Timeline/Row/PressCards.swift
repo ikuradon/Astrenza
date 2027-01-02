@@ -30,12 +30,15 @@ struct PressCardLook {
   let route: PictureRoute?
   let dynamicTypeSize: DynamicTypeSize
   let style: UIUserInterfaceStyle
+  let accent: Accent
 
   /// As large as it is now: a preview keeps the size it opened with.
   @MainActor func preview(_ card: some View) -> UIViewController {
     let screen = UIHostingController(
       rootView: card.environment(\.pictureRoute, route).environment(\.dynamicTypeSize, dynamicTypeSize))
     screen.overrideUserInterfaceStyle = style
+    screen.traitOverrides.accent = accent
+    screen.view.tintColor = .appAccent
     screen.preferredContentSize = screen.sizeThatFits(
       in: CGSize(width: PersonCard.width, height: .greatestFiniteMagnitude))
     return screen
@@ -75,7 +78,7 @@ struct PersonCard: View {
         HStack(alignment: .bottom) {
           SheetAvatar(author: person.key, profile: profile, size: side)
             .padding(Self.ring)
-            .background(Color(.secondarySystemGroupedBackground), in: .circle)
+            .background(Color(.secondarySystemGroupedBackground), in: .avatar(ring: Self.ring))
             .padding(.leading, -Self.ring)
           Spacer(minLength: 8)
           if header?.followsReader == true { FollowsYouMark() }

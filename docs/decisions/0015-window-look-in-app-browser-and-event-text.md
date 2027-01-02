@@ -14,6 +14,26 @@ again.
   the settings are such a sheet.
 - **`dynamicTypeSize` as a modifier** ends at the bars, the alerts and the menus, which UIKit draws.
 
+**The accent colour goes the same way**, as a trait of the app's own (`AccentTrait`), which UIKit hands down to every
+view, SwiftUI's cells in the lists and open sheets included. The colours that follow it, `UIColor.appAccent` and
+`accentFill`, are dynamic ones that ask the trait when they are drawn, as the system's ask for light or dark, and the
+first is the window's `tintColor`. So another accent is no new value anywhere: no row is built or measured again.
+SwiftUI's own way, `.tint` at the root, ends at the sheets and at the cells UIKit hosts. Three things do not hear of it
+by themselves:
+
+- What SwiftUI draws in the app's first view while a sheet is open over it is drawn anew only when the sheet is gone. The
+  trait is bridged to the environment (`\.accent`), and setting it there too is enough.
+- A window that is not the app's: the page's (below), the keyboard's with the composer's emoji, and the preview of a menu.
+  They copy it, as they copy the look.
+- Layers and pictures, which hold a colour and no question. The views that draw the planets and the start register for
+  the trait, and pictures are kept by the accent they were made in.
+
+What cannot be reached is the page of `SFSafariViewController`: its bars have iOS's own colours, and the property for
+another one is deprecated.
+
+The outline of avatars is no trait: it is read from `AppPreferences.shared` while a view draws (`Shape.avatar`), which
+SwiftUI observes in every cell. It changes no size.
+
 The rows take a new text size as they take one from iOS: `CollectionTimelineList` reads the environment and the list
 measures its rows anew around the post being read.
 
@@ -40,8 +60,8 @@ drawn away.
 - The empty view controller appears once before the page and once after it, whatever closed the page, and not when a swipe
   is given up half way. That second time the window goes, and the app's is the key window again: what was first responder
   there still is, and its keyboard comes back.
-- The look chosen for the app stands on the app's window alone (above), so the page's window copies it when it opens.
-  Nobody can change it while a page is open.
+- The look chosen for the app stands on the app's window alone (above), so the page's window copies it when it opens,
+  the accent too. Nobody can change it while a page is open.
 - VoiceOver would go through both windows. The page's is modal for it, answers the two-finger scrub, and hands VoiceOver
   back to where it was.
 

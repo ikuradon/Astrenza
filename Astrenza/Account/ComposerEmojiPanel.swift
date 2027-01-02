@@ -51,8 +51,8 @@ final class KeyboardHeight {
   isolated deinit { watching?.cancel() }
 }
 
-/// Where the keyboard would be. It is drawn in a window of the system's, which knows neither the look nor the text size
-/// chosen in the app.
+/// Where the keyboard would be. It is drawn in a window of the system's, which knows nothing of the look chosen in the
+/// app.
 private final class ComposerEmojiInput: UIInputView, UIInputViewAudioFeedback {
   private let host: UIHostingController<AnyView>
 
@@ -61,6 +61,8 @@ private final class ComposerEmojiInput: UIInputView, UIInputViewAudioFeedback {
     super.init(frame: CGRect(x: 0, y: 0, width: 0, height: height), inputViewStyle: .keyboard)
     overrideUserInterfaceStyle = traits.userInterfaceStyle
     traitOverrides.preferredContentSizeCategory = traits.preferredContentSizeCategory
+    traitOverrides.accent = traits.accent
+    tintColor = .appAccent
     host.view.backgroundColor = .clear
     host.view.frame = bounds
     host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]

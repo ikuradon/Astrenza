@@ -20,7 +20,7 @@ struct HomeMutedRow: View {
       HStack(spacing: 10) {
         Image(systemName: reason.symbol)
           .frame(width: height, height: height)
-          .background(.surface, in: .circle)
+          .background(.surface, in: .avatar)
         // At a large text size the reason takes a second line. At the largest ones it would be cut off there too: the
         // text stops growing before.
         Text(reason.text).lineLimit(2).shrinks(.rowText)

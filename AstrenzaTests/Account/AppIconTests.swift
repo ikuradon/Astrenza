@@ -20,10 +20,10 @@ struct AppIconTests {
     for icon in AppIcon.allCases { #expect(UIImage(named: icon.picture)?.size == CGSize(width: 60, height: 60)) }
   }
 
-  /// 4.5:1, what WCAG asks of text: the accent on every background the app writes on, and the words of a filled button.
+  /// 4.5:1, what WCAG asks of text: every accent on every background the app writes on, and the words of a filled button.
   /// Those are white, but iOS writes a toolbar's in black on dark screens.
-  @Test(arguments: [UIUserInterfaceStyle.light, .dark])
-  func theAccentColourIsReadable(_ style: UIUserInterfaceStyle) {
+  @Test(arguments: Accent.allCases, [UIUserInterfaceStyle.light, .dark])
+  func theAccentColourIsReadable(_ accent: Accent, _ style: UIUserInterfaceStyle) {
     let backgrounds: [UIColor] = [
       .systemBackground, .secondarySystemBackground, .tertiarySystemBackground, .systemGroupedBackground,
       .secondarySystemGroupedBackground,
@@ -32,13 +32,18 @@ struct AppIconTests {
       let traits = UITraitCollection {
         $0.userInterfaceStyle = style
         $0.userInterfaceLevel = level
+        $0.accent = accent
       }
       for background in backgrounds {
-        #expect(Self.contrast(.accent, background, traits) >= 4.5, "\(background)")
+        #expect(Self.contrast(.appAccent, background, traits) >= 4.5, "\(background)")
       }
       let fill = UIColor(Color.accentFill)
       #expect(Self.contrast(.white, fill, traits) >= 4.5)
       if style == .dark { #expect(Self.contrast(.black, fill, traits) >= 4.5) }
+      // What iOS draws with before the app has a window.
+      if accent == .violet {
+        #expect(Self.contrast(.accent, .appAccent, traits) == 1)
+      }
     }
   }
 

@@ -39,16 +39,24 @@ enum LittlePlanet {
 /// The hare in the moon.
 struct MoonHare {
   /// The colours of the moon's ground, the hare, its eyes and the craters, in the light and in the shade.
-  private let tones: [[UInt32]]
+  private let tones: [[LaunchColor]]
 
   init(_ tint: PlanetTint) {
-    tones =
-      switch tint {
-      case .light: [[0x5048D6, 0xEDEBFF, 0x2C2580, 0x7A73E6], [0x3A33A6, 0xC3BEF7, 0x2C2580, 0x5650C4]]
-      case .dark: [[0xA39DFF, 0xFFFFFF, 0x38327F, 0x8079E0], [0x7D76DB, 0xD9D6FF, 0x38327F, 0x635CBC]]
-      case .picture: [[0xFFFFFF, 0xA79FD6, 0x38327F, 0xDDDAEB], [0xD5D1E4, 0x8B83BE, 0x2A2566, 0xBDB8D2]]
-      }
+    switch tint {
+    case .accent(_, let isDark): self.init(tint.color, isDark: isDark)
+    case .picture:
+      self.init([[0xFFFFFF, 0xA79FD6, 0x38327F, 0xDDDAEB], [0xD5D1E4, 0x8B83BE, 0x2A2566, 0xBDB8D2]])
+    }
   }
+
+  init(_ ground: LaunchColor, isDark: Bool) {
+    let parts =
+      isDark
+      ? [[0, 1, -0.64, -0.2], [-0.22, 0.59, -0.64, -0.38]] : [[0, 0.9, -0.44, 0.24], [-0.27, 0.66, -0.44, -0.08]]
+    tones = parts.map { $0.map(ground.mixed) }
+  }
+
+  private init(_ tones: [[UInt32]]) { self.tones = tones.map { $0.map(LaunchColor.init) } }
 
   private static let shape = [
     "..#..#..", "..#..#..", "..#..#..", "..####..", ".######.", ".#o##o#.", ".######.", "..####..",
@@ -80,7 +88,7 @@ struct MoonHare {
   func color(_ column: Int, _ line: Int, isShaded: Bool, at step: Int, of steps: Int) -> LaunchColor {
     let isCrater = Self.craters.contains { hypot(Double(column - $0.0), Double(line - $0.1)) <= $0.2 }
     let tone = Self.hare(column, line, at: step, of: steps) ?? (isCrater ? 3 : 0)
-    return LaunchColor(tones[isShaded ? 1 : 0][tone])
+    return tones[isShaded ? 1 : 0][tone]
   }
 
   func draw(_ step: Int, of steps: Int, in cells: inout LaunchCells) {

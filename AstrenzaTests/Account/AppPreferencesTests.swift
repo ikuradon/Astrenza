@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Foundation
 import HomeTimeline
 import Testing
@@ -22,6 +23,7 @@ struct AppPreferencesTests {
   @Test func withoutAChoiceNothingChanges() {
     let preferences = AppPreferences(store: MemoryPreferences())
     #expect(preferences.appearance == .system && preferences.textSize == nil && preferences.rows == RowLook())
+    #expect(preferences.accent == .violet && preferences.avatars == .round)
     #expect(preferences.haptics == .gestures && !preferences.developerMode && !preferences.linksOpenTheirApps)
     #expect(preferences.linkPlace == .app && preferences.swipes == SwipeChoices())
     #expect(preferences.postPages == WebPages() && preferences.articlePages == WebPages())
@@ -47,6 +49,7 @@ struct AppPreferencesTests {
     chosen.namesApp = true
     chosen.appearance = .dark
     chosen.textSize = .accessibility2
+    (chosen.accent, chosen.avatars) = (.cherry, .square)
     chosen.rows = RowLook(density: .compact, pictures: .medium)
     chosen.linkPlace = .browser
     chosen.linksOpenTheirApps = true
@@ -60,6 +63,7 @@ struct AppPreferencesTests {
     chosen.developerMode = true
     let next = AppPreferences(store: try files.backend().preferences)
     #expect(next.absoluteTimes && next.appearance == .dark && next.textSize == .accessibility2)
+    #expect(next.accent == .cherry && next.avatars == .square)
     #expect(next.rows == chosen.rows && next.swipes == chosen.swipes)
     #expect(next.linkPlace == .browser && next.linksOpenTheirApps)
     #expect(next.postPages == chosen.postPages && next.articlePages == chosen.articlePages)
@@ -75,11 +79,14 @@ struct AppPreferencesTests {
     let store = MemoryPreferences()
     store.set("sepia", forKey: "appearance")
     store.set("tiny", forKey: "rowDensity")
+    store.set("gold", forKey: "accent")
+    store.set("star", forKey: "avatarForm")
     store.set("another", forKey: "postViewer")
     store.set("example.com", forKey: "postAddress")
     store.set(["shortRight": "teleport", "shortLeft": "", "longLeft": "zap"], forKey: "swipes")
     let preferences = AppPreferences(store: store)
     #expect(preferences.appearance == .system && preferences.rows.density == .normal)
+    #expect(preferences.accent == .violet && preferences.avatars == .round)
     #expect(preferences.swipes[.shortRight] == .reply && preferences.swipes[.shortLeft] == nil)
     #expect(preferences.swipes[.longLeft] == .zap)
     #expect(preferences.postPages == WebPages(address: "example.com"))
