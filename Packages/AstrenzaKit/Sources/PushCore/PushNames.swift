@@ -9,18 +9,22 @@ public struct PushNames: Hashable, Sendable {
     public var owner: String?
     /// As the app shows them to this account.
     public private(set) var names: [PublicKey: String]
-    /// Whom it muted, in whatever way.
-    public private(set) var muted: Set<PublicKey>
+    /// Whom it muted, in whatever way, and when that ends by itself; `Int64.max`: never. The app may stay closed for days
+    /// after it wrote this.
+    public private(set) var muted: [PublicKey: Int64]
 
     /// `people`: with names, the most important ones first. `limit`: of `PushNames.limit(for:)`.
     public init(
-      owner: String?, people: [(PublicKey, String)], muted: some Sequence<PublicKey>,
+      owner: String?, people: [(PublicKey, String)], muted: [PublicKey: Int64],
       limit: Int = PushNames.limit(for: 1)
     ) {
       self.owner = owner
       names = Dictionary(people.prefix(limit)) { first, _ in first }
-      self.muted = Set(muted.prefix(2 * limit))
+      let some = muted.sorted { $0.key < $1.key }.prefix(2 * limit)
+      self.muted = Dictionary(uniqueKeysWithValues: some.map { ($0.key, $0.value) })
     }
+
+    public func isMuted(_ person: PublicKey, at now: Int64) -> Bool { muted[person].map { $0 > now } ?? false }
   }
 
   /// How many people of each account have their names here, and twice as many are known as muted. Beyond three accounts
@@ -40,7 +44,7 @@ extension PushNames: Codable {
   private struct Kept: Codable {
     let owner: String?
     let names: [String: String]
-    let muted: [String]
+    let muted: [String: Int64]
   }
 
   public init(from decoder: any Decoder) throws {
@@ -48,7 +52,7 @@ extension PushNames: Codable {
       guard let account = PublicKey(hex: account) else { continue }
       accounts[account] = Account(
         owner: kept.owner, people: kept.names.compactMap { key, name in PublicKey(hex: key).map { ($0, name) } },
-        muted: kept.muted.compactMap(PublicKey.init(hex:)))
+        muted: Dictionary(kept.muted.compactMap { key, end in PublicKey(hex: key).map { ($0, end) } }) { max($0, $1) })
     }
   }
 
@@ -58,7 +62,7 @@ extension PushNames: Codable {
         account.hex,
         Kept(
           owner: one.owner, names: Dictionary(uniqueKeysWithValues: one.names.map { ($0.key.hex, $0.value) }),
-          muted: one.muted.map(\.hex))
+          muted: Dictionary(uniqueKeysWithValues: one.muted.map { ($0.key.hex, $0.value) }))
       )
     }
     try Dictionary(uniqueKeysWithValues: kept).encode(to: encoder)

@@ -1845,7 +1845,8 @@ The first thing after the first release. An account opened with an npub stays re
   under "Mutes and spam", which lists everything that is muted and removes what was muted here.
 - What is muted leaves every list. Nothing on screen moves for it (H9): a new mute dims the posts shown, and they leave at
   the next pull or launch. Posts of a mute that ended, was paused or was removed come back then. A mute ends at its second
-  while the app is open, at the next look at the app otherwise, and for the notifications at the next look for news.
+  while the app is open, at the next look at the app otherwise, and for the notifications at the next look for news, or
+  at its second for what a push server sends.
 - **"Hide post"** in a post's menu takes this one post out of every list of the account, on this device alone. Nothing is
   written, nobody is told, and what others answer to it stays. The row it was tapped on goes at once, and the next post
   takes its top. In a conversation the post is one line there, so its answers keep their place. "Mutes and spam" lists

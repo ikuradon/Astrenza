@@ -90,11 +90,14 @@ struct PushedTests {
     let mutes = MuteModel(account: first, source: AccountMutes(account: first, backend: backend), now: { Self.now })
     await mutes.load()
     try mutes.mute(.person, second.hex, for: .forGood)
+    try mutes.mute(.person, other.hex, for: .sixHours)
     await alerts.leaveNames()
     let names = server.folder.names().accounts
     #expect(Set(names.keys) == [first])
     #expect(names[first]?.names[followed] == "My friend" && names[first]?.names[other] == "As others call them")
-    #expect(names[first]?.muted.contains(second) == true)
+    // A mute ends at its second, also while the app stays closed.
+    #expect([second, other].allSatisfy { names[first]?.isMuted($0, at: Self.now) == true })
+    #expect([second, other].map { names[first]?.isMuted($0, at: Self.now + 7 * 3_600) } == [true, false])
     #expect(names[first]?.owner == (await backend.entry(for: first).title))
 
     server.folder.save(try pushed([(alert(1).event, Self.now)]))
@@ -106,7 +109,7 @@ struct PushedTests {
   /// just them on its screen.
   @Test func whoWasMutedPrivatelyStaysWhileThePhoneIsLocked() async throws {
     try await turnOn(first)
-    server.folder.save(PushNames([first: PushNames.Account(owner: nil, people: [], muted: [second])]))
+    server.folder.save(PushNames([first: PushNames.Account(owner: nil, people: [], muted: [second: .max])]))
     let store = try #require(try backend.timelineStore(for: first) as? FixtureEventStore)
     store.add([
       try FixtureData.writerKey.sign(
@@ -114,10 +117,10 @@ struct PushedTests {
     ])
     alerts.isLocked = { true }
     await alerts.leaveNames()
-    #expect(server.folder.names().accounts[first]?.muted.contains(second) == true)
+    #expect(server.folder.names().accounts[first]?.isMuted(second, at: Self.now) == true)
     alerts.isLocked = { false }
     await alerts.leaveNames()
-    #expect(server.folder.names().accounts[first]?.muted.contains(second) == false)
+    #expect(server.folder.names().accounts[first]?.isMuted(second, at: Self.now) == false)
   }
 
   // MARK: Told once
@@ -239,7 +242,7 @@ struct PushedTests {
     let directory = URL.temporaryDirectory.appending(path: "Push \(UUID())", directoryHint: .isDirectory)
     defer { try? FileManager.default.removeItem(at: directory) }
     let folder = PushFolder(directory)
-    let names = PushNames([first: PushNames.Account(owner: "Me", people: [(second, "Alice")], muted: [second])])
+    let names = PushNames([first: PushNames.Account(owner: "Me", people: [(second, "Alice")], muted: [second: .max])])
     folder.save(names)
     folder.note(told: [AlertLog.Entry(account: first, event: try alert(1).event, date: nil, shownAt: 5)])
     folder.save(try pushed([(alert(2).event, 5)]))

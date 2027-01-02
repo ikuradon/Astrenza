@@ -163,7 +163,7 @@ account is registered any more, and what is in them of an account goes with it.
 
 | File | Written by | What is in it |
 | --- | --- | --- |
-| `names.json` | the app, when it is left | for each registered account: names, whom it muted, and its own name where there are several |
+| `names.json` | the app, when it is left | for each registered account: names, whom it muted and until when, and its own name where there are several |
 | `told.json` | the app | the events its looks told of, and those that came by push while it was in front |
 | `pushed.json` | the extension | the events it showed, and the codes of servers that wait for one |
 

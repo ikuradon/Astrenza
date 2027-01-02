@@ -141,14 +141,21 @@ struct PushCardTests {
   /// A name is the one the app shows, and somebody muted has none, nor words, nor a sound.
   @Test func namesAndMutesAreTheAccounts() throws {
     let reply = try sealed("reply with name and text")
-    let known = PushNames([me: PushNames.Account(owner: "Me", people: [(sender, "Alice")], muted: [])])
+    let known = PushNames([me: PushNames.Account(owner: "Me", people: [(sender, "Alice")], muted: [:])])
     let card = reader(known).card(for: reply)
     #expect(news(card)?.name == "Alice" && card.owner == "Me")
-    let muted = PushNames([me: PushNames.Account(owner: nil, people: [(sender, "Alice")], muted: [sender])])
-    let quiet = reader(muted).card(for: reply)
-    #expect(quiet.words == .muted && quiet.isPassive && !quiet.hasSound && quiet.link?.post == nil)
+    func muted(until end: Int64, for account: PublicKey) -> PushNames {
+      PushNames([account: PushNames.Account(owner: nil, people: [(sender, "Alice")], muted: [sender: end])])
+    }
+    for end in [.max, Self.now + 1] {
+      let quiet = reader(muted(until: end, for: me)).card(for: reply)
+      #expect(quiet.words == .muted && quiet.isPassive && !quiet.hasSound && quiet.link?.post == nil)
+    }
+    // The mute ended, and nobody opened the app since.
+    let ended = reader(muted(until: Self.now, for: me)).card(for: reply)
+    #expect(news(ended)?.name == "Alice" && news(ended)?.text != nil && ended.hasSound)
     // As another account has it, it says nothing.
-    let others = PushNames([sender: PushNames.Account(owner: nil, people: [(sender, "Alice")], muted: [sender])])
+    let others = muted(until: .max, for: sender)
     #expect(news(reader(others).card(for: reply))?.name == AlertReader.shortKey(of: sender))
   }
 
@@ -166,8 +173,10 @@ struct PushCardTests {
   @Test func manyAccountsShareTheRoomForNames() throws {
     #expect([1, 3, 4, 10, 5_000].map(PushNames.limit) == [1_000, 1_000, 750, 300, 0])
     let keys = try (0..<50).map { try #require(PublicKey(hex: String(repeating: "0", count: 60) + "\(1_000 + $0)")) }
-    let account = PushNames.Account(owner: nil, people: keys.map { ($0, "Somebody") }, muted: keys, limit: 10)
-    #expect(Set(account.names.keys) == Set(keys.prefix(10)) && account.muted == Set(keys.prefix(20)))
+    let account = PushNames.Account(
+      owner: nil, people: keys.map { ($0, "Somebody") },
+      muted: Dictionary(uniqueKeysWithValues: keys.map { ($0, .max) }), limit: 10)
+    #expect(Set(account.names.keys) == Set(keys.prefix(10)) && Set(account.muted.keys) == Set(keys.prefix(20)))
   }
 
   // MARK: Told once
