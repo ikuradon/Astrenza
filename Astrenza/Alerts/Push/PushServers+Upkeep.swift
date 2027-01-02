@@ -42,9 +42,13 @@ extension PushServers {
   private func keepUp(_ place: Place) async {
     guard let registered = registration(at: place), !registered.hasStopped, !isWorking(at: place) else { return }
     let lists = await PushLists.newest(of: place.account, in: backend)
-    let due = registered.upkeep(lists: lists, people: choices(place.account)?.people, at: now())
-    guard !due.isEmpty, let document = await known(place.server) else { return }
-    for one in due {
+    func due(_ mostPeople: Int) -> [PushUpkeep] {
+      let people = choices(place.account)?.people.prefix(mostPeople)
+      return registration(at: place)?.upkeep(lists: lists, people: people.map(Array.init), at: now()) ?? []
+    }
+    // How many people it takes is in what it says of itself, which is not read while nothing could be due.
+    guard !due(.max).isEmpty, let document = await known(place.server) else { return }
+    for one in due(document.maximumPeople) {
       guard let sent = registration(at: place), !sent.hasStopped, !isWorking(at: place),
         let request = document.request(one, for: sent), let answer = await parts.ask(request)
       else { return }

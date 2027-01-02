@@ -22,6 +22,8 @@
     var wasAsked: (String) -> Void = { _ in }
     /// What the servers tell of, in the place of the usual.
     var preferences: [String: Any]?
+    /// Whose new posts they tell of, at most.
+    var mostPeople: Int?
     /// Whether Apple names the phone, and the bridge's silent push arrives.
     var namesPhone = true
     var bringsCode = true
@@ -121,7 +123,8 @@
       return [
         "version": "1", "name": isSuggested ? "Example of this version" : "Example push server",
         "contact": "mailto:operator@example.com", "api": "https://\(host)/v1", "vapid_public_key": key,
-        "access": access, "watches_external": isSuggested, "limits": ["max_read_relays": 1],
+        "access": access, "watches_external": isSuggested,
+        "limits": ["max_read_relays": 1, "max_authors": mostPeople ?? 1_000],
         "attached_relays": isSuggested ? [] : FixtureData.relays.prefix(1).map(\.string),
         "preferences": preferences ?? [
           "categories": ["reply", "mention", "zap", "repost", "reaction"] + (isSuggested ? ["quote", "dm"] : []),

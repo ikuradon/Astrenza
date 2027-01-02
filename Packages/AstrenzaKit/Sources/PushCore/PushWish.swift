@@ -95,6 +95,9 @@ public struct PushOffer: Hashable, Sendable {
   /// to what it learns by that.
   public let offersMessages: Bool
   public let offersPosts: Bool
+  /// It takes only so many of the people the account chose, those chosen first: the app looks for posts of the others.
+  /// Nil: all of them.
+  public let peopleTaken: Int?
   /// Whether it watches a relay messages of the account come to.
   public let seesMessages: Bool
   /// It may sign in to the account's relays as the account (a personal gateway).
@@ -124,7 +127,8 @@ public struct PushOffer: Hashable, Sendable {
     }
     offersMessages = offered.contains(AlertKind.message.pushCategory)
     // Only where it has to be asked for by name does a server know the way to say whose.
-    offersPosts = server.optional.contains(AlertKind.post.pushCategory)
+    offersPosts = server.optional.contains(AlertKind.post.pushCategory) && server.maximumPeople > 0
+    peopleTaken = choices.people.count > server.maximumPeople ? server.maximumPeople : nil
     // Also while nobody is chosen: whoever is chosen later needs no signature.
     if choices.isOn, offersPosts, agreed.contains(.post) { has.insert(.post) }
     seesMessages = server.watchesAnyRelay || messageRelays.contains(where: isAttached)

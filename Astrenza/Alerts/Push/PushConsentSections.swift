@@ -46,12 +46,23 @@ struct PushConsentSections: View {
           .disabled(!canSign)
           .accessibilityIdentifier("push.posts")
       } footer: {
-        Text(
-          """
-          For that the server gets the list of them, and whoever runs it learns whose posts you want to hear of. The \
-          relays it asks learn that somebody at this server does. You choose people with “Notify me of new posts” in the \
-          menu of their profile.
-          """)
+        VStack(alignment: .leading, spacing: 8) {
+          Text(
+            """
+            For that the server gets the list of them, and whoever runs it learns whose posts you want to hear of. The \
+            relays it asks learn that somebody at this server does. You choose people with “Notify me of new posts” in \
+            the menu of their profile.
+            """)
+          if let taken = offer.peopleTaken {
+            Text(
+              """
+              This server takes \(taken) of them at most: whoever you chose first. Astrenza looks for new posts of \
+              the others itself.
+              """
+            )
+            .accessibilityIdentifier("push.peopleTaken")
+          }
+        }
       }
     }
   }

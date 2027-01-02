@@ -2243,6 +2243,8 @@ The first thing after the first release. An account opened with an npub stays re
     works with a remote signer as well;
   - "Announce new posts of people you chose": the server gets the list of these people, and the relays it asks learn that
     somebody there wants to hear of them. Any other server never hears of them, and Astrenza looks for their posts itself.
+    A server may take fewer than were chosen: it gets those chosen first, the page says how many, and Astrenza looks for
+    the posts of the others itself.
 - **Only the account's own signature is a yes.** When a server says that it announces messages or new posts though that was
   not asked for, it gets neither that list nor a word about the account's messages, and its page shows the switch off and
   "Not saved". A yes that is taken back counts from "Save" or "Turn on again" on, whether the server answers or not.

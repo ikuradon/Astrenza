@@ -20029,6 +20029,16 @@
         }
       }
     },
+    "This server takes %lld of them at most: whoever you chose first. Astrenza looks for new posts of the others itself." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバに渡せるのは、先に選んだ%lld人までです。ほかの人の新しい投稿は、Astrenzaが自分で確認します。"
+          }
+        }
+      }
+    },
     "Those with a line are not watched: Astrenza looks there itself when iOS wakes it." : {
       "localizations" : {
         "ja" : {

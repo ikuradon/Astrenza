@@ -116,7 +116,7 @@ extension PushServerDocument {
     case .people(let people):
       bearer(
         .put, "/authors", registration,
-        ["authors": .list(people.prefix(maximumPeople).map { PushJSON.text($0.hex) })])
+        ["authors": .list(people.map { PushJSON.text($0.hex) })])
     }
   }
 

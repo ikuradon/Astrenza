@@ -11,12 +11,13 @@ public enum PushUpkeep: Hashable, Sendable {
   case code
   /// The account has a newer one than the server.
   case list(Event)
-  /// Whose new posts are told of, all of them.
+  /// Whose new posts are told of, all that the server takes.
   case people([PublicKey])
 }
 
 extension PushRegistration {
-  /// What is due now. `lists`: the account's newest. `people`: whom it chose; nil while that cannot be read.
+  /// What is due now. `lists`: the account's newest. `people`: whom it chose, and not more than the server takes
+  /// (`PushServerDocument.maximumPeople`); nil while that cannot be read.
   public func upkeep(lists: [Event], people: [PublicKey]?, at now: Int64) -> [PushUpkeep] {
     guard id != nil, !hasStopped else { return [] }
     var due: [PushUpkeep] = []
