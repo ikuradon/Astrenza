@@ -104,7 +104,8 @@ of it in one place and holds no way to sign.
 - **What is due is decided by `PushRegistration.upkeep`**, from what the record says and what the store has: the time is
   extended at half of it, each of the account's lists goes when it is newer than the server's, and the chosen people go when
   they are others. The record notes only a hash of these people, as the server does not say whom it has. An answer that
-  says nothing for good (a silence, an error of something in between) leaves it due for the next time.
+  says nothing for good (a silence, an error of something in between) leaves it due for the next time. A refusal is for
+  good only by a word of the protocol that says so, or when the list is too large (413).
 - **When**: the app is opened, left, or woken by iOS. Nothing is asked when nothing is due.
 - **The way to this phone is looked after in front alone** (`PushRun.Purpose.mend`), once a day, since it may need the silent
   push. The bridge forgets a handle it does not hear of for 90 days, Apple may name the phone otherwise, and a server may

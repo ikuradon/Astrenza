@@ -90,10 +90,13 @@ public struct PushAnswer: Sendable {
   /// The token is worth nothing any more: what goes on from here the account has to sign.
   var needsSignature: Bool { word.map(["not_found", "invalid_token", "endpoint_exists"].contains) ?? false }
 
-  /// Taken, or refused in a way that the same again would be too.
+  /// Taken, or refused in a way that the same again would be too: by a word of the protocol that says so, or as too
+  /// large. Any other refusal may come from something in between, or be over the next time.
   var isLastWord: Bool {
-    200..<300 ~= status || [.request, .limit, .tooLarge].contains(refusal.reason)
+    200..<300 ~= status || status == 413 || word.map(Self.lastWords.contains) == true
   }
+
+  private static let lastWords = ["bad_request", "preference", "relay", "too_many", "limit", "too_large"]
 }
 
 extension PushAnswer: CustomStringConvertible, CustomReflectable {
@@ -168,6 +171,7 @@ public struct PushRefusal: Hashable, Sendable {
   ]
 
   private static let statuses: [Int: Reason] = [
-    401: .signature, 402: .paid, 403: .closed, 404: .gone, 410: .gone, 413: .tooLarge, 429: .rate, 503: .away,
+    401: .signature, 402: .paid, 403: .closed, 404: .gone, 408: .trouble, 410: .gone, 413: .tooLarge, 425: .trouble,
+    429: .rate, 503: .away,
   ]
 }
