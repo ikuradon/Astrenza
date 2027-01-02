@@ -148,7 +148,8 @@ Two things tell a server more than its page says for everything else, so each ha
 tapped. The registration keeps which of them the account signed for and the server took (`PushRegistration.agreed`), and
 only that decides what is handed over. What the server says it stored is no yes, and not only when it lies: to a second try
 after a lost answer it says what the first one asked for, by the protocol. The page then shows the switch as it was
-signed for and "Not saved". A yes that is taken back is gone with the tap on Save, before the server heard of it.
+signed for and "Not saved". A yes that is taken back is gone with the tap on Save or "Turn on again", before the server
+heard of it: a registration may come back by itself after a try that failed.
 
 - **Messages.** A server sees them closed, and by the protocol it announces each one addressed to the account, so the
   account's own copies too. Before the app gives its own copy to a relay it tells the server its id (`/suppress`,

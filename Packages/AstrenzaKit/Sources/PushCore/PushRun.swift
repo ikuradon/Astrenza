@@ -192,7 +192,7 @@ public struct PushRun: Sendable {
     (proof, blind, leavesOutLists) = (nil, nil, false)
     (hasNewHandle, hasNewProof, hasSignedAgain) = (false, false, false)
     return switch order.purpose {
-    case .register: go(.permission, [.askPermission])
+    case .register: go(.permission, takeBack() + [.askPermission])
     case .change: change()
     case .mend: go(.device, [.askDevice])
     }

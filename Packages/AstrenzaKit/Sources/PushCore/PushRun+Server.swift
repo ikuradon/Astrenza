@@ -7,10 +7,13 @@ extension PushRun {
   /// The server was sent what the account signed, and only its answer brings what a new registration is ended with.
   public var isBeingRegistered: Bool { phase == .working(.registration) && order.purpose == .register }
 
+  mutating func change() -> [Command] { takeBack() + ask(order.server.change(registration, to: order.wish)) }
+
   /// A yes that is taken back counts from the tap on, whatever becomes of it at the server.
-  mutating func change() -> [Command] {
+  mutating func takeBack() -> [Command] {
+    guard !registration.agreed.isSubset(of: order.wish.agreed) else { return [] }
     registration.agreed.formIntersection(order.wish.agreed)
-    return [.keep(.registration(registration, order.account))] + ask(order.server.change(registration, to: order.wish))
+    return [.keep(.registration(registration, order.account))]
   }
 
   mutating func register() -> [Command] {

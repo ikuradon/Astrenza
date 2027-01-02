@@ -110,6 +110,26 @@ struct PushStrangerTests {
     #expect(registration.agreed.isEmpty && registration.upkeep(lists: [], people: people, at: 0).isEmpty)
   }
 
+  /// The tap on "Turn on again" goes wrong, and the app is ended. The registration comes back by itself then, and the yes
+  /// does not come with it.
+  @Test(arguments: [PushRun.Step.device, .registration])
+  func aYesTakenBackStaysAwayWhenTheRegistrationComesBack(_ step: PushRun.Step) throws {
+    var record = try phone([registered(201, ["post", "reply"])], agreed: [.post]).record
+    let on = try #require(record.registrations[me.publicKey])
+    record.take(.registration(on.after(.renew, answer(409, ["error": "gone"]), at: 0), me.publicKey))
+    var again = try PushPhone(try server(), me, record: record)
+    if step == .device { again.device = nil } else { again.odd = [("/subscriptions", nil)] }
+    try again.begin()
+    #expect(again.run.phase == .failed(step, step == .device ? .noDevice : .silence))
+
+    let kept: PushRecord = try #require(PushRecord(stored: again.record.stored))
+    var mended = try PushPhone(try server(), me, record: kept, purpose: .mend)
+    try mended.begin()
+    let registration = try #require(mended.record.registrations[me.publicKey])
+    #expect(registration.status == .active && registration.agreed.isEmpty)
+    #expect(registration.upkeep(lists: [], people: people, at: mended.now).isEmpty)
+  }
+
   /// A page of something between knows nothing of a registration or a handle. Each of the two has words of its own.
   @Test func onlyTheProtocolsWordsEndSomething() throws {
     let silent = [401, 403, 404, 410, 503].map { PushAnswer(status: $0, body: Data("<html>".utf8)) }
