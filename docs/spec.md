@@ -404,12 +404,19 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - A link card says the day its page was published, behind the host, when the page tells it. It stands in the same line,
   so no card is higher for it. A page read before the app looked for the day has none until it is read again.
 
-**Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
-before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
-which may wrap that text again but moves no post being read. That happens once: when the person takes another name
-later, the text keeps the one it shows until the list is built again, so a newer profile changes the height of no post
-in any list. While the picture of a newer profile loads, the one before it stays. A name in a text is cut after 30
-characters. A revealed content warning stays open until the list is built again.
+**Chosen here:** with large letters the name has the room. At the accessibility text sizes the time stands in the second
+line with the shield, and one size earlier when it is the date and the time of day; the address beside it grows no
+larger than the time. In a quote, where a name has one line, it is as short as it can be there: of another year only the
+year. A short key has fewer letters then and keeps its last four, which tell two people apart. Who reposted is their
+name alone where "reposted" has no room, for the sign beside it says so. The reason of a content warning has two lines.
+The sign of a repost of one's own is green and bolder, so that not the colour alone says it.
+
+A link shows its host and the start of its path, 32 characters at most, never a user name written before the host. A
+person whose profile is not stored yet shows as a short key; their name replaces it when it arrives, which may wrap that
+text again but moves no post being read. That happens once: when the person takes another name later, the text keeps the
+one it shows until the list is built again, so a newer profile changes the height of no post in any list. While the
+picture of a newer profile loads, the one before it stays. A name in a text is cut after 30 characters. A revealed
+content warning stays open until the list is built again.
 The line that says what a post answers, and a notification, say the words of a warning only, also with the switch on. A
 tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
 empty place of a quote card the quoted post's.
@@ -788,10 +795,11 @@ under the bar with the list, and a small one fades in in the bar. The avatar gro
 Opened full screen, both fade in and out.
 
 The website and the lightning address have one line that is there for everybody, so nothing below moves when one comes;
-with the largest text sizes it is two lines. Only a web address counts as a website, and one written without `https://`
-gets it. Of a bio at most 20 people are looked up, by name only: no picture of theirs is loaded. An opened bio keeps the
-names it opened with until "less". A bio of more than 4,000 characters is cut there, before the word it would end in. A
-bare `npub1…` without `nostr:` stays text, as in a post.
+with the largest text sizes it is two lines, and so is the one with the follow count and the bio's "more". Only a web
+address counts as a website, and one written without `https://` gets it. Of a bio at most 20 people are looked up, by
+name only: no picture of theirs is loaded. An opened bio keeps the names it opened with until "less". A bio of more than
+4,000 characters is cut there, before the word it would end in. A bare `npub1…` without `nostr:` stays text, as in a
+post.
 
 A name of one's own is one line of at most 100 characters and draws no custom emoji. It shows at once, in texts that name
 the person too: the user asked for it, so it does not wait for the next list as the name of a newer profile does, and the

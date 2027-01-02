@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import HomeTimeline
 import NostrKit
@@ -30,9 +31,7 @@ struct NewMessageView: View {
             .onSubmit(lookUp)
             .accessibilityIdentifier("newMessage.to")
           if let problem = model.problem {
-            Label(problem, systemImage: "exclamationmark.triangle")
-              .font(.footnote)
-              .foregroundStyle(.red)
+            ProblemLine(problem)
               .accessibilityIdentifier("newMessage.problem")
           }
           if model.isAddress {
@@ -57,7 +56,7 @@ struct NewMessageView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("newMessage.person")
           }
-        } footer: {
+        } note: {
           Text("People you follow or have messages with. Anybody else is found by their npub or address.")
         }
       }
@@ -89,6 +88,7 @@ private struct NewMessagePerson: View {
   let person: NewMessageModel.Person
   let people: MessagePeople
   @ScaledMetric(relativeTo: .body) private var size = 40.0
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
     HStack(spacing: 12) {
@@ -97,9 +97,10 @@ private struct NewMessagePerson: View {
       )
       .task(id: person.key) { people.show([person.key]) }
       VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: NotSentSection.line(person.profile.name ?? "")).lineLimit(1)
+        Text(verbatim: NotSentSection.line(person.profile.name ?? ""))
+          .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
         // Anybody can take a name: the key says whose it is.
-        Text(verbatim: HomeKeyLabel.short(person.key)).font(.caption.monospaced()).foregroundStyle(.secondary)
+        Text(verbatim: HomeKeyLabel.short(person.key)).font(.role(.key)).foregroundStyle(.textSecondary)
       }
       Spacer(minLength: 0)
     }

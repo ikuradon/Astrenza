@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import ResolverCore
 import SwiftUI
@@ -25,7 +26,11 @@ struct ProfileTopRoom<Beside: View>: View {
       // The button beside is 34 pt high in every text size, and not there for an account that cannot write.
       Color.clear
         .frame(height: max(side / 2 + 4, 46))
-        .overlay(alignment: .topTrailing) { beside.padding(.top, 12).padding(.trailing, ProfileTopPlaces.margin) }
+        .overlay(alignment: .topTrailing) {
+          beside.padding(.top, 12).padding(.trailing, ProfileTopPlaces.margin)
+            // Beside the avatar, never under it.
+            .padding(.leading, ProfileTopPlaces.margin + side + Space.small)
+        }
     }
   }
 }

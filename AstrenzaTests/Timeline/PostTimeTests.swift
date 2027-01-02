@@ -46,6 +46,13 @@ struct PostTimeTests {
     #expect(old.format(after(0)) == "12/15")
   }
 
+  /// Beside a name in the largest letters a whole date leaves no room for the name.
+  @Test func theShortTimeOfAnotherYearIsTheYear() {
+    #expect(time(.short).format(after(3 * Self.day)) == "3d")
+    #expect(time(.short).format(after(7 * Self.day)) == "2026")
+    #expect(time(.short, "ja_JP").format(after(7 * Self.day)) == "2026年")
+  }
+
   @Test func theAbsoluteTimeFollowsTheLocale() {
     #expect(time(.absolute, "ja_JP").format(after(600)) == "23:40")
     #expect(time(.absolute, "ja_JP").format(after(1_200)) == "12/25 23:40")
@@ -56,7 +63,7 @@ struct PostTimeTests {
   /// A stranger writes any number as the time: it is a date with a year one can read, or "now".
   @Test(arguments: [Int64.min, -1, .max, .max - 1, 253_402_300_800])
   func aTimeBeyondEveryCalendarIsADateAllTheSame(second: Int64) {
-    for style in [PostTime.Style.relative, .spoken, .absolute] {
+    for style in [PostTime.Style.relative, .short, .spoken, .absolute] {
       var time = PostTime(second, style: style).locale(Locale(identifier: "ja_JP"))
       time.calendar = self.time(.relative).calendar
       let text = time.format(after(0))

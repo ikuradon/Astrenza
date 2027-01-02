@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HTTPFetch
 import HomeTimeline
 import NostrKit
@@ -51,7 +52,7 @@ struct HomeQuoteCard: View {
     .accessibilityHidden(isHidden)
     .overlay {
       if isHidden {
-        Label("Muted", systemImage: "speaker.slash").font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+        Label("Muted", systemImage: "speaker.slash").font(.role(.detail)).foregroundStyle(.textSecondary).lineLimit(1)
       }
     }
     .padding(padding)
@@ -59,7 +60,7 @@ struct HomeQuoteCard: View {
     .background {
       if let quoted = post.quotedPost, !isHidden { HomeOpensNote(name: quoted.name, hasText: quoted.hasWords) }
     }
-    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))
+    .cardBorder()
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("row.quote")
   }
@@ -94,22 +95,14 @@ private struct HomeQuoteAuthorLine: View {
         HomeAvatarCircle(
           author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, size: avatarSize,
           waiting: !waiting.isEmpty)
-        name
-          .font(.footnote.weight(.semibold))
-          .lineLimit(1)
-          .layoutPriority(0.5)
-        if let handle = post.profile?.handle {
-          Text(verbatim: "@\(handle)")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
+        NameAndHandle(name: name.font(.role(.detailStrong)), handle: post.profile?.handle).layoutPriority(0.5)
         Spacer(minLength: 4)
         if post.isProtected { ProtectedMark() }
-        HomeRowTime(createdAt: post.createdAt)
+        HomeRowTime(createdAt: post.createdAt, isBesideName: true)
       }
       .frame(height: height)
-      .contentShape(Rectangle())
+      // `Tap.least` high, with the room above it and below.
+      .contentShape(Rectangle().inset(by: -Space.tight))
     }
     .buttonStyle(.plain)
     .accessibilityLabel(waiting.isEmpty ? "Open the quoted author's profile" : "Load picture")
@@ -119,7 +112,7 @@ private struct HomeQuoteAuthorLine: View {
 
   private var name: Text {
     guard let profile = post.profile, let shown = profile.name else {
-      return Text(verbatim: HomeKeyLabel.short(post.author))
+      return Text(verbatim: HomeKeyLabel.fitting(post.author, dynamicTypeSize))
     }
     return HomeRichText.text(
       HomeEmojiText.runs(shown, emoji: profile.emoji), style: .footnote, size: dynamicTypeSize
@@ -141,7 +134,8 @@ private struct HomeQuoteNote: View {
     if let warning = post.contentWarning { OpenWarningLine(warning: warning).padding(.top, spacing) }
     if post.hasWords {
       HomePostText(
-        post: post, length: .cut(lines: TimelineLayoutPolicy.quoteLineLimit), style: .subheadline, font: .subheadline
+        post: post, length: .cut(lines: TimelineLayoutPolicy.quoteLineLimit), style: .subheadline,
+        font: .role(.quotedText)
       )
       .accessibilityIdentifier("row.quote.note")
       .padding(.top, spacing)
@@ -155,8 +149,8 @@ private struct HomeQuoteNote: View {
         actions.openNote(post.name)
       } label: {
         Label(quote.address == nil ? "Quotes another post" : "Quotes an article", systemImage: "quote.opening")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
+          .font(.role(.detail))
+          .foregroundStyle(.textSecondary)
           .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .leading)
           .frame(height: nestedHeight)
@@ -183,12 +177,12 @@ private struct HomeQuoteCover: View {
     } label: {
       HStack(spacing: 4) {
         Label(warning.isEmpty ? "Content warning" : "Content warning: \(warning)", systemImage: "eye.slash")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
+          .font(.role(.detail))
+          .foregroundStyle(.textSecondary)
           .lineLimit(1)
         Spacer(minLength: 4)
         Text("Show")
-          .font(.footnote.weight(.semibold))
+          .font(.role(.detailStrong))
           .foregroundStyle(.tint)
           .lineLimit(1)
           .layoutPriority(1)
@@ -214,19 +208,14 @@ struct HomeQuoteSmallCard: View {
   var body: some View {
     HStack(alignment: .center, spacing: 0) {
       Label(content.status.text, systemImage: content.status.symbol)
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .font(.role(.detail))
+        .foregroundStyle(.textSecondary)
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
       ZStack {
         if content.load != nil {
-          Button {
-            HomeNoteCardContent.tapLoad(content, actions: actions)
-          } label: {
-            Image(systemName: "arrow.down.circle").accessibilityLabel("Load post")
-          }
-          .buttonStyle(.borderless)
-          .accessibilityIdentifier("row.card.load")
+          LoadSign(Text("Load post")) { HomeNoteCardContent.tapLoad(content, actions: actions) }
+            .accessibilityIdentifier("row.card.load")
         }
       }
       .frame(width: slotWidth)

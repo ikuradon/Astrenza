@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -38,7 +39,7 @@ struct ProfileHeaderRowContent: View {
       ProfileTopRoom(header: header) {
         HStack(spacing: 8) {
           Later([header.followsReader], alignment: .trailing) { if header.followsReader { FollowsYouMark() } }
-          ProfileHeaderButton(person: header.author)
+          ProfileHeaderButton(person: header.author).layoutPriority(1)
         }
       }
       VStack(alignment: .leading, spacing: 8) {
@@ -67,8 +68,8 @@ struct ProfileHeaderRowContent: View {
         GreyBox(width: 160).accessibilityElement().accessibilityLabel("Loading")
       } else {
         NameAndHandle(
-          name: name.font(.title3.weight(.bold)), handle: header.hasPetname ? nil : profile?.handle,
-          handleFont: .subheadline)
+          name: name.font(.role(.profileName)), handle: header.hasPetname ? nil : profile?.handle,
+          handleFont: .role(.rowText))
       }
     }
     .frame(height: nameHeight)
@@ -82,7 +83,7 @@ struct ProfileHeaderRowContent: View {
         GreyBox(width: 130).accessibilityElement().accessibilityLabel("Loading")
       } else {
         PublicNameLine(person: header.author, profile: profile)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.textSecondary)
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("profile.publicName")
       }
@@ -102,7 +103,7 @@ struct ProfileHeaderRowContent: View {
 
   private var name: Text {
     guard let profile = header.profile, let shown = profile.name else {
-      return Text(verbatim: HomeKeyLabel.short(header.author))
+      return Text(verbatim: HomeKeyLabel.fitting(header.author, dynamicTypeSize))
     }
     return HomeRichText.text(HomeEmojiText.runs(shown, emoji: profile.emoji), style: .title3, size: dynamicTypeSize) {
       ResolverDisplay.shared.image($0, .emoji)
@@ -167,27 +168,50 @@ struct ProfileHeaderRowContent: View {
           .clipped()
       }
     }
-    .font(.subheadline)
+    .font(.role(.rowText))
     .frame(maxWidth: .infinity, alignment: .leading)
     .environment(\.openURL, actions.opensLinks)
     .accessibilityIdentifier("profile.bio")
   }
 
+  /// "more" and the follow count beside each other, and below each other where the count would be cut: then both lines are
+  /// there from the first frame, as everything here.
   private var moreLine: some View {
-    HStack(spacing: 8) {
-      if row.openedBio != nil {
-        Button("less") { actions.perform(.expandBio(false)) }
-          .accessibilityIdentifier("profile.less")
-      } else if bioHeight > boxHeight + 0.5 {
-        Button("more") { actions.perform(.expandBio(true)) }
-          .accessibilityIdentifier("profile.more")
+    Group {
+      if dynamicTypeSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: 0) {
+          bioSwitch.frame(height: moreHeight)
+          followCount.frame(height: moreHeight)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: TimelineLayoutPolicy.profileLinesOfLargeText * moreHeight)
+      } else {
+        HStack(spacing: 8) {
+          bioSwitch
+          Spacer(minLength: 8)
+          followCount
+        }
+        .frame(height: moreHeight)
       }
-      Spacer(minLength: 8)
-      followCount
     }
-    .font(.subheadline)
+    .font(.role(.rowText))
     .buttonStyle(.borderless)
-    .frame(height: moreHeight)
+  }
+
+  private var bioSwitch: some View {
+    ZStack {
+      // Its line stays when there is nothing to open.
+      Color.clear.frame(width: 0)
+      if row.openedBio != nil {
+        lineButton(Text("less")) { actions.perform(.expandBio(false)) }.accessibilityIdentifier("profile.less")
+      } else if bioHeight > boxHeight + 0.5 {
+        lineButton(Text("more")) { actions.perform(.expandBio(true)) }.accessibilityIdentifier("profile.more")
+      }
+    }
+  }
+
+  private func lineButton(_ title: Text, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) { title.lineLimit(1).frame(maxHeight: .infinity).contentShape(.rect) }
   }
 
   private var followCount: some View {
@@ -196,16 +220,12 @@ struct ProfileHeaderRowContent: View {
       if awaitsCount {
         GreyBox(width: 90)
       } else if let count = header.followCount {
-        Button {
-          actions.perform(.showPage(.followed))
-        } label: {
-          Text("\(count) following").lineLimit(1).frame(maxHeight: .infinity).contentShape(.rect)
-        }
-        .disabled(count == 0)
-        .accessibilityIdentifier("profile.following")
+        lineButton(Text("\(count) following")) { actions.perform(.showPage(.followed)) }
+          .disabled(count == 0)
+          .accessibilityIdentifier("profile.following")
       } else {
         Text("Following not known")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.textSecondary)
           .lineLimit(1)
           .accessibilityIdentifier("profile.following")
       }

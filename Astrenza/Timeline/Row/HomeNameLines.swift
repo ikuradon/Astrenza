@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import ResolverCore
@@ -5,17 +6,28 @@ import SwiftUI
 import TimelineSources
 
 /// The two lines beside a post's avatar (docs/spec.md, "A post in a list"): the name with the time, and under it the
-/// address or the short key. Both are there for every post and of a fixed height, so a profile, or the answer to
-/// whether the address names its writer, changes what they say and moves nothing.
+/// address or the short key, with the time beside that where the letters are so large that a date would leave a few of
+/// the name. Both are there for every post and of a fixed height, so a profile, or the answer to whether the address
+/// names its writer, changes what they say and moves nothing.
 struct HomeNameLines: View {
   let post: HomePost
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
+    let isBelow = dynamicTypeSize >= (AppPreferences.shared.absoluteTimes ? .xxxLarge : .accessibility1)
     VStack(alignment: .leading, spacing: 0) {
       HomeNameLine(
         author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady,
-        createdAt: post.createdAt, isProtected: post.isProtected)
-      HomeAddressLine(author: post.author, profile: post.profile, verdict: post.resolved.nip05)
+        createdAt: isBelow ? nil : post.createdAt, isProtected: post.isProtected)
+      HStack(spacing: 4) {
+        HomeAddressLine(
+          author: post.author, profile: post.profile, verdict: post.resolved.nip05, isBesideTime: isBelow)
+        if isBelow {
+          Spacer(minLength: 4)
+          if post.isProtected { ProtectedMark() }
+          HomeRowTime(createdAt: post.createdAt)
+        }
+      }
     }
   }
 }
@@ -28,24 +40,29 @@ struct HomeNameLine: View {
   let profile: HomeProfile?
   /// See `HomeAvatarCircle.picturesReady`: the name draws its custom emoji.
   let picturesReady: Int
-  let createdAt: Int64
+  /// Nil: the line below says it.
+  let createdAt: Int64?
   let isProtected: Bool
   @ScaledMetric(relativeTo: .subheadline) private var height = TimelineLayoutPolicy.nameLineHeight
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
     HStack(spacing: 4) {
-      NameAndHandle(name: name.font(.subheadline.weight(.semibold)), handle: profile?.handle)
+      NameAndHandle(name: name.font(.role(.rowName)), handle: profile?.handle)
         .layoutPriority(0.5)
       Spacer(minLength: 4)
-      if isProtected { ProtectedMark() }
-      HomeRowTime(createdAt: createdAt)
+      if let createdAt {
+        if isProtected { ProtectedMark() }
+        HomeRowTime(createdAt: createdAt, isBesideName: true)
+      }
     }
     .frame(height: height)
   }
 
   private var name: Text {
-    guard let profile, let shown = profile.name else { return Text(verbatim: HomeKeyLabel.short(author)) }
+    guard let profile, let shown = profile.name else {
+      return Text(verbatim: HomeKeyLabel.fitting(author, dynamicTypeSize))
+    }
     return HomeRichText.text(
       HomeEmojiText.runs(shown, emoji: profile.emoji), style: .subheadline, size: dynamicTypeSize
     ) { ResolverDisplay.shared.image($0, .emoji) }
@@ -64,13 +81,15 @@ struct HomePersonLines: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      NameAndHandle(name: name.font(.headline), handle: profile?.handle, handleFont: .subheadline)
+      NameAndHandle(name: name.font(.role(.personName)), handle: profile?.handle, handleFont: .role(.rowText))
       HomeAddressLine(author: person, profile: profile, verdict: verdict)
     }
   }
 
   private var name: Text {
-    guard let profile, let shown = profile.name else { return Text(verbatim: HomeKeyLabel.short(person)) }
+    guard let profile, let shown = profile.name else {
+      return Text(verbatim: HomeKeyLabel.fitting(person, dynamicTypeSize))
+    }
     return HomeRichText.text(
       HomeEmojiText.runs(shown, emoji: profile.emoji), style: .headline, size: dynamicTypeSize
     ) { ResolverDisplay.shared.image($0, .emoji) }
@@ -81,7 +100,7 @@ struct HomePersonLines: View {
 struct NameAndHandle: View {
   let name: Text
   let handle: String?
-  var handleFont = Font.footnote
+  var handleFont = Font.role(.detail)
   /// Less than this of a handle would be a letter or two.
   @ScaledMetric(relativeTo: .footnote) private var leastHandle: CGFloat = 44
 
@@ -89,7 +108,7 @@ struct NameAndHandle: View {
     NameAndHandleLayout(leastHandle: leastHandle) {
       name
       if let handle {
-        Text(verbatim: "@\(handle)").font(handleFont).foregroundStyle(.secondary).clipped()
+        Text(verbatim: "@\(handle)").font(handleFont).foregroundStyle(.textSecondary).clipped()
       }
     }
     .lineLimit(1)
@@ -145,39 +164,57 @@ struct HomeAddressLine: View {
   let author: PublicKey
   let profile: HomeProfile?
   let verdict: NIP05Verdict?
-  var font = Font.footnote
+  /// It shares its line, and is as large as the time there: larger, two letters of it would be left.
+  var isBesideTime = false
   @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.addressLineHeight
   @ScaledMetric(relativeTo: .footnote) private var markWidth = TimelineLayoutPolicy.addressMarkWidth
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
     HStack(spacing: 3) {
       // The end of an address says whose it is, and that of a key tells two apart.
-      Text(verbatim: text).font(font).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+      Text(verbatim: text).font(.role(.detail)).foregroundStyle(.textSecondary).lineLimit(1)
+        .truncationMode(profile?.nip05 == nil ? .head : .middle)
       if profile?.nip05 != nil {
         // Its place is kept from the start: a long address is not cut anew when the answer comes.
-        ZStack { mark }.font(.caption2).frame(width: markWidth)
+        ZStack { mark }.font(.role(.smallest)).frame(width: markWidth)
       }
     }
+    .dynamicTypeSize(...(isBesideTime ? GrowthLimit.overlay.size : .accessibility5))
     .frame(height: height)
   }
 
   private var text: String {
     if let address = profile?.nip05 { return address.shown }
-    return profile?.name == nil ? "" : HomeKeyLabel.short(author)
+    if profile?.name == nil { return "" }
+    return isBesideTime ? HomeKeyLabel.end(author) : HomeKeyLabel.fitting(author, dynamicTypeSize)
   }
 
   /// It says where the address points, never who somebody is.
   @ViewBuilder private var mark: some View {
     switch verdict {
     case .verified:
-      Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.secondary)
+      Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.textSecondary)
         .accessibilityLabel("The address points to this account")
         .accessibilityIdentifier("address.points")
     case .notVerified:
-      Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+      Image(systemName: "exclamationmark.triangle").foregroundStyle(.warningSign)
         .accessibilityLabel("The address does not point to this account")
         .accessibilityIdentifier("address.elsewhere")
     case nil: EmptyView()
+    }
+  }
+}
+
+extension HomeKeyLabel {
+  /// A short key as a line can hold it: at the largest letters with fewer of its own, for cut in the middle once more it
+  /// would lose its end, which tells two apart.
+  static func fitting(_ key: PublicKey, _ size: DynamicTypeSize) -> String {
+    switch size {
+    case .accessibility5: String(end(key).suffix(5))
+    case .accessibility4: end(key)
+    case .accessibility1, .accessibility2, .accessibility3: shortest(key)
+    default: short(key)
     }
   }
 }

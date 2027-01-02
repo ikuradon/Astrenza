@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HTTPFetch
 import HomeTimeline
 import ResolverCore
@@ -35,8 +36,8 @@ struct HomeRepostStrip: View {
     } label: {
       HStack(spacing: 10) {
         Image(systemName: "arrow.2.squarepath")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
+          .font(.role(.detail))
+          .foregroundStyle(.textSecondary)
           .frame(width: column, alignment: .trailing)
         HStack(spacing: 4) {
           HomeAvatarCircle(
@@ -44,16 +45,14 @@ struct HomeRepostStrip: View {
             waiting: !waiting.isEmpty
           )
           .pressed(.person(PressedPerson(key: post.author, profile: post.profile)))
-          Text("\(name.foregroundStyle(.primary)) reposted")
-            .foregroundStyle(.secondary)
-            .font(.footnote.weight(.semibold))
-            .lineLimit(1)
+          words.foregroundStyle(.textSecondary).font(.role(.detailStrong)).lineLimit(1)
         }
         Spacer(minLength: 4)
-        HomeRowTime(createdAt: post.createdAt)
+        HomeRowTime(createdAt: post.createdAt, isBesideName: true)
       }
       .frame(height: height)
-      .contentShape(Rectangle())
+      // `Tap.least` high, with the room above it and below.
+      .contentShape(Rectangle().inset(by: -Space.tight))
     }
     .buttonStyle(.plain)
     .accessibilityLabel(waiting.isEmpty ? "Open the reposter's profile" : "Load picture")
@@ -61,9 +60,23 @@ struct HomeRepostStrip: View {
     .accessibilityIdentifier(waiting.isEmpty ? "row.repost.strip" : "row.repost.strip.load")
   }
 
+  /// With large letters the name has the room, and the sign alone says what they did.
+  @ViewBuilder private var words: some View {
+    let name = name.foregroundStyle(Color.primary)
+    let sentence = Text("\(name) reposted")
+    if dynamicTypeSize.isAccessibilitySize {
+      ViewThatFits(in: .horizontal) {
+        sentence
+        name
+      }
+    } else {
+      sentence
+    }
+  }
+
   private var name: Text {
     guard let profile = post.profile, let shown = profile.name else {
-      return Text(verbatim: HomeKeyLabel.short(post.author))
+      return Text(verbatim: HomeKeyLabel.fitting(post.author, dynamicTypeSize))
     }
     return HomeRichText.text(
       HomeEmojiText.runs(shown, emoji: profile.emoji), style: .footnote, size: dynamicTypeSize
@@ -88,29 +101,24 @@ struct HomeRepostPlaceholder: View {
   var body: some View {
     HStack(alignment: .top, spacing: 10) {
       Circle()
-        .fill(Color.gray.opacity(0.25))
+        .fill(.standIn)
         .frame(width: avatarSize, height: avatarSize)
       VStack(alignment: .leading, spacing: 6) {
         Text(verbatim: content.title ?? String(localized: "Reposted post"))
-          .font(.subheadline.weight(.semibold))
+          .font(.role(.rowName))
           .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .leading)
           .frame(height: nameHeight)
         HStack(alignment: .top, spacing: 0) {
           Label(content.status.text, systemImage: content.status.symbol)
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            .font(.role(.detail))
+            .foregroundStyle(.textSecondary)
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
           ZStack(alignment: .top) {
             if content.load != nil {
-              Button {
-                HomeNoteCardContent.tapLoad(content, actions: actions)
-              } label: {
-                Image(systemName: "arrow.down.circle").accessibilityLabel("Load post")
-              }
-              .buttonStyle(.borderless)
-              .accessibilityIdentifier("row.card.load")
+              LoadSign(Text("Load post")) { HomeNoteCardContent.tapLoad(content, actions: actions) }
+                .accessibilityIdentifier("row.card.load")
             }
           }
           .frame(width: slotWidth)

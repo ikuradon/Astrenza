@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import SwiftUI
 import TimelineSources
@@ -21,12 +22,14 @@ struct ProfileFacts: View {
         if let website = header.website { link(to: website) }
         if let lightning = header.lightning { address(lightning) }
       }
-      .font(.subheadline)
+      .font(.role(.rowText))
       .lineLimit(1)
       .buttonStyle(.borderless)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .frame(height: dynamicTypeSize.isAccessibilitySize ? 2 * height : height, alignment: .top)
+    .frame(
+      height: dynamicTypeSize.isAccessibilitySize ? TimelineLayoutPolicy.profileLinesOfLargeText * height : height,
+      alignment: .top)
   }
 
   private func link(to website: HomeTextRun) -> some View {
@@ -49,7 +52,7 @@ struct ProfileFacts: View {
       .accessibilityHint("Zap")
       .accessibilityIdentifier("profile.lightning")
     } else {
-      fact(address, symbol: "bolt").foregroundStyle(.secondary).accessibilityIdentifier("profile.lightning")
+      fact(address, symbol: "bolt").foregroundStyle(.textSecondary).accessibilityIdentifier("profile.lightning")
     }
   }
 
@@ -67,15 +70,15 @@ struct ProfileFacts: View {
 struct FollowsYouMark: View {
   var body: some View {
     Text("Follows you")
-      .font(.caption)
-      .foregroundStyle(.secondary)
+      .font(.role(.note))
+      .foregroundStyle(.textSecondary)
       .lineLimit(1)
-      .minimumScaleFactor(0.7)
+      .shrinks(.note)
       .padding(.horizontal, 8)
       .padding(.vertical, 3)
-      .background(Color(.tertiarySystemFill), in: .capsule)
+      .background(.control, in: .capsule)
       // It stands between the avatar and the button, which grow no wider than that either.
-      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      .grows(to: .tool)
       .accessibilityIdentifier("profile.followsYou")
   }
 }
