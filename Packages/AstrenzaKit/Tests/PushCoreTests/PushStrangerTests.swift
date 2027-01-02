@@ -127,7 +127,10 @@ struct PushStrangerTests {
     (mending.now, mending.odd) = (on.now + 86_400, [("/token", silent[2])])
     try mending.begin()
     #expect(mending.record.handle == on.record.handle && mending.record.unused.isEmpty)
-    #expect(try phone([silent[2]], record: on.record, purpose: .change).record.isOn(for: me.publicKey))
+    // Many write the status' name where the protocol has its word.
+    for page in [silent[2], answer(404, ["error": "Not Found"]), answer(410, ["error": "Gone"])] {
+      #expect(try phone([page], record: on.record, purpose: .change).record.isOn(for: me.publicKey))
+    }
   }
 
   /// This phone would else go on telling it that it is over, for as long as the server likes.

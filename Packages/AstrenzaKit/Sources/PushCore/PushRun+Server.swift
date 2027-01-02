@@ -61,7 +61,7 @@ extension PushRun {
       hasSignedAgain = true
       registration.generation = generation
       return ask(order.server.change(registration, to: order.wish))
-    case .gone where order.purpose == .change && answer.word != nil:
+    case .gone where order.purpose == .change && answer.saysGone:
       phase = .failed(.registration, .refused(refusal))
       registration.status = .ended
       return [.keep(.registration(registration, order.account))]

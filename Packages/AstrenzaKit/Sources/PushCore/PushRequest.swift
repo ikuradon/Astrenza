@@ -80,6 +80,10 @@ public struct PushAnswer: Sendable {
   /// that: it may have given out another one in an answer that got lost.
   public var isEnded: Bool { status == 204 || word == "not_found" }
 
+  /// To a change: the server has the registration no more, or gave up on this phone. Something in between may say "Not
+  /// Found" in the same place.
+  var saysGone: Bool { word == "not_found" || word == "gone" }
+
   /// To a handle: the bridge has it no more, now (`revoked`) or since longer (`auth`, as for any it does not know).
   public var isHandedBack: Bool { status == 204 || word == "revoked" || word == "auth" }
 
