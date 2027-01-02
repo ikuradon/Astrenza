@@ -150,7 +150,8 @@ signed for and "Not saved". A yes that is taken back is gone with the tap on Sav
 
 - **Messages.** A server sees them closed, and by the protocol it announces each one addressed to the account, so the
   account's own copies too. Before the app gives its own copy to a relay it tells the server its id (`/suppress`,
-  `QuietCarrier`), and waits three seconds at most. One written on another device rings, which the switch says. The app
+  `QuietCarrier`), and waits three seconds at most. By that the server learns which copies are the account's own, and when it
+  writes, which the switch says. One written on another device rings, which it says too. The app
   cannot keep that back: the extension cannot open messages, since it has no account's key.
 - **New posts of chosen people.** The list goes to `PUT /authors` with the token, so a bell in a profile costs no signature.
   Servers that do not offer this, and those nobody allowed it, never see it: the looks go on for them.

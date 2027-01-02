@@ -180,8 +180,8 @@ private struct PushLearnsSection: View {
     return Sentences.joined(
       String(
         localized: """
-          Its pushes reach Apple through \(build.bridge.name), a bridge. That one sees when a push comes for this \
-          iPhone, not what is in it.
+          Its pushes reach Apple through \(build.bridge.name), a bridge. That one sees which push server this iPhone \
+          uses and when a push comes, not what is in it.
           """),
       offer.tellsBridge ? String(localized: "From this server it also learns which account you use.") : "",
       isOneHand

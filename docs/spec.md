@@ -2205,8 +2205,9 @@ The first thing after the first release. An account opened with an npub stays re
   - that whoever runs it learns which account it is, the relays it reads, whom it follows and mutes publicly, who
     answers it and when, and that this goes to one iPhone; of a second account there, that both are on the same iPhone;
   - when it can sign in to relays as the user, and when it takes only whom its operator lets in;
-  - the bridge, which hands everything on to Apple and cannot read it. When the same operator runs both, the page says so,
-    and also when the server cannot keep from the bridge whose iPhone it is.
+  - the bridge, which hands everything on to Apple and cannot read it. It learns which push server this iPhone uses and
+    when a push comes. When the same operator runs both, the page says so, and also when the server cannot keep from the
+    bridge whose iPhone it is.
 - **One that cannot be used says why**: it costs something, it does not send to this app's bridge, it cannot keep to the
   people one follows though that was chosen, it has nothing of what the account is told of, the account's notifications
   are off, it speaks a newer version, or it does not answer.
@@ -2221,9 +2222,11 @@ The first thing after the first release. An account opened with an npub stays re
   switch that is off at first, and beside it stands what it gives away:
   - "Announce messages": the notification only says "New message". The server gets the messages, which it cannot open, and
     whoever runs it learns that somebody writes to the account, and when. It cannot see who wrote one, so those of strangers,
-    of muted people and the account's own from another device come too. This works with a remote signer as well;
-  - "Announce new posts of people you chose": the server gets the list of these people. Any other server never hears of
-    them, and Astrenza looks for their posts itself.
+    of muted people and the account's own from another device come too. Those the account writes on this iPhone do not ring
+    here, as the app tells the server which ones they are: so whoever runs it also learns when the account writes. This
+    works with a remote signer as well;
+  - "Announce new posts of people you chose": the server gets the list of these people, and the relays it asks learn that
+    somebody there wants to hear of them. Any other server never hears of them, and Astrenza looks for their posts itself.
 - **Only the account's own signature is a yes.** When a server says that it announces messages or new posts though that was
   not asked for, it gets neither that list nor a word about the account's messages, and its page shows the switch off and
   "Not saved". A yes that is taken back counts from "Save" on, whether the server answers or not.

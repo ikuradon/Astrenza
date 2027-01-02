@@ -19588,12 +19588,12 @@
         }
       }
     },
-    "Its pushes reach Apple through %@, a bridge. That one sees when a push comes for this iPhone, not what is in it." : {
+    "Its pushes reach Apple through %@, a bridge. That one sees which push server this iPhone uses and when a push comes, not what is in it." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通知は中継サーバの%@を通ってAppleに届きます。中継サーバの管理者には、このiPhone宛ての通知があった時刻は分かりますが、内容は分かりません。"
+            "value" : "通知は中継サーバの%@を通ってAppleに届きます。中継サーバの管理者には、このiPhoneが使うプッシュサーバと、通知があった時刻は分かりますが、内容は分かりません。"
           }
         }
       }
@@ -20390,12 +20390,12 @@
         }
       }
     },
-    "For that the server gets the list of them, and whoever runs it learns whose posts you want to hear of. You choose people with “Notify me of new posts” in the menu of their profile." : {
+    "For that the server gets the list of them, and whoever runs it learns whose posts you want to hear of. The relays it asks learn that somebody at this server does. You choose people with “Notify me of new posts” in the menu of their profile." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通知のために、選んだ人のリストをサーバに渡します。だれの投稿を通知してほしいかが管理者に分かります。人は、プロフィールのメニューの「新しい投稿を通知」で選びます。"
+            "value" : "通知のために、選んだ人のリストをサーバに渡します。だれの投稿を通知してほしいかが管理者に分かります。サーバが問い合わせるリレーにも、その人たちの投稿を待っている利用者がいることが伝わります。人は、プロフィールのメニューの「新しい投稿を通知」で選びます。"
           }
         }
       }
@@ -20456,6 +20456,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "通知には「新しいメッセージが届きました」とだけ表示します。そのために、サーバは暗号化されたままのメッセージを受け取ります。内容は読めませんが、メッセージが届いたことと時刻は管理者に分かります。送った人はサーバには分からないため、知らない人やミュートした人からのメッセージ、別のデバイスから自分が送ったメッセージも通知されます。"
+          }
+        }
+      }
+    },
+    "So that those you write on this iPhone do not ring here, Astrenza tells the server which ones are yours, and whoever runs it learns from that when you write." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneから送ったメッセージが通知されないように、どれが自分の送ったものかをサーバに伝えます。そのため、自分がメッセージを送った時刻も管理者に分かります。"
           }
         }
       }

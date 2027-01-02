@@ -26,6 +26,13 @@ struct PushConsentSections: View {
             whoever runs it learns that somebody writes to you, and when. Nobody but you can see who wrote them, so \
             those of strangers, of people you muted and your own from another device come too.
             """)
+          Text(
+            """
+            So that those you write on this iPhone do not ring here, Astrenza tells the server which ones are yours, and \
+            whoever runs it learns from that when you write.
+            """
+          )
+          .accessibilityIdentifier("push.ownMessages")
           if !offer.seesMessages {
             Text("It watches none of the relays your messages come to, so little or nothing may come.")
               .accessibilityIdentifier("push.noMessageRelay")
@@ -41,8 +48,9 @@ struct PushConsentSections: View {
       } footer: {
         Text(
           """
-          For that the server gets the list of them, and whoever runs it learns whose posts you want to hear of. You \
-          choose people with “Notify me of new posts” in the menu of their profile.
+          For that the server gets the list of them, and whoever runs it learns whose posts you want to hear of. The \
+          relays it asks learn that somebody at this server does. You choose people with “Notify me of new posts” in the \
+          menu of their profile.
           """)
       }
     }
