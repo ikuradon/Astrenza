@@ -118,6 +118,15 @@ public final class PostReactionsSource {
     }
   }
 
+  /// When somebody of `people(of:on:)` did it, as far as the last read says; not of zaps, of which one can give several.
+  public func time(of person: PublicKey, in part: PostReactionsPart) -> Int64? {
+    switch part {
+    case .reaction(let emoji): read?.reactions.time(of: person, reacting: emoji)
+    case .reposts: read?.reactions.time(of: person, reacting: nil)
+    case .zaps: nil
+    }
+  }
+
   /// Everything anybody did, for the list of who did it: of a flood of emoji the first.
   public func parts(on post: EventID) -> [PostReactionsPart] {
     let mine = mine(on: post).filter { !emoji.contains($0) }
@@ -207,13 +216,21 @@ public final class PostReactionsSource {
     shown(on: post).chips.compactMap { $0.emoji.custom.map { .image($0.imageURL, $0.use) } }
   }
 
+  /// Among the zaps nobody is masked, so what is loaded of these people is their own.
+  private func profile(of person: PublicKey, _ profile: (PublicKey) -> HomeProfile?) -> HomeProfile? {
+    zaps.contains { $0.person == person } ? profile(person)?.unmasked : profile(person)
+  }
+
   /// The pictures of the emoji, those of the people the open list shows, and the profiles of these and of the people a
   /// menu names.
   func jobs(on post: EventID, profile: (PublicKey) -> HomeProfile?, ready: (String, ImageUse) -> Bool) -> [ResolveJob] {
     let shown = peopleOnScreen.sorted().flatMap { person in
-      profile(person).flatMap { $0.isStored ? $0.pictureJobs : nil } ?? [.profile(person)]
+      self.profile(of: person, profile).flatMap { $0.isStored ? $0.pictureJobs : nil } ?? [.profile(person)]
     }
-    let unknown = named.subtracting(peopleOnScreen).sorted().filter { profile($0) == nil }
+    let unknown = named.subtracting(peopleOnScreen).sorted().filter { person in
+      guard let profile = self.profile(of: person, profile) else { return true }
+      return !profile.isStored && profile.name == nil
+    }
     return (emojiJobs(on: post) + shown + unknown.map(ResolveJob.profile)).filter { job in
       guard case .image(let url, let use) = job else { return true }
       return !delivered.contains(job) && HomeTimelineSource.isLoadable(url) && !ready(url, use)
@@ -222,7 +239,7 @@ public final class PostReactionsSource {
 
   func receive(_ results: [ResolveResult], on post: EventID, profile: (PublicKey) -> HomeProfile?) {
     let emoji = Set(emojiJobs(on: post))
-    let people = Set(peopleOnScreen.flatMap { profile($0)?.pictureJobs ?? [] })
+    let people = Set(peopleOnScreen.flatMap { self.profile(of: $0, profile)?.pictureJobs ?? [] })
     for case .image(let url, let use) in results {
       let job = ResolveJob.image(url, use)
       guard emoji.contains(job) || people.contains(job), delivered.insert(job).inserted else { continue }

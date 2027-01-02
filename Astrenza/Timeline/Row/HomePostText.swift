@@ -32,6 +32,7 @@ struct HomePostText: View {
   @ScaledMetric(relativeTo: .subheadline) private var moreHeight = TimelineLayoutPolicy.readMoreHeight
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineRowActions) private var actions
+  @Environment(\.rowLook) private var look
 
   var body: some View {
     if length == .full {
@@ -97,6 +98,7 @@ struct HomePostText: View {
         text.lineLimit(lines + 1).hidden().accessibilityHidden(true)
         ViewThatFits(in: .vertical) {
           Text("Read more")
+            .underline(look.isPlain)
             .font(.role(.rowText))
             .foregroundStyle(.tint)
             .frame(height: moreHeight, alignment: .bottomLeading)
@@ -110,12 +112,11 @@ struct HomePostText: View {
     // In mobile data mode the avatar's load button loads the text's emoji too: the emoji are glyphs inside one `Text`,
     // which has no per-glyph button, and a visible one beside it would need room the row does not reserve.
     let display = ResolverDisplay.shared
-    return HomeRichText.text(stretch ?? post.runs, names: post.mentionNames, style: style, size: dynamicTypeSize) {
-      display.image($0, .emoji)
-    }
+    return HomeRichText.text(
+      stretch ?? post.runs, names: post.mentionNames, style: style, size: dynamicTypeSize, isPlain: look.isPlain
+    ) { display.image($0, .emoji) }
     .font(font)
   }
-
 }
 
 extension EnvironmentValues {

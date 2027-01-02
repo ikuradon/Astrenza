@@ -19,7 +19,7 @@ extension CollectionTimelineController {
     case .person(let person):
       guard let writer else { return nil }
       // Read while the finger still rests: the card has its size when it opens.
-      let reading = writer.glance(at: person.key).begin()
+      let reading = writer.glance(at: person.key, isMasked: person.profile?.isMasked == true).begin()
       return UIContextMenuConfiguration(
         identifier: PressedCard(frame: frame, radius: AppPreferences.shared.avatars.corner(of: frame.height)) {
           [weak self] in

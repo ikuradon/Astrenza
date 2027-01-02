@@ -87,7 +87,7 @@ struct TimelineFilterFields: View {
   private var people: some View {
     Section {
       ForEach(draft.fields.people, id: \.self) { person in
-        EntryRow(title: timelines.name(of: person)).task(id: person) { timelines.readName(of: person) }
+        EntryRow(title: timelines.realName(of: person)).task(id: person) { timelines.readName(of: person) }
       }
       .onDelete { draft.fields.people.remove(atOffsets: $0) }
       TimelineFormField(

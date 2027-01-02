@@ -29,6 +29,7 @@ extension CollectionTimelineController: UICollectionViewDelegate {
     reportReadingAnchor()
     showLoadEnds()
     trackScrollDirection(scrollView)
+    barFold?.moved(scrollView)
   }
 
   /// The user tapped the status bar: the list scrolls to its top, animated, with no finger and no momentum, so the

@@ -67,6 +67,7 @@ extension HomeMaterializer {
     let withheld = !shown.isDeleted && withholds(id, in: post)
     post.card?.state = withheld ? .muted : .note(shown)
     post.card?.isDimmed = false
+    post.card?.masksPeople = petnames.mask != nil
     let drawable = shown.isSupported && !shown.isDeleted && !withheld
     if case .repost(let target, let targetAuthor, _) = post.body {
       let drawn = drawable ? shownTarget(id, of: post.id, batch) : nil

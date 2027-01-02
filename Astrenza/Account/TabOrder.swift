@@ -42,7 +42,7 @@ enum TabOrder {
   }
 }
 
-/// The settings' "Tabs": the list to drag into the wanted order.
+/// The settings' "Tabs": the list to drag into the wanted order, and whether the bar makes room while a list moves.
 struct TabOrderView: View {
   @Bindable var preferences: AppPreferences
 
@@ -69,6 +69,12 @@ struct TabOrderView: View {
       Button("Restore the default order") { preferences.tabs = TabOrder.standard }
         .disabled(preferences.tabs == TabOrder.standard)
         .accessibilityIdentifier("tabs.restore")
+      Section {
+        Toggle("Hide the tab bar while scrolling", isOn: $preferences.foldsBar)
+          .accessibilityIdentifier("tabs.folds")
+      } note: {
+        Text("It comes back as soon as the list rests. While VoiceOver is on, it stays.")
+      }
     }
     // The handles show at once: there is nothing else to do here.
     .environment(\.editMode, .constant(.active))

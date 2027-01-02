@@ -5,7 +5,7 @@ import UIKit
 extension View {
   /// Gives the whole app the appearance, the text size and the accent chosen under "Display".
   func looks(as preferences: AppPreferences) -> some View {
-    environment(\.rowLook, preferences.rows)
+    environment(\.rowLook, preferences.shownRows)
       // The window's trait alone reaches what stands under an open sheet only once that is gone.
       .environment(\.accent, preferences.accent)
       .background {

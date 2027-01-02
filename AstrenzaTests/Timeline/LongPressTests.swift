@@ -2,6 +2,7 @@ import HomeTimeline
 import NostrCrypto
 import NostrKit
 import Testing
+import TimelineRows
 import UIKit
 
 @testable import Astrenza
@@ -96,6 +97,17 @@ struct LongPressTests {
     #expect(await sync.noteLookups.isEmpty)
   }
 
+  /// Under "Nothing but text" there is no picture of them, and the line that names them has their card.
+  @Test func theWordsOfARepostLiftWhoReposted() throws {
+    let list = PressedList()
+    defer { list.tearDown() }
+    list.controller.writer = try writer()
+    list.show(RowLook().plain)
+    let bob = PressedPerson(key: list.bob, profile: nil, second: 300)
+    #expect(try list.parts(in: list.repost) == [.person(bob)])
+    #expect(try list.press(.person(bob), in: list.repost).frame != nil)
+  }
+
   /// And it writes nothing: a tap on a lifted heart is no reaction.
   @Test func aTapOnACardOpensWhatItShows() async throws {
     let list = PressedList()
@@ -119,6 +131,65 @@ struct LongPressTests {
     #expect(opened.isEmpty && !writer.activity.isReacted(list.post.id))
     // Not carried out here: it would leave the app.
     #expect(try list.press(.link("https://example.com/a"), in: list.post).open != nil)
+  }
+
+  /// What somebody wrote when they reposted opens from every menu of the repost, also from the one of their picture, and
+  /// from nothing else in the list.
+  @Test func aRepostLeadsToThePostsAroundIt() throws {
+    let list = PressedList()
+    defer { list.tearDown() }
+    let writer = try writer()
+    var opened: [PersonMoment] = []
+    writer.around = AroundRoutes(posts: { opened.append($0) }, home: { _ in nil })
+    list.controller.writer = writer
+    let bobs = try #require(PersonMoment(list.bob, nil, at: 300))
+    let title = "Posts by \(bobs.name) around this time"
+    func entries(_ groups: [[PostMenuItem]]) -> [PostMenuItem] {
+      groups.joined().filter { $0.title.hasSuffix(" around this time") }
+    }
+    let (repost, post) = try (list.postMenu(of: list.repost), list.postMenu(of: list.post))
+    let faces = try [list.post, list.repost].flatMap(list.parts(in:)).compactMap(\.person)
+    let cards = faces.map { PersonMenu.card(of: $0, writer: writer) { _ in } }
+    for groups in [repost.more, repost.whole, repost.alone, cards.joined().map(\.self)] {
+      #expect(entries(groups).map(\.title) == [title])
+      entries(groups).first?.perform()
+    }
+    #expect(opened == Array(repeating: bobs, count: 4) && faces.count == 3)
+    #expect(entries(post.more + post.alone).isEmpty)
+    writer.around = nil
+    #expect(entries(repost.whole).isEmpty)
+  }
+
+  /// A row of Mentions offers it for everybody it tells of, and a tap on it opens the post.
+  @Test func aReactionLeadsToThePostsAroundIt() throws {
+    let list = PressedList(mentionsOf: me)
+    defer { list.tearDown() }
+    let writer = try writer()
+    var opened: [String] = []
+    writer.around = AroundRoutes(
+      posts: { opened.append("\($0.person.hex) \($0.second)") },
+      home: { second in { opened.append("home \(second)") } })
+    list.controller.writer = writer
+    list.controller.openNote = TimelineOpenNote { name, _ in opened.append(name.tagValue) }
+    let menu = Array(list.controller.bareMenu(of: try list.onlyRow).joined())
+    #expect(menu.map(\.title) == ["Posts around this time", "Home around this time"])
+    for entry in menu.flatMap({ $0.children.isEmpty ? [$0] : $0.children }) { entry.perform() }
+    // Alice liked the post and reposted it: her newest time is the one.
+    #expect(opened == ["\(list.bob.hex) 400", "\(alice.hex) 300", "home 400"])
+    opened = []
+    try list.tapCard(of: list.menu(at: { _ in CGPoint(x: 4, y: 4) }, in: list.onlyRow))
+    #expect(opened == [list.post.id.hex])
+  }
+
+  @Test func aTimeNobodyCanKnowLeadsNowhere() throws {
+    let writer = try writer()
+    writer.around = AroundRoutes(posts: { _ in }, home: { _ in {} })
+    for second in [nil, -1, 0, 1_001] as [Int64?] {
+      #expect(PersonMoment(alice, nil, at: second, now: 1_000) == nil)
+    }
+    #expect(PersonMoment(alice, nil, at: 1_000, now: 1_000) != nil)
+    let liar = PressedPerson(key: alice, profile: nil, second: .max)
+    #expect(titles(PersonMenu.row(of: liar, writer: writer) { _ in }) == [["Open profile"]])
   }
 
   /// A picture has a menu of its own, without an account too, and a tap on it opens it as one on its box does. A video has
@@ -161,6 +232,36 @@ private struct PressedList {
     simulation = ContainerSimulation(home: home)
   }
 
+  /// One row: Alice liked a post of `account` and reposted it, and Bob liked it after her.
+  init(mentionsOf account: PublicKey) {
+    post = HomeFixtures.event(account, 100, content: "a post")
+    let alice = HomeFixtures.key(1)
+    let tags: [NostrKit.Tag] = [["e", post.id.hex], ["p", account.hex]]
+    repost = HomeFixtures.event(alice, 300, kind: 6, tags: tags)
+    let likes = [(bob, Int64(400)), (alice, 200)].map { HomeFixtures.event($0, $1, kind: 7, tags: tags, content: "+") }
+    let mentions = HomeTimelineSource(mentionsOf: account, grouping: .byPost, host: .display())
+    mentions.start([repost] + likes, context: [post], cut: false)
+    simulation = ContainerSimulation(home: mentions)
+  }
+
+  /// The one of a list that has no other.
+  var onlyRow: TimelineRowID {
+    get throws {
+      let rows = controller.ids.filter { $0 != HomeTimelineSource.gapRowID }
+      try #require(rows.count == 1)
+      return rows[0]
+    }
+  }
+
+  func show(_ look: RowLook) {
+    controller.update(dynamicTypeSize: .large, look: look, activation: .none)
+    simulation.idle(5)
+  }
+
+  func postMenu(of row: Event) throws -> PostMenu {
+    try #require(controller.menu(of: HomeTimelineSource.rowID(row.id)))
+  }
+
   var controller: CollectionTimelineController { simulation.controller }
 
   func tearDown() { simulation.tearDown() }
@@ -169,7 +270,13 @@ private struct PressedList {
   func menu(
     at point: (UICollectionViewCell) throws -> CGPoint, in row: Event
   ) throws -> UIContextMenuConfiguration {
-    let index = try #require(controller.indexByID[HomeTimelineSource.rowID(row.id)])
+    try menu(at: point, in: HomeTimelineSource.rowID(row.id))
+  }
+
+  func menu(
+    at point: (UICollectionViewCell) throws -> CGPoint, in row: TimelineRowID
+  ) throws -> UIContextMenuConfiguration {
+    let index = try #require(controller.indexByID[row])
     let path = IndexPath(item: index, section: 0)
     let list = simulation.collectionView
     let cell = try #require(list.cellForItem(at: path))
@@ -223,6 +330,7 @@ private final class Committed: NSObject, UIContextMenuInteractionCommitAnimating
 
 extension PressedPart {
   fileprivate var isPicture: Bool { if case .picture = self { true } else { false } }
+  fileprivate var person: PressedPerson? { if case .person(let person) = self { person } else { nil } }
 
   fileprivate func isSame(as other: PressedPart) -> Bool {
     switch (self, other) {

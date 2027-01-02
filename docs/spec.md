@@ -25,7 +25,7 @@ a profile all work on real relays on the owner's iPhone.
 | H4 | **Tapping a marker fills it from the side being read.** In the upper half of the screen it fills from its older end (the arrow points up), in the lower half from its newer end (the arrow points down). What is left stays a marker. |
 | H5 | **The timeline keeps arriving while the app is open.** New posts go in above without moving the post being read. |
 | H6 | **At the very top the list follows the newest post.** It starts when the user goes to the top (a scroll, the pill, the status bar, a tap on its tab), and stops when they scroll away. A relaunch restores instead (H1) and does not follow until the user goes to the top. |
-| H7 | **One pill, "↑ N"**, for everything unread above, posts that just arrived included. It falls as the user reads up, says "999+" past 999, and a tap goes to the newest post. There is no second pill for new posts. |
+| H7 | **One pill, "↑ N"**, for everything unread above, posts that just arrived included. It falls as the user reads up, says "999+" past 999, and a tap goes to the newest post. There is no second pill for new posts. In Zen mode there is none. |
 | H8 | **Infinite scroll.** Older posts load by themselves near the bottom, from the device first, then from the relays. No "load more" tap in normal use; a tap is only for retrying after a failure, after a day with no posts, and on mobile data. |
 | H9 | **Nothing on screen moves without the user's action**, whatever loads late: names, pictures, link cards, quotes, new posts, gap fills. |
 
@@ -149,7 +149,8 @@ app's planet and name stand before Home for a moment, and Home opens behind them
 A profile, a hashtag and the like are ordinary lists: they open at the newest posts, load older ones by themselves at
 the bottom, and ask for new ones on a pull. No restored place, gap markers, pill or following: once the newest posts
 came, a new one goes in above and what is being read stays where it is. The timelines the user makes behave like Home
-instead (see "Timelines"). What a search finds is listed as "Search and hashtags" says.
+instead (see "Timelines"). What a search finds is listed as "Search and hashtags" says. Somebody's posts around a moment
+are the one list that begins in the middle ("Posts around a moment").
 
 **Chosen here:** a profile shows what is stored after a moment ("Profile") and puts the newest posts in on top when they
 arrived. Posts that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After
@@ -330,6 +331,11 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - **The buttons stand at the same places on every post**, whoever wrote it: reply, repost, heart, zap, share and "…",
   even steps from the text's left edge to the right one, and under the opened post of a detail where they are under every
   other. The zap's place is empty for somebody who cannot be zapped and on the account's own posts.
+- **The buttons can be left out** ("Display"). Then a long press on a post has all they do, the other accounts included,
+  and VoiceOver has it as actions of the names and the text. What the buttons tell stands before the time instead: that
+  one reposted the post or reacted to it, a small ring with the number of relays while it is sent, and "Not sent", where
+  a tap asks whether to try again or to discard it. None of these signs changes the height of a row: the name gets
+  shorter. An opened post always has its buttons; the posts above and below it do not.
 - **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Bookmark, Pin to your
   profile, Copy address, Open in browser, View quotes, View reposts, View reactions, View zaps (for somebody who can be
   zapped), View details (not where they are open already), and at its end Mute, or Delete post on one's own. While a
@@ -511,11 +517,15 @@ tap on a lifted heart does not react. What is open already, and a button that li
   line under the numbers says they are what this device knows.
 - Its menu: Mention, Mute with its times (or Unmute and "Pause the mute"), Add to a list, Open profile, Share, and at its
   end Follow or Unfollow, which asks first. One's own picture has only Open profile and Share, a read-only account no
-  Mention, list or Follow.
+  Mention, list or Follow. The line "NAME reposted" lifts the same card, and from there and from every picture in a row of
+  Mentions one comes to what they wrote then too ("Posts around a moment").
 - **On the heart and on the repost button** a card names who reacted, or reposted and quoted, over the entries of that
   button: for the heart a line for each of the three emoji used most and how many others there are, each with up to
   four people and the number of the rest. With nobody known there, the button lifts as every other does.
 - **On a link's card**: Open link, Copy link and Share.
+- **On a row of Mentions that says who reacted, reposted or zapped, and on somebody in the list of who reacted to a
+  post**: the way to what they wrote then ("Posts around a moment"). A tap on the lifted row does what one on the row
+  does, in Mentions the one beside its words: it opens the post.
 - **On a picture of a post**, in a row and in full screen: Copy, Save to Photos, Save to Files, Copy address and Share.
   What is kept is always the original, byte for byte as its own site has it, never the preview server's small copy. It is
   loaded at the tap, when the device does not have it yet, and nobody but the picture's site is asked. A small plate says
@@ -687,6 +697,40 @@ the rest. A relay of the last two kinds that does not answer at all is not menti
 relays are asked for new replies every 30 seconds, not on mobile data or in Low Power Mode. "My relays only"
 asks nobody else, and mobile data only the first two kinds.
 
+### Posts around a moment
+
+Somebody one does not know reposts or reacts: what are they writing just now? **"Posts by NAME around this time"** opens
+their list at that moment, on a screen of its own: the post nearest to it stands at the top edge, newer ones above it and
+older ones below, replies and reposts too, and both directions load on as one scrolls. The entry is
+
+- in every menu of a repost, the button's and the long press's on the post, and in the long press on the line "NAME
+  reposted", which lifts the card of that person;
+- in the long press on a row of Mentions, and on each picture in it. Where the row tells of several, the entry is "Posts
+  around this time" and has their names, the newest ten;
+- in the long press on somebody in the list of who reacted to a post or reposted it.
+
+**"Home around this time"**, below it, opens Home the same way: the newest post of that moment at the top edge. It is a list
+of its own over the screen one is on. Home itself stays where it stood, with its place, what is unread in it and what
+the account's other devices know of it.
+
+**Chosen here:**
+
+- A moment nobody can know has no entry: one that is still to come, and a zap in the list of who reacted, where one line
+  can stand for several. Of somebody who did several things in one row of Mentions the newest counts.
+- Nothing in the list marks the moment: it stands under the title, with its date. Going back leads to the list one came
+  from, as it was.
+- What is between two posts is never missing unsaid. Towards now the posts are asked for a stretch of time at a time,
+  from an hour to a year long, by how much somebody writes, and a stretch shows once it is whole. When relays do not
+  answer, nothing newer shows, and a pull asks again; below, the last row says it and takes a tap. Of a relay that
+  falls silent in the middle of its answer, what it sent counts, and it is asked for the rest again.
+- The relays are asked as for that person's profile. What the profile, Home or an earlier look covered already is read
+  from the device. What is asked for here is kept like every post, but it counts as read nowhere else: the profile does
+  not take the middle of somebody's past for its end.
+- The list has no header, no pill and no number. The posts of somebody muted are one line each, as on their profile.
+- "Home around this time" goes as far back as Home is whole, which is where its gap markers begin. Further down the device
+  has only some people's posts, and there is no such entry. In Home itself a repost has none: it stands at its time
+  already. The list begins with what is unread in Home, and nothing read in it counts as read there.
+
 ### The quotes of a post
 
 "View quotes" in the menus of a post, and a tap on their number under an opened one, open the posts that quote it, on a
@@ -776,6 +820,7 @@ or name, and as a tab for the account itself.
   beside a post the `@name` says what they call themselves. What is written or sent always has the public name.
 - **A name of one's own stays on this device**, for each account apart. Nobody else sees it, it is in no backup, and it
   is gone once the account is removed. Emptied, or with "Remove the name", the public one is back.
+- **The profile has the real name and pictures** while people are shown as planets ("Display"): this is where one looks.
 - The menu has "Copy npub" and "Share", on the own profile too, and "Search these posts" ("Search and hashtags").
 - When nothing is stored of somebody, the screen shows at once, with grey boxes in the places of the name, the address,
   the bio and the follow count, until something comes or the relays have answered. Only then is room kept for a bio of
@@ -1960,8 +2005,9 @@ The first thing after the first release. An account opened with an npub stays re
   after it cut, which in Japanese end with the verb. At the accessibility text sizes the sentence has two lines of its
   own, and there the name goes down to four letters before an emoji does. VoiceOver says the whole name.
 - On mobile data avatars and emoji wait for a tap, one for all of the row.
-- The row of a reaction, a repost or a zap has no menu and no swipes: nobody answers a reaction. The page of its post, a
-  tap on the card away, has the post's menu.
+- The row of a reaction, a repost or a zap has no swipes, and a menu with nothing but the way to what its people wrote
+  then ("Posts around a moment"): nobody answers a reaction. The page of its post, a tap on the card away, has the
+  post's menu.
 - Only the account's own read relays are asked, where others send what is meant for it: up to 8, or 3 on mobile data.
   They are asked at launch, when the app comes back or the tab opens, on a pull, and every minute while the tab is on
   screen. For an account that is not shown only a look for notifications asks (see "Notifications").
@@ -2585,7 +2631,20 @@ below the one for the whole app, since one looks for all of it in one place.
   profile, messages, the accounts and the composer. They keep their size. A planet is as round as ever, and its sky fills
   the outline.
 - **Spacing**, the room between posts and in them: roomy, normal or compact. **Picture size**: large, medium or small.
-  Both count in every list, whatever account is shown.
+  **Buttons under posts**: shown, or hidden ("A post in a list"). All three count in every list, whatever account is
+  shown.
+- **"Show people as planets"**, off unless switched on: everybody but the accounts of this iPhone has the planet of their
+  key for a picture, its landscape for a header image, and a planet's name such as "Zephyron-418c", all of them always
+  the same for the same key. It holds wherever people are shown: in the rows of every list, the posts quoted and
+  answered, the names in a text, Mentions, what a search finds, the lists of people, the card of a long press, and the
+  title of a timeline named after somebody. Their `@name`, their address and what they say of themselves on that card go
+  too. VoiceOver says what is drawn.
+- **Who a planet is, their profile says**, one tap away: their page, their posts on it and a search in these have their
+  own name and picture.
+- **Nobody is a planet where a mistake would cost something**: in messages, zaps and who sent them, what is signed,
+  mutes, notifications and their settings, the composer and whom a post tells, the people a timeline is made of, and
+  "Show event". A menu that mutes, follows or lists somebody names the person. What people write and the pictures they
+  post stay as they are.
 - **Always open content warnings**: off, unless switched on ("A post in a list").
 - **Date format**: the age of a post, or its date and time.
 - **The post being read stays** where it is when any of this changes, though every row gets another height.
@@ -2595,7 +2654,15 @@ would move under the finger. Rounded corners are a fifth of the side, square one
 the two can be told apart at every size. The sign at the left of a muted or a missing post has the same outline, since
 it stands in the picture's place. Smaller pictures keep their shape and stand at the text's left edge. Full screen and
 the opened post of a detail show them as large as ever. The picture of a link card gets lower instead, so that the card
-keeps its width.
+keeps its width. Without the buttons a post that some relays refused has no ring once the sending is over: "Relays" in
+its menu says it. With large letters "Not sent" is its sign alone.
+
+A planet's name is one of 64 invented words with a number and a letter, as the planets of other stars are named: no
+person is called so. In Japanese the words are written as they are spoken. Two people can have the same name, so it never
+stands for a key, and the line under it has the end of the key, which is hardly ever chosen to say whose it is. People are
+still found by their own names. The pictures of planets are drawn on the iPhone, and no picture of the person is loaded for
+a post. A name of one's own ("Give a name") is hidden with the rest. A quote among the words of a post that is read below
+its top waits with everything else that changes its height, but not with this.
 
 ### Links
 
@@ -2689,6 +2756,13 @@ there is something, and nothing else in the app speaks of it.
 - **Another day.** "Play it now" and the planet that turns while something loads are as on New Year's Day, at a full moon
   or deep in the night, until the app is started anew.
 - **Chill.** Quiet scenes that fill the screen ("Chill mode" below).
+- **"Nothing but text".** Home and the user's timelines as plain words: no pictures of people, no pictures, no cards and no
+  colours. Who wrote a post and when stand on one line, then comes the text. A repost, what a reply answers, the pictures
+  or the video, and a quoted post are a line in words each, and a tap on it opens what it names. Where a quoted post is
+  muted the line says "Muted", from the moment of the mute, and a tap there opens the post that quotes it. A long press
+  on "NAME reposted" lifts the card of that person, as everywhere ("Long press"). Links, people and hashtags are
+  underlined and lead where they always do. "Read more" and a content warning with its "Show" are there as ever, and so
+  is "Not sent".
 - **What is chosen here wins over chance, and "Reduce Motion" and Low Power Mode win over all of it.** The page says so.
 - **"As it was"** takes back every choice of the page at once. What was found and the measured starts stay. **"Hide
   again"** takes the row away and leads back; what was chosen stays, and the way to the page is the same as before.
@@ -2709,6 +2783,10 @@ there is something, and nothing else in the app speaks of it.
   that was drawn all the way, a planet that turned for half a second. What the page itself plays does not count. The
   count began with the version that brought the page, and it is this iPhone's own.
 - The median is always a start that was measured: with an even number of them the slower one of the two in the middle.
+- "Nothing but text" is for the rows of Home and the user's timelines, also narrowed or around a moment, and for no other
+  list. They have no buttons then, as where those are hidden ("Display"). Custom emoji stand as they were written, and a
+  link is its address in the text, without its card. The post being read stays where it is when it is switched. The
+  pictures load as before, since nothing on this page changes what is asked for.
 - What Apple is told of the page is in [review-notes.md](review-notes.md).
 
 #### Chill mode
@@ -2865,6 +2943,10 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
   and is then in the menu of the account's picture. The order starts as Home, Mentions, Messages, Search, Profile.
 - **A tap on the tab that is shown** goes back to the tab's first screen. There it takes the list to its top, and at the
   top back to where the reader was, with what was unread there. It is the same in every tab.
+- **"Hide the tab bar while scrolling"**, on the page "Tabs" and off at first: the bar slides away while a finger, or the
+  swing it gave, moves a list, and comes back once the list rests. Nothing in the list moves for it, the button for a
+  new post stays where it floats, and a tap on the bar counts wherever it is on its way. Under Reduce Motion it fades.
+  While VoiceOver or Switch Control runs, it stays.
 - **Home's tab has a dot** while another tab is shown and posts wait above the place in Home. It has no number: Home's pill
   counts.
 
@@ -2872,6 +2954,9 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 
 - The app opens on Home wherever Home stands. A tab that comes with a later version takes its default place in an order
   made before, and one that is gone, as Settings are, leaves it.
+- The bar goes for every list that stands over it: the timelines, a post's conversation, profiles, Messages, Search and
+  the lists of people and posts. It waits a quarter of a second once the list rests, so that it does not come between
+  two swipes. A finger that holds the list keeps it away. On an iPad, where the tabs stand at the top, it stays.
 - In a timeline the way back works after the pill and the status bar as well. What came meanwhile is unread too. The place
   is forgotten once the reader scrolls on from elsewhere, and when the app ends. When its post is gone, the next older one
   takes its place.
@@ -2929,6 +3014,25 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 - The switch for the right edge is off at first, and is beside the button's place in the settings. It counts for Home,
   Mentions, profiles, hashtags and an opened post, the lists whose swipes are the app's own, and not for Search and
   Messages. On a phone held sideways it is the edge of the list.
+
+## Zen mode
+
+- "Zen mode" in the menu of Home's title leaves the posts alone on the screen: no buttons under posts, no number or dot on
+  a tab, no pill for unread posts, no floating button for a new post, and the tab bar goes away while a list moves
+  ("Tabs"). It holds for every list and every account on this device.
+- The same entry ends it, and is ticked as long as it lasts. It goes on when the app is opened again.
+- **It writes over nothing that was chosen.** "Display", "Tabs" and "Compose button" keep what is set there and can be
+  changed meanwhile: it counts once Zen mode ends. The two pages whose choices do not show then say so.
+- **What is urgent still shows**: a signer that waits, a relay that asks who is reading, a problem, and "Not sent", on the
+  post, at the bottom of the list and as the number on the account's picture.
+- What the buttons under a post do is in the menu of a long press and in the swipes, as where they are hidden ("A post in a
+  list"). An opened post has its buttons. A tap on the status bar or on Home's tab goes to the top as always, and the post
+  being read stays where it is when Zen mode begins or ends.
+
+**Chosen here:** a button for a new post that stands in the tab bar stays there, since a bar without it would be another
+bar, and everything in it would be made anew. So does "New message" in Messages, which has no other way to write to
+somebody new. What a pull brought is said as always: somebody asked. The number on the app's icon is for when the app is
+left, and stays.
 
 ## Language
 

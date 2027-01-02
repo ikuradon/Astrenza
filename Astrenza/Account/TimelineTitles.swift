@@ -31,7 +31,11 @@ extension TimelinesModel {
     }
   }
 
-  func name(of person: PublicKey) -> String { names[person] ?? HomeKeyLabel.short(person) }
+  /// As a title says it.
+  func name(of person: PublicKey) -> String { petnames.mask?.name(of: person) ?? realName(of: person) }
+
+  /// Where the user chose them: two people can be the same planet.
+  func realName(of person: PublicKey) -> String { names[person] ?? HomeKeyLabel.short(person) }
 
   /// The words it searches for, the relays, people and hashtags it names, and that there is more to it.
   private func title(of filter: PostFilter) -> String {

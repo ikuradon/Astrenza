@@ -77,15 +77,10 @@ enum HomeStoreReads {
         place: place, limit: limit)
     }
     let home = homeFilter(authors)
-    let place = TimelineCursor(createdAt: cursor.createdAt, id: cursor.id)
-    let older = try store.timelinePage(
-      matching: home, from: place, direction: .older, inclusive: true, limit: pageLimit)
+    let (above, older) = try posts(around: cursor, store, matching: home, above: aboveLimit)
     let below = within(older, from: min(cursor.createdAt, now), limit: limit)
-    let above = try store.timelinePage(
-      matching: home, from: place, direction: .newer, inclusive: false, limit: aboveLimit
-    ).reversed()
     var read = HomeWindowRead(
-      newest: Array(above) + below, tailUnloaded: older.count == pageLimit || below.count < older.count)
+      newest: above + below, tailUnloaded: older.count == pageLimit || below.count < older.count)
     var spanUnread = 0
     if above.count == aboveLimit, let upper = above.first {
       let newest = try store.timelinePage(
@@ -100,6 +95,18 @@ enum HomeStoreReads {
     }
     read.context = try context(for: read.newest + read.around, in: store) { _ in false }
     return HomeStoreWindow(read: read, spanUnread: spanUnread, place: min(cursor.createdAt, now), limit: limit)
+  }
+
+  /// The stored posts around `cursor`, each page newest first: above it, `limit` at most, and from it down, `pageLimit`.
+  static func posts(
+    around cursor: HomeOrder, _ store: any EventStore, matching filter: Filter, above limit: Int
+  ) throws -> (above: [Event], older: [Event]) {
+    let place = TimelineCursor(createdAt: cursor.createdAt, id: cursor.id)
+    let older = try store.timelinePage(
+      matching: filter, from: place, direction: .older, inclusive: true, limit: pageLimit)
+    let above = try store.timelinePage(
+      matching: filter, from: place, direction: .newer, inclusive: false, limit: limit)
+    return (above.reversed(), older)
   }
 
   /// The posts of `page` no more than `belowReach` older than `place`, and none before `limit`.

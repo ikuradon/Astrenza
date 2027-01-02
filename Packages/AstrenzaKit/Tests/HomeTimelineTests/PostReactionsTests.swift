@@ -29,6 +29,8 @@ struct PostReactionsTests {
       ])
     #expect(reactions.groups.map(\.emoji.content) == ["+", "🎉", "👀"], "the heart first among equals")
     #expect(reactions.groups.map(\.people) == [[key(3), key(1)], [key(2), key(1)], [key(4)]])
+    #expect(reactions.time(of: key(1), reacting: reactions.groups[1].emoji) == 200, "when they did it first")
+    #expect(reactions.time(of: key(5), reacting: nil) == nil)
   }
 
   /// A reaction is to the last post it names; a repost of either kind counts, once for a person.
@@ -42,7 +44,7 @@ struct PostReactionsTests {
     ]
     let reactions = PostReactions(to: post.id, among: events)
     #expect(reactions.groups.map(\.people) == [[key(1)]])
-    #expect(reactions.reposters == [key(3)])
+    #expect(reactions.reposters == [key(3)] && reactions.time(of: key(3), reacting: nil) == 202)
   }
 
   /// NIP-09: a deletion takes back only what its author sent. Muted people do not count.

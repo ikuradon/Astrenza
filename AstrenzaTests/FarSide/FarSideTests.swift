@@ -24,11 +24,12 @@ struct FarSideTests {
     chosen.looks = [.loading: "comet", .pull: "sling", .heart: SurprisePlace.plain]
     chosen.day = .fullMoon
     chosen.chill.hasPosts = true
+    chosen.isPlain = true
     chosen.saw(.comet)
 
     let later = FarSide(store: store)
     #expect(later.isKnown && later.start == chosen.start && later.looks == chosen.looks)
-    #expect(later.day == nil && later.chill.hasPosts && !later.chill.hasClock)
+    #expect(later.day == nil && later.chill.hasPosts && !later.chill.hasClock && later.isPlain)
 
     chosen.putBack()
     let after = FarSide(store: store)

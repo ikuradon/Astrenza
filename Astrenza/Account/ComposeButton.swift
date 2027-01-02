@@ -32,9 +32,9 @@ struct ComposeButton: View {
 
 extension ComposeButton {
   /// For a new post of the account, on a read-only one too, where the writer says what is missing. Nil while the button
-  /// stands in the tab bar.
+  /// stands in the tab bar, and in Zen mode.
   init?(writing writer: AccountWriter, identifier: String = "list.compose") {
-    guard !AppPreferences.shared.composePlace.isInBar else { return nil }
+    guard AppPreferences.shared.floatsCompose else { return nil }
     self.init(identifier: identifier) { writer.compose(at: .newPost) }
     self.writer = writer
   }

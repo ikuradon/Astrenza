@@ -53,12 +53,40 @@ public actor ProfileFeed {
     let page = try store.timelinePage(
       matching: subject.filter(since: since, until: until), from: below, direction: .older, inclusive: false,
       limit: Self.pageLimit)
-    learnProfiles(page)
-    let context = try HomeStoreReads.context(for: page, in: store) { knownProfiles.contains($0) }
+    return try self.page(of: page, cut: page.count == Self.pageLimit)
+  }
+
+  /// The stored posts around `moment` of the time a list knows, read as Home reads those around a saved post
+  /// (`HomeStoreReads.window`), with their context; `cut` when more may follow the last one, `isCutAbove` when more may
+  /// stand above the first. The newer ones are no more than the older ones: those after them come as the reader goes up.
+  public func posts(
+    around moment: Int64, within known: ClosedRange<Int64>
+  ) throws -> (page: HomeStorePage, isCutAbove: Bool) {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    // From below every post of the second after it.
+    let (above, older) = try HomeStoreReads.posts(
+      around: HomeGapKeys.key(moment + 1), store,
+      matching: subject.filter(since: known.lowerBound, until: known.upperBound), above: Self.pageLimit)
+    return (try page(of: above + older, cut: older.count == Self.pageLimit), above.count == Self.pageLimit)
+  }
+
+  /// The next stored page above the post `above`, newest first, up to `until` (inclusive; `nil`: the newest); `cut` when
+  /// more may stand above its first post.
+  public func posts(above: TimelineCursor, until: Int64?) throws -> HomeStorePage {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    let events = try store.timelinePage(
+      matching: subject.filter(since: above.createdAt, until: until), from: above, direction: .newer,
+      inclusive: false, limit: Self.pageLimit)
+    return try page(of: events.reversed(), cut: events.count == Self.pageLimit)
+  }
+
+  private func page(of events: [Event], cut: Bool) throws -> HomeStorePage {
+    learnProfiles(events)
+    let context = try HomeStoreReads.context(for: events, in: store) { knownProfiles.contains($0) }
     learnProfiles(context)
-    var result = HomeStorePage(events: page, context: context, cut: page.count == Self.pageLimit)
-    result.muted = mutes.verdict(on: page, context: context, spam: spam)
-    return result
+    var page = HomeStorePage(events: events, context: context, cut: cut)
+    page.muted = mutes.verdict(on: events, context: context, spam: spam)
+    return page
   }
 
   /// The context of a batch the sync stored (`HomeStoreReads.context`).

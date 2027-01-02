@@ -6,12 +6,19 @@ import RelayCore
 public struct RelayAnswers: Hashable, Sendable {
   public private(set) var asked: Set<RelayURL>
   public private(set) var answered: Set<RelayURL>
+  /// The relays that sent some of it and not all, each with the second from which down it may have more. Who asks for
+  /// posts that must not be taken for whole needs it: how a question ends does not say how far a relay came that went
+  /// silent in the middle.
+  public private(set) var begun: [RelayURL: Int64]
   /// How much of everything is there, up to 1, where the answers of these relays are not all of it, because more is
   /// asked after them.
   public private(set) var reached: Double?
 
-  public init(asked: Set<RelayURL> = [], answered: Set<RelayURL> = [], reached: Double? = nil) {
-    (self.asked, self.answered, self.reached) = (asked.union(answered), answered, reached)
+  public init(
+    asked: Set<RelayURL> = [], answered: Set<RelayURL> = [], begun: [RelayURL: Int64] = [:], reached: Double? = nil
+  ) {
+    self.asked = asked.union(answered).union(begun.keys)
+    (self.answered, self.begun, self.reached) = (answered, begun, reached)
   }
 
   /// How much is there, up to 1; nil: nobody answered yet, so nobody knows.
@@ -29,6 +36,7 @@ public struct RelayAnswers: Hashable, Sendable {
   public mutating func join(_ more: RelayAnswers) {
     asked.formUnion(more.asked)
     answered.formUnion(more.answered)
+    begun = begun.merging(more.begun) { $1 }.filter { !answered.contains($0.key) }
     reached = [reached, more.reached].compactMap(\.self).max()
   }
 }

@@ -64,6 +64,7 @@ final class TimelinesUITests: XCTestCase {
     attach(app, "timelines-media-large-dark")
     title.tap()
     attach(app, "timelines-menu-large-dark")
+    app.reachInMenu("timelines.edit")
     app.buttons["timelines.edit"].tap()
     let name = app.textFields["timelines.name"]
     XCTAssertTrue(name.waitForExistence(timeout: 5))
@@ -73,8 +74,7 @@ final class TimelinesUITests: XCTestCase {
     app.buttons["timelines.done"].tap()
     XCTAssertTrue(title.waitForExistence(timeout: 5))
     XCTAssertEqual(title.value as? String, "Cats")
-    title.tap()
-    app.buttons["timelines.edit"].tap()
+    app.editTimelines()
     XCTAssertTrue(name.waitForExistence(timeout: 5))
     app.images["minus.circle.fill"].firstMatch.tap()
     app.buttons["Delete"].firstMatch.tap()

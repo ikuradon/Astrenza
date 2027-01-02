@@ -37,6 +37,7 @@ struct SearchView: View {
         .scrollDismissesKeyboard(.immediately)
         .refreshesOnPull(telling: model.pulls.relays, taps: taps) { await model.pull() }
         .saysWhatPullsBrought(model.pulls)
+        .takesBarAway()
         .onScrollPhaseChange { _, phase in source.moving(in: phase) }
         .onChange(of: model.term) {
           taps?.left = nil

@@ -20,8 +20,8 @@ Every change that moves rows goes through the container's batches. The rules (de
   custom emoji is a fixed-size image, loaded or not, so it never rewraps the text, and a picture loading never resizes
   a box except as a declared layout change. Today the names of the people a text mentions (`HomeRowLayout.mentions`:
   text, not a fixed-size image as in the synthetic rows, which could not be a link; the short key stands in until the
-  profile is stored, and a newer profile's name waits for the next list, but a name the user gives somebody shows at
-  once), the link card (its page's preview, then its picture's size) and a single picture without `imeta
+  profile is stored, and a newer profile's name waits for the next list, but a name the user gives somebody, and the
+  planet's that "Show people as planets" gives everybody, shows at once), the link card (its page's preview, then its picture's size) and a single picture without `imeta
   dim` (the first size learned of it: from the user's preview server ahead, else from the picture once loaded; kept with
   the account, never read from the picture cache) size to what resolves; a picture with `dim`, a video and a grid keep
   the size the event gives at the first measure, media under a
@@ -43,9 +43,14 @@ Every change that moves rows goes through the container's batches. The rules (de
   Whether a text folds at ten lines depends on the text, the width and the Dynamic Type size alone, so it is known in
   the first measure once the names are. The two texts around a quote card are measured as two (`HomeTextAroundQuote`):
   each ends a line of its own, so one measure of the words joined is too low and cuts some. A change of the Dynamic Type
-  size, the width or the look of the rows (`RowLook`: spacing and picture size) and a user-started expand are declared,
+  size, the width or the look of the rows (`RowLook`: spacing, picture size, the buttons) and a user-started expand are declared,
   compensated changes as before. What a row's height depends on beside its own content is in `RowHeightCache.Key`, and
   handed to the cell and the sizing host alike.
+- **Without the buttons under a post what they tell has no row of its own.** `PostSigns` says it in the line of the name,
+  and comes late: nothing in it may be higher than that line, or the row grows under the reader.
+- **What shows people takes `PetnamesModel.shown`, by `follow(_:)` in a list; what acts on somebody takes `names`, or
+  `HomeProfile.unmasked` of a row's.** With the wrong one somebody has their own name in one place while they are a planet
+  everywhere else, or a mute, a zap or a message names a planet, which two people can be.
 - **Resolvers keep the height or declare the change.** A profile (except the first name of a person a text mentions), a
   NIP-05 verdict, a picture, a custom emoji, and a change between the states of a quote's small card or of a repost's
   placeholder (loading, deleted, an unsupported kind, not found, failed, and mobile data mode's load button in the
@@ -231,6 +236,9 @@ Every change that moves rows goes through the container's batches. The rules (de
 - **UIKit hides the view a context menu lifts.** A preview of the cell with a `visiblePath` around one button hides the
   whole row while the menu is open: lift a snapshot of that part, placed over the list. And open a page only once the
   card is back: a preview of a view that has left its window ends the app.
+- **A post in Home is drawn in two ways**: `HomePostRowContent`, and in words alone under "Nothing but text" (`PlainPost`).
+  Something new in a row needs its words there too, in a line of a fixed height when it arrives late, and so does what a
+  mute covers while the row is on the screen (`HomeCardNote.isMuted`) and what has a long press of its own (`pressed`).
 - **`clipped()` cuts only what is drawn.** A long picture that fills its box keeps the taps from the text above the box,
   and its whole frame is what VoiceOver and the UI tests get: the box's button has a `contentShape` of both kinds
   (`HomeMediaView`).
@@ -310,6 +318,10 @@ The testing rule, verbatim:
   tab's screen under another. Another choice is another `TabView` (`AccountTabBar`, decision 0021).
 - **A tab of SwiftUI's that must not be chosen** is refused by a delegate before the bar's own. Refused in the binding, its
   screen flashes, and choosing a tab with `.hidden(true)` ends the app (decision 0021).
+- **Move the tab bar by its transform, and frame by frame** (`BarFold`, decision 0022). `setTabBarHidden` changes the bottom
+  inset under a list that decelerates, and a bar that `UIView.animate` or an animator moves takes its taps where it is
+  going, not where it is seen. iOS gives the bar a new frame when the phone is turned and when a screen without the bar
+  is opened: set on a view with a transform, it leaves the bar above its place for good.
 - **The notification extension has its own pair of them**, and no group of the app's own keys may ever be in it. Look at what was
   built, not at the files: `codesign -d --entitlements - <app>/PlugIns/NotificationService.appex` for a device; a simulator build
   says `[Dict]` there and keeps them in the `.appex-Simulated.xcent` of the intermediates.
@@ -406,6 +418,10 @@ The testing rule, verbatim:
   The query layer's ranges claim through the same recorder under the same rules, and retention waits for them too, and
   the end of Home's slices page as gap fills under them (0002, "End slices"): asked slices are ranges, never a floor. A
   recorded shape covers a read only if it implies it: a recorded tag, kinds or authors the read lacks never cover it.
+- **A question for the middle of somebody's past records no coverage** (`PostsAroundModel`,
+  `QuerySpec.recordsCoverage`). A profile takes the lowest covered second for its end, and Home begins an author's gaps
+  at their first covered one: a stretch in the middle would move both over posts nobody asked for. The list keeps what it
+  knows to be whole itself (`MomentStretch`).
 - **The automatic backfill runs only on a free path and never on a gap row on screen.** After a return it loads the
   gap rows of the 24 hours before it, up to 1,000 posts per absence (the time since the previous return; an older
   absence keeps what is left of its own bound, and loads only inside the 24 hours before this return; older parts stay

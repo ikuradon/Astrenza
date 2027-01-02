@@ -18,12 +18,14 @@ struct HomeNameLines: View {
     VStack(alignment: .leading, spacing: 0) {
       HomeNameLine(
         author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady,
-        createdAt: isBelow ? nil : post.createdAt, isProtected: post.isProtected)
+        createdAt: isBelow ? nil : post.createdAt, isProtected: post.isProtected
+      ) { PostSigns(post: post) }
       HStack(spacing: 4) {
         HomeAddressLine(
           author: post.author, profile: post.profile, verdict: post.resolved.nip05, isBesideTime: isBelow)
         if isBelow {
           Spacer(minLength: 4)
+          PostSigns(post: post)
           if post.isProtected { ProtectedMark() }
           HomeRowTime(createdAt: post.createdAt)
         }
@@ -33,9 +35,9 @@ struct HomeNameLines: View {
 }
 
 /// The first line: the stored profile's name (its custom emoji as fixed glyphs), else the short key; the `@name` where
-/// it says something else; the time at the right edge, and the mark of a protected post before it. The `@name` gives way
-/// first, then the name.
-struct HomeNameLine: View {
+/// it says something else; the time at the right edge, and before it the mark of a protected post and what the buttons
+/// would tell where the post has none (`PostSigns`). The `@name` gives way first, then the name.
+struct HomeNameLine<Signs: View>: View {
   let author: PublicKey
   let profile: HomeProfile?
   /// See `HomeAvatarCircle.picturesReady`: the name draws its custom emoji.
@@ -43,6 +45,8 @@ struct HomeNameLine: View {
   /// Nil: the line below says it.
   let createdAt: Int64?
   let isProtected: Bool
+  /// Before the time, on its line.
+  @ViewBuilder let signs: Signs
   @ScaledMetric(relativeTo: .subheadline) private var height = TimelineLayoutPolicy.nameLineHeight
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -52,6 +56,7 @@ struct HomeNameLine: View {
         .layoutPriority(0.5)
       Spacer(minLength: 4)
       if let createdAt {
+        signs
         if isProtected { ProtectedMark() }
         HomeRowTime(createdAt: createdAt, isBesideName: true)
       }
@@ -159,7 +164,8 @@ struct NameAndHandleLayout: Layout {
 }
 
 /// The line under a name, on a post, on a profile and in an opened post: the NIP-05 address with what its server says
-/// of it, else the short key, or nothing where the short key stands in for the name already.
+/// of it, else the short key, or nothing where the short key stands in for the name already. Under a planet's name it is
+/// the key's end: two planets can have one name, and how a key begins is often chosen to say whose it is.
 struct HomeAddressLine: View {
   let author: PublicKey
   let profile: HomeProfile?
@@ -187,7 +193,8 @@ struct HomeAddressLine: View {
   private var text: String {
     if let address = profile?.nip05 { return address.shown }
     if profile?.name == nil { return "" }
-    return isBesideTime ? HomeKeyLabel.end(author) : HomeKeyLabel.fitting(author, dynamicTypeSize)
+    return isBesideTime || profile?.isMasked == true
+      ? HomeKeyLabel.end(author) : HomeKeyLabel.fitting(author, dynamicTypeSize)
   }
 
   /// It says where the address points, never who somebody is.

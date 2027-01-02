@@ -191,6 +191,12 @@ public struct HomeMaterializer: Sendable {
   /// The profile known for `author`, with the name the user gave them.
   public func profile(_ author: PublicKey) -> HomeProfile? { petnames.profile(profiles[author]?.profile, of: author) }
 
+  /// Who sent a zap is never masked: it is about money.
+  func profile(ofAuthorOf post: HomePost) -> HomeProfile? {
+    let profile = profile(post.author)
+    return post.activity?.isZap == true ? profile?.unmasked : profile
+  }
+
   /// The first page: `page` holds the stored page (newest first, as the store lists it) and `context` what showing it
   /// needs from the store (`ingest(_:context:)`). `cut`: the page reached its limit, so older posts exist in the store
   /// and the window closes below it. Returns the rows in order.
@@ -313,35 +319,40 @@ public struct HomeMaterializer: Sendable {
     guard let metadata = ProfileMetadata(event: event) else { return }
     let profile = HomeProfile(metadata, of: event).following(profiles[event.pubkey]?.profile)
     profiles[event.pubkey] = (key, profile)
-    showProfile(of: event.pubkey, renamesTexts: false, &resolved)
+    showProfiles(renamesTexts: false, &resolved) { $0 == event.pubkey }
   }
 
-  /// Everything held that shows something of `person` shows `profile(_:)` from now on. `renamesTexts`: also a text that
-  /// names them already. Another name can wrap it anew, so the one of a newer profile, which nobody waits for, shows once
-  /// the post is listed again.
-  mutating func showProfile(of person: PublicKey, renamesTexts: Bool, _ resolved: inout Set<EventID>) {
-    let profile = profile(person)
+  /// Everything held that shows something of the people meant shows their `profile(_:)` from now on. `renamesTexts`: also
+  /// a text that names them already. Another name can wrap it anew, so the one of a newer profile, which nobody waits for,
+  /// shows once the post is listed again.
+  mutating func showProfiles(
+    renamesTexts: Bool, _ resolved: inout Set<EventID>, of isMeant: (PublicKey) -> Bool
+  ) {
     for id in posts.keys where !removed.contains(id) {
       guard var post = posts[id] else { continue }
       let changed = post.updatingShown { post in
-        if post.author == person {
-          post.profile = profile
+        if isMeant(post.author) {
+          post.profile = profile(ofAuthorOf: post)
           post = withKnownResults(post)
         }
-        if post.mentions.contains(person), renamesTexts || post.mentionNames[person] == nil {
-          post.mentionNames[person] = profile?.mentionName
+        for person in post.mentions where isMeant(person) && (renamesTexts || post.mentionNames[person] == nil) {
+          post.mentionNames[person] = profile(person)?.mentionName
         }
-        if var note = post.card?.note, note.author == person {
-          note.profile = profile
+        if var note = post.card?.note, isMeant(note.author) {
+          note.profile = profile(note.author)
           post.card?.state = .note(note)
         }
-        if post.answered?.author == person { post.answered?.profile = profile }
+        if renamesTexts { post.card?.masksPeople = petnames.mask != nil }
+        if let person = post.answered?.author, isMeant(person) { post.answered?.profile = profile(person) }
       }
       guard changed else { continue }
       posts[id] = post
       resolved.insert(id)
     }
-    for (id, note) in targets where note.author == person { targets[id]?.profile = profile }
+    for (id, note) in targets where isMeant(note.author) {
+      let profile = profile(note.author)
+      targets[id]?.profile = profile
+    }
   }
 
   /// A stored note that accepted posts' cards wait for: they show it. A newer version of an article takes the place of

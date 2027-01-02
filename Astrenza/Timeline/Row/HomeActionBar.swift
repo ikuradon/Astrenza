@@ -13,6 +13,8 @@ import ZapCore
 ///
 /// Plain buttons that open a dialog or a menu of their own, never a `Menu`: a finger that rests on one for a moment
 /// could not scroll the list.
+///
+/// Without them (`RowLook.Buttons`) what they tell stands before the post's time (`PostSigns`).
 struct HomeActionBar: View {
   /// Larger symbols would only widen the gaps between the icons and the text above them.
   static let font = Font.system(size: 15)
@@ -29,8 +31,7 @@ struct HomeActionBar: View {
   var body: some View {
     let isOwn = writer?.account == post.author
     Group {
-      // Only the account's posts can be unsent: the other bars do not follow that.
-      if let writer, isOwn, writer.unsent[post.id] != nil {
+      if let writer, writer.isUnsent(post) {
         HomeNotSentBar(post: post.id, writer: writer)
       } else {
         HomeActionButtons(post: post, row: row, isOpened: isOpened, writer: writer, isOwn: isOwn)
@@ -47,6 +48,7 @@ private struct HomeActionButtons: View {
   let writer: AccountWriter?
   let isOwn: Bool
   @State private var anchor = PostBarAnchor()
+  @Environment(\.repostMoment) private var repostMoment
   @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
@@ -84,7 +86,8 @@ private struct HomeActionButtons: View {
     writer.map { writer in
       let open: @MainActor (PostName) -> Void = { [actions] in actions.openNote($0) }
       return PostMenu(
-        post: post, row: row, writer: writer, open: isOpened ? nil : open, perform: actions.perform)
+        post: post, row: row, repostMoment: repostMoment, writer: writer, open: isOpened ? nil : open,
+        perform: actions.perform)
     }
   }
 
@@ -167,7 +170,7 @@ private struct HomeRepostButton: View {
 extension View {
   /// A dialog at a row's button. It keeps the post it was opened for: the row's cell may draw another one by the time
   /// it is answered. `note` stands over its buttons.
-  fileprivate func rowDialog(
+  func rowDialog(
     for post: Binding<EventID?>, note: String? = nil, @ViewBuilder actions: @escaping (EventID) -> some View
   ) -> some View {
     confirmationDialog(
@@ -223,7 +226,7 @@ private struct HomeNotSentBar: View {
       HStack(spacing: 20) {
         sign
         Spacer(minLength: 0)
-        buttons(post)
+        NotSentChoices(post: post, writer: writer)
       }
       // Large text: one button opens the two.
       HStack(spacing: 0) {
@@ -237,7 +240,7 @@ private struct HomeNotSentBar: View {
         }
         .accessibilityLabel("Try again or discard")
         .accessibilityIdentifier("row.notSent.more")
-        .rowDialog(for: $asked) { buttons($0) }
+        .rowDialog(for: $asked) { NotSentChoices(post: $0, writer: writer) }
       }
     }
     .font(.role(.detailStrong))
@@ -251,8 +254,14 @@ private struct HomeNotSentBar: View {
       .foregroundStyle(.errorText)
       .accessibilityIdentifier("row.notSent")
   }
+}
 
-  @ViewBuilder private func buttons(_ post: EventID) -> some View {
+/// What can be done with a post no relay took.
+struct NotSentChoices: View {
+  let post: EventID
+  let writer: AccountWriter
+
+  var body: some View {
     Button {
       guard !RowPress.wasLong else { return }
       Task { await writer.retry(post) }

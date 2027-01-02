@@ -22,6 +22,8 @@ struct PressedPerson: Hashable {
   let profile: HomeProfile?
   /// What their server said of their address, as far as the row knows.
   var verdict: NIP05Verdict?
+  /// When they did what the row tells of, where it tells of that.
+  var second: Int64?
 }
 
 /// Where a part of a row is, for UIKit: a timeline finds what is under a long press by it (decision 0008). The view

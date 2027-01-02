@@ -4,13 +4,16 @@ import SwiftUI
 import TimelineSources
 
 /// Home's title: the name of the timeline shown, and the menu of Home and the user's own ones (docs/spec.md,
-/// "Timelines").
+/// "Timelines"), with the switch for Zen mode.
 struct TimelineMenu: View {
   let tabs: AccountTabsModel
   /// What the list below shows of the timeline.
   var sort = HomeCondition.Sort.everything
 
   private var timelines: TimelinesModel { tabs.timelines }
+  private var isZen: Binding<Bool> {
+    Binding(get: { AppPreferences.shared.isZen }, set: { AppPreferences.shared.isZen = $0 })
+  }
   private var title: String { ([timelines.title] + (sort == .everything ? [] : [sort.title])).joined(separator: " · ") }
 
   var body: some View {
@@ -34,6 +37,7 @@ struct TimelineMenu: View {
         Button("Search these posts", systemImage: "magnifyingglass") { tabs.searchTimeline(named: title) }
           .accessibilityIdentifier("timelines.search")
       }
+      Toggle("Zen mode", systemImage: "leaf", isOn: isZen).accessibilityIdentifier("timelines.zen")
       Button("Edit timelines", systemImage: "slider.horizontal.3") { timelines.isEditing = true }
         .accessibilityIdentifier("timelines.edit")
     } label: {

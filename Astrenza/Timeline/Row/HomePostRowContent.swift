@@ -13,12 +13,15 @@ import TimelineSpikeKit
 /// declared height changes of the row (`HomeRowLayout.repost`). A post that is muted or looks like spam is one line
 /// (`HomeMutedRow`); one muted after it showed dims at the height it has. In Mentions what people did with one post is a
 /// row (`HomeActivityRow`). A profile's pinned post is drawn as a reposted one, between "Pinned" and the way to the
-/// others.
+/// others. Under "Nothing but text" all of it is words (`PlainPost`).
 struct HomePostRowContent: View {
   let post: HomePost
+  @Environment(\.rowLook) private var look
 
   var body: some View {
-    if post.mute.isOneLine {
+    if look.isPlain {
+      PlainPost(post: post)
+    } else if post.mute.isOneLine {
       HomeMutedRow(row: post.id, mute: post.mute)
     } else {
       content.opacity(post.mute == .dimmed ? 0.35 : 1)
@@ -32,7 +35,7 @@ struct HomePostRowContent: View {
       VStack(alignment: .leading, spacing: TimelineLayoutPolicy.repostStripSpacing) {
         if post.morePins == nil { HomeRepostStrip(post: post) } else { HomePinnedStrip() }
         if let target {
-          HomePostBlock(post: target, row: post.id)
+          HomePostBlock(post: target, row: post.id).environment(\.repostMoment, post.repostMoment)
         } else {
           HomeRepostPlaceholder(
             content: .repost(
@@ -85,12 +88,16 @@ struct HomePostBlock: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("row.name")
+        .spokenMenu(of: post, in: row)
+        .overlayPreferenceValue(NotSentPlace.self) { PostNotSentButton(post: post, place: $0) }
         ReplyingToLine(answered: post.answered)
         HomePostBody(post: post, row: row)
-        HomeActionBar(post: post, row: row)
+        if look.buttons == .shown { HomeActionBar(post: post, row: row) }
       }
     }
-    .background { HomeOpensNote(name: post.name, hasText: post.hasWords && !post.isCovered) }
+    .background {
+      HomeOpensNote(name: post.name, hasText: post.hasWords && !post.isCovered).spokenMenu(of: post, in: row)
+    }
   }
 }
 
@@ -215,6 +222,7 @@ struct HomePostBody: View {
         style: isOpened ? .title3 : .body, font: .role(isOpened ? .openedText : .postText)
       )
       .accessibilityIdentifier("row.text")
+      .spokenMenu(of: post, in: row)
     }
     if case .media(let media) = post.body {
       HomeMediaView(post: post, media: media, row: row)

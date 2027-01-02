@@ -32,7 +32,8 @@ struct ComposerSubjectPost: View {
           VStack(alignment: .leading, spacing: 4) {
             HomeNameLine(
               author: post.author, profile: post.profile, picturesReady: 0, createdAt: post.createdAt,
-              isProtected: post.isProtected)
+              isProtected: post.isProtected
+            ) {}
             text(of: post).lineLimit(lines)
           }
         }

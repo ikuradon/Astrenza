@@ -42,6 +42,17 @@ struct DisplaySettingsView: View {
       AccentSection(accent: $preferences.accent)
       postsSection
       Section {
+        Toggle("Show people as planets", isOn: $preferences.masksPeople)
+          .accessibilityIdentifier("settings.masksPeople")
+      } note: {
+        Text(
+          """
+          Everybody gets a planet and its name in place of their own, always the same ones. Their profile says who they \
+          are. What people write and the pictures they post stay as they are. Messages, zaps, mutes, notifications and \
+          the page where you write a post show real names.
+          """)
+      }
+      Section {
         Toggle("Always open content warnings", isOn: $preferences.opensWarnings)
           .accessibilityIdentifier("settings.opensWarnings")
       } note: {
@@ -70,7 +81,7 @@ struct DisplaySettingsView: View {
   }
 
   private var postsSection: some View {
-    Section("Posts") {
+    Section {
       Picker("Spacing", selection: $preferences.rows.density) {
         Text("Roomy").tag(RowLook.Density.roomy)
         Text(
@@ -85,6 +96,28 @@ struct DisplaySettingsView: View {
         Text("Small").tag(RowLook.Pictures.small)
       }
       .accessibilityIdentifier("settings.pictureSize")
+      Picker("Buttons under posts", selection: $preferences.rows.buttons) {
+        Text(
+          LocalizedStringResource(
+            "buttons.shown", defaultValue: "Shown", comment: "The buttons under every post in a list")
+        ).tag(RowLook.Buttons.shown)
+        Text(
+          LocalizedStringResource(
+            "buttons.hidden", defaultValue: "Hidden", comment: "The buttons under every post in a list")
+        ).tag(RowLook.Buttons.hidden)
+      }
+      .accessibilityIdentifier("settings.postButtons")
+    } header: {
+      Text("Posts")
+    } note: {
+      VStack(alignment: .leading, spacing: Space.small) {
+        Text(
+          """
+          Without the buttons, a long press on a post has all that they do. What you did with a post then stands beside \
+          its time. An opened post always has its buttons.
+          """)
+        if preferences.isZen { ZenNote() }
+      }
     }
   }
 }

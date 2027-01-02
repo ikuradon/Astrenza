@@ -21084,6 +21084,987 @@
           }
         }
       }
+    },
+    "Buttons under posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿の下のボタン"
+          }
+        }
+      }
+    },
+    "buttons.shown" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Shown"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示"
+          }
+        }
+      },
+      "comment" : "The buttons under every post in a list",
+      "extractionState" : "extracted_with_value"
+    },
+    "buttons.hidden" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Hidden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示"
+          }
+        }
+      },
+      "comment" : "The buttons under every post in a list",
+      "extractionState" : "extracted_with_value"
+    },
+    "Without the buttons, a long press on a post has all that they do. What you did with a post then stands beside its time. An opened post always has its buttons." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示にしても、投稿を長押しすればボタンと同じ操作ができます。自分がしたリポストやいいねは、時刻の横に表示します。開いた投稿には、いつもボタンがあります。"
+          }
+        }
+      }
+    },
+    "You reacted to this post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この投稿はリアクション済みです"
+          }
+        }
+      }
+    },
+    "Aetheron" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エーテロン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Argonis" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アルゴニス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Astravon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アストラボン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Auralon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オーラロン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Auroxis" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オーロクシス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Basaltis" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バサルティス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Borealon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボレアロン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Cinderon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シンデロン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Cirronix" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シロニクス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Cobaltor" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コバルトール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Cometar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コメタール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Crateron" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クレーテロン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Cryonis" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クライオニス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Cyclonar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイクロナール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Dracovar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドラコバール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Eclipson" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エクリプソン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Elunaris" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エルナリス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Emberon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エンベロン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Equinoxar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エキノクサール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Ferronis" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フェロニス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Fluxaris" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フラクサリス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Frostara" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フロスタラ"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Garnetis" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ガーネティス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Glacion" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グレイシオン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Gravitar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グラビタール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Halovar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハロバール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Heliorix" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヘリオリクス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Hydronar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハイドロナール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Ignivar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イグニバール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Iridonis" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イリドニス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Krystalon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリスタロン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Lumivar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルミバール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Lunavex" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルナベックス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Magmaris" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マグマリス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Meteorix" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メテオリクス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Mistralon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミストラロン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Nebularis" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ネビュラリス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Neonara" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ネオナラ"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Nimbaron" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニンバロン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Noctarion" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ノクタリオン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Obsidar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オブシダール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Opalion" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オパリオン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Orbitar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オービタール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Perihelor" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペリヘロール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Photarion" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォタリオン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Plasmora" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プラズモラ"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Pulsarion" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パルサリオン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Pyralon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パイラロン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Quasaron" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クエーサロン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Rubidar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルビダール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Selenix" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セレニクス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Solarion" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ソラリオン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Solstaris" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ソルスタリス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Stellarox" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ステラロクス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Tempestor" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テンペストール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Terranox" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テラノクス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Thundaron" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サンダロン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Tundrax" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ツンドラクス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Umbrion" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アンブリオン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Ventaris" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベンタリス"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Vortexia" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボルテクシア"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Vulcanor" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バルカノール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Zenithar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゼニサール"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Zephyron" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゼフィロン"
+          }
+        }
+      },
+      "comment" : "An invented planet, shown with a number and a letter (Zephyron-418c) in place of a person's name while \"Show people as planets\" is on. Nothing but a sound: written as it is spoken.",
+      "extractionState" : "manual"
+    },
+    "Show people as planets" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ユーザを惑星で表示"
+          }
+        }
+      }
+    },
+    "Everybody gets a planet and its name in place of their own, always the same ones. Their profile says who they are. What people write and the pictures they post stay as they are. Messages, zaps, mutes, notifications and the page where you write a post show real names." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコンと名前の代わりに、惑星とその名前を表示します。どの惑星になるかは人ごとに決まっていて、変わりません。誰なのかは、プロフィールを開くと分かります。投稿の本文と画像はそのままです。メッセージ、Zap、ミュート、iPhoneの通知、投稿の作成画面では、元の名前を表示します。"
+          }
+        }
+      }
+    },
+    "Posts by %@ around this time" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この前後の%@の投稿"
+          }
+        }
+      },
+      "comment" : "Menu entry on a repost or a reaction: opens that person's posts from just before and after it. %@ is the person's name"
+    },
+    "Home around this time" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この前後のホーム"
+          }
+        }
+      },
+      "comment" : "Menu entry on a repost or a reaction: opens the home timeline at that time"
+    },
+    "Posts around this time" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この前後の投稿"
+          }
+        }
+      },
+      "comment" : "Menu entry on a row that tells of several people who reacted or reposted. Below it stand their names, and a name opens that person's posts from just before and after it"
+    },
+    "Hide the tab bar while scrolling" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクロール中はタブバーを隠す"
+          }
+        }
+      }
+    },
+    "It comes back as soon as the list rests. While VoiceOver is on, it stays." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストが止まると、すぐに戻ります。VoiceOverの使用中は、いつも表示されます。"
+          }
+        }
+      }
+    },
+    "Zen mode" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ZENモード"
+          }
+        }
+      },
+      "comment" : "A switch in the menu of Home's title: nothing but the posts is on the screen"
+    },
+    "Zen mode is on: no list shows the buttons under posts or the floating button for a new post. It ends where it began, in the menu of Home’s title." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ZENモード中は、投稿の下のボタンも、リストに重なる投稿ボタンも表示されません。ホームのタイトルのメニューで終了できます。"
+          }
+        }
+      }
+    },
+    "Nothing but text" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字だけのホーム"
+          }
+        }
+      },
+      "comment" : "A switch: Home shows its posts as plain words"
+    },
+    "Home as plain words: who wrote a post and when on one line, and the text. A picture, a video or a quoted post is a line that opens it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ホームの投稿を文字だけで表示します。1行目は名前と時刻、次に本文です。画像、動画、引用された投稿は、タップすると開ける1行の文字になります。"
+          }
+        }
+      }
+    },
+    "Picture: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像: %@"
+          }
+        }
+      },
+      "comment" : "A line that stands for a picture, with the words its author gave it"
+    },
+    "%lld pictures and videos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像と動画（%lld件）"
+          }
+        }
+      }
+    },
+    "Quotes %@: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@の投稿を引用: %2$@"
+          }
+        }
+      },
+      "comment" : "A line that stands for a quoted post: who wrote it, and how it begins"
     }
   },
   "version" : "1.0"

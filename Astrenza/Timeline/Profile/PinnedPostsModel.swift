@@ -22,7 +22,7 @@ final class PinnedPostsModel {
       ResolverDisplay.shared.image($0, $1) != nil
     }
     source.opensWarnings = { AppPreferences.shared.opensWarnings }
-    session.writer.petnames.follow(source)
+    session.writer.petnames.follow(source, knowing: author)
   }
 
   func run() async {

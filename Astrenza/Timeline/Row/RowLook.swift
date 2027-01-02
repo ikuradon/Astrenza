@@ -1,6 +1,7 @@
+import HomeTimeline
 import SwiftUI
 
-/// How the posts of every list look, chosen under "Display" (docs/spec.md, "Display"). Both parts change how high a row
+/// How the posts of a list look, chosen under "Display" (docs/spec.md, "Display"). All parts change how high a row
 /// is, so the heights a timeline measured belong to one look as they belong to one text size (`RowHeightCache.Key`).
 struct RowLook: Hashable {
   /// The room between posts and between the parts of one. `TimelineLayoutPolicy` has the numbers of the normal one.
@@ -21,8 +22,23 @@ struct RowLook: Hashable {
     }
   }
 
+  /// The buttons under a post. Without them their signs stand before its time (`PostSigns`), and what they do is in the
+  /// menu of a long press. The opened post of a detail has them always.
+  enum Buttons: String, CaseIterable {
+    case shown, hidden
+  }
+
   var density = Density.normal
   var pictures = Pictures.large
+  var buttons = Buttons.shown
+  /// "Nothing but text": the words of a post alone (`PlainPost`). Only Home's lists have it.
+  private(set) var isPlain = false
+
+  var plain: RowLook {
+    var look = self
+    (look.isPlain, look.buttons) = (true, .hidden)
+    return look
+  }
 
   /// Above a post, and below one without buttons.
   var margin: CGFloat { pick(18, TimelineLayoutPolicy.postMargin, 8) }
@@ -35,6 +51,12 @@ struct RowLook: Hashable {
   var activityCardSpacing: CGFloat { pick(13, TimelineLayoutPolicy.activityCardSpacing, 7) }
   /// Of the buttons' height.
   var barScale: CGFloat { pick(1.15, 1, 0.85) }
+
+  /// Below a post: the buttons under it bring room of their own.
+  func foot(of post: HomePost) -> CGFloat {
+    let hasButtons = buttons == .shown && !post.mute.isOneLine && post.activity == nil
+    return hasButtons ? TimelineLayoutPolicy.postBottomPadding : margin
+  }
 
   private func pick(_ roomy: CGFloat, _ normal: CGFloat, _ compact: CGFloat) -> CGFloat {
     switch density {

@@ -68,7 +68,7 @@ final class HomeTimelineModel {
   @ObservationIgnored var now: @MainActor () -> Double = { CACurrentMediaTime() }
   /// Starts the shown source's display frames (frame-stepped tests step them instead).
   @ObservationIgnored var startFrames: @MainActor (HomeTimelineSource) -> Void = { $0.start() }
-  /// The list it shows fewer posts of for a moment (`HomeTimelineModel+Narrowed.swift`), and where it begins.
+  /// The list it is opened beside for a moment (`HomeTimelineModel+Narrowed.swift`), and where it begins.
   @ObservationIgnored let narrowedFrom: HomeNarrowedFrom?
   @ObservationIgnored let gapsOnScreen: HomeGapsOnScreen
   #if DEBUG
@@ -90,7 +90,7 @@ final class HomeTimelineModel {
 
   init(session: AccountSession, timeline: UserTimeline? = nil, narrowedFrom: HomeNarrowedFrom? = nil) {
     (self.session, self.timeline, self.narrowedFrom) = (session, timeline, narrowedFrom)
-    gapsOnScreen = narrowedFrom?.list.gapsOnScreen ?? HomeGapsOnScreen()
+    gapsOnScreen = narrowedFrom?.gaps(for: timeline) ?? HomeGapsOnScreen()
   }
 
   func run() async {
@@ -141,6 +141,7 @@ final class HomeTimelineModel {
       store: inputs.store, authors: inputs.authors ?? [], account: session.account, mutes: rules,
       condition: timeline?.condition, languages: languages, subject: timeline?.subject, spam: await spamRules(),
       positions: narrowedFrom?.place ?? inputs.positions)
+    if let moment = narrowedFrom?.moment { await feed.begin(at: moment, readAs: inputs.positions) }
     let marks = HomeFeedMarks(before: inputs.marksBefore)
     let source = makeSource(inputs, feed: feed, marks: marks, mutes: rules)
     let run = HomeShownRun(source: source, feed: feed, marks: marks, swaps: swaps, sync: inputs.sync)

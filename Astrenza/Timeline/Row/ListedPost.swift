@@ -33,7 +33,7 @@ extension View {
   func listedPostPadding(of post: HomePost, _ look: RowLook) -> some View {
     padding(.horizontal, 16)
       .padding(.top, look.margin)
-      .padding(.bottom, post.mute.isOneLine ? look.margin : TimelineLayoutPolicy.postBottomPadding)
+      .padding(.bottom, look.foot(of: post))
       .frame(maxWidth: .infinity, alignment: .leading)
   }
 

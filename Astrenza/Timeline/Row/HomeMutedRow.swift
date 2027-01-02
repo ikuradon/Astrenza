@@ -18,12 +18,12 @@ struct HomeMutedRow: View {
       actions.perform(.revealPost(row))
     } label: {
       HStack(spacing: 10) {
-        Image(systemName: reason.symbol)
+        Image(systemName: mute.reason.symbol)
           .frame(width: height, height: height)
           .background(.surface, in: .avatar)
         // At a large text size the reason takes a second line. At the largest ones it would be cut off there too: the
         // text stops growing before.
-        Text(reason.text).lineLimit(2).shrinks(.rowText)
+        Text(mute.reason.text).lineLimit(2).shrinks(.rowText)
         Spacer(minLength: 4)
         Text("Show").fontWeight(.semibold).foregroundStyle(.tint).lineLimit(1).fixedSize()
       }
@@ -37,9 +37,12 @@ struct HomeMutedRow: View {
     .accessibilityHint("Shows the post")
     .accessibilityIdentifier(mute == .collapsed ? "row.muted" : "row.folded")
   }
+}
 
-  private var reason: (text: LocalizedStringKey, symbol: String) {
-    switch mute {
+extension HomeMute {
+  /// Why a post is one line.
+  var reason: (text: LocalizedStringKey, symbol: String) {
+    switch self {
     case .folded(.manyHashtags): ("Many hashtags", "number")
     case .folded(.repeatedText): ("Repeated text", "square.on.square")
     case .folded(.manyPosts): ("Many posts", "person.wave.2")

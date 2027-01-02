@@ -36,13 +36,14 @@ struct HomeMenuButton: View {
 /// While a post is sent: a ring that fills as relays take it, with how many did, and the moon at its tip, which so goes
 /// from relay to relay. Then a check for a moment, or the dots in as much of a ring as relays took it. Just the dots when
 /// all did: three moons that fall from the ring.
-private struct RelayRing: View {
+struct RelayRing: View {
   let delivery: PostDelivery
+  /// That of the button. Smaller, a number of two digits still fits in.
+  var size: CGFloat = 26
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// The moons fall, and are the dots at the end.
   @State private var isLanding = false
 
-  private static let size: CGFloat = 26
   /// The moon at its tip, and those that fall.
   private var hasMoons: Bool { !reduceMotion && FarSide.shared.hasSurprises }
 
@@ -66,7 +67,7 @@ private struct RelayRing: View {
           // It goes the last way with the ring and is gone when that is whole.
           .scaleEffect(delivery.stage == .underWay ? 1 : 0)
           .animation(.easeIn(duration: 0.12).delay(0.18), value: delivery.stage)
-          .modifier(OnRing(share: delivery.share, radius: Self.size / 2))
+          .modifier(OnRing(share: delivery.share, radius: size / 2))
       }
       switch delivery.stage {
       case .underWay: count
@@ -75,7 +76,7 @@ private struct RelayRing: View {
       case .ended: Image(systemName: "ellipsis").opacity(isLanding ? 0 : 1)
       }
     }
-    .frame(width: Self.size, height: Self.size)
+    .frame(width: size, height: size)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: delivery)
     .overlay { if isLanding { Surprise(.moonsLand, counts: .moonsLand) } }
     .onChange(of: delivery.stage) { before, now in

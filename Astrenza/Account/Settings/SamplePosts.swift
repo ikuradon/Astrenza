@@ -17,7 +17,7 @@ struct SamplePosts: View {
   var body: some View {
     VStack(spacing: 0) {
       ForEach(posts) { post in
-        HomePostRowContent(post: post).listedPostPadding(of: post, look)
+        HomePostRowContent(post: shown(post)).listedPostPadding(of: post, look)
         Divider()
       }
     }
@@ -33,6 +33,15 @@ struct SamplePosts: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Two posts as an example of how posts look")
     .accessibilityIdentifier("display.sample")
+  }
+
+  /// Their writers are masked like everybody.
+  private func shown(_ post: HomePost) -> HomePost {
+    var names = Petnames.none
+    names.mask = AppPreferences.shared.masksPeople ? PeopleMask() : nil
+    var post = post
+    post.profile = names.profile(post.profile, of: post.author)
+    return post
   }
 
   static func make(now: Int64) -> [HomePost] {

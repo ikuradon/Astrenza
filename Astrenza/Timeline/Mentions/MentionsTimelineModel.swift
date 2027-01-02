@@ -214,7 +214,7 @@ final class MentionsTimelineModel {
       newestShown = newest
       markSeen()
     case .showPeople(let post, let part): peopleList.show(of: post, from: .at(part))
-    case .expandBio, .showTab, .showPage, .loadHole: break
+    case .expandBio, .showTab, .showPage, .loadHole, .loadNewer: break
     }
   }
 

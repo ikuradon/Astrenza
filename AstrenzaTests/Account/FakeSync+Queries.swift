@@ -18,12 +18,16 @@ extension FakeSync {
     var end: QueryEnd = .complete
     /// The relays that are named to have answered.
     var answered: Set<RelayURL> = []
+    /// Those that sent some of it, and from which second down they have more.
+    var begun: [RelayURL: Int64] = [:]
     /// Only for a question that asks for one of these, where several are asked at once; `nil`: for the next one.
     var kinds: Set<Int>?
   }
 
   func report(_ answer: QueryAnswer, to continuation: AsyncStream<QueryUpdate>.Continuation) {
-    if !answer.answered.isEmpty { continuation.yield(.answered(RelayAnswers(answered: answer.answered))) }
+    if !answer.answered.isEmpty || !answer.begun.isEmpty {
+      continuation.yield(.answered(RelayAnswers(answered: answer.answered, begun: answer.begun)))
+    }
     continuation.yield(.ended(answer.end))
   }
 
@@ -155,7 +159,17 @@ extension FakeSync {
   }
 
   func setHeldNotes(_ notes: [Event]) { heldNotes = notes }
-  func setRelayPosts(_ posts: [Event]) { relayPosts = posts }
+  func setRelayPosts(_ posts: [Event]?) { relayPosts = posts }
+  /// What the relays have of a question by tags, or for what somebody wrote in a time of which the profile hears nothing;
+  /// `nil`: of any other, or when the test said nothing of them.
+  func heldPosts(_ spec: QuerySpec) -> [Event]? {
+    guard let relayPosts, !spec.tags.isEmpty || !(spec.recordsCoverage || spec.authors.isEmpty) else { return nil }
+    let authors = spec.tags.isEmpty ? spec.authors : nil
+    let filter = Filter(
+      authors: authors, kinds: spec.kinds, tagValues: spec.tags, since: spec.since, until: spec.until)
+    return relayPosts.filter(filter.matches)
+  }
+
   func setSearchFinds(_ finds: [[Event]]) { searchFinds = finds }
   func setAnswerStore(_ store: RecordingStore) { answerStore = store }
   func setMessageStore(_ store: GRDBStore) { messageStore = store }

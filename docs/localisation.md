@@ -55,6 +55,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | thread (posts one writes one after the other) | スレッド | |
 | zap | Zap | 「Zapする」「Zapを送る」, sats: 「100 sats」 |
 | compose button (a new post), tab bar | 投稿ボタン, タブバー | |
+| Zen mode | ZENモード | nothing but the posts |
 | follow, unfollow, following, followers | フォロー, フォローを解除, フォロー中, フォロワー | the people one follows: フォロー中の人, their relays: フォロー先のリレー |
 | mute, unmute | ミュート, ミュートを解除 | without an end: 無期限 |
 | muted word, words of a timeline or a search | キーワード | never 言葉 |
@@ -97,6 +98,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | whoever runs a server, whoever may use it | 管理者, 利用者 | |
 | picture, video, link preview, link card | 画像, 動画, リンクのプレビュー, リンクカード | |
 | a person's picture, header image | アイコン, バナー | in the profile's fields: アイコン画像, バナー画像 |
+| the planet that stands for a person, its name | 惑星, 「ゼフィロン-418c」 | the invented word as it is spoken, the number and the letter as they are |
 | app icon | アプリアイコン | 「アイコン」 alone is a person's picture |
 | content warning | 閲覧注意 | |
 | alt text | 代替テキスト, 画像の説明 | badge 「ALT」 |

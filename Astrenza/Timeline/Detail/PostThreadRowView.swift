@@ -62,10 +62,7 @@ private struct PostPlaceRow: View {
     .padding(.leading, CGFloat(place.entry.depth) * PostReplyLines.step(at: dynamicTypeSize))
     .padding(.horizontal, 16)
     .padding(.top, look.margin)
-    // The action buttons under a post bring room of their own.
-    .padding(
-      .bottom, place.post.map { $0.mute.isOneLine } ?? true ? look.margin : TimelineLayoutPolicy.postBottomPadding
-    )
+    .padding(.bottom, place.post.map(look.foot(of:)) ?? look.margin)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 }

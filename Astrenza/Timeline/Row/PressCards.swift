@@ -107,7 +107,8 @@ struct PersonCard: View {
   }
 
   @ViewBuilder private var biography: some View {
-    let bio = header?.bio ?? ProfileBio()
+    // What they say of themselves says who they are.
+    let bio = profile?.isMasked == true ? ProfileBio() : header?.bio ?? ProfileBio()
     if keepsRoom || bio.text.contains(where: { !$0.isWhitespace }) {
       // Its links have their colour and open nothing: the whole card is the preview of a menu.
       HomeRichText.text(bio.runs, names: bio.names, style: .subheadline, size: dynamicTypeSize) {
@@ -223,14 +224,15 @@ struct PostGlanceCard: View {
 
 extension AccountWriter {
   /// What the store has of a person, and of what people did with a post.
-  func glance(at person: PublicKey) -> CardReading<PersonGlance> {
-    CardReading { [self, account, petnames = petnames.names] in
+  /// `isMasked`: as they are where the finger rests, for they are not masked on their own profile.
+  func glance(at person: PublicKey, isMasked: Bool = false) -> CardReading<PersonGlance> {
+    CardReading { [self, account, petnames = isMasked ? petnames.shown : petnames.names] in
       await read { try PersonGlance(of: person, for: account, in: $0, petnames: petnames) }
     }
   }
 
   func glance(_ subject: PostGlance.Subject, of post: EventID) -> CardReading<PostGlance> {
-    CardReading { [self, rules = mutes.rules, petnames = petnames.names] in
+    CardReading { [self, rules = mutes.rules, petnames = petnames.shown] in
       await read { store in
         try PostGlance(subject, of: post, in: store, mutes: rules, petnames: petnames) { HomeKeyLabel.short($0) }
       }

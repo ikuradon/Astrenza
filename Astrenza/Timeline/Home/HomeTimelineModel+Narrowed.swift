@@ -6,13 +6,21 @@ import TimelineSources
 
 // MARK: - Fewer posts for a moment
 
-/// Home, or the timeline in its place, and where a list with fewer of its posts begins (docs/spec.md, "Timelines").
-/// That list is an ordinary timeline of the same posts with one more condition. Its place is kept as long as it is open
-/// and nowhere else, so nothing of the list behind it changes.
+/// Home, or the timeline in its place, and where a list with fewer of its posts begins (docs/spec.md, "Timelines"), or
+/// Home once more around a moment ("Posts around a moment"). That list is an ordinary timeline of the same posts, read
+/// from the same store over the same sync. Its place is kept as long as it is open and nowhere else, so nothing of the
+/// list behind it changes.
 @MainActor
 struct HomeNarrowedFrom {
   let list: HomeTimelineModel
   let place: MemoryHomePosition
+  /// Where it begins while `place` has nothing.
+  var moment: Int64?
+
+  /// Of the one sync both have; `nil`: one of them has posts of its own, over another.
+  func gaps(for timeline: UserTimeline?) -> HomeGapsOnScreen? {
+    list.timeline?.subject == timeline?.subject ? list.gapsOnScreen : nil
+  }
 }
 
 extension HomeTimelineModel {
@@ -32,6 +40,12 @@ extension HomeTimelineModel {
     return HomeTimelineModel(
       session: session, timeline: UserTimeline(contents),
       narrowedFrom: HomeNarrowedFrom(list: self, place: MemoryHomePosition(reading.source?.savedPosition)))
+  }
+
+  /// Home as it was at `second`, whichever timeline is in the Home tab.
+  func home(around second: Int64) -> HomeTimelineModel {
+    HomeTimelineModel(
+      session: session, narrowedFrom: HomeNarrowedFrom(list: self, place: MemoryHomePosition(), moment: second))
   }
 
   /// A run beside the one of `list`, which goes on behind it. The posts of a timeline that has its own come over the

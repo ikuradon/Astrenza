@@ -73,7 +73,7 @@ struct HomeTextAroundQuote: View {
       text
         .accessibilityRepresentation {
           // In the font the words are drawn in, so that the links of the first text are where they are seen.
-          HomePostText(post: post, length: .fitting(lines: lines))
+          HomePostText(post: post, length: .fitting(lines: lines)).spokenMenu(of: post, in: row)
         }
         .accessibilityIdentifier("row.text")
     } else {

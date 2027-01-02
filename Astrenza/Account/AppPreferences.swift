@@ -15,6 +15,8 @@ final class AppPreferences {
   /// What each value is stored under. Another name would lose what was chosen before.
   enum Name: String {
     case tabOrder
+    case foldsBar
+    case isZen
     case composeInBar
     case composeEdge
     case composeHeight
@@ -31,6 +33,8 @@ final class AppPreferences {
     case avatarForm
     case rowDensity
     case pictureSize
+    case postButtons
+    case masksPeople
     case opensWarnings
     case linkPlace
     case linksOpenTheirApps
@@ -50,6 +54,14 @@ final class AppPreferences {
   var tabs: [AccountTabsModel.Tab] {
     // Nothing is stored for the default, so a later version's default reaches who never changed it.
     didSet { keep(tabs == TabOrder.standard ? nil : tabs.map(\.rawValue), as: .tabOrder) }
+  }
+  /// The tab bar goes away while a list moves (`takesBarAway`).
+  var foldsBar: Bool {
+    didSet { keep(foldsBar, as: .foldsBar) }
+  }
+  /// "Zen mode": what stands beside the posts is gone, whatever was chosen for it (`Zen.swift`).
+  var isZen: Bool {
+    didSet { keep(isZen, as: .isZen) }
   }
   /// Where the button for a new post stands.
   var composePlace: ComposePlace {
@@ -103,7 +115,13 @@ final class AppPreferences {
     didSet {
       keep(rows.density.rawValue, as: .rowDensity)
       keep(rows.pictures.rawValue, as: .pictureSize)
+      keep(rows.buttons.rawValue, as: .postButtons)
     }
+  }
+  /// Everybody but the phone's own accounts is a planet with its name (`PeopleMask`): `PetnamesModel` gives it to whatever
+  /// shows people.
+  var masksPeople: Bool {
+    didSet { keep(masksPeople, as: .masksPeople) }
   }
   /// What a content warning covers is open in the posts a list takes from now on.
   var opensWarnings: Bool {
@@ -157,6 +175,8 @@ final class AppPreferences {
       WebPages(viewer: choice(viewer) ?? .njump, address: stored(address) ?? "")
     }
     tabs = TabOrder.complete(stored(.tabOrder) ?? [])
+    foldsBar = stored(.foldsBar) ?? false
+    isZen = stored(.isZen) ?? false
     composePlace = ComposePlace(
       isInBar: stored(.composeInBar) ?? false,
       spot: ComposeSpot(edge: choice(.composeEdge) ?? .right, height: stored(.composeHeight) ?? 1),
@@ -173,7 +193,10 @@ final class AppPreferences {
     }
     accent = choice(.accent) ?? .violet
     avatars = choice(.avatarForm) ?? .round
-    rows = RowLook(density: choice(.rowDensity) ?? .normal, pictures: choice(.pictureSize) ?? .large)
+    rows = RowLook(
+      density: choice(.rowDensity) ?? .normal, pictures: choice(.pictureSize) ?? .large,
+      buttons: choice(.postButtons) ?? .shown)
+    masksPeople = stored(.masksPeople) ?? false
     opensWarnings = stored(.opensWarnings) ?? false
     linkPlace = choice(.linkPlace) ?? .app
     linksOpenTheirApps = stored(.linksOpenTheirApps) ?? false

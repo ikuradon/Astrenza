@@ -187,6 +187,7 @@ extension HomeTimelineSource {
       profile?.askedHoles.insert(hole.upperBound)
       state.actions?(.loadHole(hole))
     }
+    loadNewer(state)
     guard state.end == .more else { return }
     if let before = state.rowsAtLoad {
       changeProfile {

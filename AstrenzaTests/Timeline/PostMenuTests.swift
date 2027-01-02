@@ -63,6 +63,15 @@ struct PostMenuTests {
     #expect(titles(zapped.more)?.contains(views + ["View zaps", "View details"]) == true)
   }
 
+  /// A mute is never for a planet: two people can have the name of one.
+  @Test func whoIsMutedIsNamedUnderAMaskToo() throws {
+    var (post, names) = (try post(by: alice), Petnames.none)
+    names.mask = PeopleMask()
+    post.profile = names.profile(post.profile, of: alice)
+    #expect(post.profile?.name != "Alice")
+    #expect(titles(menu(post).more)?.last == ["Mute @Alice"])
+  }
+
   /// The lists stand on the buttons they belong to, and in every menu nothing that opens none.
   @Test func theListsOfAPostStandOnItsButtons() throws {
     let post = try post(by: alice, zaps: true)
@@ -131,6 +140,18 @@ struct PostMenuTests {
     #expect(entry.children.map(\.title) == ["Reply from Bob", "Repost from Bob", "React from Bob"])
     for child in entry.children { child.perform() }
     #expect(others.taps == [.reply(to: post.id), .repost(post.id), .react(to: post.id)])
+  }
+
+  /// VoiceOver finds no buttons under a post there: what they do, their menus too, are actions, one after another.
+  @Test func withoutButtonsEverythingTheyDoIsSpoken() throws {
+    let others = Others()
+    others.accounts = [AccountListEntry(account: HomeFixtures.key(8), name: "Bob", canWrite: true)]
+    let spoken = menu(try post(by: alice, zaps: true), others: others).spoken
+    let titles = spoken.map(\.title)
+    #expect(titles.prefix(6) == ["Reply", "Repost", "Quote", "React", "Choose an emoji", "Zap"])
+    #expect(titles.contains("Share") && titles.contains("Relays") && titles.contains("Mute @Alice, For 1 day"))
+    try #require(spoken.first { $0.title == "From another account, React from Bob" }).perform()
+    #expect(others.taps.count == 1 && spoken.allSatisfy { $0.children.isEmpty })
   }
 
   /// A long press opens a link where a tap does not, and copies it: with several it asks which. None of a covered post.

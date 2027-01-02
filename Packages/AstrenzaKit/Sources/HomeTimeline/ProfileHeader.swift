@@ -102,7 +102,7 @@ public struct ProfileHeader: Hashable, Sendable {
   }
 
   /// The user gave the person a name: the header has a line more then, with what they call themselves.
-  public var hasPetname: Bool { petnames[author] != nil }
+  public var hasPetname: Bool { petnames[author] != nil && profile?.isMasked != true }
 
   private mutating func nameMentions(_ events: [Event]) {
     guard !bio.mentions.isEmpty else { return }
@@ -114,7 +114,7 @@ public struct ProfileHeader: Hashable, Sendable {
       named[event.pubkey] = Named(order: order, name: HomeProfile(metadata).mentionName)
     }
     for person in bio.mentions {
-      bio.names[person] = petnames[person].map(HomeProfile.mentionName) ?? named[person]?.name
+      bio.names[person] = petnames.shownName(of: person).map(HomeProfile.mentionName) ?? named[person]?.name
     }
   }
 

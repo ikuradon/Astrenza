@@ -284,7 +284,7 @@ final class ProfileTimelineModel {
       list.opensAtNewest = true
     }
     list.links = session.links
-    session.writer.petnames.follow(list)
+    session.writer.petnames.follow(list, knowing: author)
     list.mutes.judge = { [weak self] in try? await feed.judge($0, spam: await self?.spamRules()) }
     list.mutes.atPull = { [session] in session.refreshMutes() }
     list.mutes.current = { [session] in session.mutes.rules }
@@ -310,8 +310,9 @@ final class ProfileTimelineModel {
     case .showTab(let tab): show(tab)
     case .showPage(let page): openPage(page)
     case .loadHole(let range): loadHole(range)
-    // Only Mentions has these: a list without a header, and its rows of what people did.
-    case .showsNewest, .showPeople: break
+    // Only Mentions has the first two: a list without a header, and its rows of what people did. Newer posts are asked
+    // for by a list around a moment alone.
+    case .showsNewest, .showPeople, .loadNewer: break
     case .loadOlder:
       // Until the newest posts were answered, the newest again: they alone bring newer posts. While the newest runs
       // the older posts are asked at once (the tap must not wait behind it).

@@ -21,21 +21,40 @@ enum PersonMenu {
     of person: PressedPerson, writer: AccountWriter, open: @escaping @MainActor (PublicKey) -> Void
   ) -> [[PostMenuItem]] {
     let key = person.key
-    let name = NotSentSection.line(person.profile?.name ?? HomeKeyLabel.short(key))
-    let profile = PostMenuItem(title: String(localized: "Open profile"), symbol: "person.crop.circle") { open(key) }
+    let name = NotSentSection.line(person.profile?.unmasked.name ?? HomeKeyLabel.short(key))
     let share = PostMenuItem(title: String(localized: "Share"), symbol: "square.and.arrow.up") {
       Task { await writer.share(key) }
     }
-    guard key != writer.account else { return [[profile, share]] }
+    let posts = [profile(of: person, open)] + around(person, writer)
+    guard key != writer.account else { return [posts + [share]] }
     let mutes = mutes(of: key, as: .named(name), writer: writer)
-    guard writer.canWrite else { return [mutes + [profile, share]] }
+    guard writer.canWrite else { return [mutes + posts + [share]] }
     let mention = PostMenuItem(title: String(localized: "Mention"), symbol: "at") {
       writer.compose(at: .newPost, mentioning: ComposedPerson(key: key, name: person.profile?.publicName))
     }
     let list = PostMenuItem(title: String(localized: "Add to a list"), symbol: "text.badge.plus") {
       writer.lists.choosing = ListedPerson(id: key, name: name)
     }
-    return [[mention] + mutes + [list, profile, share], [follow(ListedPerson(id: key, name: name), writer)]]
+    return [[mention] + mutes + [list] + posts + [share], [follow(ListedPerson(id: key, name: name), writer)]]
+  }
+
+  /// The menu of somebody in a list of who did something, where nothing else can be done about them.
+  static func row(
+    of person: PressedPerson, writer: AccountWriter?, open: @escaping @MainActor (PublicKey) -> Void
+  ) -> [[PostMenuItem]] {
+    [[profile(of: person, open)] + around(person, writer)]
+  }
+
+  private static func profile(
+    of person: PressedPerson, _ open: @escaping @MainActor (PublicKey) -> Void
+  ) -> PostMenuItem {
+    PostMenuItem(title: String(localized: "Open profile"), symbol: "person.crop.circle") { open(person.key) }
+  }
+
+  /// What they wrote when they did what the row tells of, and Home.
+  private static func around(_ person: PressedPerson, _ writer: AccountWriter?) -> [PostMenuItem] {
+    let moment = PersonMoment(person.key, person.profile, at: person.second)
+    return PostMenuItem.around(moment.map { [$0] } ?? [], writer: writer)
   }
 
   /// Their address, for another app or for somebody else. Copied, it is the key alone, which every field for a person

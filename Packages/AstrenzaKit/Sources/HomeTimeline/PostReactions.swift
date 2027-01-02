@@ -22,6 +22,8 @@ public struct PostReactions: Hashable, Sendable {
   public let groups: [Group]
   /// The last to repost first.
   public let reposters: [PublicKey]
+  /// When each of them did it.
+  private let times: [Act: Int64]
 
   public static let none = PostReactions(to: nil, among: [])
   /// What it is read from: reposts, reactions and the reposts of other kinds.
@@ -47,15 +49,15 @@ public struct PostReactions: Hashable, Sendable {
     var emoji: [ReactionEmoji] = []
     var sets: [ReactionEmoji: EventCoordinate] = [:]
     var reposters: [PublicKey] = []
-    var seen: Set<Act> = []
+    var times: [Act: Int64] = [:]
     for event in events.sorted(by: { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) })
     where !leftOut.contains(event.pubkey) && !takenBack.contains(TakenBack(id: event.id, author: event.pubkey)) {
       guard Self.kinds.contains(event.kind), Self.target(of: event) == post else { continue }
       let reaction = ReactionEmoji(reaction: event, loadable: loadable)
       // A dislike is no reaction to show.
-      guard reaction != nil || event.kind != 7,
-        seen.insert(Act(person: event.pubkey, emoji: reaction)).inserted
-      else { continue }
+      let act = Act(person: event.pubkey, emoji: reaction)
+      guard reaction != nil || event.kind != 7, times[act] == nil else { continue }
+      times[act] = event.createdAt
       guard let reaction else {
         reposters.append(event.pubkey)
         continue
@@ -67,6 +69,7 @@ public struct PostReactions: Hashable, Sendable {
       }
     }
     self.reposters = reposters.reversed()
+    self.times = times
     let places = Dictionary(uniqueKeysWithValues: emoji.enumerated().map { ($1, $0) })
     func isBefore(_ lhs: Group, _ rhs: Group) -> Bool {
       if lhs.people.count != rhs.people.count { return lhs.people.count > rhs.people.count }
@@ -75,6 +78,11 @@ public struct PostReactions: Hashable, Sendable {
     }
     groups = emoji.map { Group(emoji: $0, people: people[$0, default: []].reversed(), set: sets[$0]) }
       .sorted(by: isBefore)
+  }
+
+  /// The second somebody reacted in with `emoji`, as they say it, or reposted the post (`nil`).
+  public func time(of person: PublicKey, reacting emoji: ReactionEmoji?) -> Int64? {
+    times[Act(person: person, emoji: emoji)]
   }
 
   private struct TakenBack: Hashable {

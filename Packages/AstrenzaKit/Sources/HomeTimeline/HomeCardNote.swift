@@ -32,6 +32,8 @@ public struct HomeCardNote: Hashable, Sendable {
   /// The note was muted while the card drew it: the card keeps its box, with "Muted" in place of the note, until the
   /// next pull to refresh.
   public var isDimmed = false
+  /// Who the note is by and whom it names is masked (`PeopleMask`).
+  var masksPeople = false
   private var quoted: QuotedPost?
 
   public init(name: PostName, hints: NoteHints = NoteHints(), state: State = .loading) {
@@ -64,6 +66,14 @@ public struct HomeCardNote: Hashable, Sendable {
     }
   }
 
+  /// The user did nothing to the card since it was `former`.
+  fileprivate func isAsLeft(by former: HomeCardNote) -> Bool {
+    (revealed, isDimmed, masksPeople) == (former.revealed, former.isDimmed, former.masksPeople)
+  }
+
+  /// The card says that the note is muted and nothing else of it, since before it drew the note or after that.
+  public var isMuted: Bool { state == .muted || isDimmed }
+
   /// The stored note, when the card shows one.
   public var note: HomeRepostedNote? {
     if case .note(let note) = state { return note }
@@ -78,14 +88,15 @@ extension HomePost {
   }
 
   /// The same with the card that `shown`, the row as it stands on the screen, draws among the words, here or in the post a
-  /// repost draws. What the user did to the note that card draws shows all the same: "Show", or a mute.
+  /// repost draws. What the user did to the note that card draws shows all the same: "Show", a mute, or a mask over who
+  /// wrote it.
   public func keepingQuote(of shown: HomePost) -> HomePost {
     guard !shown.mute.isOneLine else { return self }
     var post = self
     if case .repost(let target, let targetAuthor, let drawn?) = body, let before = shown.repostedPost {
       post.body = .repost(target: target, targetAuthor: targetAuthor, post: drawn.keepingQuote(of: before))
     } else if quoteStandsInText, id == shown.id, !shown.isCovered, let card, let before = shown.card,
-      before.post == nil || (card.revealed, card.isDimmed) == (before.revealed, before.isDimmed)
+      before.post == nil || card.isAsLeft(by: before)
     {
       post.card = before
     }

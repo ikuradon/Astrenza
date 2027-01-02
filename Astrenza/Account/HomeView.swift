@@ -41,6 +41,7 @@ struct HomeView: View {
         Color.clear
       }
     }
+    .looksLikeHome()
     .overlay {
       HomeBottomBar(
         session: session, problem: Self.banner(session: session, status: status, model: model),

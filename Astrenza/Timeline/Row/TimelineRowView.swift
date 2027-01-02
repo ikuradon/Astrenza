@@ -45,13 +45,9 @@ struct TimelineRowView: View {
 
   /// Only posts follow the look, not a gap or the end.
   private var margin: CGFloat { if case .post = row.content { look.margin } else { 12 } }
-  /// The action buttons under a post bring room of their own.
   private var bottomPadding: CGFloat {
     if row.content.bringsMargins { return 0 }
-    if case .post(let post) = row.content, !post.mute.isOneLine, post.activity == nil {
-      return TimelineLayoutPolicy.postBottomPadding
-    }
-    return margin
+    return if case .post(let post) = row.content { look.foot(of: post) } else { margin }
   }
 
   @ViewBuilder
