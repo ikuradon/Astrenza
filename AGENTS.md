@@ -88,9 +88,10 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   account writes) and the composer, Home, profile, diagnostics; `TabTaps`, what a tap on the tab that is shown does with
   its list; `AccountTabBar`, the tab bar, and `ComposePlace`, where the button for a new post stands, in the bar or over
   the lists (decision 0021); `ComposeWays`, where that button leads besides an empty post, and `ComposeFan`, what a drag
-  from it opens; `AccountMenuPictures`, which keeps the accounts' menu as it is while it is open;
-  `SettingsView`, the settings' first page, and `Account/Settings/`, their pages (`SettingsPage` names them all) and
-  rows; `AppPreferences`, what is chosen for the whole app, with `WindowLook` for the appearance, the text size and the accent colour (decision
+  from it opens; `BarFold`, which takes the tab bar away while a list moves (decision 0022), and `Zen.swift`, what Zen
+  mode takes away; `AccountMenuPictures`, which keeps the accounts' menu as it is while it is open; `SettingsView`, the
+  settings' first page, and `Account/Settings/`, their pages (`SettingsPage` names them all) and rows; `AppPreferences`,
+  what is chosen for the whole app, with `WindowLook` for the appearance, the text size and the accent colour (decision
   0015); `Account/Events/`: "Show event"; `Account/Reactions/`: who reacted to a post (`PostPeople` opens that list from
   a row), the emoji to choose from, in a sheet and in the keyboard's place (`EmojiBoardModel`), with the file of all
   emoji and their names (`scripts/emoji_list.py` makes it), and the account's custom ones; `Account/Lists/`: the
@@ -151,18 +152,18 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   sent), the conversations, one of them, a new message; `QuietCarrier`, which tells push servers of the account's own copy.
 - `Timeline/Collection/`: the timeline list, a `UICollectionView` container (`TimelineStackLayout`,
   `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells, and the swipes; `Timeline/Row/`:
-  the rows, `TimelineLayoutPolicy` and the look chosen for them (`RowLook`); `Timeline/Home/`: the home model over
-  `TimelineSources`' `HomeTimelineSource`, its frames (`HomeSourceHost.display()`), the stored reading position, the gap
-  row, a list beside Home for a moment, narrowed or at another time (`HomeTimelineModel+Narrowed.swift`);
-  `Timeline/Profile/`: a profile's model and rows (its lists are the home source over one author, with its header,
-  pinned post and end row; its banner and avatar, `ProfileTop`, are no rows), the list of the other pinned posts, the
-  people somebody follows, the account's bookmarks and reactions (`Collected/`), what somebody wrote around a moment
-  (`Around/`, over `TimelineSources`' `MomentStretch`), and a hashtag's list, the same model over a hashtag;
-  `Timeline/Detail/`: a
-  post's detail, the timeline list over `TimelineSources`' `PostThreadRows`, and what asks the relays as `SyncCore`'s
-  `ConversationWalk` says, and the list of its quotes (`PostQuotesModel`); `Timeline/Search/`: the Search tab, a
-  SwiftUI list over `SearchSource`, and the same view over a profile or Home for that list alone (`SearchedList`);
-  `Timeline/`: the synthetic `TimelineStore` and its `TimelineMutation`.
+  the rows, `TimelineLayoutPolicy` and the look chosen for them (`RowLook`), and a post as nothing but text
+  (`PlainPost`); `Timeline/Home/`: the home model over `TimelineSources`' `HomeTimelineSource`, its frames
+  (`HomeSourceHost.display()`), the stored reading position, the gap row, a list beside Home for a moment, narrowed or
+  at another time (`HomeTimelineModel+Narrowed.swift`); `Timeline/Profile/`: a profile's model and rows (its lists are
+  the home source over one author, with its header, pinned post and end row; its banner and avatar, `ProfileTop`, are no
+  rows), the list of the other pinned posts, the people somebody follows, the account's bookmarks and reactions
+  (`Collected/`), what somebody wrote around a moment (`Around/`, over `TimelineSources`' `MomentStretch`), and a
+  hashtag's list, the same model over a hashtag; `Timeline/Detail/`: a post's detail, the timeline list over
+  `TimelineSources`' `PostThreadRows`, and what asks the relays as `SyncCore`'s `ConversationWalk` says, and the list of
+  its quotes (`PostQuotesModel`); `Timeline/Search/`: the Search tab, a SwiftUI list over `SearchSource`, and the same
+  view over a profile or Home for that list alone (`SearchedList`); `Timeline/`: the synthetic `TimelineStore` and its
+  `TimelineMutation`.
 - `Timeline/Harness/`, `Timeline/Probe/`: the spike harness, the anchor probe and the home replay, started by launch
   arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`). They, `Timeline/Naive/`,
   `Timeline/SwiftUI/` (the other lists the spike compared; the naive one is the probe's negative control) and the
