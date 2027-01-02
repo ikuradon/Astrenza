@@ -23,9 +23,11 @@ public struct MomentStretch: Hashable, Sendable {
 
   /// Newer posts are asked for a stretch at a time, as relays answer from the newest down: of all there is above they
   /// would tell today's first, and nothing of the day after the moment. `rest`: what is still asked for, down from that
-  /// second.
+  /// second. `isLast`: its top was now when it was asked for. By the time of the answer that is some seconds ago, and
+  /// would never be now again with a relay that takes longer than a second.
   private struct Step: Hashable {
     let top: Int64
+    let isLast: Bool
     var rest: Int64
   }
 
@@ -41,8 +43,8 @@ public struct MomentStretch: Hashable, Sendable {
   /// What is known; `nil`: nothing yet.
   public var known: ClosedRange<Int64>? { from <= through ? from...through : nil }
 
-  /// Whether a post of this time may show.
-  public func holds(_ time: Int64) -> Bool { time >= from && (reachesNow || time <= through) }
+  /// Whether a post of this time may show. While what came since is asked for, its newest posts come first.
+  public func holds(_ time: Int64) -> Bool { time >= from && (time <= through || reachesNow && step == nil) }
 
   /// Whether a post nearer to the moment than `distance` may be missing among the older ones; `nil`: than none at all.
   public func mayMissOlder(within distance: Int64?) -> Bool {
@@ -96,7 +98,7 @@ public struct MomentStretch: Hashable, Sendable {
     let wanted = max(through + span, target ?? .min)
     let above = covered.first { $0.lowerBound > through + 1 }?.lowerBound ?? .max
     let top = min(now, wanted, above - 1)
-    step = Step(top: top, rest: top)
+    step = Step(top: top, isLast: top == now, rest: top)
     return through + 1...top
   }
 
@@ -112,7 +114,7 @@ public struct MomentStretch: Hashable, Sendable {
     self.step = nil
     through = step.top
     meet()
-    reachesNow = through >= now
+    reachesNow = step.isLast || through >= now
     return true
   }
 

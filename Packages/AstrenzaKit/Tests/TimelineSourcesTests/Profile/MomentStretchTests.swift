@@ -47,9 +47,25 @@ struct MomentStretchTests {
       questions += 1
     }
     #expect(questions == 4 && stretch.reachesNow)
-    // From then on everything new goes on from it, and a pull asks for what came since.
+    // From then on everything new goes on from it, and a pull asks for what came since. That is a stretch like every
+    // other: while only its newest posts are there, they do not show.
+    #expect(stretch.holds(Self.now + 60))
     let since = stretch.newer(now: Self.now + 60)
-    #expect(stretch.holds(Self.now + 60) && since == Self.now + 1...Self.now + 60)
+    #expect(since == Self.now + 1...Self.now + 60)
+    stretch.newerAnswered(cut: Self.now + 30, now: Self.now + 62)
+    #expect(!stretch.holds(Self.now + 50) && stretch.holds(Self.now))
+    stretch.newerAnswered(cut: nil, now: Self.now + 64)
+    #expect(stretch.holds(Self.now + 50))
+  }
+
+  /// A relay takes longer than a second: what was asked for up to now is not behind it again once the answer is there,
+  /// or the list would ask for the seconds since, and so on for as long as it is open.
+  @Test func anAnswerThatTookItsTimeStillReachesNow() {
+    var stretch = MomentStretch(around: Self.now - 3_600)
+    let question = stretch.newer(now: Self.now)
+    #expect(question?.upperBound == Self.now)
+    stretch.newerAnswered(cut: nil, now: Self.now + 5)
+    #expect(stretch.reachesNow)
   }
 
   /// Where the relays were asked already, for Home or a profile, nobody is asked again.
