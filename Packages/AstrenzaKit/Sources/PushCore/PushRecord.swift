@@ -38,18 +38,25 @@ public struct PushRecord: Sendable {
     case .givenBack(let old):
       if handle?.id == old.id { handle = nil }
       former.removeAll { $0.id == old.id }
-    case .registration(let registration, let account):
-      let old = registrations[account]
-      registrations[account] = registration
-      // The server has it again, under a new token.
-      if let id = registration?.id { leaving.removeAll { $0.id == id } }
-      if let old, old.id != registration?.id, let leaving = PushLeaving(old) { self.leaving.append(leaving) }
-      if old != nil, registrations.isEmpty, let handle {
-        former.append(handle)
-        self.handle = nil
-      }
+    case .registration(let registration, let account): take(registration, of: account)
     case .name(let name): self.name = name
     case .left(let one): leaving.removeAll { $0 == one }
+    }
+  }
+
+  private mutating func take(_ registration: PushRegistration?, of account: PublicKey) {
+    let old = registrations[account]
+    registrations[account] = registration
+    // The server has it again, under a new token.
+    if let id = registration?.id { leaving.removeAll { $0.id == id } }
+    if let old, old.id != registration?.id, let leaving = PushLeaving(old) { self.leaving.append(leaving) }
+    if old != nil, registrations.isEmpty, let handle {
+      former.append(handle)
+      self.handle = nil
+    }
+    // It was on its way with the address of the others when the last of them left.
+    if handle == nil, let used = former.firstIndex(where: { $0.id == registration?.handle }) {
+      handle = former.remove(at: used)
     }
   }
 

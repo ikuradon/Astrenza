@@ -2277,7 +2277,7 @@ The first thing after the first release. An account opened with an npub stays re
   words confirm something, not an error page of something in between.
 - The servers an account uses share nothing: each has an address of its own for this iPhone and keys of its own, so two of
   them cannot tell that it is the same iPhone. Accounts at the same server share them, which its page says. One that is
-  turned on there after the last of them left gets new ones.
+  turned on there after the last of them left gets new ones, and one that was on its way then keeps theirs.
 - A server is asked at its own address alone. One whose document names an address somewhere else counts as none.
 - One server is turned on at a time. Waiting for a signer does not count, and holds up nobody.
 - A server that holds several back says how many: "8 more". One whose registration ends soon says that Astrenza has to be

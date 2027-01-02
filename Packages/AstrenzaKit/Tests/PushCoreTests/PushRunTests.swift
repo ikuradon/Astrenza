@@ -93,6 +93,23 @@ struct PushRunTests {
     #expect(proofs[0] != proofs[1])
   }
 
+  /// The last of the others leaves while one is being turned on with their address. It keeps that, and is not taken for one
+  /// that lost its way.
+  @Test func whoIsOnTheWayWhenTheLastOneLeavesKeepsTheAddress() throws {
+    let server = try PushFixtures.server()
+    var first = try PushPhone(server, me)
+    try first.begin()
+    let handle = try #require(first.record.handle)
+    var second = try PushPhone(server, other, record: first.record)
+    second.record.take(.registration(nil, me.publicKey))
+    #expect(second.record.unused == [handle])
+    try second.begin()
+    #expect(second.run.phase == .done && second.record.handle == handle && second.record.unused.isEmpty)
+    #expect(!second.record.needsMending(for: other.publicKey, device: PushFixtures.device, at: second.now))
+    second.record.take(.registration(nil, other.publicKey))
+    #expect(second.record.unused == [handle])
+  }
+
   /// No key, secret or address that two servers could compare.
   @Test func eachServerGetsItsOwnKeysAndHandle() throws {
     var (one, two) = (
