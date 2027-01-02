@@ -12,7 +12,8 @@ public struct PushNames: Hashable, Sendable {
     /// Whom it muted, in whatever way, and when that ends by itself; `Int64.max`: never. The app may stay closed for days
     /// after it wrote this.
     public private(set) var muted: [PublicKey: Int64]
-    /// Those of them whom the private part of the account's list names: they stay while that cannot be read.
+    /// Whom the private part of the account's list names, also those whose mute is paused here: it holds while that cannot
+    /// be read.
     public private(set) var privately: Set<PublicKey>
 
     /// `people`: with names, the most important ones first. `limit`: of `PushNames.limit(for:)`.
@@ -24,7 +25,7 @@ public struct PushNames: Hashable, Sendable {
       names = Dictionary(people.prefix(limit)) { first, _ in first }
       let some = muted.sorted { $0.key < $1.key }.prefix(2 * limit)
       self.muted = Dictionary(uniqueKeysWithValues: some.map { ($0.key, $0.value) })
-      self.privately = privately.intersection(self.muted.keys)
+      self.privately = Set(privately.sorted().prefix(2 * limit))
     }
 
     public func isMuted(_ person: PublicKey, at now: Int64) -> Bool { muted[person].map { $0 > now } ?? false }

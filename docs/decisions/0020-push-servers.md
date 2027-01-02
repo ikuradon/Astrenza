@@ -205,7 +205,7 @@ notifications and not marked, and the user's own names for people are among them
 on the lock screen. What a remote signer read last counts here, also of an older list (`AlertCheck.muteModel`). And while the
 private part cannot be read, as on a phone that is locked when the app is left, the people it named the last time stay:
 they are marked in the file for that, so that somebody who was muted for everybody to see and is not any more does not
-stay with them.
+stay with them. Somebody whose mute is paused here keeps the mark, and counts as muted again when the pause is over.
 
 ## Told once
 

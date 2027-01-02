@@ -120,12 +120,14 @@ extension Alerts {
     let mutes = await AlertCheck(backend: backend, app: { [weak self] in self?.app }, now: now).muteModel(of: account)
     var muted = mutes.rules.peopleEnds
     var privately = Set(mutes.privateItems.filter { $0.kind == .person }.compactMap { PublicKey(hex: $0.value) })
-    privately.formIntersection(muted.keys)
+    privately.remove(account)
     // A locked iPhone does not give out whom the account muted privately, and a signer may not have said it yet. It was
-    // known before, and no push may name just them.
+    // known before, and no push may name just them. A pause is known here in any case.
     if mutes.lacksPrivatePart, let before {
       privately.formUnion(before.privately)
-      for person in before.privately { muted[person] = .max }
+      for person in before.privately where !mutes.isPaused(MuteItem(kind: .person, value: person.hex)) {
+        muted[person] = .max
+      }
     }
     return PushNames.Account(
       owner: await owner(of: account), people: people.map { ($0.person, $0.name) }, muted: muted,

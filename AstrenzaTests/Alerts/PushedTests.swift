@@ -1,5 +1,6 @@
 import AlertCore
 import Foundation
+import HomeTimeline
 import NostrCrypto
 import NostrKit
 import PushCore
@@ -125,6 +126,16 @@ struct PushedTests {
       let names = server.folder.names().accounts[first]
       #expect(names?.isMuted(second, at: Self.now) == true && names?.isMuted(other, at: Self.now) == false)
     }
+    // Their mute is paused on this iPhone, and goes on again, without the list being read.
+    let mutes = MuteModel(account: first, source: AccountMutes(account: first, backend: backend), now: { Self.now })
+    await mutes.load()
+    let item = MuteItem(kind: .person, value: second.hex)
+    mutes.pause(item)
+    await alerts.leaveNames()
+    #expect(server.folder.names().accounts[first]?.isMuted(second, at: Self.now) == false)
+    mutes.remove(item)
+    await alerts.leaveNames()
+    #expect(server.folder.names().accounts[first]?.isMuted(second, at: Self.now) == true)
     store.add([try list(try FixtureData.writerKey.encryptNIP44("[]", to: first), at: Self.now - 8)])
     await alerts.leaveNames()
     #expect(server.folder.names().accounts[first]?.isMuted(second, at: Self.now) == false)
