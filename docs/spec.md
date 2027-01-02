@@ -2890,6 +2890,9 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
   the camera, the drafts and the last draft. The one the finger slides onto grows, shows its word and is felt, and
   lifting the finger opens it. Lifted anywhere else, the fan closes and nothing happens. A tap stays "new post".
 - **Held, it opens the same as a menu**, for whoever cannot drag, and VoiceOver has them as actions of the button.
+- **From the right edge of the screen**, for whoever turns that on: a swipe that begins in the outermost 20 points of a
+  timeline, in the lower half of the screen, opens the fan at the height of the finger. No post is swiped from that strip
+  then, and the list scrolls from it as before.
 - **In the tab bar**, it is the left, the middle or the right one of the five places the bar has. A tap opens the composer,
   and the tab that is shown stays. One tab makes room, Profile until another is chosen. It is then the first entry in the
   menu of the account's picture on Home, with its dot or number, and opens over Home with a way back. Whatever leads to
@@ -2912,7 +2915,11 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 - The fan stands above the hand, which comes from below. Only near the top of the screen does it turn downwards, as far as
   it must. A finger that slips less than 16 points and is lifted was a tap. With Reduce Motion the buttons are at their
   places at once.
-- In the tab bar the button has the tap alone: iOS gives a tab on the iPhone no menu and no drag.
+- In the tab bar the button has the tap alone: iOS gives a tab on the iPhone no menu and no drag. From the right edge the
+  fan opens there too.
+- The switch for the right edge is off at first, and is beside the button's place in the settings. It counts for Home,
+  Mentions, profiles, hashtags and an opened post, the lists whose swipes are the app's own, and not for Search and
+  Messages. On a phone held sideways it is the edge of the list.
 
 ## Language
 

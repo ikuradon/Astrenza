@@ -10,8 +10,9 @@ import UIKit
 ///
 /// One pan recognizer of its own beside the list's (decision 0008). It begins only for a movement that is clearly
 /// sideways, and nothing waits for it: no failure requirement, so the list's own pan begins as if it were not there, and
-/// whichever of the two begins first ends the other. The row moves by a transform of what its cell draws, never by its
-/// frame: the layout, the anchor and the heights know nothing of it (TL-1).
+/// whichever of the two begins first ends the other. What begins at the very edge of the list opens the fan of the button
+/// for a new post instead, if the user wants that (`opensFan`). The row moves by a transform of what its cell draws, never
+/// by its frame: the layout, the anchor and the heights know nothing of it (TL-1).
 @MainActor
 final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
   /// The row under the finger, from the swipe's begin to its end.
@@ -27,6 +28,8 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
 
   private weak var list: CollectionTimelineController?
   private var swiped: Swiped?
+  /// The movement that begins belongs to the fan of the button for a new post and to no row.
+  private var leadsFan = false
   private let feedback = UISelectionFeedbackGenerator()
 
   init(list: CollectionTimelineController, in view: UICollectionView) {
@@ -39,8 +42,14 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
   }
 
   func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-    guard let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view as? UICollectionView, let list,
-      let index = view.indexPathForItem(at: pan.location(in: view)), list.menu(of: list.ids[index.item]) != nil
+    guard let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view as? UICollectionView, let list
+    else { return false }
+    leadsFan = opensFan(pan, in: view, of: list)
+    guard !leadsFan else {
+      let speed = pan.velocity(in: view)
+      return -speed.x > 2 * abs(speed.y)
+    }
+    guard let index = view.indexPathForItem(at: pan.location(in: view)), list.menu(of: list.ids[index.item]) != nil
     else { return false }
     // Not in a post's detail (docs/spec.md, "Writing").
     if case .thread = list.source.row(list.ids[index.item])?.content { return false }
@@ -48,6 +57,31 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
     guard abs(speed.x) > 2 * abs(speed.y) else { return false }
     // Also towards a side with nothing on it: the button under the finger would take the movement for a tap.
     return speed.x < 0 || !isPushed(list)
+  }
+
+  /// It began in the strip at the right edge, and the user wants the fan there (docs/spec.md, "The compose button"). No
+  /// row is swiped from there then. The recognizer knows it when it is asked, so nothing waits here either.
+  private func opensFan(_ pan: UIPanGestureRecognizer, in view: UIView, of list: CollectionTimelineController) -> Bool {
+    guard AppPreferences.shared.composesFromEdge, list.writer?.composeWays.isEmpty == false else { return false }
+    let (finger, way) = (pan.location(in: nil), pan.translation(in: nil))
+    return Self.isInStrip(
+      CGPoint(x: finger.x - way.x, y: finger.y - way.y), of: view.convert(view.bounds, to: nil))
+  }
+
+  /// The outermost 20 points of the list, in its lower half, where the thumb comes in.
+  static func isInStrip(_ point: CGPoint, of list: CGRect) -> Bool {
+    point.x >= list.maxX - 20 && point.y >= list.midY
+  }
+
+  private func moveFan(_ pan: UIPanGestureRecognizer) {
+    guard let writer = list?.writer else { return }
+    let finger = pan.location(in: nil)
+    switch pan.state {
+    case .began: writer.fan.open(writer.composeWays, atRightEdgeBeside: finger)
+    case .changed: writer.fan.moved(to: finger)
+    case .ended: if let way = writer.fan.letGo() { writer.compose(by: way) }
+    default: writer.fan.close()
+    }
   }
 
   /// On a pushed screen a movement to the right goes back, as everywhere in iOS.
@@ -61,7 +95,8 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
     return choices
   }
 
-  @objc private func moved(_ pan: UIPanGestureRecognizer) {
+  @objc func moved(_ pan: UIPanGestureRecognizer) {
+    guard !leadsFan else { return moveFan(pan) }
     guard let view = pan.view as? UICollectionView else { return }
     switch pan.state {
     case .began: begin(pan, in: view)

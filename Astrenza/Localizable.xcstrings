@@ -21022,6 +21022,26 @@
         }
       }
     },
+    "Swipe in from the right edge" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面の右端からスワイプ"
+          }
+        }
+      }
+    },
+    "A swipe that begins at the right edge of a timeline, in the lower half of the screen, opens photos, the camera and your drafts under your finger. Swipe posts from a little farther in then." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タイムラインの右端から内側へ、画面の下半分でスワイプすると、指のところに写真、カメラ、下書きが開きます。投稿をスワイプするときは、右端より少し内側から始めてください。"
+          }
+        }
+      }
+    },
     "Photos" : {
       "localizations" : {
         "ja" : {

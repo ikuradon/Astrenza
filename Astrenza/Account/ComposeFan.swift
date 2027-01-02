@@ -67,7 +67,8 @@ struct ComposeArc: Equatable {
 }
 
 /// The fan of the button for a new post (docs/spec.md, "The compose button"), one for the account: a finger that leaves
-/// the button opens it, and has it until it is lifted. Places are those of the screen.
+/// the button opens it, or one that comes in over the edge of a list (`TimelineSwipe`), and has it until it is lifted.
+/// Places are those of the screen.
 @MainActor @Observable
 final class ComposeFan {
   struct Opened: Equatable {
@@ -94,6 +95,12 @@ final class ComposeFan {
     chosen = nil
     opened = Opened(
       arc: ComposeArc(of: ways.count, around: middle, in: page), ways: ways, isOfButton: isOfButton)
+  }
+
+  /// At the height of a finger that came in over the right edge, as far from that as the button would be.
+  func open(_ ways: [ComposeWay], atRightEdgeBeside finger: CGPoint) {
+    let middle = CGPoint(x: page.maxX - Space.overlay.trailing - ComposeButton.size / 2, y: finger.y)
+    open(ways, around: middle, isOfButton: false)
   }
 
   func moved(to finger: CGPoint) {

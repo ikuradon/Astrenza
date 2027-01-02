@@ -3,7 +3,7 @@ import HomeTimeline
 import SwiftUI
 
 /// "Compose button": whether the button for a new post floats, and where, or stands in the tab bar, and which tab makes
-/// room for it there.
+/// room for it there; and whether its fan opens from the edge of the screen too.
 struct ComposeButtonSettingsView: View {
   @Bindable var preferences: AppPreferences
   @State private var isMoving = false
@@ -28,6 +28,16 @@ struct ComposeButtonSettingsView: View {
         }
       }
       if preferences.composePlace.isInBar { bar } else { move }
+      Section {
+        Toggle("Swipe in from the right edge", isOn: $preferences.composesFromEdge)
+          .accessibilityIdentifier("settings.composeFromEdge")
+      } note: {
+        Text(
+          """
+          A swipe that begins at the right edge of a timeline, in the lower half of the screen, opens photos, the camera \
+          and your drafts under your finger. Swipe posts from a little farther in then.
+          """)
+      }
     }
     .navigationTitle("Compose button")
     .navigationBarTitleDisplayMode(.inline)

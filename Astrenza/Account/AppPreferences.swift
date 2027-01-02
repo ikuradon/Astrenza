@@ -20,6 +20,7 @@ final class AppPreferences {
     case composeHeight
     case composeSlot
     case composeReplaces
+    case composeFromEdge
     case absoluteTimes
     case tellsQuoted
     case remindsOfDescriptions
@@ -63,6 +64,10 @@ final class AppPreferences {
       keep(kept(\.slot)?.rawValue, as: .composeSlot)
       keep(kept(\.replaced)?.rawValue, as: .composeReplaces)
     }
+  }
+  /// A finger that comes in over the right edge of a list opens the fan of that button (`TimelineSwipe`).
+  var composesFromEdge: Bool {
+    didSet { keep(composesFromEdge, as: .composeFromEdge) }
   }
   /// Posts say their date and time instead of their age (`PostTime`).
   var absoluteTimes: Bool {
@@ -157,6 +162,7 @@ final class AppPreferences {
       spot: ComposeSpot(edge: choice(.composeEdge) ?? .right, height: stored(.composeHeight) ?? 1),
       slot: choice(.composeSlot) ?? .middle,
       replaced: choice(.composeReplaces).flatMap { ComposePlace.replaceable.contains($0) ? $0 : nil } ?? .profile)
+    composesFromEdge = stored(.composeFromEdge) ?? false
     absoluteTimes = stored(.absoluteTimes) ?? false
     tellsQuoted = stored(.tellsQuoted) ?? true
     remindsOfDescriptions = stored(.remindsOfDescriptions) ?? false
