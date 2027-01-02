@@ -72,17 +72,19 @@ public struct PushAnswer: Sendable {
   /// It is in trouble for now, or was asked too often: this says nothing of what is at the address.
   public var isPassing: Bool { [.away, .trouble, .rate].contains(refusal.reason) }
 
-  /// To the end of a registration: it is gone, now or since longer, or this phone has no word in it any more.
-  public var isEnded: Bool { status == 204 || status == 404 || needsSignature }
+  /// The protocol's word for what went wrong. Without one it may be the page of something in between, which knows
+  /// nothing of what is registered.
+  var word: String? { json?["error"]?.text }
 
-  /// To a handle that is given back: the bridge has it no more.
-  public var isHandedBack: Bool { status == 204 || [.gone, .signature].contains(refusal.reason) }
+  /// To the end of a registration: it is gone, now or since longer. A token the server does not take says nothing of
+  /// that: it may have given out another one in an answer that got lost.
+  public var isEnded: Bool { status == 204 || word == "not_found" }
 
-  /// The token is worth nothing any more, by the server's own word and not by that of something in between: what goes on
-  /// from here the account has to sign.
-  var needsSignature: Bool {
-    json?["error"]?.text.map(["not_found", "invalid_token", "endpoint_exists"].contains) ?? false
-  }
+  /// To a handle: the bridge has it no more, now (`revoked`) or since longer (`auth`, as for any it does not know).
+  public var isHandedBack: Bool { status == 204 || word == "revoked" || word == "auth" }
+
+  /// The token is worth nothing any more: what goes on from here the account has to sign.
+  var needsSignature: Bool { word.map(["not_found", "invalid_token", "endpoint_exists"].contains) ?? false }
 
   /// Taken, or refused in a way that the same again would be too.
   var isLastWord: Bool {
@@ -140,8 +142,9 @@ public struct PushRefusal: Hashable, Sendable {
   let generation: Int64?
 
   init(_ answer: PushAnswer) {
-    let word = answer.json?["error"]?.text ?? ""
-    reason = Self.words[word] ?? Self.statuses[answer.status] ?? (answer.status >= 500 ? .trouble : .request)
+    reason =
+      answer.word.flatMap { Self.words[$0] } ?? Self.statuses[answer.status]
+      ?? (answer.status >= 500 ? .trouble : .request)
     retryAfter = answer.retryAfter
     time = reason == .signature ? answer.json?["time"]?.counted : nil
     generation = reason == .generation ? answer.json?["generation"]?.counted : nil

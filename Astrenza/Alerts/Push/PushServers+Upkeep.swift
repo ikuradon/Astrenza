@@ -151,9 +151,8 @@ extension PushServers {
   }
 
   private func isEnded(_ one: PushLeaving, at server: PushOrigin) async -> Bool {
-    if one.isOver(at: now()) { return true }
-    guard let request = await known(server)?.end(one) else { return false }
-    return await parts.ask(request)?.isEnded == true
+    if let request = await known(server)?.end(one), await parts.ask(request)?.isEnded == true { return true }
+    return one.isOver(at: now())
   }
 
   /// Gives back the addresses nobody of this phone is sent to any more: the bridge hands nothing on from there, also

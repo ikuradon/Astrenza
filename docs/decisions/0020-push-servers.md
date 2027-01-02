@@ -106,16 +106,20 @@ of it in one place and holds no way to sign.
 - **What needs a signature ends there**: `not_found` and `invalid_token` mean that the server has no such registration, or not
   for this phone. The registration stays in the record as `ended`, so that the page can say so. So does one whose server
   would now have to tell the bridge whose phone it is, which its page has to say before.
-- **A server's answer counts only by the protocol's own word.** A bare 404 may come from a page in between, and would end
-  what works. An error that will pass (429, 500 and above) in the place of its document is no answer at all: a server that
-  is being started again would else be none.
+- **A server's answer counts only by the protocol's own word**, and so does the bridge's. A bare 404 may come from a page in
+  between, and would end what works. An error that will pass (429, 500 and above) in the place of its document is no answer
+  at all: a server that is being started again would else be none.
 
 ## How it ends
 
 Off is off at once. The registration leaves the record, so that the extension shows nothing of it any more, and what is
 left is a `PushLeaving`: the registration's id, its token, and the day the server forgets it by itself. It does not say whose
-it was. At each launch the app tries again until the server confirmed it or that day is over, 30 days at most where the
-server named none. So removing an account waits for nobody, and nothing of it stays but that.
+it was. At each launch the app tries again until the server confirmed it or that day is over: 30 days where the server named
+none, and never more than a year, or a server could have this phone call for ever. So removing an account waits for
+nobody, and nothing of it stays but that.
+
+Confirmed is `204` or `not_found`. `invalid_token` is no end: the server may have given out another token in an answer that
+got lost, and go on. A handle is back with `204`, `revoked`, or `auth`, which is the bridge's word for one it does not know.
 
 **The handle goes back to the bridge as soon as no account uses it**, whether the server answers or not: then the bridge
 hands nothing on from there, whatever the server still sends. The keys go last.

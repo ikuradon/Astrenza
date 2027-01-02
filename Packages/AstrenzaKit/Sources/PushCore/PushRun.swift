@@ -258,8 +258,8 @@ public struct PushRun: Sendable {
         handle = known
         let kept = Command.keep(.handle(known))
         return [kept] + (known.isVerified ? prove() : awaitCode())
-      // The bridge does not have it any more.
-      case (_, .signature), (_, .gone):
+      // The bridge does not have it any more, by its own word.
+      case _ where answer.isHandedBack:
         guard !hasNewHandle else { return fail(.refused(answer.refusal)) }
         hasNewHandle = true
         return [.keep(.givenBack(known))] + makeHandle()

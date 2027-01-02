@@ -109,4 +109,33 @@ struct PushStrangerTests {
     #expect(saved.run.phase == .failed(.registration, .silence))
     #expect(registration.agreed.isEmpty && registration.upkeep(lists: [], people: people, at: 0).isEmpty)
   }
+
+  /// A page of something between knows nothing of a registration or a handle. Each of the two has words of its own.
+  @Test func onlyTheProtocolsWordsEndSomething() throws {
+    let silent = [401, 403, 404, 410, 503].map { PushAnswer(status: $0, body: Data("<html>".utf8)) }
+    #expect(silent.allSatisfy { !$0.isEnded && !$0.isHandedBack })
+    // It may have given out another token, in an answer that got lost.
+    #expect(!answer(401, ["error": "invalid_token"]).isEnded)
+    #expect(answer(404, ["error": "not_found"]).isEnded && PushAnswer(status: 204, body: Data()).isEnded)
+    for word in ["auth", "revoked"] {
+      #expect(try PushFixtures.errors("bridge", word).allSatisfy(\.isHandedBack))
+    }
+
+    // Nor does the phone ask for another handle then, or take the registration for gone.
+    let on = try phone([registered()])
+    var mending = try PushPhone(try server(), me, record: on.record, purpose: .mend)
+    (mending.now, mending.odd) = (on.now + 86_400, [("/token", silent[2])])
+    try mending.begin()
+    #expect(mending.record.handle == on.record.handle && mending.record.unused.isEmpty)
+    #expect(try phone([silent[2]], record: on.record, purpose: .change).record.isOn(for: me.publicKey))
+  }
+
+  /// This phone would else go on telling it that it is over, for as long as the server likes.
+  @Test func noServerNamesAnEndBeyondAYear() throws {
+    let phone = try phone([registered(201, ["reply"], ["expires_at": .number(.max)])])
+    var record = phone.record
+    record.take(.registration(nil, me.publicKey))
+    let leaving = try #require(record.leaving.first)
+    #expect(!leaving.isOver(at: phone.now + 364 * 86_400) && leaving.isOver(at: phone.now + 365 * 86_400))
+  }
 }

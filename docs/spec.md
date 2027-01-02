@@ -2269,7 +2269,8 @@ The first thing after the first release. An account opened with an npub stays re
 - The count is of what the account is told of now, by everybody it is told of, but without zaps, and a relay counts once the
   app saw the event there itself.
 - Of an account that was removed only what is needed to end its registration stays, without its name, until the server has
-  confirmed it or has forgotten it by itself: after 30 days, or the time it gave.
+  confirmed it or has forgotten it by itself: after 30 days, or the time it gave, a year at most. Only the protocol's own
+  words confirm something, not an error page of something in between.
 - The servers an account uses share nothing: each has an address of its own for this iPhone and keys of its own, so two of
   them cannot tell that it is the same iPhone. Accounts at the same server share them, which its page says.
 - A server is asked at its own address alone. One whose document names an address somewhere else counts as none.

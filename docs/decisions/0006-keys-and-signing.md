@@ -213,7 +213,7 @@ its registration. Whoever had them could read the notifications of that server a
 - **A launch forgets who is not on this device** (`forgetOthers`): the Keychain outlives the app. What stays of an account that
   went, in whatever way, is what ends its registration: an id, its token and a day, without the account's key
   (`PushLeaving`; decision 0020, "How it ends"). That and the server's keys go when the server confirmed it, or when it
-  forgot it by itself, after 30 days where it named no day.
+  forgot it by itself, after 30 days where it named no day and after a year at most.
 - **The tokens are used without asking anybody**: what they can do is extend, feed and end a registration, and give it
   another address of this phone. The code for that (`PushServers+Upkeep.swift`) has no way to a signer.
 - **What the account signs is one request** (kind 27235, NIP-98), with its address, its method, the hash of its body and a

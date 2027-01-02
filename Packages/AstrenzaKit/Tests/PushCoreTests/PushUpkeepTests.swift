@@ -155,7 +155,7 @@ struct PushUpkeepTests {
   /// The bridge lost the handle: the server gets another address, with the token.
   @Test func aLostHandleIsReplacedWithoutASignature() throws {
     let record = try registered().record
-    let phone = try mended(record) { $0.odd = [("/token", answer(401, ["error": "invalid_secret"]))] }
+    let phone = try mended(record) { $0.odd = [("/token", answer(401, ["error": "auth"]))] }
     #expect(
       phone.paths.map { $0.split(separator: "/").last } == ["token", "handles", "verify", "proof", "endpoint"])
     let move = try #require(phone.sent.last)
@@ -224,10 +224,6 @@ struct PushUpkeepTests {
     let request = try #require(try PushFixtures.server().end(leaving))
     #expect(request.method == .delete && request.headers["Authorization"] == "Bearer token-4")
     #expect(!leaving.isOver(at: 1_764_720_000 + 30 * Self.day - 1) && leaving.isOver(at: 1_764_720_000 + 30 * Self.day))
-    for (status, word) in [(204, ""), (404, "not_found"), (401, "invalid_token")] {
-      #expect(answer(status, ["error": .text(word)]).isEnded)
-    }
-    #expect(!answer(503).isEnded && !answer(401, ["error": "auth"]).isEnded)
     record.take(.left(leaving))
     record.take(.givenBack(try #require(record.handle)))
     let isStillLeft = record.keepOnly([other.publicKey])

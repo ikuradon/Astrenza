@@ -91,7 +91,7 @@ struct PushUpkeepTests {
   @Test func aPhoneTheBridgeForgotIsFoundAgain() async {
     _ = await turnedOn(place)
     world.now += Self.day
-    server.instead["PUT bridge.example.org/v1/handles/handle-1/token"] = refused(401, "invalid_secret")
+    server.instead["PUT bridge.example.org/v1/handles/handle-1/token"] = refused(401, "auth")
     let push = launched()
     await push.keepUp(mends: true)
     await eventually { count("PUT \(Self.registration)/endpoint") == 1 && push.runs.isEmpty }
@@ -128,7 +128,7 @@ struct PushUpkeepTests {
     _ = await turnedOn(place)
     world.now += Self.day
     (server.namesPhone, server.bringsCode) = (true, false)
-    server.instead["PUT bridge.example.org/v1/handles/handle-1/token"] = refused(401, "invalid_secret")
+    server.instead["PUT bridge.example.org/v1/handles/handle-1/token"] = refused(401, "auth")
     let push = launched()
     await push.keepUp(mends: true)
     await eventually { push.runs[place]?.machine.phase == .working(.code) }
@@ -158,10 +158,12 @@ struct PushUpkeepTests {
 
   // MARK: The end
 
-  /// Off at once, also without an answer. The server hears of it at a later launch, and nothing kept says for whom.
-  @Test func whatCouldNotBeEndedIsTriedAgain() async {
+  /// Off at once, also without an answer, or with one of something in between. The server hears of it at a later launch,
+  /// and nothing kept says for whom.
+  @Test(arguments: [nil, PushAnswer(status: 404, body: Data("<html>".utf8))])
+  func whatCouldNotBeEndedIsTriedAgain(_ answer: PushAnswer?) async {
     let push = await turnedOn(place)
-    server.instead["DELETE \(Self.registration)"] = .some(nil)
+    server.instead["DELETE \(Self.registration)"] = .some(answer)
     await push.turnOff(place)
     #expect(push.state(at: place) == .off && push.isUnconfirmed(place.server))
     // The bridge hands nothing on from there any more.
@@ -187,7 +189,8 @@ struct PushUpkeepTests {
     #expect(server.records.records().count == 1)
     world.now += 30 * Self.day
     await launched().keepUp()
-    #expect(server.records.records().isEmpty)
+    // Once more all the same: this iPhone's clock may be wrong.
+    #expect(count("DELETE \(Self.registration)") == 2 && server.records.records().isEmpty)
   }
 
   // MARK: What needs its own yes

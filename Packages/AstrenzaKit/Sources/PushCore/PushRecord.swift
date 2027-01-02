@@ -200,6 +200,8 @@ public struct PushRegistration: Hashable, Sendable {
   public var knowsPeople: Bool { people != nil }
 
   static let month: Int64 = 30 * 86_400
+  /// No server keeps one longer without a word of this phone, whatever it says: this phone would not stop asking either.
+  private static let longest: Int64 = 365 * 86_400
 
   init(createID: String = Base64URL.random(16)) { self.createID = createID }
 
@@ -214,7 +216,7 @@ public struct PushRegistration: Hashable, Sendable {
   public var hasStopped: Bool { status == .gone || status == .ended }
 
   /// When the server forgets it unless it hears of this phone.
-  var ends: Int64 { expiresAt ?? renewedAt + Self.month }
+  var ends: Int64 { min(expiresAt ?? renewedAt + Self.month, renewedAt + Self.longest) }
 
   /// Nil when the answer is none. `wish`: what was signed for.
   init?(_ json: PushJSON?, after sent: PushRegistration, to handle: PushHandle?, for wish: PushWish, at now: Int64) {

@@ -52,6 +52,12 @@ enum PushFixtures {
       retryAfter: json["headers"]?["retry-after"]?.text)
   }
 
+  /// Those of `errors.json` that say `word`.
+  static func errors(_ side: String, _ word: String) throws -> [PushAnswer] {
+    let all = try #require(try read("errors")[side]?.list).filter { $0["body"]?["error"]?.text == word }
+    return try #require(all.isEmpty ? nil : all.map(answer))
+  }
+
   static func offer(
     _ server: PushServerDocument, _ choices: AlertChoices = AlertChoices(), readRelays: [RelayURL] = [relay],
     agreed: Set<AlertKind> = []
