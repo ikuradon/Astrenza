@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import RelayCore
 import Store
 import SwiftUI
@@ -69,7 +70,7 @@ struct DataUseView: View {
     Section {
       VStack(alignment: .leading, spacing: 10) {
         let size = StorageView.size(summary.total.all)
-        Text(verbatim: size).font(.title2.bold())
+        Text(verbatim: size).font(.role(.total))
           .accessibilityLabel(Text("\(size) in all"))
           .accessibilityIdentifier("dataUse.total")
         PartsBar(parts: summary.parts.map { ($0.part.color, $0.amount.all) })
@@ -86,7 +87,7 @@ struct DataUseView: View {
       LabeledContent("Wi-Fi") { Text(verbatim: StorageView.size(summary.total.wifi)) }
       LabeledContent("On mobile data") { Text(verbatim: StorageView.size(summary.total.mobile)) }
         .accessibilityIdentifier("dataUse.mobile")
-    } footer: {
+    } note: {
       Text(
         """
         Sizes are about right, not exact: what a relay compresses on the way is estimated from how small its first \
@@ -97,7 +98,7 @@ struct DataUseView: View {
 
   private func relaysSection(_ summary: DataUseSummary) -> some View {
     Section {
-      if summary.relays.isEmpty { Text("Nothing yet").foregroundStyle(.secondary) }
+      if summary.relays.isEmpty { EmptyLine(Text("No relays yet")) }
       ForEach(summary.relays) { relay in
         NavigationLink {
           DataUseRelayView(relay: relay, period: summary.period)
@@ -108,7 +109,7 @@ struct DataUseView: View {
       }
     } header: {
       Text("Relays")
-    } footer: {
+    } note: {
       if !summary.relays.isEmpty {
         Text(
           """
@@ -122,7 +123,7 @@ struct DataUseView: View {
   private func resetSection(_ summary: DataUseSummary) -> some View {
     Section {
       resetButton.disabled(summary.since == nil)
-    } footer: {
+    } note: {
       if let since = summary.since?.shown {
         Text(
           """

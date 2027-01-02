@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import HomeTimeline
 import NostrKit
@@ -90,6 +91,7 @@ struct ComposerDraftsView: View {
   let list: ComposerDraftList
   let open: (DraftPlace) -> Void
   @State private var deleting: ComposerDraftList.Entry?
+  @State private var editMode = EditMode.inactive
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
@@ -101,7 +103,7 @@ struct ComposerDraftsView: View {
           } label: {
             ComposerDraftRow(entry: entry)
           }
-          .foregroundStyle(.primary)
+          .foregroundStyle(Color.primary)
           .accessibilityIdentifier("drafts.draft")
         }
         .onDelete { deleting = $0.first.map { list.entries[$0] } }
@@ -111,17 +113,17 @@ struct ComposerDraftsView: View {
         if list.entries.isEmpty {
           ContentUnavailableView(
             "No other drafts", systemImage: "square.and.pencil",
-            description: Text("What you write and do not post is kept here."))
+            description: Text("What you write and do not post is kept here.").foregroundStyle(.textSecondary))
         }
       }
       .navigationTitle("Drafts")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") { dismiss() }.accessibilityIdentifier("drafts.close")
-        }
-        ToolbarItem(placement: .primaryAction) { EditButton().disabled(list.entries.isEmpty) }
+        SheetEditButtons(
+          editMode: $editMode, identifier: "drafts", canEdit: !list.entries.isEmpty, close: { dismiss() })
       }
+      .environment(\.editMode, $editMode)
+      .onChange(of: list.entries.isEmpty) { _, isEmpty in if isEmpty { editMode = .inactive } }
       // An alert: a dialog of the list points at nothing, and one of a row takes the list away with it when the swipe ends.
       .alert(
         "Delete this draft?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
@@ -145,12 +147,12 @@ private struct ComposerDraftRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(alignment: .firstTextBaseline) {
-        kind.font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+        kind.font(.role(.rowText)).foregroundStyle(.textSecondary).lineLimit(1)
         Spacer(minLength: 8)
         if let savedAt = entry.savedAt { HomeRowTime(createdAt: savedAt) }
       }
       if entry.text.isEmpty {
-        (entry.pictures > 0 ? Text("A post without text") : Text("Nothing written yet")).foregroundStyle(.secondary)
+        (entry.pictures > 0 ? Text("A post without text") : Text("Nothing written yet")).foregroundStyle(.textSecondary)
       } else {
         Text(verbatim: entry.text).lineLimit(3)
       }
@@ -159,9 +161,9 @@ private struct ComposerDraftRow: View {
           if entry.posts > 1 { Label("\(entry.posts) posts", systemImage: "square.stack") }
           if entry.pictures > 0 { Label("\(entry.pictures) pictures", systemImage: "photo") }
         }
-        .font(.footnote)
+        .font(.role(.detail))
         .labelIconToTitleSpacing(4)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.textSecondary)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

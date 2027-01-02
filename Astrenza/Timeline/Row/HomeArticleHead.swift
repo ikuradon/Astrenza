@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import SwiftUI
 
@@ -12,8 +13,8 @@ struct HomeArticleHead: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       Label("Article", systemImage: "doc.text")
-        .font(.caption)
-        .foregroundStyle(.secondary)
+        .font(.role(.note))
+        .foregroundStyle(.textSecondary)
         .lineLimit(1)
         .accessibilityIdentifier("row.article")
       if let title = article.title {

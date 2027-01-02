@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import SwiftUI
 
@@ -16,7 +17,7 @@ struct AddToListView: View {
           ListsState(model: model)
         } header: {
           Text(verbatim: person.name)
-        } footer: {
+        } note: {
           Text("Everybody can see your lists and who is on them. Nobody is told.")
         }
         Section { NewListField(model: model, people: [person.id]) }
@@ -46,7 +47,7 @@ struct AddToListView: View {
         } else {
           Image(systemName: isIn ? "checkmark.circle.fill" : "circle")
             .imageScale(.large)
-            .foregroundStyle(isIn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .foregroundStyle(isIn ? AnyShapeStyle(.tint) : AnyShapeStyle(.textSecondary))
             .accessibilityHidden(true)
         }
       }

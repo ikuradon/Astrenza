@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import ZapCore
 
@@ -12,7 +13,7 @@ struct GestureSettingsView: View {
         picker("Long", .longRight)
       } header: {
         Text("Swipe right")
-      } footer: {
+      } note: {
         Text("On a page that was opened from another one, a swipe to the right goes back.")
       }
       Section {
@@ -20,7 +21,7 @@ struct GestureSettingsView: View {
         picker("Long", .longLeft)
       } header: {
         Text("Swipe left")
-      } footer: {
+      } note: {
         Text("What a post cannot do, a swipe leaves out: not everybody can be zapped.")
       }
       Section {
@@ -31,7 +32,7 @@ struct GestureSettingsView: View {
       Section {
         Toggle("Haptics", isOn: $preferences.haptics)
           .accessibilityIdentifier("settings.haptics")
-      } footer: {
+      } note: {
         Text(
           """
           A light tap from the iPhone when you react to a post, when a swipe or a pull is far enough, and when a repost \
@@ -43,7 +44,7 @@ struct GestureSettingsView: View {
           .accessibilityIdentifier("settings.sounds")
           // So that one hears what was switched on.
           .onChange(of: preferences.sounds) { ActionSound.sent.play() }
-      } footer: {
+      } note: {
         Text(
           """
           Short sounds when you send something, react or repost, and when a pull is far enough. They are silent when \

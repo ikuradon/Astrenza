@@ -24,14 +24,19 @@ public struct Shade: Sendable, Equatable {
     isDark ? (isStrong ? strongDark : dark) : (isStrong ? strongLight : light)
   }
 
+  #if canImport(UIKit)
+    public var uiColor: UIColor {
+      UIColor { traits in
+        let value = value(isDark: traits.userInterfaceStyle == .dark, isStrong: traits.accessibilityContrast == .high)
+        let parts = Self.parts(of: value)
+        return UIColor(red: parts[0], green: parts[1], blue: parts[2], alpha: 1)
+      }
+    }
+  #endif
+
   public var color: Color {
     #if canImport(UIKit)
-      Color(
-        uiColor: UIColor { traits in
-          let value = value(isDark: traits.userInterfaceStyle == .dark, isStrong: traits.accessibilityContrast == .high)
-          let parts = Self.parts(of: value)
-          return UIColor(red: parts[0], green: parts[1], blue: parts[2], alpha: 1)
-        })
+      Color(uiColor: uiColor)
     #else
       // For the tests, which run on a Mac.
       Color(

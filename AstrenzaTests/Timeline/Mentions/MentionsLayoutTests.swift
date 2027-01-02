@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import CoreGraphics
 import HomeTimeline
 import NostrKit
@@ -166,7 +167,7 @@ struct MentionsLayoutTests {
       emoji: drawn.signs.compactMap(\.activity?.emoji))
     let line = HomeActivitySentenceText(post: drawn, sentence: sentence).frame(width: width - 32)
     let (before, after) = (Text(verbatim: sentence.afterName), Text(verbatim: sentence.afterEmoji))
-    let words = Text("\(before.foregroundStyle(.secondary))🎉🐈\(after.foregroundStyle(.secondary))")
+    let words = Text("\(before.foregroundStyle(.textSecondary))🎉🐈\(after.foregroundStyle(.textSecondary))")
     #expect(try Self.ends(line, with: words.font(.subheadline).fixedSize()))
   }
 

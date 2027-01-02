@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import SwiftUI
 
@@ -15,12 +16,12 @@ struct ComposerNeighbour: View {
         HStack(spacing: 10) {
           Text(number + 1, format: .number)
             .font(.subheadline.monospacedDigit().weight(.semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.textSecondary)
             .frame(width: 28, height: 28)
-            .background(Color.gray.opacity(0.15), in: .circle)
+            .background(.standIn, in: .circle)
             .frame(width: avatar)
           line(of: model.thread.posts[number])
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.textSecondary)
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -30,7 +31,7 @@ struct ComposerNeighbour: View {
       .buttonStyle(.plain)
       .disabled(!model.canShow(number))
       // Two of them and the largest text would leave no room to write.
-      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      .grows(to: .tool)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(Text("Post \(number + 1) of \(model.thread.posts.count)"))
       .accessibilityValue(line(of: model.thread.posts[number]))
@@ -52,11 +53,11 @@ struct ComposerSignerNote: View {
   var body: some View {
     if let count = model.questions, count > 1, !model.isPosting {
       Text("Your signer is asked \(count) times: once for each post and each picture.")
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .font(.role(.detail))
+        .foregroundStyle(.textSecondary)
         .padding(.bottom, 6)
         // As the system's own bars: a larger one would take the room to write.
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .grows(to: .tool)
         .accessibilityIdentifier("composer.signerNote")
     }
   }

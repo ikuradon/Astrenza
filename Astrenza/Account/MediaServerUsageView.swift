@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Foundation
 import MediaServerCore
 import SwiftUI
@@ -17,7 +18,7 @@ struct MediaServerUsageSections: View {
       }
     } header: {
       Text("How much came through it")
-    } footer: {
+    } note: {
       Text("The second size is what the pictures weigh on their own sites. The server's day ends at midnight UTC.")
     }
     if let total = usage.total {

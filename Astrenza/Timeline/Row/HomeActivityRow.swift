@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import ResolverCore
@@ -23,7 +24,7 @@ struct HomeActivityRow: View {
       HomeActivityTop(post: post, activity: activity)
       if case .zap(_, let comment?) = activity {
         Text(verbatim: comment)
-          .font(.subheadline)
+          .font(.role(.rowText))
           .lineLimit(3)
           .padding(.top, TimelineLayoutPolicy.activityAmountSpacing)
           .accessibilityIdentifier("row.zap.comment")
@@ -54,17 +55,17 @@ private struct HomeActivityTop: View {
     VStack(alignment: .leading, spacing: 0) {
       HomeActivityPeople(post: post, activity: activity, saysWhat: !isApart)
         // As the time does: the largest text would leave no room for anybody.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .grows(to: .overlay)
       if isApart {
         HomeActivitySentenceButton(post: post, activity: activity)
           .padding(.top, look.sentenceSpacing)
       }
       if case .zap(let satoshis, _) = activity {
         Text(verbatim: ZapText.sats(satoshis))
-          .font(.title3.bold())
+          .font(.role(.amount))
           .lineLimit(1)
           // Never cut: smaller where the line is too short for it, and only there.
-          .minimumScaleFactor(0.3)
+          .shrinks(.amount, toFit: true)
           .fixedSize(horizontal: false, vertical: true)
           .padding(.top, TimelineLayoutPolicy.activityAmountSpacing)
       }
@@ -162,14 +163,14 @@ private struct HomeActivityMore: View {
       actions.openPeople(of: post)
     } label: {
       Text(verbatim: "+\(count.formatted(.number.notation(.compactName)))")
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
+        .font(.role(.badge))
+        .foregroundStyle(.textSecondary)
         .lineLimit(1)
         .fixedSize()
         .padding(.horizontal, 3)
         .frame(minWidth: size)
         .frame(height: size)
-        .background(Color(.secondarySystemFill), in: .capsule)
+        .background(.control, in: .capsule)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -188,9 +189,9 @@ private struct HomeActivitySign: View {
   /// A reaction's is the heart whatever the emoji, which the sentence says.
   private var sign: some View {
     switch activity {
-    case .reaction: Image(systemName: "heart.fill").foregroundStyle(.pink)
-    case .repost: Image(systemName: "arrow.2.squarepath").foregroundStyle(.green)
-    case .zap: Image(systemName: "bolt.fill").foregroundStyle(.orange)
+    case .reaction: Image(systemName: "heart.fill").foregroundStyle(.likeSign)
+    case .repost: Image(systemName: "arrow.2.squarepath").foregroundStyle(.doneSign)
+    case .zap: Image(systemName: "bolt.fill").foregroundStyle(.zapSign)
     }
   }
 }

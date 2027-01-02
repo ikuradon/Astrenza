@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Pictures
 import SwiftUI
 
@@ -20,7 +21,7 @@ struct PictureServerView: View {
           Text(verbatim: server.name).accessibilityIdentifier("pictureServer.listed")
         } header: {
           Text("Server")
-        } footer: {
+        } note: {
           Text(
             """
             The first on your account's own list of picture servers, which another app keeps. Change it there. \
@@ -39,13 +40,12 @@ struct PictureServerView: View {
             .accessibilityLabel("Server address")
             .accessibilityIdentifier("pictureServer.address")
           if let problem = model.problem {
-            Label(problem, systemImage: "xmark.octagon")
-              .foregroundStyle(.red)
+            ProblemLine(problem, kind: .refused)
               .accessibilityIdentifier("pictureServer.problem")
           }
         } header: {
           Text("Server address")
-        } footer: {
+        } note: {
           VStack(alignment: .leading, spacing: 8) {
             Text("Relays keep no pictures. Yours go to a Blossom server, and you choose which: Astrenza suggests none.")
             Text(Self.explanation)

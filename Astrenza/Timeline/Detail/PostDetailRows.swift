@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -51,8 +52,8 @@ struct PostDetailOpenedPost: View {
       }
     case .more:
       Text("The other quotes and links can be opened from the text.")
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .font(.role(.detail))
+        .foregroundStyle(.textSecondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(PostDetailPart(room: look.bodySpacing))
         .accessibilityIdentifier("post.more.cards")
@@ -73,7 +74,7 @@ struct PostDetailOpenedPost: View {
   }
 
   private func text(_ runs: [HomeTextRun]) -> some View {
-    HomePostText(post: post, stretch: runs, length: .full, style: .title3, font: .title3)
+    HomePostText(post: post, stretch: runs, length: .full, style: .title3, font: .role(.openedText))
       .accessibilityIdentifier("row.text")
   }
 
@@ -95,8 +96,8 @@ struct PostDetailOpenedPost: View {
         shownDate
       }
     }
-    .font(.subheadline)
-    .foregroundStyle(.secondary)
+    .font(.role(.rowText))
+    .foregroundStyle(.textSecondary)
     VStack(spacing: 4) {
       Divider()
       // A row's text, and with it the buttons, begin beside the picture.
@@ -233,9 +234,9 @@ struct PostRepliesHeader: View {
     text
       .accessibilityIdentifier("post.replies")
       .lineLimit(1)
-      .minimumScaleFactor(0.7)
-      .font(.subheadline.weight(.semibold))
-      .foregroundStyle(.secondary)
+      .shrinks(.control)
+      .font(.role(.control))
+      .foregroundStyle(.textSecondary)
       .padding(.horizontal, 16)
       .frame(maxWidth: .infinity, alignment: .leading)
       .frame(height: height)
@@ -268,12 +269,12 @@ struct PostEarlierRow: View {
         Image(systemName: "ellipsis")
           .rotationEffect(.degrees(90))
           .frame(width: column)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.textSecondary)
         Text("\(count) earlier posts")
           .foregroundStyle(.tint)
         Spacer(minLength: 0)
       }
-      .font(.subheadline.weight(.semibold))
+      .font(.role(.control))
       .padding(.horizontal, 16)
       .frame(minHeight: 44)
       .contentShape(Rectangle())
@@ -292,12 +293,12 @@ struct PostMissingRow: View {
     HStack(spacing: 10) {
       Image(systemName: symbol)
         .frame(width: column, height: column)
-        .background(Color(.secondarySystemBackground), in: .circle)
+        .background(.surface, in: .circle)
       text
       Spacer(minLength: 0)
     }
-    .font(.subheadline)
-    .foregroundStyle(.secondary)
+    .font(.role(.rowText))
+    .foregroundStyle(.textSecondary)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("post.missing")
   }
@@ -335,9 +336,9 @@ struct PostThreadLine: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      Rectangle().fill(above ? Color.gray.opacity(0.3) : .clear).frame(width: 2, height: look.margin - 4)
+      Rectangle().fill(above ? .border : .clear).frame(width: 2, height: look.margin - 4)
       Color.clear.frame(width: 2, height: avatar + 8)
-      Rectangle().fill(below ? Color.gray.opacity(0.3) : .clear).frame(width: 2)
+      Rectangle().fill(below ? .border : .clear).frame(width: 2)
     }
     .frame(width: avatar)
     .accessibilityHidden(true)

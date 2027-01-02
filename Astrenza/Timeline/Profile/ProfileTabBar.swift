@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import TimelineSources
 
@@ -35,12 +36,12 @@ struct ProfileTabBar: View {
           actions.perform(.showTab(tab))
         } label: {
           Text(tab.title)
-            .font(.subheadline.weight(.semibold))
+            .font(.role(.control))
             .hidden()
             .overlay {
               Text(tab.title)
                 .font(.subheadline.weight(tab == shown ? .semibold : .regular))
-                .foregroundStyle(tab == shown ? .primary : .secondary)
+                .foregroundStyle(tab == shown ? Color.primary : .textSecondary)
             }
             .lineLimit(1)
             .padding(.horizontal, 8)

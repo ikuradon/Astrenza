@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import ResolverCore
@@ -43,8 +44,8 @@ struct PostPeopleView: View {
       .navigationTitle("Reactions")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }.accessibilityIdentifier("people.close")
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Done") { dismiss() }.accessibilityIdentifier("people.close")
         }
       }
     }
@@ -74,10 +75,10 @@ private struct PostPeopleNone: View {
         case .ended: Text(none)
         case .unanswered:
           Text(none)
-          Text("Some relays did not answer").font(.footnote)
+          Text("Some relays did not answer").font(.role(.detail))
         }
       }
-      .foregroundStyle(.secondary)
+      .foregroundStyle(.textSecondary)
       .frame(minHeight: 44)
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("people.none")
@@ -87,7 +88,7 @@ private struct PostPeopleNone: View {
         case .reposts: PostPeopleHeader.reposts
         case .zaps: PostPeopleHeader.zaps
         case .reaction, nil:
-          Image(systemName: "heart.fill").foregroundStyle(.pink)
+          Image(systemName: "heart.fill").foregroundStyle(.likeSign)
           Text("Reactions")
         }
       }
@@ -118,7 +119,7 @@ private struct PostPeopleHeader: View {
       case .reposts: Self.reposts
       case .zaps: Self.zaps
       }
-      Text(verbatim: count.formatted() + (isCut && part != .zaps ? "+" : "")).foregroundStyle(.secondary)
+      Text(verbatim: count.formatted() + (isCut && part != .zaps ? "+" : "")).foregroundStyle(.textSecondary)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(spoken)
@@ -126,12 +127,12 @@ private struct PostPeopleHeader: View {
   }
 
   @ViewBuilder static var reposts: some View {
-    Image(systemName: "arrow.2.squarepath").foregroundStyle(.green)
+    Image(systemName: "arrow.2.squarepath").foregroundStyle(.doneSign)
     Text("Reposts")
   }
 
   @ViewBuilder static var zaps: some View {
-    Image(systemName: "bolt.fill").foregroundStyle(.orange)
+    Image(systemName: "bolt.fill").foregroundStyle(.zapSign)
     Text("Zaps")
   }
 
@@ -162,7 +163,7 @@ private struct PostPersonRow: View {
         HomeAvatarCircle(author: person, profile: profile, picturesReady: picturesReady, size: size)
         HomePersonLines(person: person, profile: profile, picturesReady: picturesReady, verdict: verdict)
         Spacer(minLength: 0)
-        if let satoshis { Text(verbatim: ZapText.sats(satoshis)).font(.subheadline).foregroundStyle(.orange) }
+        if let satoshis { Text(verbatim: ZapText.sats(satoshis)).font(.role(.rowText)).foregroundStyle(.zapText) }
       }
       .lineLimit(1)
       .contentShape(.rect)

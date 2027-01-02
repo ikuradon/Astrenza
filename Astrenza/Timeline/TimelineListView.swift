@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import TimelineSources
 import TimelineSpikeKit
@@ -29,7 +30,7 @@ struct TimelineListView: View {
             store.acknowledgeNewPosts()
           } label: {
             Label("\(store.newPostsCount) new", systemImage: "arrow.up")
-              .font(.footnote.weight(.semibold))
+              .font(.role(.detailStrong))
               .padding(.horizontal, 12)
               .padding(.vertical, 6)
           }

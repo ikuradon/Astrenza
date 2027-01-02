@@ -100,7 +100,7 @@ final class ComposerThreadUITests: XCTestCase {
     attach(app, "drafts-delete")
     confirm.tap()
     XCTAssertTrue(app.staticTexts["No other drafts"].waitForExistence(timeout: 5))
-    app.buttons["drafts.close"].tap()
+    app.buttons["drafts.done"].tap()
     app.buttons["composer.cancel"].tap()
     XCTAssertTrue(text.waitForNonExistence(timeout: 5))
     XCTAssertEqual(openComposer(app).value as? String, "", "the deleted draft came back")

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import TimelineSources
 
@@ -11,7 +12,7 @@ struct SurpriseChoiceView: View {
       Section {
         row(nil)
         ForEach(place.looks, id: \.self) { row($0) }
-      } footer: {
+      } note: {
         Text("The real drawings, as large as they are in the app. Seen here, they do not count as found.")
       }
     }
@@ -95,7 +96,7 @@ private struct SurpriseSample: View {
       case .heart, .repost: ButtonSample(place: place, moment: SmallMoment(rawValue: look))
       }
     } else {
-      Image(systemName: "dice").font(.title2).foregroundStyle(.secondary).padding(.vertical, 8)
+      Image(systemName: "dice").font(.title2).foregroundStyle(.textSecondary).padding(.vertical, 8)
     }
   }
 }
@@ -161,7 +162,7 @@ private struct ButtonSample: View {
   var body: some View {
     Image(systemName: place == .heart ? "heart.fill" : "arrow.2.squarepath")
       .font(HomeActionBar.font)
-      .foregroundStyle(place == .heart ? .pink : .green)
+      .foregroundStyle(place == .heart ? .likeSign : .doneSign)
       .symbolEffect(.bounce, value: place == .heart ? taps : 0)
       .plays(plays, counts: false)
       .frame(height: 44)

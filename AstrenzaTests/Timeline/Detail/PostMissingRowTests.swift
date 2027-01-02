@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import Testing
 import TimelineSources
@@ -23,7 +24,7 @@ struct PostMissingRowTests {
       Text(verbatim: words)
     }
     .font(.subheadline)
-    .foregroundStyle(.secondary)
+    .foregroundStyle(.textSecondary)
     #expect(try MentionsLayoutTests.ends(PostMissingRow(missing: .notFound), with: line))
   }
 }

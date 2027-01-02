@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import StoreCore
@@ -16,7 +17,7 @@ struct HiddenPostsSection: View {
           VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: posts[post]?.text ?? HomeKeyLabel.short(post)).lineLimit(2)
             if let author = posts[post]?.author {
-              Text(verbatim: author).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+              Text(verbatim: author).font(.role(.detail)).foregroundStyle(.textSecondary).lineLimit(1)
             }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -29,7 +30,7 @@ struct HiddenPostsSection: View {
       }
     } header: {
       Text("Hidden posts")
-    } footer: {
+    } note: {
       Text("Hide a post from its menu. Only this device knows, and nobody is told.")
     }
   }

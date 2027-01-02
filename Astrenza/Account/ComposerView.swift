@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import Pictures
@@ -153,9 +154,9 @@ private struct ComposerPage: View {
       if model.showsQuoted, showsSubject {
         subject()
           .accessibilityIdentifier("composer.quoted")
-          .padding(12)
-          .overlay { RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.3)) }
-          .padding(.vertical, 12)
+          .padding(Space.card)
+          .cardBorder()
+          .padding(.vertical, Space.wide)
       }
     }
     part(.after) {
@@ -184,12 +185,12 @@ private struct ComposerPage: View {
   private var banners: some View {
     VStack(spacing: 8) {
       if let problem = model.problem {
-        BottomBanner(problem.message, systemImage: "exclamationmark.triangle")
+        Banner(problem.message, systemImage: "exclamationmark.triangle")
           // Beside pictures a larger one is cut before it says why, or before it names the app to allow the camera for, and
           // one that comes while somebody writes must leave room for that.
           .dynamicTypeSize(
             ...(hasPictures || [.draftNotKept, .cameraDenied].contains(problem)
-              ? DynamicTypeSize.xxxLarge : .accessibility5)
+              ? GrowthLimit.tool.size : .accessibility5)
           )
           .accessibilityIdentifier("composer.problem")
       }
@@ -228,7 +229,7 @@ private struct ComposerPage: View {
   private func subject(lines: Int = .max) -> some View {
     // A line of it makes room for the one that says that the post is protected.
     ComposerSubjectPost(subject: model.subject, room: isTight ? min(lines, model.isProtected ? 1 : 2) : lines)
-      .dynamicTypeSize(...(isTight ? DynamicTypeSize.xxxLarge : .accessibility5))
+      .dynamicTypeSize(...(isTight ? GrowthLimit.tool.size : .accessibility5))
   }
 
   /// Beside pictures it gives way to the reason why nothing was posted, until the text is changed or posted again.
@@ -247,7 +248,7 @@ private struct ComposerPage: View {
       .overlay(alignment: .topLeading) {
         if model.text.isEmpty {
           prompt
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.textSecondary)
             .padding(.leading, 5)
             .padding(.top, 8)
             .allowsHitTesting(false)

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import NostrKit
 import SwiftUI
@@ -32,7 +33,7 @@ struct ComposerLetterStrip: View {
   var body: some View {
     HStack(spacing: 0) {
       Button(action: close) { ComposerToolLabel(title: "Close", symbol: "xmark.circle.fill") }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.textSecondary)
         .accessibilityIdentifier("composer.letters.close")
       VStack(alignment: .leading, spacing: 0) {
         ScrollView(.horizontal) {
@@ -48,10 +49,10 @@ struct ComposerLetterStrip: View {
         }
         .scrollIndicators(.hidden)
         Text("Screen readers may not read these letters.")
-          .font(.caption2)
-          .foregroundStyle(.secondary)
+          .font(.role(.smallest))
+          .foregroundStyle(.textSecondary)
           .lineLimit(1)
-          .minimumScaleFactor(0.8)
+          .shrinks(.smallest)
           .padding(.leading, 10)
           .frame(height: Self.note, alignment: .top)
       }

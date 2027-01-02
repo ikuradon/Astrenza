@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SignerCore
 import SwiftUI
 
@@ -8,15 +9,13 @@ struct SignerBanner: View {
 
   var body: some View {
     if let page = remote.page {
-      SignerPageQuestion(page: page) { await remote.answer(page, open: $0) }
-        .bottomBannerStyle()
-        .id(page)
+      SignerPageQuestion(page: page) { await remote.answer(page, open: $0) }.id(page)
     } else if remote.isWaiting || remote.relayWaits {
-      HStack(spacing: 10) {
+      Banner {
+        Text("Waiting for your signer")
+      } sign: {
         ProgressView()
-        Text("Waiting for your signer").font(.callout)
       }
-      .bottomBannerStyle()
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("signer.waiting")
     }
@@ -36,8 +35,7 @@ extension View {
     overlay(alignment: .bottom) {
       if let remote, tellsOfRelays || remote.wantsBanner {
         SignerBanner(remote: remote)
-          .padding(.horizontal, 12)
-          .padding(.bottom, 8)
+          .overPage()
       }
     }
   }
@@ -49,8 +47,7 @@ extension View {
     safeAreaInset(edge: .bottom) {
       if remote.wantsBanner {
         SignerBanner(remote: remote)
-          .padding(.horizontal, 12)
-          .padding(.bottom, 8)
+          .overPage()
       }
     }
   }
@@ -62,20 +59,14 @@ struct SignerPageQuestion: View {
   let answer: (Bool) async -> Void
   /// The next page's question takes the place of an answered one: a second tap meant for the first must not answer it.
   @State private var takesTaps = false
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Label("Your signer wants you to open a page of \(page.host)", systemImage: "key.radiowaves.forward")
-        .font(.callout)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("signer.page")
-      // Not `ViewThatFits`: two buttons of one width cut the longer title off where both would just fit.
-      if dynamicTypeSize.isAccessibilitySize {
-        VStack(spacing: 10) { answers }
-      } else {
-        HStack(spacing: 10) { answers }
-      }
+    Banner {
+      Text("Your signer wants you to open a page of \(page.host)").accessibilityIdentifier("signer.page")
+    } sign: {
+      Image(systemName: "key.radiowaves.forward")
+    } answers: {
+      BannerAnswers { answers }
     }
     .task {
       try? await Task.sleep(for: .milliseconds(500))

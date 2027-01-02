@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import SwiftUI
 import Sync
@@ -14,8 +15,8 @@ struct FoldingSection: View {
         Text("Strong").tag(SyncSettings.SpamFolding.strong)
       }
       .accessibilityIdentifier("settings.spamFolding")
-      if let error = model.foldingError { Text(error).foregroundStyle(.red) }
-    } footer: {
+      if let error = model.foldingError { ProblemLine(error) }
+    } note: {
       Text(
         """
         For posts by people you do not follow, in lists of hashtags, in searches, and in timelines of hashtags, \

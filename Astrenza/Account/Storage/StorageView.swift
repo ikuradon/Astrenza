@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import SwiftUI
 
@@ -55,7 +56,7 @@ struct StorageView: View {
   private var partsSection: some View {
     Section {
       VStack(alignment: .leading, spacing: 10) {
-        Text(verbatim: Self.size(model.total)).font(.title2.bold())
+        Text(verbatim: Self.size(model.total)).font(.role(.total))
           .accessibilityLabel(Text("\(Self.size(model.total)) in all"))
           .accessibilityIdentifier("storage.total")
         PartsBar(parts: parts.map { ($0.part.color, $0.bytes) })
@@ -70,7 +71,7 @@ struct StorageView: View {
             .accessibilityIdentifier("storage.part")
         }
       }
-    } footer: {
+    } note: {
       Text("Posts, lists and messages share one file for each account, so the size of each is about right, not exact.")
     }
   }
@@ -94,7 +95,7 @@ struct StorageView: View {
         .accessibilityIdentifier("storage.deletePictures")
     } header: {
       Text("Pictures")
-    } footer: {
+    } note: {
       Text(
         """
         The time counts from when a picture was last seen. When there is no room left, those not seen for the longest \
@@ -116,7 +117,7 @@ struct StorageView: View {
       .accessibilityIdentifier("storage.postAge")
     } header: {
       Text("Posts")
-    } footer: {
+    } note: {
       if model.limits.postDays == 0 {
         Text("Nothing is deleted for its age.")
       } else {
@@ -149,7 +150,7 @@ struct StorageView: View {
         Text(verbatim: outcome.text)
           .accessibilityIdentifier("storage.outcome")
       }
-    } footer: {
+    } note: {
       Text(verbatim: freeFooter)
     }
   }
@@ -177,7 +178,7 @@ struct StorageView: View {
             Text(verbatim: app.accounts.first { $0.account == account.account }?.title ?? "")
           }
           if let held = account.held {
-            Text(verbatim: held).font(.subheadline).foregroundStyle(.secondary)
+            Text(verbatim: held).font(.role(.rowText)).foregroundStyle(.textSecondary)
           }
         }
         .accessibilityElement(children: .combine)

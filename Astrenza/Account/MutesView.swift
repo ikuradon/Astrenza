@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -28,7 +29,7 @@ struct MutesView: View {
         }
       } header: {
         Text("Muted on this device")
-      } footer: {
+      } note: {
         Text(
           """
           Mute people from the menu of a post or on their profile. Posts leave your lists, or come back, at the \
@@ -63,19 +64,19 @@ struct MutesView: View {
   private var listed: some View {
     Section {
       if mutes.publicItems.isEmpty, mutes.privateItems.isEmpty, unreadPart == nil {
-        Text("Nothing").foregroundStyle(.secondary)
+        EmptyLine(Text("No mutes yet"))
       }
       ForEach(mutes.publicItems, id: \.self) { MuteRow(item: $0, mutes: mutes, names: names) }
       ForEach(mutes.privateItems, id: \.self) { MuteRow(item: $0, mutes: mutes, names: names, isPrivate: true) }
       if let unreadPart {
         Label(unreadPart, systemImage: "lock")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.textSecondary)
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("mutes.privateUnread")
       }
     } header: {
       Text("From your Nostr mute list")
-    } footer: {
+    } note: {
       Text(
         "Written by your other apps. Astrenza applies this list and never changes it. A pause counts on this device only."
       )
@@ -95,13 +96,13 @@ private struct MuteRow: View {
   var body: some View {
     HStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: value).lineLimit(1).foregroundStyle(isPaused ? .secondary : .primary)
-        Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary)
+        Text(verbatim: value).lineLimit(1).foregroundStyle(isPaused ? .textSecondary : Color.primary)
+        Text(verbatim: detail).font(.role(.detail)).foregroundStyle(.textSecondary)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("mutes.item")
-      if isPrivate { Image(systemName: "lock.fill").foregroundStyle(.secondary).accessibilityLabel("Private") }
+      if isPrivate { Image(systemName: "lock.fill").foregroundStyle(.textSecondary).accessibilityLabel("Private") }
       Group {
         Button(isPaused ? "Mute again" : "Pause", systemImage: isPaused ? "play.circle" : "pause.circle") {
           if isPaused { mutes.resume(item) } else { mutes.pause(item) }
@@ -162,9 +163,7 @@ private struct NewMuteSection: View {
           .accessibilityIdentifier("mutes.entry")
       }
       if let refusal {
-        Label(refusal.message, systemImage: "xmark.octagon")
-          .foregroundStyle(.red)
-          .accessibilityElement(children: .combine)
+        ProblemLine(refusal.message, kind: .refused)
           .accessibilityIdentifier("mutes.refusal")
       }
       Picker("How long", selection: $length) {

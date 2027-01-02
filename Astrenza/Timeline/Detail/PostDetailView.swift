@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import SwiftUI
 import TimelineSources
@@ -19,7 +20,10 @@ struct PostDetailView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .overlay(alignment: .bottom) {
-      if let problem = model.problem { ListProblemLabel(problem).accessibilityIdentifier("post.problem") }
+      if let problem = model.problem {
+        Banner(problem, systemImage: "exclamationmark.triangle").overPage()
+          .accessibilityIdentifier("post.problem")
+      }
     }
     // Any post here opens its own detail; the one shown is open already.
     .environment(

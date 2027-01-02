@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -42,8 +43,8 @@ struct ReplyingToLine: View {
           .frame(height: height)
           said(answered.card).padding(.leading, column).frame(height: height)
         }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .font(.role(.detail))
+        .foregroundStyle(.textSecondary)
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())

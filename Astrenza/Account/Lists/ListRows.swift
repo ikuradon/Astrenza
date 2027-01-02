@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import SwiftUI
 
@@ -7,13 +8,13 @@ struct ListLines: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(verbatim: list.shownTitle).foregroundStyle(.primary)
+      Text(verbatim: list.shownTitle).foregroundStyle(Color.primary)
       HStack(spacing: 4) {
         Text("\(list.people.count) people")
         if list.hasPrivatePart { Image(systemName: "lock.fill").imageScale(.small).accessibilityLabel("Private") }
       }
-      .font(.footnote)
-      .foregroundStyle(.secondary)
+      .font(.role(.detail))
+      .foregroundStyle(.textSecondary)
     }
     .multilineTextAlignment(.leading)
   }
@@ -30,16 +31,16 @@ struct ListsState: View {
     if model.isAsking {
       HStack(spacing: 8) {
         LoadingPlanet(size: .small).accessibilityHidden(true)
-        Text("Asking your relays").foregroundStyle(.secondary)
+        Text("Asking your relays").foregroundStyle(.textSecondary)
       }
       .accessibilityElement(children: .combine)
     } else if model.lists.isEmpty {
-      Text("No lists yet").foregroundStyle(.secondary).accessibilityIdentifier("lists.empty")
+      EmptyLine(Text("No lists yet")).accessibilityIdentifier("lists.empty")
     }
     if !model.isAsking, model.isUnsure {
       Text("Not every relay answered. A list may be missing here.")
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .font(.role(.detail))
+        .foregroundStyle(.textSecondary)
         .accessibilityIdentifier("lists.unsure")
     }
   }
@@ -91,9 +92,8 @@ extension View {
   func saysProblem(_ problem: WriteProblem?, as identifier: String) -> some View {
     safeAreaInset(edge: .bottom) {
       if let problem {
-        BottomBanner(problem.message, systemImage: "exclamationmark.triangle")
-          .padding(.horizontal, 12)
-          .padding(.bottom, 8)
+        Banner(problem.message, systemImage: "exclamationmark.triangle")
+          .overPage()
           .accessibilityIdentifier(identifier)
       }
     }

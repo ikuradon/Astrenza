@@ -23,41 +23,6 @@ extension PublicHTTPSLoader {
     userAgent: RelayPoolConfiguration(seed: 0).userAgent, bodyTimeout: 50, meter: DataUseMeter.app.of(.pictures))
 }
 
-extension EnvironmentValues {
-  /// Where views load images from untrusted URLs; tests and previews can put another loader here.
-  @Entry var publicImages: PublicImageLoader = .app
-}
-
-/// An image from an untrusted URL, decoded to the size it is shown at, inside a frame the caller fixes. The placeholder
-/// shows until the image has loaded, and stays when it cannot load.
-struct PublicImage<Placeholder: View>: View {
-  let url: URL?
-  /// The side of the square box the image fills, in points.
-  let side: CGFloat
-  @ViewBuilder let placeholder: () -> Placeholder
-
-  @Environment(\.publicImages) private var images
-  @Environment(\.displayScale) private var displayScale
-  @State private var loaded: (url: URL, image: DecodedImage)?
-
-  var body: some View {
-    ZStack {
-      if let loaded, loaded.url == url {
-        Image(decorative: loaded.image.cgImage, scale: displayScale).resizable().scaledToFill()
-      } else {
-        placeholder()
-      }
-    }
-    .task(id: url) {
-      guard let url else { return }
-      let pixels = Int((side * displayScale).rounded(.up))
-      guard let image = try? await images.image(at: url, filling: pixels), !Task.isCancelled
-      else { return }
-      loaded = (url, image)
-    }
-  }
-}
-
 /// What timeline rows draw resolved pictures from, and how a box offers its load in mobile data mode (decision 0002,
 /// "Resolvers"). One for the app: a row reads it while it draws and while the container measures it, so both see the
 /// same state.

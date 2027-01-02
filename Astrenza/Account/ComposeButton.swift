@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// The button that writes something new, at the bottom right of a list: the glass and the size of the buttons in the
@@ -34,10 +35,10 @@ struct ComposeButton: View {
 
 /// The bottom of a list, over its rows: the button, and beside it, so that it stays where it is, one banner at a time,
 /// the remote signer's or `banner`. The list's last row keeps room for both (`TimelineLayoutPolicy.endRowRoom`).
-struct ListBottomBar<Banner: View>: View {
+struct ListBottomBar<BannerView: View>: View {
   let button: ComposeButton?
   let remote: RemoteSignerModel?
-  @ViewBuilder let banner: Banner
+  @ViewBuilder let banner: BannerView
 
   var body: some View {
     HStack(alignment: .bottom, spacing: 12) {
@@ -47,8 +48,7 @@ struct ListBottomBar<Banner: View>: View {
       }
       button
     }
-    .padding(.horizontal, 12)
-    .padding(.bottom, 8)
+    .overPage()
   }
 }
 
@@ -71,7 +71,7 @@ private struct ComposesOverList: ViewModifier {
         button: writer.map { writer in ComposeButton { writer.compose(at: .newPost) } }, remote: writer?.remote
       ) {
         if let problem {
-          BottomBanner(problem, systemImage: "exclamationmark.triangle").lineLimit(2)
+          Banner(problem, systemImage: "exclamationmark.triangle")
             .accessibilityIdentifier("\(identifier).problem")
         } else if let remote = writer?.remote, remote.relayWaits {
           SignerBanner(remote: remote)

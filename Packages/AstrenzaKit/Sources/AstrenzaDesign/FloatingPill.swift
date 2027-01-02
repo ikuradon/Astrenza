@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A few words that float over a list: how many posts are unread, what a pull brought. Within a button it is the label,
-/// and the button's place for taps is larger than the pill (`reachesForTaps`).
+/// and takes taps around it too (`reachesForTaps`).
 public struct FloatingPill<Content: View>: View {
   let content: Content
 
@@ -17,11 +17,7 @@ public struct FloatingPill<Content: View>: View {
 }
 
 extension View {
-  /// For the label of a button that floats: it takes taps up to `Tap.usual` around it, and stands where it stood.
-  public func reachesForTaps() -> some View {
-    padding(.horizontal, Space.usual)
-      .frame(minHeight: Tap.usual.side)
-      .contentShape(.rect)
-      .padding(.horizontal, -Space.usual)
-  }
+  /// For the label of a button that floats: it takes taps `Tap.reach` around it, which makes a pill `Tap.usual` high.
+  /// The button's margins are smaller by as much, so that it stands where it would.
+  public func reachesForTaps() -> some View { padding(Tap.reach).contentShape(.rect) }
 }

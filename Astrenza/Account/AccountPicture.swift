@@ -1,4 +1,5 @@
 import AstrenzaCore
+import AstrenzaDesign
 import HTTPFetch
 import HomeTimeline
 import MediaServerCore
@@ -161,11 +162,11 @@ struct AccountLabel: View {
         Text(verbatim: entry.title).lineLimit(1)
         // Without a name the title is the key already.
         if entry.shownName != nil {
-          Text(verbatim: AccountPreview.shortKey(entry.account))
-            .font(.caption.monospaced())
-            .foregroundStyle(.secondary)
+          Text(verbatim: HomeKeyLabel.short(entry.account))
+            .font(.role(.key))
+            .foregroundStyle(.textSecondary)
         }
-        if !entry.canWrite { Text("Read-only").font(.caption).foregroundStyle(.secondary) }
+        if !entry.canWrite { Text("Read-only").font(.role(.note)).foregroundStyle(.textSecondary) }
       }
     }
   }

@@ -1,4 +1,5 @@
 import AccountKeys
+import AstrenzaDesign
 import Observation
 import SwiftUI
 import Sync
@@ -120,14 +121,12 @@ struct PrivateKeySection: View {
           .accessibilityIdentifier("settings.connectSigner")
       }
       if let problem = model.problem {
-        Label(problem, systemImage: "xmark.octagon")
-          .foregroundStyle(.red)
-          .accessibilityElement(children: .combine)
+        ProblemLine(problem, kind: .refused)
           .accessibilityIdentifier("settings.keyProblem")
       }
     } header: {
       Text("Private key")
-    } footer: {
+    } note: {
       Text(
         model.writer.canWrite
           ? "The key is kept in this device's Keychain. Astrenza never shows it and never sends it anywhere."

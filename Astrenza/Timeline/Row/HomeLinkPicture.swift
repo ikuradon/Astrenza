@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HTTPFetch
 import HomeTimeline
 import ResolverCore
@@ -22,7 +23,7 @@ struct HomeLinkPicture: View {
     let picture = display.image(url, .preview)
     Button(action: open) {
       Rectangle()
-        .fill(Color.gray.opacity(0.2))
+        .fill(.standIn)
         .aspectRatio(CGFloat(aspect) / 100 / look.pictures.scale, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .overlay {
@@ -49,9 +50,9 @@ struct HomeLinkPicture: View {
         Button {
           actions.perform(.load(.image(url, .preview)))
         } label: {
-          Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
+          Label("Load", systemImage: "arrow.down.circle").font(.role(.detail)).lineLimit(1)
         }
-        .buttonStyle(.borderedProminent).tint(HomeMediaView.buttonTint)
+        .buttonStyle(.borderedProminent).tint(.overPicture)
       }
     }
   }

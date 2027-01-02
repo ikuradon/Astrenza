@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import Resolvers
@@ -98,7 +99,7 @@ private struct ComposerEmojiPanel: View {
     }
     .disabled(model.isPosting)
     // As a keyboard, which has one size.
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .grows(to: .tool)
     .onGeometryChange(for: Bool.self) {
       $0.size.width > 500 && $0.size.height < 260
     } action: {
@@ -118,7 +119,7 @@ private struct ComposerEmojiPanel: View {
         Text("Space", comment: "The space key of a keyboard")
           .lineLimit(1)
           .frame(maxWidth: .infinity, minHeight: 44)
-          .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
+          .background(.control, in: .rect(cornerRadius: Corner.card))
       }
       .frame(width: isLow ? 88 : nil)
       .accessibilityIdentifier("composer.panel.space")
@@ -138,7 +139,7 @@ private struct ComposerEmojiPanel: View {
     key(action: action) {
       Image(systemName: symbol)
         .frame(width: 56, height: 44)
-        .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
+        .background(.control, in: .rect(cornerRadius: Corner.card))
     }
     .accessibilityLabel(title)
   }

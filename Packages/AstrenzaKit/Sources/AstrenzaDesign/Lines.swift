@@ -54,3 +54,27 @@ public struct EmptyLine: View {
 
   public var body: some View { text.foregroundStyle(.textSecondary) }
 }
+
+/// The words below a section of a form, in the grey of the app: the system's own is too pale for letters this small. Made
+/// by `Section`'s `note:`.
+public struct SectionNote<Words: View>: View {
+  let words: Words
+
+  public var body: some View { words.foregroundStyle(.textSecondary) }
+}
+
+extension Section where Parent: View, Content: View {
+  @MainActor public init<Words: View>(
+    @ViewBuilder content: () -> Content, @ViewBuilder header: () -> Parent, @ViewBuilder note: () -> Words
+  ) where Footer == SectionNote<Words> {
+    self.init(content: content, header: header, footer: { SectionNote(words: note()) })
+  }
+}
+
+extension Section where Parent == EmptyView, Content: View {
+  @MainActor public init<Words: View>(
+    @ViewBuilder content: () -> Content, @ViewBuilder note: () -> Words
+  ) where Footer == SectionNote<Words> {
+    self.init(content: content, footer: { SectionNote(words: note()) })
+  }
+}

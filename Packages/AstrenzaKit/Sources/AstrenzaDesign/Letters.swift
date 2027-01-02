@@ -7,6 +7,8 @@ public enum Letters: String, CaseIterable, Sendable {
   case openedText, postText, quotedText
   // Who they are.
   case profileName, personName, rowName
+  // What a row says itself: who did what, what a tap opens.
+  case rowText
   // What stands beside it.
   case detail, detailStrong, note, badge, smallest
   // To be compared letter by letter.
@@ -26,7 +28,7 @@ public enum Letters: String, CaseIterable, Sendable {
     case .personName, .noticeTitle: .headline
     case .postText: .body
     case .relayAddress, .rowAction, .banner: .callout
-    case .quotedText, .rowName, .noticeText, .control: .subheadline
+    case .quotedText, .rowName, .rowText, .noticeText, .control: .subheadline
     case .detail, .detailStrong: .footnote
     case .note, .badge, .key: .caption
     case .smallest: .caption2

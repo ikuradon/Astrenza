@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import DirectMessages
 import SignerCore
 import SwiftUI
@@ -67,22 +68,25 @@ struct SignerNoticeRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Label(notice.title, systemImage: "key.radiowaves.forward").font(.headline)
+      Label(notice.title, systemImage: "key.radiowaves.forward").font(.role(.noticeTitle))
       Group {
         if let words = notice.words { Text(verbatim: words) }
         Text(verbatim: notice.advice)
       }
-      .font(.subheadline)
-      .foregroundStyle(.secondary)
+      .font(.role(.noticeText))
+      .foregroundStyle(.textSecondary)
       Button("Read messages") { Task { await model.askSignerAgain() } }
         .buttonStyle(.borderedProminent)
         .tint(.accentFill)
         .accessibilityIdentifier("messages.askSigner")
       if case .refused = notice, let showSettings {
-        Button("Open Settings") { showSettings.handler(.signing) }
-          .buttonStyle(.borderless)
-          .frame(minHeight: 44)
-          .accessibilityIdentifier("messages.openSettings")
+        Button {
+          showSettings.handler(.signing)
+        } label: {
+          Text("Open Settings").takesTapsInLine(.usual)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("messages.openSettings")
       }
     }
     .padding(.vertical, 6)
@@ -97,8 +101,8 @@ struct SignerAsksRow: View {
     HStack(spacing: 10) {
       LoadingPlanet(size: .small).accessibilityHidden(true)
       Text("Your signer opens your messages, one after the other.")
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .font(.role(.detail))
+        .foregroundStyle(.textSecondary)
     }
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("messages.signerReads")

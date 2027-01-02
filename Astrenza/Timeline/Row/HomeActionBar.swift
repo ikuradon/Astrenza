@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -127,8 +128,10 @@ private struct HomeRepostButton: View {
       if writer?.canWrite == true { asked = post } else { writer?.problem = .readOnly }
     } label: {
       HomeActionIcon(symbol: "arrow.2.squarepath")
+        // Not by its colour alone: it has no filled shape as the heart has.
+        .fontWeight(isReposted ? .bold : nil)
         .foregroundStyle(
-          isReposted ? AnyShapeStyle(.green) : isRefused ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.secondary)
+          isReposted ? AnyShapeStyle(.doneSign) : isRefused ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.secondary)
         )
         .plays(moment?.shown(on: post, isDone: isReposted))
     }
@@ -190,7 +193,7 @@ private struct HomeReactButton: View {
       Task { await writer?.toggleReaction(to: post) }
     } label: {
       HomeActionIcon(symbol: isReacted ? "heart.fill" : "heart")
-        .foregroundStyle(isReacted ? AnyShapeStyle(.pink) : AnyShapeStyle(.secondary))
+        .foregroundStyle(isReacted ? AnyShapeStyle(.likeSign) : AnyShapeStyle(.secondary))
         .symbolEffect(.bounce, value: taps)
         .plays(moment?.shown(on: post, isDone: isReacted))
     }
@@ -223,7 +226,7 @@ private struct HomeNotSentBar: View {
         Button {
           asked = post
         } label: {
-          Image(systemName: "ellipsis.circle").frame(minWidth: 44, maxHeight: .infinity, alignment: .trailing)
+          Image(systemName: "ellipsis").frame(minWidth: Tap.usual.side, maxHeight: .infinity, alignment: .trailing)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("Try again or discard")
@@ -231,13 +234,15 @@ private struct HomeNotSentBar: View {
         .rowDialog(for: $asked) { buttons($0) }
       }
     }
-    .font(.footnote.weight(.medium))
+    .font(.role(.detailStrong))
     .lineLimit(1)
     .buttonStyle(.borderless)
   }
 
   private var sign: some View {
-    Label("Not sent", systemImage: "exclamationmark.circle").labelIconToTitleSpacing(4).foregroundStyle(.red)
+    Label("Not sent", systemImage: "exclamationmark.circle")
+      .labelIconToTitleSpacing(Space.tight)
+      .foregroundStyle(.errorText)
       .accessibilityIdentifier("row.notSent")
   }
 

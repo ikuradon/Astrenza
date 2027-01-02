@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import UIKit
 import ZapCore
@@ -16,7 +17,7 @@ struct ZapInvoiceSections: View {
       LabeledContent("Can be paid until") {
         Text(Date(written: invoice.bolt11.expiresAt), format: .dateTime.hour().minute())
       }
-    } footer: {
+    } note: {
       Text("Astrenza has checked this invoice: it asks for this amount and was made for this zap. It can be paid once.")
     }
     Section {
@@ -26,12 +27,8 @@ struct ZapInvoiceSections: View {
       }
       .accessibilityIdentifier("zap.openWallet")
       if opensNothing {
-        Label(
-          "No app on this device opens invoices. Copy it and paste it into your wallet.",
-          systemImage: "exclamationmark.triangle"
-        )
-        .foregroundStyle(.red)
-        .accessibilityIdentifier("zap.opensNothing")
+        ProblemLine(Text("No app on this device opens invoices. Copy it and paste it into your wallet."))
+          .accessibilityIdentifier("zap.opensNothing")
       }
       Button(isCopied ? "Copied" : "Copy the invoice", systemImage: isCopied ? "checkmark" : "doc.on.doc") {
         UIPasteboard.general.string = invoice.bolt11.text
@@ -51,25 +48,25 @@ struct ZapEndSections: View {
     case .paid:
       Section {
         Label(sent, systemImage: "checkmark.circle.fill")
-          .font(.headline)
-          .foregroundStyle(.green)
+          .font(.role(.noticeTitle))
+          .foregroundStyle(.doneText)
           .accessibilityIdentifier("zap.paid")
-      } footer: {
+      } note: {
         Text("The server of the address writes a receipt, which everybody can read.")
       }
     case .notPaid(let problem):
       Section {
-        Label(problem.title, systemImage: "xmark.circle").font(.headline)
+        ProblemLine(Text(problem.title), letters: .noticeTitle)
           .accessibilityIdentifier("zap.notPaid")
-        Text(verbatim: problem.message).font(.subheadline)
+        Text(verbatim: problem.message).font(.role(.noticeText))
         Button("Zap again") { Task { await model.startAgain() } }.accessibilityIdentifier("zap.again")
       }
     case .failed(let reason):
       Section {
-        Label(ZapNews.saidFailed, systemImage: "exclamationmark.triangle").font(.headline)
+        ProblemLine(ZapNews.saidFailed, letters: .noticeTitle)
           .accessibilityIdentifier("zap.failed")
-        Text(verbatim: reason.message).font(.subheadline)
-        Text(verbatim: ZapNews.lookFirst).font(.subheadline)
+        Text(verbatim: reason.message).font(.role(.noticeText))
+        Text(verbatim: ZapNews.lookFirst).font(.role(.noticeText))
         Button("Zap again") { Task { await model.startAgain() } }.accessibilityIdentifier("zap.again")
       }
     case .unknown(let payment):
@@ -77,7 +74,7 @@ struct ZapEndSections: View {
         OpenPaymentRows(payment: payment, wallet: model.writer.wallet) { Task { await model.startAgain() } }
       } header: {
         Text("Asked to pay \(ZapText.sats(payment.satoshis))")
-      } footer: {
+      } note: {
         Text("Astrenza asked once, and does not pay this a second time.")
       }
     case nil: EmptyView()
@@ -103,10 +100,10 @@ struct OpenPaymentRows: View {
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 10) {
-      if isBusy { ProgressView() } else { Image(systemName: "questionmark.circle").foregroundStyle(.orange) }
+      if isBusy { ProgressView() } else { Image(systemName: "questionmark.circle").foregroundStyle(.warningSign) }
       Text(verbatim: said)
     }
-    .font(.subheadline)
+    .font(.role(.noticeText))
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("zap.unknown")
     Button("Ask the wallet again") { Task { await wallet.check(payment) } }

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// The post's own words for the shown picture, whole: they scroll when they are higher than their share of the screen.
@@ -21,12 +22,12 @@ struct ViewerAltText: View {
 
   private func plate(_ content: some View) -> some View {
     content
-      .background(ViewerButtonStyle.shade, in: RoundedRectangle(cornerRadius: 12))
-      .clipShape(RoundedRectangle(cornerRadius: 12))
+      .background(.overPicture, in: RoundedRectangle(cornerRadius: Corner.panel))
+      .clipShape(RoundedRectangle(cornerRadius: Corner.panel))
   }
 
   private var words: some View {
-    Text(verbatim: text).font(.subheadline)
+    Text(verbatim: text).font(.role(.quotedText))
       .padding(.horizontal, 12).padding(.vertical, 8)
       .frame(maxWidth: .infinity, alignment: .leading)
   }

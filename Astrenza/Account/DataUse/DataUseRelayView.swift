@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import RelayCore
 import Store
 import SwiftUI
@@ -18,14 +19,14 @@ struct DataUseRelayRow: View {
         }
         Text("\(StorageView.size(relay.count.down)) received, \(StorageView.size(relay.count.up)) sent")
       }
-      .font(.footnote)
-      .foregroundStyle(.secondary)
+      .font(.role(.detail))
+      .foregroundStyle(.textSecondary)
       // How much of all relays it is.
       GeometryReader { proxy in
         Capsule().fill(DataUsePart.relays.color).frame(width: max(height, proxy.size.width * relay.share))
       }
       .frame(height: height)
-      .background(Color(uiColor: .tertiarySystemFill), in: .capsule)
+      .background(.control, in: .capsule)
       .accessibilityHidden(true)
       .padding(.top, 2)
     }
@@ -87,7 +88,7 @@ struct DataUseRelayView: View {
         LabeledContent("Failed or lost") { Text(count.failures.formatted()) }
       } header: {
         Text("Connections")
-      } footer: {
+      } note: {
         if let since = relay.since?.shown { Text("Counted since \(since).") }
       }
     }

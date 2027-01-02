@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import RelayCore
 import SwiftUI
 import Sync
@@ -48,28 +49,14 @@ struct SearchTimelineBanner: View {
   let putAway: () -> Void
 
   var body: some View {
-    HStack(spacing: 8) {
-      Label {
-        // Of many relays the rest is in the diagnostics: the posts stay in sight.
-        Text(verbatim: notice.lines.joined(separator: "\n")).lineLimit(12).fixedSize(horizontal: false, vertical: true)
-      } icon: {
-        Image(systemName: "magnifyingglass")
-      }
-      .font(.callout)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .accessibilityElement(children: .combine)
-      .accessibilityIdentifier("home.searchNotice")
-      Button(action: putAway) {
-        Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(minWidth: 32, minHeight: 32)
-          .contentShape(.rect)
-      }
-      .buttonStyle(.plain)
-      .foregroundStyle(.secondary)
-      .accessibilityLabel("Put away")
-      .accessibilityIdentifier("home.searchNotice.close")
+    Banner(close: BannerCloseButton(Text("Put away"), identifier: "home.searchNotice.close", action: putAway)) {
+      // Of many relays the rest is in the diagnostics: the posts stay in sight.
+      Text(verbatim: notice.lines.joined(separator: "\n")).lineLimit(12).fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("home.searchNotice")
+    } sign: {
+      Image(systemName: "magnifyingglass")
     }
     // At the largest sizes it would cover what is being read.
-    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    .bottomBannerStyle()
+    .grows(to: .overlay)
   }
 }

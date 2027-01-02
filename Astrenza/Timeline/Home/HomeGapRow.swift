@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import SwiftUI
 import TimelineSources
@@ -35,38 +36,30 @@ struct HomeGapRowContent: View {
     Button {
       action.handler(id)
     } label: {
-      VStack(spacing: 2) {
-        HStack(spacing: 6) {
-          if gap.load == .loading {
-            LoadingPlanet(size: .small).accessibilityHidden(true)
-            Text("Loading posts…")
-          } else if gap.load == .loaded {
-            Image(systemName: "checkmark.circle")
-            Text("All posts of this range loaded")
-          } else if let label = gap.load.unreachableLabel {
-            Image(systemName: "exclamationmark.circle")
-            Text(verbatim: label)
-          } else {
-            Image(systemName: end.arrow)
-            Text(verbatim: HomeGap.label(gap.range))
-          }
+      LoadRow(title, note: reason.map { Text(verbatim: $0) }, height: height, takesTap: isTappable) {
+        if gap.load == .loading {
+          LoadingPlanet(size: .small).accessibilityHidden(true)
+        } else if gap.load == .loaded {
+          Image(systemName: "checkmark.circle")
+        } else if gap.load.unreachableLabel != nil {
+          Image(systemName: "exclamationmark.circle")
+        } else {
+          Image(systemName: end.arrow)
         }
-        .font(.callout.weight(.medium))
-        .foregroundStyle(.tint)
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        Text(verbatim: reason)
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.7)
       }
-      .frame(maxWidth: .infinity)
-      .frame(height: height)
     }
     .buttonStyle(.plain)
     .disabled(!isTappable)
     .accessibilityIdentifier("timeline.gap")
+  }
+
+  private var title: Text {
+    switch gap.load {
+    case .loading: Text("Loading posts…")
+    case .loaded: Text("All posts of this range loaded")
+    case .idle, .failed, .unreachable, .relaysUnreachable:
+      Text(verbatim: gap.load.unreachableLabel ?? HomeGap.label(gap.range))
+    }
   }
 
   /// Idle or failed: a row that loads, waits to leave or can't load now does nothing on a tap.
@@ -77,9 +70,8 @@ struct HomeGapRowContent: View {
     }
   }
 
-  /// The failed load's reason; a blank line otherwise (the space is reserved).
-  private var reason: String {
-    if case .failed(let reason) = gap.load { return reason }
-    return " "
+  /// The failed load's reason.
+  private var reason: String? {
+    if case .failed(let reason) = gap.load { reason } else { nil }
   }
 }

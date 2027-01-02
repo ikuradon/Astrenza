@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -19,16 +20,16 @@ struct HomeMutedRow: View {
       HStack(spacing: 10) {
         Image(systemName: reason.symbol)
           .frame(width: height, height: height)
-          .background(Color(.secondarySystemBackground), in: .circle)
+          .background(.surface, in: .circle)
         // At a large text size the reason takes a second line. At the largest ones it would be cut off there too: the
         // text stops growing before.
-        Text(reason.text).lineLimit(2).minimumScaleFactor(0.6)
+        Text(reason.text).lineLimit(2).shrinks(.rowText)
         Spacer(minLength: 4)
         Text("Show").fontWeight(.semibold).foregroundStyle(.tint).lineLimit(1).fixedSize()
       }
-      .font(.subheadline)
-      .dynamicTypeSize(...DynamicTypeSize.accessibility3)
-      .foregroundStyle(.secondary)
+      .font(.role(.rowText))
+      .grows(to: .overlay)
+      .foregroundStyle(.textSecondary)
       .frame(height: height)
       .contentShape(Rectangle())
     }

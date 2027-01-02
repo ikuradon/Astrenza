@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HTTPFetch
 import HomeTimeline
 import NostrKit
@@ -144,7 +145,7 @@ struct HomeActivitySentenceText: View {
           }
         }
       }
-      .font(.subheadline)
+      .font(.role(.rowText))
       .multilineTextAlignment(.leading)
   }
 
@@ -159,7 +160,7 @@ struct HomeActivitySentenceText: View {
       ForEach(ways.indices, id: \.self) { joined([text(of: ways[$0].name), rest(with: ways[$0].emoji)]) }
       VStack(alignment: .leading, spacing: 0) {
         text(of: name).lineLimit(1)
-        rest(with: sentence.emoji.prefix(1), beginsLine: true).lineLimit(1).minimumScaleFactor(0.6)
+        rest(with: sentence.emoji.prefix(1), beginsLine: true).lineLimit(1).shrinks(.rowText)
       }
     }
   }
@@ -183,18 +184,18 @@ struct HomeActivitySentenceText: View {
     let shown = HomeRichText.text(name, style: .subheadline, size: dynamicTypeSize) {
       ResolverDisplay.shared.image($0, .emoji)
     }
-    return joined([Text(verbatim: sentence.beforeName).foregroundStyle(.secondary), shown.fontWeight(.semibold)])
+    return joined([Text(verbatim: sentence.beforeName).foregroundStyle(.textSecondary), shown.fontWeight(.semibold)])
   }
 
   private func rest(with emoji: ArraySlice<ReactionEmoji>, beginsLine: Bool = false) -> Text {
     let afterName = beginsLine ? String(sentence.afterName.trimmingPrefix(" ")) : sentence.afterName
-    let words = [afterName, sentence.afterEmoji].map { Text(verbatim: $0).foregroundStyle(.secondary) }
+    let words = [afterName, sentence.afterEmoji].map { Text(verbatim: $0).foregroundStyle(.textSecondary) }
     return joined([words[0]] + emoji.map { glyph(of: $0) } + [words[1]])
   }
 
   /// In its own colours: the grey of the words would fade it.
   private func glyph(of emoji: ReactionEmoji) -> Text {
-    if emoji == .heart { return Text(Image(systemName: "heart.fill")).foregroundStyle(.pink) }
+    if emoji == .heart { return Text(Image(systemName: "heart.fill")).foregroundStyle(.likeSign) }
     guard let custom = emoji.custom else { return Text(verbatim: emoji.content) }
     return EmojiGlyph.text(
       url: custom.imageURL, picture: ResolverDisplay.shared.image(custom.imageURL, custom.use), person: custom.person,

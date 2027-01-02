@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -22,7 +23,7 @@ struct PeopleListsView: View {
           .accessibilityIdentifier("lists.list")
         }
         ListsState(model: model)
-      } footer: {
+      } note: {
         Text(
           """
           Everybody can see your lists and who is on them. Nobody is told. Other apps show them as “follow sets” or \
@@ -116,16 +117,16 @@ private struct PeopleListView: View {
           }
         }
       }
-      if list.people.isEmpty { Text("Nobody yet").foregroundStyle(.secondary) }
+      if list.people.isEmpty { EmptyLine(Text("No people yet")) }
       if list.hasPrivatePart {
         Label(ListLines.hidesPeople, systemImage: "lock")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.textSecondary)
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("list.private")
       }
     } header: {
       Text("\(list.people.count) people")
-    } footer: {
+    } note: {
       if model.canWrite { Text("Add people from the menu of their profile.") }
     }
   }

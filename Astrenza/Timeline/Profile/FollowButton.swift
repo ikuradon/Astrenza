@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import SwiftUI
 import TimelineSources
@@ -29,13 +30,13 @@ private struct ProfileButtonStyle: ButtonStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .font(.subheadline.weight(.semibold))
+      .font(.role(.control))
       .padding(.horizontal, 14)
       .frame(height: 34)
       .foregroundStyle(isProminent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-      .background(isProminent ? AnyShapeStyle(.accentFill) : AnyShapeStyle(Color.gray.opacity(0.2)), in: .capsule)
+      .background(isProminent ? AnyShapeStyle(.accentFill) : AnyShapeStyle(.standIn), in: .capsule)
       .opacity(configuration.isPressed ? 0.6 : 1)
-      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+      .grows(to: .control)
       .fixedSize()
   }
 }

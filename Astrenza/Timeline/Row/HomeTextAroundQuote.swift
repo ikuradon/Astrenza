@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -44,7 +45,7 @@ struct HomeTextAroundQuote: View {
           actions.openNote(post.name)
         } label: {
           Text("Read more")
-            .font(.subheadline)
+            .font(.role(.rowText))
             .foregroundStyle(.tint)
             .frame(height: moreHeight, alignment: .bottomLeading)
             .contentShape(Rectangle())

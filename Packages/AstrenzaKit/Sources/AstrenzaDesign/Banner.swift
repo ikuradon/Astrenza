@@ -6,10 +6,10 @@ public struct Banner<Sign: View, Words: View, Answers: View>: View {
   let sign: Sign
   let words: Words
   let answers: Answers
-  let close: BannerClose?
+  let close: BannerCloseButton?
 
   public init(
-    close: BannerClose? = nil, @ViewBuilder words: () -> Words, @ViewBuilder sign: () -> Sign,
+    close: BannerCloseButton? = nil, @ViewBuilder words: () -> Words, @ViewBuilder sign: () -> Sign,
     @ViewBuilder answers: () -> Answers = { EmptyView() }
   ) {
     (self.close, self.words, self.sign, self.answers) = (close, words(), sign(), answers())
@@ -21,15 +21,15 @@ public struct Banner<Sign: View, Words: View, Answers: View>: View {
         Label {
           words
         } icon: {
-          sign
+          sign.accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        if let close { BannerCloseButton(close: close) }
+        close
       }
       answers
     }
     .font(.role(.banner))
-    .bannerGround()
+    .plate()
   }
 }
 
@@ -44,22 +44,19 @@ extension Banner where Sign == Image, Words == Text, Answers == EmptyView {
   }
 }
 
-/// The cross that puts a banner away, with its name for those who do not see it.
-public struct BannerClose {
+/// The cross that puts a banner away.
+public struct BannerCloseButton: View {
   let name: Text
   let identifier: String
   let action: () -> Void
 
+  /// `name`: for those who do not see it.
   public init(_ name: Text, identifier: String, action: @escaping () -> Void) {
     (self.name, self.identifier, self.action) = (name, identifier, action)
   }
-}
 
-private struct BannerCloseButton: View {
-  let close: BannerClose
-
-  var body: some View {
-    Button(action: close.action) {
+  public var body: some View {
+    Button(action: action) {
       Image(systemName: "xmark").font(.role(.detailStrong)).takesTaps(.usual)
     }
     .buttonStyle(.plain)
@@ -67,8 +64,8 @@ private struct BannerCloseButton: View {
     // The banner has its own edge, and stays as high as its words.
     .padding(.vertical, -Space.roomy)
     .padding(.trailing, -Space.roomy)
-    .accessibilityLabel(close.name)
-    .accessibilityIdentifier(close.identifier)
+    .accessibilityLabel(name)
+    .accessibilityIdentifier(identifier)
   }
 }
 
@@ -89,11 +86,9 @@ public struct BannerAnswers<Content: View>: View {
 }
 
 extension View {
-  /// The plate of a banner, for one with parts of its own.
-  public func bannerGround() -> some View {
-    padding(Space.banner)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(.thickMaterial, in: .rect(cornerRadius: Corner.panel))
+  /// A banner as wide as what is in it.
+  public func plate() -> some View {
+    padding(Space.banner).background(.thickMaterial, in: .rect(cornerRadius: Corner.panel))
   }
 
   /// Where a banner stands over a page: apart from the screen's edges and from the bar below.

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import Resolvers
 import SwiftUI
@@ -25,12 +26,12 @@ struct ComposerFound: View {
       // Two that look the same can be written with other characters.
       ForEach(Array(hashtags.enumerated()), id: \.offset) { _, hashtag in
         Text(verbatim: "#\(hashtag)")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
+          .font(.role(.detail))
+          .foregroundStyle(.textSecondary)
           .lineLimit(1)
           .padding(.horizontal, 8)
           .padding(.vertical, 3)
-          .background(Color(.tertiarySystemFill), in: .capsule)
+          .background(.control, in: .capsule)
       }
     }
     // Not the whole line: VoiceOver would not get to the emoji.

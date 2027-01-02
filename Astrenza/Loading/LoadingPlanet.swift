@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import QuartzCore
 import SwiftUI
 import TimelineSources
@@ -90,8 +91,8 @@ struct LoadingNote: View {
       LoadingPlanet(share: share).accessibilityHidden(true)
       Text(text)
         .accessibilityValue(share)
-        .font(.callout)
-        .foregroundStyle(.secondary)
+        .font(.role(.banner))
+        .foregroundStyle(.textSecondary)
         .multilineTextAlignment(.center)
     }
     .padding(.horizontal, 24)

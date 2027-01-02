@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import HomeTimeline
 import NostrCrypto
@@ -163,7 +164,7 @@ struct ComposerPeopleLine: View {
       }
     }
     // As the system's own bars: a larger one would take the room to write.
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .grows(to: .tool)
     .disabled(!model.isOpen || model.isPosting)
     .task(id: model.subjectID) { await model.readSubject() }
     .task(id: named) { await model.readProfiles(of: named) }
@@ -192,12 +193,12 @@ struct ComposerPeopleLine: View {
             if answers != nil { Color.clear.frame(width: 0, height: 1) }
           }
           Image(systemName: "chevron.forward")
-            .font(.caption2.weight(.semibold))
+            .font(.role(.smallest).weight(.semibold))
             .foregroundStyle(.tertiary)
             .accessibilityHidden(true)
         }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .font(.role(.rowText))
+        .foregroundStyle(.textSecondary)
         .frame(height: Self.height)
         .contentShape(.rect)
       }
@@ -210,8 +211,8 @@ struct ComposerPeopleLine: View {
     } else if let answers {
       // Nobody to tell: a post of one's own.
       Text(verbatim: answers)
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .font(.role(.rowText))
+        .foregroundStyle(.textSecondary)
         .lineLimit(1)
         .accessibilityIdentifier("composer.answers")
     } else {
@@ -313,7 +314,7 @@ private struct ComposerPeopleView: View {
           ForEach(reach?.people ?? [], id: \.self) { person in
             row(person, isTold: reach?.told.contains(person) == true)
           }
-        } footer: {
+        } note: {
           Text("A name without a tick still stands in the post, for everybody to read.")
         }
       }
@@ -339,7 +340,7 @@ private struct ComposerPeopleView: View {
         Spacer(minLength: 0)
         Image(systemName: isTold ? "checkmark.circle.fill" : "circle")
           .imageScale(.large)
-          .foregroundStyle(isTold ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+          .foregroundStyle(isTold ? AnyShapeStyle(.tint) : AnyShapeStyle(.textSecondary))
           .accessibilityHidden(true)
       }
       .lineLimit(1)

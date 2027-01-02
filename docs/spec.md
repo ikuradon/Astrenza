@@ -1397,9 +1397,9 @@ The first thing after the first release. An account opened with an npub stays re
 
 ### How a post went out
 
-- **While a post is sent, a ring around its "…" fills**, with "3/8" inside: three of eight relays took it. When all did, a
-  check stands there for a moment, then "…" again. When some did not, a thin grey arc stays around "…", as long as the
-  share that took it. When none did, the post says "Not sent".
+- **While a post is sent, a ring around its "…" fills** with the share of the relays that took it, and how many that are
+  stands inside. When all did, a check stands there for a moment, then "…" again. When some did not, a thin grey arc
+  stays around "…", as long as the share that took it. When none did, the post says "Not sent".
 - The ring is the same in every list and in the detail, on one's own posts and on others' that are sent on. It moves
   nothing. A post nothing is known about has none.
 - **"Relays" is the first entry of every post's menu**, with the number when it is known ("Relays, 6 of 8"). It opens one
@@ -2560,7 +2560,8 @@ below the one for the whole app, since one looks for all of it in one place.
 - Two made-up posts on top show every choice at once, and stay there while the rest scrolls.
 - **Appearance**: light, dark, or as iOS has it, which is the default.
 - **Text size** follows iOS. When that is switched off, a slider sets the size of every text of the app, with the steps
-  iOS has.
+  iOS has. What has no room to grow, as a button in a row of buttons, stops at a size of its own ("Letters, colours and
+  sheets").
 - **Spacing**, the room between posts and in them: roomy, normal or compact. **Picture size**: large, medium or small.
   Both count in every list, whatever account is shown.
 - **Always open content warnings**: off, unless switched on ("A post in a list").
@@ -2793,10 +2794,11 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 - The numbers are of all accounts together, since accounts share relays and pictures. They stay on this device. Days
   older than 13 months go by themselves, and "Reset" deletes everything counted, after a question. There is nothing
   else to set.
-- **"Measured by iOS" is what iOS itself says the app used**, for the newest day it told of: Wi-Fi, mobile data, processor
-  time and time on the screen. "Earlier days" has the others. iOS tells once a day, of 24 hours that begin when it likes
-  and of everything the app did, so these numbers stand apart and do not add up with the others. What it did not say has
-  no row, and before its first report there is "Nothing yet". The app keeps them on this device and sends them to nobody.
+- **"Measured by iOS" is what iOS itself says the app used**, for the newest day it told of: Wi-Fi, mobile data,
+  processor time and time on the screen. "Earlier days" has the others. iOS tells once a day, of 24 hours that begin
+  when it likes and of everything the app did, so these numbers stand apart and do not add up with the others. What it
+  did not say has no row, and before its first report there is "No measurements yet". The app keeps them on this device
+  and sends them to nobody.
 - In Low Power Mode a line at the top says so, and what the app does less of.
 
 **Chosen here:**
@@ -2876,6 +2878,25 @@ that violet; the other colours in them were picked so that every two can be told
 too, and every part has its name and its size below the bar. The planet that turns while something loads is
 the one of the app's own icon, whichever icon was chosen. The app that is built for working on the code is called
 "Astrenza Dev" and has the same planet in other colours, so that it stands beside the one for every day.
+
+### Letters, colours and sheets
+
+- **No text is smaller than 11 points** at the usual text size, and none shrinks below it to fit: a line with no room is
+  cut. Numbers in a small place, as in the ring of a sent post, are short instead.
+- **What is said beside something else is a grey that can be read**, darker than the system's on light screens and lighter
+  on dark ones. Words in a colour, as an error or a warning, have a darker one than the signs beside them, and with iOS'
+  "Increase Contrast" all of them stand out more. No colour says something alone: a sign or a word says it too.
+- **What can be tapped is at least 44 points high where it stands alone**, 32 where several stand beside each other, and
+  28 within a post.
+- **"Done" stands at the right on every sheet that only shows**, the settings and the drafts too; there "Edit" is at the
+  left, and while something is edited "Done" ends that first. A sheet that does something has "Cancel" at the left and
+  what it does at the right.
+- **The same thing looks the same everywhere**: a banner at the bottom, a few words over a list, a row that loads, a card,
+  what went wrong, and a list with nothing in it. A banner says its whole sentence, however large the text is.
+
+**Chosen here:** an empty list says "No … yet" when it fills in time and "No … found" when it was looked for. What went
+wrong has a triangle, what was typed and is refused an octagon, what was not sent a circle. [design-system.md](design-system.md)
+has the measures and when to use what.
 
 ## After the first release
 

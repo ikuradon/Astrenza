@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import Observation
 import SwiftUI
@@ -23,9 +24,7 @@ struct TimelineFormField: View {
     VStack(alignment: .leading, spacing: 8) {
       // Above the field: below it the keyboard is.
       if let problem {
-        Text(verbatim: problem)
-          .font(.footnote)
-          .foregroundStyle(.red)
+        ProblemLine(problem, kind: .refused)
           .accessibilityIdentifier("timelines.\(name).problem")
       }
       KeylessField(text: $text) {

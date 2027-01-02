@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import RemoteSigner
 import SignerCore
 import SwiftUI
@@ -35,13 +36,11 @@ struct SignerSection: View {
             """)
         }
       if let problem {
-        Label(problem, systemImage: "xmark.octagon")
-          .foregroundStyle(.red)
-          .accessibilityElement(children: .combine)
+        ProblemLine(problem)
       }
     } header: {
       Text("Remote signer")
-    } footer: {
+    } note: {
       Text(
         """
         The private key stays in the signer. Everything this account writes is sent there first, to be signed, and \
@@ -58,11 +57,11 @@ struct SignerSection: View {
           ProgressView()
           Text("Asking the signer…")
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.textSecondary)
       case .answers:
         Label("The signer answers", systemImage: "checkmark.circle")
       case .fails(let failure):
-        Label(failure.message, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+        ProblemLine(failure.message)
       }
     }
     .accessibilityElement(children: .combine)

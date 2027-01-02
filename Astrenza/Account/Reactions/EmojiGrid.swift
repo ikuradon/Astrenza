@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import Resolvers
@@ -86,8 +87,8 @@ private struct EmojiHeading: View {
 
   var body: some View {
     Text(verbatim: title)
-      .font(.footnote.weight(.semibold))
-      .foregroundStyle(.secondary)
+      .font(.role(.detailStrong))
+      .foregroundStyle(.textSecondary)
       .lineLimit(1)
       .padding(.leading, 8)
       .padding(.bottom, 4)
@@ -122,7 +123,7 @@ private struct EmojiRow: View {
             .lineLimit(1)
             .padding(.horizontal, 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(isGiven ? Color.accentColor.opacity(0.15) : .clear, in: .rect(cornerRadius: 10))
+            .background(isGiven ? AnyShapeStyle.ownMark : AnyShapeStyle(.clear), in: .rect(cornerRadius: Corner.card))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -161,7 +162,7 @@ private struct EmojiPersonRow: View {
       .lineLimit(1)
       .padding(.horizontal, 8)
       .padding(.vertical, 6)
-      .background(isGiven ? Color.accentColor.opacity(0.15) : .clear, in: .rect(cornerRadius: 10))
+      .background(isGiven ? AnyShapeStyle.ownMark : AnyShapeStyle(.clear), in: .rect(cornerRadius: Corner.card))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)

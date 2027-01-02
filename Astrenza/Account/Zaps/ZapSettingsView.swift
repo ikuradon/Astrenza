@@ -1,4 +1,5 @@
 import AccountKeys
+import AstrenzaDesign
 import NostrKit
 import SwiftUI
 import ZapCore
@@ -65,11 +66,9 @@ struct ZapSettingsView: View {
       }
       .accessibilityIdentifier("zaps.limit")
       if limitIsNotSaved {
-        Label("The settings could not be saved.", systemImage: "xmark.octagon")
-          .foregroundStyle(.red)
-          .accessibilityElement(children: .combine)
+        ProblemLine(Text("The settings could not be saved."))
       }
-    } footer: {
+    } note: {
       Text("Every zap needs a tap on Zap. One above this limit is asked about once more.")
     }
   }
@@ -88,7 +87,7 @@ private struct OpenPaymentHead: View {
   var body: some View {
     HStack(alignment: .firstTextBaseline) {
       Text(verbatim: name.map(paid(to:)) ?? ZapText.sats(payment.satoshis))
-        .font(.headline)
+        .font(.role(.noticeTitle))
       Spacer(minLength: 8)
       HomeRowTime(createdAt: payment.startedAt)
     }
@@ -123,13 +122,11 @@ private struct ConnectedWalletSection: View {
           Text(message)
         }
       if let problem {
-        Label(problem, systemImage: "xmark.octagon")
-          .foregroundStyle(.red)
-          .accessibilityElement(children: .combine)
+        ProblemLine(problem)
       }
     } header: {
       Text("Wallet")
-    } footer: {
+    } note: {
       Text(
         """
         Its connection is kept in this device's Keychain and never shown. How much this app may spend in all is set \
@@ -189,14 +186,12 @@ private struct ConnectWalletSection: View {
       .disabled(entry.isEmpty || isConnecting)
       .accessibilityIdentifier("zaps.connect")
       if let problem {
-        Label(problem, systemImage: "xmark.octagon")
-          .foregroundStyle(.red)
-          .accessibilityElement(children: .combine)
+        ProblemLine(problem, kind: .refused)
           .accessibilityIdentifier("zaps.problem")
       }
     } header: {
       Text("Wallet")
-    } footer: {
+    } note: {
       Text(
         """
         A wallet with Nostr Wallet Connect gives you an address to paste here. Whoever has it can spend from the \

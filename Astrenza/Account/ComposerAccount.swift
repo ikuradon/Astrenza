@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// In the title's place when more than one account can post: what is written, and from whom, which a tap changes
@@ -9,19 +10,21 @@ struct ComposerAccountPill: View {
   var body: some View {
     ComposerAccountMenu(model: model) {
       VStack(spacing: 0) {
-        title.font(.caption2).foregroundStyle(.secondary)
+        title.font(.role(.smallest)).foregroundStyle(.textSecondary)
         HStack(spacing: 4) {
-          Text(verbatim: name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-          Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+          Text(verbatim: name).font(.role(.rowName)).foregroundStyle(Color.primary)
+          Image(systemName: "chevron.up.chevron.down")
+            .font(.role(.smallest).weight(.semibold))
+            .foregroundStyle(.textSecondary)
         }
       }
       .lineLimit(1)
       .padding(.horizontal, 14)
       .frame(height: 44)
-      .background(Color(.tertiarySystemFill), in: .capsule)
+      .background(.control, in: .capsule)
       .contentShape(.capsule)
       // As the system's own bars.
-      .dynamicTypeSize(...DynamicTypeSize.xLarge)
+      .grows(to: .control)
       .accessibilityElement()
       .accessibilityLabel("Post from")
     }

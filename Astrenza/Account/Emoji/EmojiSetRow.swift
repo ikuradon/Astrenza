@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import RelayCore
@@ -22,13 +23,13 @@ struct EmojiSetRow: View {
           Text("By \(maker)")
         }
       }
-      .font(.footnote)
-      .foregroundStyle(.secondary)
+      .font(.role(.detail))
+      .foregroundStyle(.textSecondary)
       if let first = set.kept?.first, !first.isEmpty { FirstEmoji(emoji: first, pictures: pictures) }
       if let remark = emoji.remark(on: set) {
         Text(verbatim: remark)
-          .font(.footnote)
-          .foregroundStyle(.secondary)
+          .font(.role(.detail))
+          .foregroundStyle(.textSecondary)
           .accessibilityIdentifier("emoji.set.remark")
       }
     }

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import RelayCore
@@ -13,8 +14,8 @@ struct SearchHeader: View {
 
   var body: some View {
     Text(title)
-      .font(.subheadline.weight(.semibold))
-      .foregroundStyle(.secondary)
+      .font(.role(.control))
+      .foregroundStyle(.textSecondary)
       .padding(.horizontal, 16)
       .padding(.top, 20)
       .padding(.bottom, 4)
@@ -24,17 +25,20 @@ struct SearchHeader: View {
 
 struct SearchNotice: View {
   let text: String
-  let symbol: String?
+  /// Something went wrong, or what was typed is not taken.
+  let problem: ProblemLine.Kind?
 
-  init(_ text: String, symbol: String? = nil) { (self.text, self.symbol) = (text, symbol) }
+  init(_ text: String, problem: ProblemLine.Kind? = nil) { (self.text, self.problem) = (text, problem) }
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 8) {
-      if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
-      Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
+    Group {
+      if let problem {
+        ProblemLine(text, kind: problem)
+      } else {
+        Text(verbatim: text).font(.role(.noticeText)).foregroundStyle(.textSecondary)
+      }
     }
-    .font(.subheadline)
-    .foregroundStyle(.secondary)
+    .fixedSize(horizontal: false, vertical: true)
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 16)
     .padding(.vertical, 10)
@@ -69,10 +73,10 @@ struct SearchOpenRow: View {
   private var row: some View {
     Button(action: open) {
       HStack(spacing: 12) {
-        Image(systemName: symbol).font(.title3).foregroundStyle(.tint).accessibilityHidden(true)
+        Image(systemName: symbol).imageScale(.large).foregroundStyle(.tint).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: title)
-          if let detail { Text(verbatim: detail).font(.subheadline).foregroundStyle(.secondary) }
+          if let detail { Text(verbatim: detail).font(.role(.rowText)).foregroundStyle(.textSecondary) }
         }
         .multilineTextAlignment(.leading)
         Spacer(minLength: 0)
@@ -123,7 +127,7 @@ struct SearchPersonRow: View {
         VStack(alignment: .leading, spacing: 2) {
           HomePersonLines(
             person: person.id, profile: person.profile, picturesReady: picturesReady, verdict: nil)
-          if person.isFollowed { Text("Following").font(.caption).foregroundStyle(.secondary) }
+          if person.isFollowed { Text("Following").font(.role(.note)).foregroundStyle(.textSecondary) }
         }
         .lineLimit(1)
         Spacer(minLength: 0)
@@ -169,9 +173,9 @@ struct SearchRelaySection: View {
       let share = LoadingShare(model.pulls.first.answers)
       HStack(spacing: 8) {
         LoadingPlanet(size: .small, share: share).accessibilityHidden(true)
-        Text("Asking \(Self.hosts(relays))…").foregroundStyle(.secondary)
+        Text("Asking \(Self.hosts(relays))…").foregroundStyle(.textSecondary)
       }
-      .font(.subheadline)
+      .font(.role(.rowText))
       .padding(16)
       .accessibilityElement(children: .combine)
       .accessibilityValue(share)
@@ -257,8 +261,7 @@ private struct SearchRelayEntry: View {
     )
     .accessibilityIdentifier("search.noRelay")
     if let refusal = model.relayRefusal {
-      SearchNotice(refusal, symbol: "xmark.octagon")
-        .foregroundStyle(.red)
+      SearchNotice(refusal, problem: .refused)
         .accessibilityIdentifier("search.relayRefusal")
     }
     let layout =
@@ -271,13 +274,12 @@ private struct SearchRelayEntry: View {
         .keyboardType(.URL)
         .submitLabel(.done)
         .onSubmit { add() }
-        .textFieldStyle(.roundedBorder)
         .accessibilityLabel("Relay for searches")
         .accessibilityIdentifier("search.newRelay")
         // As the search field: it ends with a private key typed in it.
         .id(model.keysTaken)
       Button("Add", action: add)
-        .buttonStyle(.bordered)
+        .buttonStyle(.borderless)
         .disabled(model.newRelay.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         .accessibilityIdentifier("search.addRelay")
     }

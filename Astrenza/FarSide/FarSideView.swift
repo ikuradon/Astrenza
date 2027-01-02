@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import NostrKit
 import SwiftUI
 import TimelineSources
@@ -25,18 +26,18 @@ struct FarSideView: View {
     Form {
       Section {
         Text("Looks and plays, for the whole app. Reduce Motion and Low Power Mode win over all of it.")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
+          .font(.role(.detail))
+          .foregroundStyle(.textSecondary)
           .listRowBackground(Color.clear)
       }
       startSection
       surprisesSection
       Section {
         SettingsLink(.farSideFound, "What was found", systemImage: "sparkles") {
-          Text(FoundView.count(farSide.seen.count)).foregroundStyle(.secondary)
+          Text(FoundView.count(farSide.seen.count)).foregroundStyle(.textSecondary)
         }
         SettingsLink(.farSideStarts, "blazing fast™", systemImage: "stopwatch") {
-          if let best = farSide.diary.best { Text(StartTimesView.words(best)).foregroundStyle(.secondary) }
+          if let best = farSide.diary.best { Text(StartTimesView.words(best)).foregroundStyle(.textSecondary) }
         }
       }
       daySection
@@ -99,7 +100,7 @@ struct FarSideView: View {
         .accessibilityIdentifier("farSide.play")
     } header: {
       Text("Start")
-    } footer: {
+    } note: {
       Text("At 0 seconds there is no start screen. The ones that come now and then have a way out of their own.")
     }
   }
@@ -133,12 +134,12 @@ struct FarSideView: View {
       .accessibilityIdentifier("farSide.often")
       ForEach(SurprisePlace.allCases, id: \.self) { place in
         SettingsLink(.farSideLook(place), place.title, systemImage: place.symbol) {
-          Text(place.name(of: farSide.looks[place])).foregroundStyle(.secondary)
+          Text(place.name(of: farSide.looks[place])).foregroundStyle(.textSecondary)
         }
       }
     } header: {
       Text("Small surprises")
-    } footer: {
+    } note: {
       Text("How often counts for the jokes of the start too. What is chosen for a place always comes there.")
     }
   }
@@ -154,7 +155,7 @@ struct FarSideView: View {
       .accessibilityIdentifier("farSide.day")
     } header: {
       Text("Another day")
-    } footer: {
+    } note: {
       Text(
         """
         "Play it now" and the planet that turns while something loads go with this day, until the app is started anew.
@@ -172,7 +173,7 @@ struct FarSideView: View {
       }
       .disabled(farSide.isAsItWas)
       .accessibilityIdentifier("farSide.putBack")
-    } footer: {
+    } note: {
       Text("Takes back every choice on this page. What was found and how fast the app was stay.")
     }
     Section {
@@ -181,7 +182,7 @@ struct FarSideView: View {
         leave()
       }
       .accessibilityIdentifier("farSide.hide")
-    } footer: {
+    } note: {
       Text("Takes its row out of \"About Astrenza\". What was chosen stays.")
     }
   }

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import NostrKit
 import RelayCore
@@ -21,7 +22,7 @@ struct TimelineFilterFields: View {
       asText
     } header: {
       Text("Filter")
-    } footer: {
+    } note: {
       textFooter
     }
     if !draft.isText {
@@ -60,7 +61,7 @@ struct TimelineFilterFields: View {
       }
     } header: {
       Text("Relays")
-    } footer: {
+    } note: {
       // The words go to the relays named, and to those only: that is a wish of its own.
       if timelines.readsOwnRelaysOnly(), !draft.isSearch {
         Text(
@@ -112,9 +113,7 @@ struct TimelineFilterFields: View {
       .accessibilityIdentifier("timelines.filter.asText")
     if let text = draft.text {
       if let problem = draft.problem {
-        Text(verbatim: problem.message)
-          .font(.footnote)
-          .foregroundStyle(.red)
+        ProblemLine(problem.message, kind: .refused)
           .accessibilityIdentifier("timelines.filter.text.problem")
       }
       KeylessField(
@@ -126,7 +125,7 @@ struct TimelineFilterFields: View {
         ) {
           Text("Filter as text")
         }
-        .font(.callout.monospaced())
+        .font(.role(.relayAddress))
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .accessibilityIdentifier("timelines.filter.text")
@@ -134,8 +133,8 @@ struct TimelineFilterFields: View {
       SearchDestinationNote(timelines: timelines, draft: draft)
       ForEach(draft.leftOut, id: \.self) { part in
         Label(part.message, systemImage: "info.circle")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
+          .font(.role(.detail))
+          .foregroundStyle(.textSecondary)
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("timelines.filter.leftOut")
       }

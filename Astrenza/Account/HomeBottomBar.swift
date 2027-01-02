@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import RelayCore
 import RelayPool
 import SwiftUI
@@ -20,10 +21,7 @@ struct HomeBottomBar: View {
     ) {
       if let problem {
         Button(action: openDiagnostics) {
-          Label(problem, systemImage: "exclamationmark.triangle")
-            .font(.callout)
-            .lineLimit(2)
-            .bottomBannerStyle()
+          Banner(problem, systemImage: "exclamationmark.triangle")
         }
         .tint(.primary)
         .accessibilityIdentifier("home.problem")
@@ -46,22 +44,15 @@ private struct RelayQuestionBanner: View {
   /// The next relay's question takes the place of an answered one: a second tap meant for the first must not answer it,
   /// nor reach the post behind the banner.
   @State private var takesTaps = false
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Label("\(question.relayName) wants to know who is reading", systemImage: "person.badge.key")
-        .font(.callout)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("home.relayQuestion")
-      // Not `ViewThatFits`: two buttons of one width cut the longer title off where both would just fit.
-      if dynamicTypeSize.isAccessibilitySize {
-        VStack(spacing: 10) { answers }
-      } else {
-        HStack(spacing: 10) { answers }
-      }
+    Banner {
+      Text("\(question.relayName) wants to know who is reading").accessibilityIdentifier("home.relayQuestion")
+    } sign: {
+      Image(systemName: "person.badge.key")
+    } answers: {
+      BannerAnswers { answers }
     }
-    .bottomBannerStyle()
     .task {
       try? await Task.sleep(for: .milliseconds(500))
       takesTaps = true

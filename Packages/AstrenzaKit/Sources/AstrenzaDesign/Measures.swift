@@ -51,6 +51,9 @@ public enum Tap: CaseIterable, Sendable {
   /// Within a post. Nothing is smaller.
   case least
 
+  /// How far beyond its edge something that floats takes taps.
+  public static let reach: CGFloat = 8
+
   public var side: CGFloat {
     switch self {
     case .usual: 44

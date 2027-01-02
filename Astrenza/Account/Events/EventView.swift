@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import UIKit
 
@@ -13,7 +14,7 @@ struct EventView: View {
   var body: some View {
     EventSheet {
       if let events {
-        if events.isEmpty { Text("This device does not have it.").foregroundStyle(.secondary) }
+        if events.isEmpty { Text("This device does not have it.").foregroundStyle(.textSecondary) }
         ForEach(events) { event in
           if isOpen(event) {
             EventSections(event: event, title: title(of: event, among: events))
@@ -70,7 +71,7 @@ struct EventSections: View {
       LabeledContent("Date") { Text(verbatim: date) }
       VStack(alignment: .leading, spacing: 2) {
         Text("ID")
-        Text(verbatim: event.id.hex).font(.footnote.monospaced()).foregroundStyle(.secondary)
+        Text(verbatim: event.id.hex).font(.role(.key)).foregroundStyle(.textSecondary)
       }
       .accessibilityElement(children: .combine)
     } header: {
@@ -78,7 +79,7 @@ struct EventSections: View {
     }
     EventJSONSection(json: event.json, copy: "Copy")
     Section("Relays it came from") {
-      if event.relays.isEmpty { Text("None is known.").foregroundStyle(.secondary) }
+      if event.relays.isEmpty { EmptyLine(Text("No relays found")) }
       ForEach(event.relays, id: \.self) { Text(verbatim: $0.shownAddress) }
     }
   }
@@ -97,7 +98,7 @@ struct EventJSONSection: View {
       ForEach(Array(json.pieces.enumerated()), id: \.offset) { _, piece in
         EventText(text: piece, color: color).listRowSeparator(.hidden)
       }
-      if json.isCut { Text("This is only its start. A copy has all of it.").foregroundStyle(.secondary) }
+      if json.isCut { Text("This is only its start. A copy has all of it.").foregroundStyle(.textSecondary) }
       Button(copy, systemImage: "doc.on.doc") { UIPasteboard.general.string = json.raw }
         .accessibilityIdentifier("event.copy")
     }

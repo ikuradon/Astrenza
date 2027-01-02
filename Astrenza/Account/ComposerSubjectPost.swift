@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -45,9 +46,9 @@ struct ComposerSubjectPost: View {
 
   private func text(of post: HomePost) -> Text {
     if let warning = post.contentWarning {
-      return Text(warning.isEmpty ? "Content warning" : "Content warning: \(warning)").foregroundStyle(.secondary)
+      return Text(warning.isEmpty ? "Content warning" : "Content warning: \(warning)").foregroundStyle(.textSecondary)
     }
-    if post.runs.isEmpty { return Text("A post without text").foregroundStyle(.secondary) }
+    if post.runs.isEmpty { return Text("A post without text").foregroundStyle(.textSecondary) }
     return HomeRichText.text(post.runs, names: post.mentionNames, style: .body, size: dynamicTypeSize) {
       ResolverDisplay.shared.image($0, .emoji)
     }

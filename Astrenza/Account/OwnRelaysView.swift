@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import NostrKit
 import RelayCore
@@ -17,9 +18,7 @@ struct OwnRelaysView: View {
       relays
       if let problem = model.listProblem ?? model.problem?.message {
         Section {
-          Label(problem, systemImage: "exclamationmark.triangle")
-            .foregroundStyle(.red)
-            .accessibilityElement(children: .combine)
+          ProblemLine(problem)
             .accessibilityIdentifier("relays.problem")
         }
       }
@@ -37,23 +36,21 @@ struct OwnRelaysView: View {
 
   private var relays: some View {
     Section {
-      if model.isOpen, model.relays.isEmpty { Text("No relays yet").foregroundStyle(.secondary) }
+      if model.isOpen, model.relays.isEmpty { EmptyLine(Text("No relays yet")) }
       ForEach(model.relays, id: \.url) { OwnRelayRow(relay: $0, model: model) }
       if model.writer.canWrite {
         // Above the field: the keyboard covers what is below it.
         if let refusal = model.refusal {
-          Label(refusal, systemImage: "xmark.octagon")
-            .foregroundStyle(.red)
-            .accessibilityElement(children: .combine)
+          ProblemLine(refusal, kind: .refused)
             .accessibilityIdentifier("relays.refusal")
         }
         NewOwnRelayField(model: model)
       } else {
         Label("This account is read-only. Changing its relays needs its private key or a signer.", systemImage: "lock")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.textSecondary)
           .accessibilityIdentifier("relays.readOnly")
       }
-    } footer: {
+    } note: {
       VStack(alignment: .leading, spacing: 8) {
         if model.list == .messages {
           Text(
@@ -115,12 +112,12 @@ private struct OwnRelayRow: View {
     HStack(alignment: .firstTextBaseline) {
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: shown)
-          .font(.callout.monospaced())
+          .font(.role(.relayAddress))
           // Whole at every text size: a cut address could be another relay's.
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityIdentifier("relays.relay")
         if !OwnRelays.isUsable(relay) {
-          Text("Astrenza cannot use this one").font(.caption).foregroundStyle(.secondary)
+          Text("Astrenza cannot use this one").font(.role(.note)).foregroundStyle(.textSecondary)
         }
         if model.list == .messages {
           EmptyView()
@@ -145,7 +142,7 @@ private struct OwnRelayRow: View {
           .accessibilityValue(Text(RelayUse(relay).title))
           .accessibilityIdentifier("relays.use")
         } else {
-          Text(RelayUse(relay).title).font(.footnote).foregroundStyle(.secondary)
+          Text(RelayUse(relay).title).font(.role(.detail)).foregroundStyle(.textSecondary)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)

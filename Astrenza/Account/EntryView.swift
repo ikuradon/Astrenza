@@ -1,7 +1,9 @@
-import HTTPFetch
+import AstrenzaDesign
+import HomeTimeline
 import NostrKit
 import SwiftUI
 import Sync
+import TimelineSources
 
 /// The entry: an npub, a private key, a NIP-05 address or a remote signer's, the account it names, and the confirmation.
 /// A private key is never on the screen: whole, it leaves the field for the model; before that, dots stand for it, as they
@@ -32,7 +34,7 @@ struct EntryView: View {
               .disabled(!model.canLookUp)
               .accessibilityIdentifier("entry.lookUp")
           }
-        } footer: {
+        } note: {
           Text(
             """
             An npub or a NIP-05 address opens an account to read. With its private key (nsec) it can also write; \
@@ -45,7 +47,7 @@ struct EntryView: View {
           Section {
             Button("Connect a signer") { model.connectSigner() }
               .accessibilityIdentifier("entry.connectSigner")
-          } footer: {
+          } note: {
             Text(
               """
               With a remote signer the account can write, and its private key stays where it is. The bunker address \
@@ -143,7 +145,7 @@ struct EntryView: View {
               """),
           systemImage: "exclamationmark.triangle", identifier: "entry.problem"
         )
-        .foregroundStyle(.red)
+        .foregroundStyle(.errorText)
         Button("Try again") { Task { await model.lookUp() } }
           .bold()
           .accessibilityIdentifier("entry.tryAgain")
@@ -152,7 +154,7 @@ struct EntryView: View {
       // No action goes with a problem (the field and Look up stay above), so it is centered like the progress lines.
       Section {
         EntryStatusCard(problem.message, systemImage: "exclamationmark.triangle", identifier: "entry.problem")
-          .foregroundStyle(.red)
+          .foregroundStyle(.errorText)
       }
     case .found(let account):
       Section {
@@ -206,8 +208,7 @@ struct EntryView: View {
   }
 
   private func keyProblem(_ text: LocalizedStringKey) -> some View {
-    Label(text, systemImage: "exclamationmark.triangle")
-      .foregroundStyle(.red)
+    ProblemLine(Text(text), kind: .refused)
       .accessibilityIdentifier("entry.keyRefused")
   }
 }
@@ -227,9 +228,9 @@ private struct EnteredCredentialRow: View {
           .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 2) {
           Text(isKey ? "Private key entered" : "Remote signer connected")
-          Text(verbatim: AccountPreview.shortKey(credential.account))
-            .font(.caption.monospaced())
-            .foregroundStyle(.secondary)
+          Text(verbatim: HomeKeyLabel.short(credential.account))
+            .font(.role(.key))
+            .foregroundStyle(.textSecondary)
         }
       }
       .accessibilityElement(children: .combine)
@@ -251,7 +252,7 @@ private struct ClearKeyButton: View {
     Button(action: action) {
       Label(title, systemImage: "xmark.circle.fill")
         .labelStyle(.iconOnly)
-        .foregroundStyle(Color.secondary)
+        .foregroundStyle(.textSecondary)
         .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
         .contentShape(.rect)
     }
@@ -282,7 +283,7 @@ struct EntryStatusCard: View {
         label
       } else {
         ProgressView()
-        label.foregroundStyle(.secondary)
+        label.foregroundStyle(.textSecondary)
       }
     }
     .frame(maxWidth: .infinity)
@@ -305,53 +306,25 @@ struct AccountPreview: View {
   let picture: String?
   let key: PublicKey
   var follows: Int?
+  @ScaledMetric(relativeTo: .body) private var size = AvatarSize.talk
 
   var body: some View {
-    HStack(spacing: 12) {
-      Avatar(url: picture.flatMap(Self.avatarURL), name: name)
+    HStack(spacing: Space.besidePerson) {
+      SheetAvatar(author: key, profile: HomeProfile(name: name, picture: picture), size: size)
       VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: name ?? String(localized: "No name"))
-          .font(.headline)
+        // Somebody without a name is called by their key, as everywhere.
+        Text(verbatim: name ?? HomeKeyLabel.short(key))
+          .font(.role(.personName))
           .accessibilityIdentifier("entry.name")
-        Text(Self.shortKey(key))
-          .font(.caption.monospaced())
-          .foregroundStyle(.secondary)
+        if name != nil {
+          Text(verbatim: HomeKeyLabel.short(key)).font(.role(.key)).foregroundStyle(.textSecondary)
+        }
         if let follows {
           Text("Follows \(follows)")
-            .font(.subheadline)
+            .font(.role(.rowText))
             .accessibilityIdentifier("entry.follows")
         }
       }
     }
-  }
-
-  /// Only an HTTPS avatar on a public host is loaded, by the rule the NIP-05 lookup uses: a profile must not point the
-  /// device at the local network. The host is checked as written, so a percent escape in it is refused too; the loader
-  /// checks it again and refuses every redirect.
-  nonisolated static func avatarURL(_ text: String) -> URL? {
-    URL(string: text).flatMap(PublicHTTPSLoader.loadableURL)
-  }
-
-  /// The npub, shortened to its start and end.
-  static func shortKey(_ key: PublicKey) -> String {
-    let npub = (try? NIP19Entity.npub(key).bech32()) ?? key.hex
-    return "\(npub.prefix(12))…\(npub.suffix(6))"
-  }
-}
-
-struct Avatar: View {
-  let url: URL?
-  let name: String?
-
-  var body: some View {
-    PublicImage(url: url, side: 56) {
-      ZStack {
-        Circle().fill(.quaternary)
-        Text(name?.first.map(String.init) ?? "?").font(.title2)
-      }
-    }
-    .frame(width: 56, height: 56)
-    .clipShape(Circle())
-    .accessibilityHidden(true)
   }
 }

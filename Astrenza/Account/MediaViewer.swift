@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import SwiftUI
 import TimelineSources
@@ -122,7 +123,7 @@ private struct MediaViewer: View {
       // VoiceOver is at nothing but this screen.
       PictureSign()
     }
-    .animation(.easeInOut(duration: 0.15), value: showsButtons)
+    .animation(Motion.answer.animation, value: showsButtons)
     .buttonStyle(ViewerButtonStyle())
     .foregroundStyle(.white)
     // Black in the light too, and what the system draws on it goes by that.
@@ -196,9 +197,9 @@ private struct MediaViewer: View {
   @ViewBuilder private func bottom(altHeight: CGFloat) -> some View {
     if let problem = problems[item.shown.url] {
       OriginalProblemView(problem: problem, address: item.shown.url)
-        .font(.subheadline)
+        .font(.role(.quotedText))
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(ViewerButtonStyle.shade, in: RoundedRectangle(cornerRadius: 12))
+        .background(.overPicture, in: RoundedRectangle(cornerRadius: Corner.panel))
     }
     if let alt = item.shown.alt { ViewerAltText(text: alt, height: altHeight) { wantsButtons = false } }
     if let playback { VideoControls(playback: playback) }
@@ -222,10 +223,11 @@ private struct MediaViewer: View {
   }
 
   private var pageNumber: some View {
-    Text(verbatim: "\(item.index + 1) / \(item.media.count)").font(.footnote).monospacedDigit().lineLimit(1).fixedSize()
-      .dynamicTypeSize(...ViewerButtonStyle.largestText)
+    Text(verbatim: "\(item.index + 1) / \(item.media.count)").font(.role(.detail)).monospacedDigit().lineLimit(1)
+      .fixedSize()
+      .grows(to: .overlay)
       .padding(.horizontal, 8).padding(.vertical, 4)
-      .background(ViewerButtonStyle.shade, in: Capsule())
+      .background(.overPicture, in: Capsule())
       .allowsHitTesting(false)
       .accessibilityIdentifier("media.viewer.page")
   }
@@ -235,8 +237,6 @@ private struct MediaViewer: View {
 /// which would leave no room for what is shown.
 struct ViewerButtonStyle: ButtonStyle {
   static let side: CGFloat = 44
-  static let shade = Color.black.opacity(0.55)
-  static let largestText = DynamicTypeSize.accessibility1
   @Environment(\.isEnabled) private var isEnabled
 
   func makeBody(configuration: Configuration) -> some View {
@@ -244,7 +244,7 @@ struct ViewerButtonStyle: ButtonStyle {
       .labelStyle(.iconOnly)
       .font(.system(size: 18, weight: .semibold))
       .frame(width: Self.side, height: Self.side)
-      .background(Self.shade, in: Circle())
+      .background(.overPicture, in: Circle())
       .contentShape(Circle())
       .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
   }

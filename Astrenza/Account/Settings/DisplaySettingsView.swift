@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import UIKit
 
@@ -26,7 +27,7 @@ struct DisplaySettingsView: View {
       Section {
         Toggle("Always open content warnings", isOn: $preferences.opensWarnings)
           .accessibilityIdentifier("settings.opensWarnings")
-      } footer: {
+      } note: {
         Text(
           """
           Text and pictures show at once, with the warning above them. Posts already in a list stay as they are.
@@ -38,7 +39,7 @@ struct DisplaySettingsView: View {
           Text("Absolute").tag(true)
         }
         .accessibilityIdentifier("settings.dateFormat")
-      } footer: {
+      } note: {
         Text(
           """
           Relative says how old a post is, and after a week its date. Absolute says when it was written: the time, and \
@@ -107,7 +108,7 @@ private struct TextSizeSection: View {
       }
     } header: {
       Text("Text size")
-    } footer: {
+    } note: {
       Text("When this is off, every text of the app has the size chosen here.")
     }
   }
@@ -117,6 +118,6 @@ private struct TextSizeSection: View {
 
   /// The two ends of the slider keep their size: they say which is which.
   private func letter(_ size: CGFloat) -> some View {
-    Text(verbatim: "A").font(.system(size: size)).foregroundStyle(.secondary).accessibilityHidden(true)
+    Text(verbatim: "A").font(.system(size: size)).foregroundStyle(.textSecondary).accessibilityHidden(true)
   }
 }

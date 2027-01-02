@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import NostrKit
 import Resolvers
@@ -128,7 +129,7 @@ struct ComposerToolBar: View {
     }
     .padding(.horizontal, 6)
     // As the system's own bars: a larger one would take the room to write.
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .grows(to: .tool)
   }
 
   private func tool(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) -> some View {
@@ -242,13 +243,13 @@ private struct ComposerLength: View {
       case .written(0): EmptyView()
       case .written(let count):
         Text(count, format: .number)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.textSecondary)
           .accessibilityLabel("\(count) characters")
       case .left(let count): Text("\(count) left")
-      case .over(let count): Text("\(count) too many").foregroundStyle(.red)
+      case .over(let count): Text("\(count) too many").foregroundStyle(.errorText)
       }
     }
-    .font(.footnote.monospacedDigit())
+    .font(.role(.detail).monospacedDigit())
     .lineLimit(1)
     .accessibilityIdentifier("composer.length")
   }
@@ -261,14 +262,14 @@ struct ComposerWarningField: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      Image(systemName: "eye.slash").foregroundStyle(.secondary).accessibilityHidden(true)
+      Image(systemName: "eye.slash").foregroundStyle(.textSecondary).accessibilityHidden(true)
       TextField("Reason for the warning", text: $model.warning, prompt: Text("Reason (optional)"))
         .focused(focus, equals: .warning)
         .submitLabel(.next)
         .onSubmit { focus.wrappedValue = .text }
         .accessibilityIdentifier("composer.warning.reason")
     }
-    .font(.subheadline)
+    .font(.role(.rowText))
     .disabled(model.isPosting)
     .padding(.vertical, 6)
     .overlay(alignment: .bottom) { Divider() }
@@ -322,7 +323,7 @@ private struct ComposerSuggestionStrip: View {
     }
     .scrollIndicators(.hidden)
     // The names beside each other are to be read at a glance, in a row that does not grow.
-    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    .grows(to: .control)
     .accessibilityIdentifier("composer.suggestions")
   }
 

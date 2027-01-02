@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import RelayCore
 import SwiftUI
 import Sync
@@ -19,18 +20,20 @@ struct ReadingSettingsView: View {
         if !model.problems.isEmpty {
           Section("Cannot save yet") {
             ForEach(model.problems, id: \.self) { problem in
-              Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+              ProblemLine(problem)
             }
           }
           .accessibilityIdentifier("settings.problems")
         }
         if let error = model.saveError {
-          Section { Text(error).foregroundStyle(.red) }
+          Section { ProblemLine(error) }
         }
       }
       // The reason pushes the field down, under the keyboard that stays up for it.
       .onChange(of: model.relayRefusal) { _, refusal in
-        if refusal != nil { withAnimation { proxy.scrollTo(NewRelayField.place, anchor: .bottom) } }
+        if refusal != nil {
+          withAnimation(Motion.move.animation) { proxy.scrollTo(NewRelayField.place, anchor: .bottom) }
+        }
       }
     }
     .navigationTitle("Reading and data")
@@ -57,7 +60,7 @@ struct ReadingSettingsView: View {
     Section {
       Toggle("Ask relays named in posts", isOn: $model.draft.asksNamedRelays)
         .accessibilityIdentifier("settings.asksNamedRelays")
-    } footer: {
+    } note: {
       Text(
         """
         A post that quotes or answers another one can name a relay that has it, and so can the address of a post or a \
@@ -69,7 +72,7 @@ struct ReadingSettingsView: View {
 
   private var budgetSection: some View {
     Section {
-      Toggle("Limit relays", isOn: $model.draft.limitsRelays.animation())
+      Toggle("Limit relays", isOn: $model.draft.limitsRelays.animation(Motion.move.animation))
         .accessibilityIdentifier("settings.limitsRelays")
       if model.draft.limitsRelays {
         Stepper(value: $model.draft.outboxBudget, in: model.outboxBudgetRange) {
@@ -83,7 +86,7 @@ struct ReadingSettingsView: View {
       }
     } header: {
       Text("Relays read")
-    } footer: {
+    } note: {
       budgetFooter
     }
   }
@@ -117,7 +120,7 @@ struct ReadingSettingsView: View {
         Text("Off").tag(SyncSettings.MobileDataMode.off)
       }
       .accessibilityIdentifier("settings.mobileDataMode")
-    } footer: {
+    } note: {
       if model.draft.limitsRelays || model.draft.mode == .ownRelays {
         limitedMobileData
       } else {
@@ -177,9 +180,7 @@ struct ReadingSettingsView: View {
       // Above the field: the keyboard stays up for the entry to be corrected, and on a short screen it covers the rows
       // below the field.
       if let refusal = model.relayRefusal {
-        Label(refusal, systemImage: "xmark.octagon")
-          .foregroundStyle(.red)
-          .accessibilityElement(children: .combine)
+        ProblemLine(refusal, kind: .refused)
           .accessibilityIdentifier("settings.relayRefusal")
       }
       NewRelayField(model: model).id(NewRelayField.place)
@@ -188,7 +189,7 @@ struct ReadingSettingsView: View {
         .accessibilityIdentifier("settings.restoreRelays")
     } header: {
       Text("Bootstrap relays")
-    } footer: {
+    } note: {
       switch model.draft.mode {
       case .outbox:
         Text(
@@ -219,9 +220,9 @@ private struct BootstrapRelayRow: View {
     let shown = RelayURL.displayForm(of: relay)
     HStack(alignment: .firstTextBaseline) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(shown).font(.callout.monospaced())
+        Text(shown).font(.role(.relayAddress))
         if index {
-          Text("Index relay").font(.caption).foregroundStyle(.secondary)
+          Text("Index relay").font(.role(.note)).foregroundStyle(.textSecondary)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)

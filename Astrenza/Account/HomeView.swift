@@ -128,7 +128,7 @@ struct NothingFits: View {
       ContentUnavailableView {
         Label("No post to show", systemImage: "line.3.horizontal.decrease")
       } description: {
-        Text("Narrowed to: \(condition.title)")
+        Text("Narrowed to: \(condition.title)").foregroundStyle(.textSecondary)
       }
       // Over the line below the last row, which large text reaches.
       .fixedSize(horizontal: false, vertical: true)

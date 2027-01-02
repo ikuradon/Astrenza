@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import UIKit
 
@@ -20,8 +21,8 @@ struct PartsBar: View {
       }
     }
     .frame(height: height)
-    .background(Color(uiColor: .tertiarySystemFill))
-    .clipShape(.rect(cornerRadius: 4))
+    .background(.control)
+    .clipShape(.rect(cornerRadius: Corner.small))
     .accessibilityHidden(true)
   }
 
@@ -49,11 +50,11 @@ struct PartRow: View {
       value
     } label: {
       HStack(alignment: .firstTextBaseline, spacing: 10) {
-        RoundedRectangle(cornerRadius: 3).fill(color ?? .clear).frame(width: side, height: side)
+        RoundedRectangle(cornerRadius: Corner.small).fill(color ?? .clear).frame(width: side, height: side)
           .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 2) {
           title
-          note?.font(.footnote).foregroundStyle(.secondary)
+          note?.font(.role(.detail)).foregroundStyle(.textSecondary)
         }
       }
     }

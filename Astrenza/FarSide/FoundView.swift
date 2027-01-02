@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import UIKit
 
@@ -23,7 +24,7 @@ struct FoundView: View {
         VStack(alignment: .leading, spacing: 4) {
           Text(Self.count(farSide.seen.count)).font(.largeTitle.bold()).accessibilityIdentifier("found.count")
           Text("What this iPhone really showed, each in its own place. Playing it here does not count.")
-            .font(.footnote).foregroundStyle(.secondary)
+            .font(.role(.detail)).foregroundStyle(.textSecondary)
         }
       }
       .listRowBackground(Color.clear)
@@ -63,15 +64,15 @@ private struct FoundCell: View {
           picture
         } else {
           picture.renderingMode(.template).foregroundStyle(.quaternary)
-          Text(verbatim: "?").font(.title.bold()).foregroundStyle(.secondary)
+          Text(verbatim: "?").font(.title.bold()).foregroundStyle(.textSecondary)
         }
       }
       .frame(width: SurprisePictures.side, height: SurprisePictures.side)
       .background(Color(uiColor: .systemGroupedBackground))
-      .clipShape(.rect(cornerRadius: 12))
+      .clipShape(.rect(cornerRadius: Corner.panel))
       Text(isSeen ? surprise.title : surprise.hint)
-        .font(.caption)
-        .foregroundStyle(isSeen ? .primary : .secondary)
+        .font(.role(.note))
+        .foregroundStyle(isSeen ? Color.primary : .textSecondary)
         .multilineTextAlignment(.center)
     }
     .frame(maxWidth: .infinity)

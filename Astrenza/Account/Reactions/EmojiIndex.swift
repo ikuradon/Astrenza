@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import Resolvers
@@ -46,7 +47,7 @@ struct EmojiIndex: View {
     .frame(height: 44)
     .font(.title3)
     // As the composer's tools: larger ones would take the room of the emoji.
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .grows(to: .tool)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Kinds of emoji")
     .accessibilityIdentifier("emoji.index")
@@ -78,9 +79,9 @@ struct EmojiIndex: View {
         case .emoji(let emoji): EmojiIndexPicture(emoji: emoji, title: entry.title, pictures: pictures)
         }
       }
-      .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+      .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.textSecondary))
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background(isCurrent ? Color.accentColor.opacity(0.15) : .clear, in: .rect(cornerRadius: 10))
+      .background(isCurrent ? AnyShapeStyle.ownMark : AnyShapeStyle(.clear), in: .rect(cornerRadius: Corner.card))
       .padding(2)
       .contentShape(.rect)
     }

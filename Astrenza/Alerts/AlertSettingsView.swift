@@ -1,4 +1,5 @@
 import AlertCore
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -23,7 +24,7 @@ struct AlertSettingsView: View {
         }
         .pickerStyle(.inline)
         .labelsHidden()
-      } footer: {
+      } note: {
         VStack(alignment: .leading, spacing: 8) {
           if alerts.way != .push {
             Text(
@@ -82,7 +83,7 @@ struct AlertSettingsLink: View {
 
   var body: some View {
     SettingsLink(.alerts, "Notifications", systemImage: "bell.badge", notice: notice) {
-      Text(alerts.way == .off ? "Off" : "On").foregroundStyle(.secondary)
+      Text(alerts.way == .off ? "Off" : "On").foregroundStyle(.textSecondary)
     }
   }
 }
@@ -162,7 +163,7 @@ struct AccountSettingLink: View {
     .accessibilityIdentifier(page.identifier)
   }
 
-  private var shownValue: some View { Text(value).foregroundStyle(.secondary) }
+  private var shownValue: some View { Text(value).foregroundStyle(.textSecondary) }
 }
 
 /// What one account is told of. All of it counts at once.
@@ -176,7 +177,7 @@ struct AccountAlertsView: View {
     Form {
       Section {
         Toggle("Notify me about this account", isOn: binding(\.isOn)).accessibilityIdentifier("alerts.isOn")
-      } footer: {
+      } note: {
         if !app.alerts.push.used(by: account).isEmpty {
           Text("Switching this off turns its push servers off too. Each needs a signature to be turned on again.")
             .accessibilityIdentifier("alerts.offAtServers")
@@ -190,7 +191,7 @@ struct AccountAlertsView: View {
           }
         } header: {
           Text("Notify me of")
-        } footer: {
+        } note: {
           Text("Reactions and reposts come without a sound and without lighting up the screen.")
         }
         Section {
@@ -203,7 +204,7 @@ struct AccountAlertsView: View {
             Text("People I follow").tag(AlertChoices.Source.follows)
           }
           .accessibilityIdentifier("alerts.from")
-        } footer: {
+        } note: {
           Text(
             """
             People you muted are left out. Somebody muted privately in another app can still come through while the \
@@ -273,15 +274,15 @@ private struct MessageAlertsSection: View {
                 Text("Not possible this way: only your signer can open them.")
               }
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            .font(.role(.detail))
+            .foregroundStyle(.textSecondary)
           }
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("alerts.noMessages")
         } else {
           Toggle("Messages", isOn: app.alerts.tells(account, of: .message)).accessibilityIdentifier("alerts.message")
         }
-      } footer: {
+      } note: {
         if !entry.signsRemotely {
           Text(
             """
@@ -322,7 +323,7 @@ private struct PostAlertsSection: View {
       }
     } header: {
       Text("New posts of")
-    } footer: {
+    } note: {
       VStack(alignment: .leading, spacing: 8) {
         Text(
           """

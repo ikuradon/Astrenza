@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// "Writing posts": what the composer does.
@@ -9,7 +10,7 @@ struct WritingSettingsView: View {
       Section {
         Toggle("Notify the person you quote", isOn: $preferences.tellsQuoted)
           .accessibilityIdentifier("settings.tellsQuoted")
-      } footer: {
+      } note: {
         Text(
           """
           New quotes begin this way. To change it for one post, tap who is told above the keyboard. When this is off, \
@@ -19,7 +20,7 @@ struct WritingSettingsView: View {
       Section {
         Toggle("Remind me to describe pictures", isOn: $preferences.remindsOfDescriptions)
           .accessibilityIdentifier("settings.remindsOfDescriptions")
-      } footer: {
+      } note: {
         Text(
           """
           Before a post goes out, the app asks when one of its pictures has no description. Whoever cannot see a \
@@ -29,7 +30,7 @@ struct WritingSettingsView: View {
       Section {
         Toggle("Name Astrenza in my posts", isOn: $preferences.namesApp)
           .accessibilityIdentifier("settings.namesApp")
-      } footer: {
+      } note: {
         Text(
           """
           Your posts, replies and quotes then say which app they were written with. Everybody can see it, and other \
@@ -50,13 +51,13 @@ struct AdvancedSettingsView: View {
     Form {
       Section {
         SettingsLink(.diagnostics, "Relay diagnostics", systemImage: "antenna.radiowaves.left.and.right")
-      } footer: {
+      } note: {
         Text("What the relays of the account shown do now, and whose posts cannot be read.")
       }
       Section {
         Toggle("Developer mode", isOn: $preferences.developerMode)
           .accessibilityIdentifier("settings.developerMode")
-      } footer: {
+      } note: {
         Text("\"Show event\" ends the menus of posts, people and messages. It shows what the relays sent, as it came.")
       }
     }
@@ -77,15 +78,15 @@ struct AboutView: View {
         VStack(spacing: 6) {
           FarSidePlanet(farSide: farSide, open: openFarSide)
           VStack(spacing: 6) {
-            Text(verbatim: AppMetadata.displayName).font(.headline)
-            Text("Version \(AppMetadata.version)").font(.footnote).foregroundStyle(.secondary)
+            Text(verbatim: AppMetadata.displayName).font(.role(.noticeTitle))
+            Text("Version \(AppMetadata.version)").font(.role(.detail)).foregroundStyle(.textSecondary)
           }
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("about.version")
           if !farSide.isKnown {
             Text("There is something to find on this page. The moon knows where.")
-              .font(.footnote)
-              .foregroundStyle(.secondary)
+              .font(.role(.detail))
+              .foregroundStyle(.textSecondary)
               .multilineTextAlignment(.center)
               .accessibilityIdentifier("about.hint")
           }
@@ -101,7 +102,7 @@ struct AboutView: View {
         }
         .accessibilityIdentifier("about.source")
         SettingsLink(.licences, "Licences", systemImage: "doc.text")
-      } footer: {
+      } note: {
         Text("Astrenza is open source under the MIT licence. \"Licences\" lists those of the code by others in it.")
       }
       if farSide.isKnown {

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import MediaServerCore
 import NostrKit
 import Resolvers
@@ -34,7 +35,7 @@ struct MediaServerLink: View {
 
   var body: some View {
     SettingsLink(
-      .mediaServer, "Preview server", systemImage: "photo.on.rectangle",
+      .mediaServer, "Preview server", systemImage: "photo.badge.arrow.down",
       notice: model.trouble.map { String(localized: $0.line) })
   }
 }
@@ -73,7 +74,7 @@ private struct ConnectMediaServerSection: View {
       MediaServerProblem(model: model)
     } header: {
       Text("Server address")
-    } footer: {
+    } note: {
       VStack(alignment: .leading, spacing: 8) {
         Text(
           """
@@ -102,9 +103,7 @@ private struct MediaServerProblem: View {
 
   var body: some View {
     if let problem = model.problem {
-      Label(problem, systemImage: "xmark.octagon")
-        .foregroundStyle(.red)
-        .accessibilityElement(children: .combine)
+      ProblemLine(problem, kind: .refused)
         .accessibilityIdentifier("mediaServer.problem")
     }
   }
@@ -164,7 +163,7 @@ private struct MediaServerSection: View {
       }
     } header: {
       Text("Server")
-    } footer: {
+    } note: {
       Text(MediaServerPrivacy.sentence)
     }
   }
@@ -207,7 +206,7 @@ private struct MediaServerAccessSection: View {
               Text("Copy this phone's key")
               if isCopied {
                 Spacer(minLength: 8)
-                Image(systemName: "checkmark").foregroundStyle(.secondary).accessibilityLabel("Copied")
+                Image(systemName: "checkmark").foregroundStyle(.textSecondary).accessibilityLabel("Copied")
               }
             }
           }
@@ -216,7 +215,7 @@ private struct MediaServerAccessSection: View {
       }
     } header: {
       Text(hasEnded ? "Sign in again" : "Not let in yet")
-    } footer: {
+    } note: {
       if !model.isAccount(person) {
         VStack(alignment: .leading, spacing: 8) {
           if model.writer.canWrite {
@@ -270,11 +269,11 @@ private struct MediaServerLoadingSections: View {
       .disabled(model.weight == .asking || model.said?.isGood != true)
       .accessibilityIdentifier("mediaServer.try")
       if let result {
-        Text(result).foregroundStyle(.secondary).accessibilityIdentifier("mediaServer.weight")
+        Text(result).foregroundStyle(.textSecondary).accessibilityIdentifier("mediaServer.weight")
       }
     } header: {
       Text("How small pictures get")
-    } footer: {
+    } note: {
       Text("Smaller ones use less data and show less detail. Full screen loads the original from its own site.")
     }
     Section {
@@ -283,7 +282,7 @@ private struct MediaServerLoadingSections: View {
         isOn: Binding(get: { model.settings.asksSite }, set: { asks in model.change { $0.asksSite = asks } })
       )
       .accessibilityIdentifier("mediaServer.asksSite")
-    } footer: {
+    } note: {
       Text(
         """
         By itself on Wi-Fi only. On mobile data a picture or link that failed has a button to load it. The site then \
@@ -358,32 +357,20 @@ struct MediaServerBanner: View {
   let trouble: MediaServerModel.Trouble
 
   var body: some View {
-    HStack(spacing: 8) {
+    Banner(close: BannerCloseButton(Text("Put away"), identifier: "home.mediaServer.close") { model.readLine() }) {
       NavigationLink {
         MediaServerView(model: model)
       } label: {
-        Label {
-          // Whole at the largest sizes too, without covering what is being read.
-          Text(trouble.line).lineLimit(3).minimumScaleFactor(0.5)
-        } icon: {
-          Image(systemName: "photo.badge.exclamationmark")
-        }
-        .font(.callout)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Whole at the largest sizes too, without covering what is being read.
+        Text(trouble.line).lineLimit(3).shrinks(.banner)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .contentShape(.rect)
       }
       .tint(.primary)
       .accessibilityIdentifier("home.mediaServer")
-      Button {
-        model.readLine()
-      } label: {
-        Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(minWidth: 32, minHeight: 32)
-          .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .foregroundStyle(.secondary)
-      .accessibilityLabel("Put away")
-      .accessibilityIdentifier("home.mediaServer.close")
+    } sign: {
+      Image(systemName: "photo.badge.exclamationmark")
     }
-    .bottomBannerStyle()
+    .grows(to: .overlay)
   }
 }

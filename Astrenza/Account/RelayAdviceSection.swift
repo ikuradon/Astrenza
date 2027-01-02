@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import Compose
 import NostrKit
 import RelayCore
@@ -16,7 +17,7 @@ struct RelayAdviceSection: View {
         ForEach(advice) { RelayAdviceRow(advice: $0, model: model) }
       } header: {
         Text("Suggestions")
-      } footer: {
+      } note: {
         Text(
           """
           From what this iPhone noticed by itself: no relay was asked for it. Nothing changes before you save, and \
@@ -37,7 +38,7 @@ private struct RelayAdviceRow: View {
       dynamicTypeSize.isAccessibilitySize
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 24))
     VStack(alignment: .leading, spacing: 4) {
-      Text(verbatim: advice.reason.text).font(.callout).fixedSize(horizontal: false, vertical: true)
+      Text(verbatim: advice.reason.text).font(.role(.banner)).fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("relays.advice")
       // Borderless buttons: in a form, plain ones make the whole row the tap target of them all.
       layout {
@@ -45,12 +46,12 @@ private struct RelayAdviceRow: View {
           .frame(minHeight: 44)
           .accessibilityIdentifier("relays.advice.take")
         Button("Not now") { model.suggestions?.putAway(advice) }
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.textSecondary)
           .frame(minHeight: 44)
           .accessibilityIdentifier("relays.advice.putAway")
       }
       .buttonStyle(.borderless)
-      .font(.callout)
+      .font(.role(.banner))
     }
     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
   }

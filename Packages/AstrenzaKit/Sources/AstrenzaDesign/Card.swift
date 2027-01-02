@@ -7,9 +7,14 @@ public struct Card<Content: View>: View {
   public init(@ViewBuilder content: () -> Content) { self.content = content() }
 
   public var body: some View {
-    content
-      .clipShape(.rect(cornerRadius: Corner.card))
-      .overlay { RoundedRectangle(cornerRadius: Corner.card).stroke(.border) }
+    content.clipShape(.rect(cornerRadius: Corner.card)).cardBorder()
+  }
+}
+
+extension View {
+  /// The border alone, for a card with nothing at its corners to cut: what reaches beyond its lines still draws.
+  public func cardBorder() -> some View {
+    overlay { RoundedRectangle(cornerRadius: Corner.card).stroke(.border) }
   }
 }
 
@@ -18,6 +23,7 @@ public struct Chip<Content: View>: View {
   let isOwn: Bool
   let accent: Color?
   let content: Content
+  @ScaledMetric(relativeTo: .subheadline) private var height = Tap.chip.side
 
   /// `isOwn`: the account's own, or the chosen one. `accent`: its colour then, the app's without one.
   public init(isOwn: Bool = false, accent: Color? = nil, @ViewBuilder content: () -> Content) {
@@ -28,7 +34,7 @@ public struct Chip<Content: View>: View {
     let own = accent.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.tint)
     content
       .padding(.horizontal, Space.card)
-      .frame(minHeight: Tap.chip.side)
+      .frame(minHeight: height)
       .background(isOwn ? AnyShapeStyle(own.opacity(Colours.ownMark)) : AnyShapeStyle(.control), in: .capsule)
       .overlay { if isOwn { Capsule().strokeBorder(own, lineWidth: 1) } }
       .contentShape(.capsule)

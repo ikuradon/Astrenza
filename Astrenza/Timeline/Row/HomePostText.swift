@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import SwiftUI
 import TimelineSources
@@ -96,7 +97,7 @@ struct HomePostText: View {
         text.lineLimit(lines + 1).hidden().accessibilityHidden(true)
         ViewThatFits(in: .vertical) {
           Text("Read more")
-            .font(.subheadline)
+            .font(.role(.rowText))
             .foregroundStyle(.tint)
             .frame(height: moreHeight, alignment: .bottomLeading)
           Color.clear.frame(height: 0)

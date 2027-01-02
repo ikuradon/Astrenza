@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import NostrKit
 import StoreCore
@@ -44,10 +45,10 @@ struct PetnameView: View {
             .accessibilityIdentifier("petname.field")
         } header: {
           PublicNameLine(person: person.id, profile: person.profile).textCase(nil)
-        } footer: {
+        } note: {
           VStack(alignment: .leading, spacing: 8) {
             if isOffered, text == start { Text("From your follow list, which everybody can read.") }
-            if isRefused { Text("The name could not be saved. Try again.").foregroundStyle(.red) }
+            if isRefused { ProblemLine(Text("The name could not be saved. Try again."), letters: .detail) }
             Text(
               """
               Only you see this name, in place of the one they chose. It stays on this device, is in no backup, and is \
@@ -119,10 +120,10 @@ struct PublicNameLine: View {
       NameAndHandle(
         name: HomeRichText.text(
           HomeEmojiText.runs(name, emoji: profile.publicEmoji), style: .subheadline, size: dynamicTypeSize
-        ) { ResolverDisplay.shared.image($0, .emoji) }.font(.subheadline),
+        ) { ResolverDisplay.shared.image($0, .emoji) }.font(.role(.rowText)),
         handle: profile.publicHandle, handleFont: .subheadline)
     } else {
-      Text("No public name").font(.subheadline).lineLimit(1)
+      Text("No public name").font(.role(.rowText)).lineLimit(1)
     }
   }
 }

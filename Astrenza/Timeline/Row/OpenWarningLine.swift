@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 
 /// The words of a content warning above what it covered, once that is open: by a tap, or from the start
@@ -10,8 +11,8 @@ struct OpenWarningLine: View {
   var body: some View {
     let words: LocalizedStringKey = warning.isEmpty ? "Content warning" : "Content warning: \(warning)"
     Label(words, systemImage: "eye")
-      .font(.footnote)
-      .foregroundStyle(.secondary)
+      .font(.role(.detail))
+      .foregroundStyle(.textSecondary)
       .lineLimit(isWhole ? nil : 1)
       .fixedSize(horizontal: false, vertical: true)
       // The symbol says "Show" by itself.

@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import HomeTimeline
 import SwiftUI
 import SyncCore
@@ -83,7 +84,7 @@ struct PostReplyLines: View {
   var body: some View {
     let step = Self.step(at: dynamicTypeSize)
     PostReplyLinesShape(lines: entry.lines, depth: entry.depth, step: step, avatar: avatar, margin: look.margin)
-      .stroke(Color.gray.opacity(0.3), style: StrokeStyle(lineWidth: 2))
+      .stroke(.border, style: StrokeStyle(lineWidth: 2))
       .accessibilityHidden(true)
   }
 }
@@ -141,19 +142,7 @@ private struct PostThreadEndRow: View {
 
   private func button(_ title: LocalizedStringKey, symbol: String, reason: Text) -> some View {
     Button(action: ask) {
-      VStack(spacing: 2) {
-        Label(title, systemImage: symbol)
-          .labelIconToTitleSpacing(6)
-          .font(.callout.weight(.medium))
-          .foregroundStyle(.tint)
-        reason.font(.caption).foregroundStyle(.secondary)
-      }
-      .lineLimit(1)
-      .minimumScaleFactor(0.7)
-      .padding(.horizontal, 12)
-      .frame(maxWidth: .infinity)
-      .frame(height: height)
-      .contentShape(.rect)
+      LoadRow(Text(title), note: reason, height: height) { Image(systemName: symbol) }
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("post.end")

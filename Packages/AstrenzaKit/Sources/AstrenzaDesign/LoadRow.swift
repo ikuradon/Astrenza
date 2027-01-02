@@ -39,31 +39,21 @@ public struct LoadRow<Sign: View>: View {
   }
 }
 
-/// The arrow that loads one thing on mobile data: a preview, a quoted post. It takes taps on `Tap.least` each way and
-/// makes a line of text no higher, which it stands in.
+/// The arrow that loads one thing on mobile data: a preview, a quoted post. It takes taps on `Tap.least` each way, which
+/// is more than the line it stands in is high: it makes that no higher.
 public struct LoadSign: View {
-  /// Its width, which the text beside it keeps free.
-  public static let side = Tap.least.side
-
-  let isLoading: Bool
   let name: Text
   let action: () -> Void
+  @ScaledMetric(relativeTo: .footnote) private var side = Tap.least.side
 
-  public init(_ name: Text, isLoading: Bool = false, action: @escaping () -> Void) {
-    (self.name, self.isLoading, self.action) = (name, isLoading, action)
-  }
+  public init(_ name: Text, action: @escaping () -> Void) { (self.name, self.action) = (name, action) }
 
   public var body: some View {
     Button(action: action) {
-      Image(systemName: "arrow.down.circle")
-        .frame(width: Self.side, height: Self.side)
-        .contentShape(.rect)
+      Image(systemName: "arrow.down.circle").frame(width: side, height: side).contentShape(.rect)
     }
     .buttonStyle(.borderless)
-    .opacity(isLoading ? 0 : 1)
-    .disabled(isLoading)
-    .overlay { if isLoading { ProgressView() } }
     .accessibilityLabel(name)
-    .padding(.vertical, -Space.usual)
+    .padding(.vertical, -side / 7)
   }
 }

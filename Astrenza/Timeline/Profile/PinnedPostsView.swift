@@ -1,3 +1,4 @@
+import AstrenzaDesign
 import SwiftUI
 import TimelineSources
 
@@ -17,7 +18,10 @@ struct PinnedPostsView: View {
     .environment(\.defaultMinListRowHeight, 0)
     .onScrollPhaseChange { _, phase in model.source.moving(in: phase) }
     .overlay(alignment: .bottom) {
-      if let problem = model.problem { ListProblemLabel(problem).accessibilityIdentifier("pins.problem") }
+      if let problem = model.problem {
+        Banner(problem, systemImage: "exclamationmark.triangle").overPage()
+          .accessibilityIdentifier("pins.problem")
+      }
     }
     .listedPostActions(model.source)
     .navigationTitle(

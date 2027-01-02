@@ -4469,16 +4469,6 @@
         }
       }
     },
-    "No name" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "名前なし"
-          }
-        }
-      }
-    },
     "No network" : {
       "comment" : "Over the top of a list for a moment, after a pull while the iPhone is offline",
       "extractionState" : "manual",
@@ -4594,16 +4584,6 @@
         }
       }
     },
-    "No relay is known for this post." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この投稿があるリレーはわかりません。"
-          }
-        }
-      }
-    },
     "No relay of %@ answered." : {
       "localizations" : {
         "ja" : {
@@ -4680,16 +4660,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返信はまだありません"
-          }
-        }
-      }
-    },
-    "No requests" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リクエストはありません"
           }
         }
       }
@@ -4783,16 +4753,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自分のリレーの中に、検索できるリレーが見つかりません。検索に使うリレーを入力してください。「リレーで検索」をタップすると、入力したキーワードがそのリレーに送られます。Astrenzaが用意しているリレーはありません。"
-          }
-        }
-      }
-    },
-    "None yet" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "まだありません"
           }
         }
       }
@@ -12253,17 +12213,6 @@
         }
       }
     },
-    "Nobody yet" : {
-      "comment" : "A list of people without anybody on it",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "まだ誰もいません"
-          }
-        }
-      }
-    },
     "Not added: this relay only holds profiles and lists, no posts." : {
       "localizations" : {
         "ja" : {
@@ -13529,16 +13478,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "受信元のリレー"
-          }
-        }
-      }
-    },
-    "None is known." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不明です。"
           }
         }
       }
@@ -18152,6 +18091,47 @@
         }
       }
     },
+    "No measurements yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "計測結果はまだありません"
+          }
+        }
+      }
+    },
+    "No mutes yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミュートはまだありません"
+          }
+        }
+      }
+    },
+    "No people yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ誰もいません"
+          }
+        }
+      },
+      "comment" : "A list of people without anybody on it"
+    },
+    "No relays found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーが見つかりません"
+          }
+        }
+      }
+    },
     "Not every relay answered. A set may be missing here." : {
       "localizations" : {
         "ja" : {
@@ -18949,6 +18929,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返信やメンションはまだありません"
+          }
+        }
+      }
+    },
+    "No requests yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リクエストはまだありません"
+          }
+        }
+      }
+    },
+    "No results yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "結果はまだありません"
           }
         }
       }
