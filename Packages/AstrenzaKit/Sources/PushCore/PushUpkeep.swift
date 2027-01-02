@@ -1,5 +1,6 @@
 import Foundation
 import NostrKit
+import RelayCore
 
 /// What keeps a registration going (docs/spec.md, "Push servers"). All of it goes with the registration's own token, so
 /// it needs nobody's signature, and no signer hears of it.
@@ -21,10 +22,11 @@ extension PushRegistration {
     var due: [PushUpkeep] = []
     if now - renewedAt >= (ends - renewedAt) / 2 { due.append(.renew) }
     if status == .waiting { due.append(.code) }
-    let kinds = stored?.listKinds ?? []
+    // What goes along with messages waits for a yes, like them.
+    let kinds = (stored?.listKinds ?? []).subtracting(agreed.contains(.message) ? [] : [RelayLists.messageRelayKind])
     due += lists.filter { kinds.contains($0.kind) && $0.createdAt > self.lists[$0.kind] ?? .min }.map(PushUpkeep.list)
     // Nobody, too: the server may still have those of an earlier time.
-    if let people, stored?.kinds.contains(.post) == true, self.people != Self.fingerprint(people) {
+    if let people, agreed.contains(.post), self.people != Self.fingerprint(people) {
       due.append(.people(people))
     }
     return due

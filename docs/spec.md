@@ -2224,6 +2224,9 @@ The first thing after the first release. An account opened with an npub stays re
     of muted people and the account's own from another device come too. This works with a remote signer as well;
   - "Announce new posts of people you chose": the server gets the list of these people. Any other server never hears of
     them, and Astrenza looks for their posts itself.
+- **Only the account's own signature is a yes.** When a server says that it announces messages or new posts though that was
+  not asked for, it gets neither that list nor a word about the account's messages, and its page shows the switch off and
+  "Not saved". A yes that is taken back counts from "Save" on, whether the server answers or not.
 - **How much a server could have told of** stands on its row: "Its relays had 93 of your last 100 notifications", counted on
   this iPhone by where each was seen, once there were 20. One that cannot be used has no such line.
 - **What is on goes on by itself, without a signature.** The app extends it in time, hands on the account's new lists and the

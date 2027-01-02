@@ -180,7 +180,7 @@ extension PushServers {
   /// on this phone is no news here. The copy does not wait longer than `limit` for that.
   func keepQuiet(about copy: EventID, of account: PublicKey, limit: Duration = .seconds(3)) async {
     let places = open().compactMap { server, record -> Place? in
-      guard record.isOn(for: account), record.registrations[account]?.stored?.kinds.contains(.message) == true else {
+      guard record.isOn(for: account), record.registrations[account]?.agreed.contains(.message) == true else {
         return nil
       }
       return Place(server: server, account: account)

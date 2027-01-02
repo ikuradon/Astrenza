@@ -209,10 +209,8 @@ final class PushServers {
       messageRelays: messageRelays[place.account] ?? [], named: named, agreed: agreed(at: place))
   }
 
-  /// Of messages and new posts, those the user lets the server tell of: as they chose on its page, or as it has it.
-  func agreed(at place: Place) -> Set<AlertKind> {
-    drafts[place] ?? registration(at: place)?.stored?.kinds.intersection([.message, .post]) ?? []
-  }
+  /// Of messages and new posts, those the user lets the server tell of: as they chose on its page, or as they signed for.
+  func agreed(at place: Place) -> Set<AlertKind> { drafts[place] ?? registration(at: place)?.agreed ?? [] }
 
   /// Nothing leaves this phone for it: the server hears of it when the account signs.
   func agree(to kind: AlertKind, _ isAgreed: Bool, at place: Place) {
@@ -244,7 +242,7 @@ final class PushServers {
 
   /// A server was given the list of people whose new posts the account wants to hear of.
   func knowsPeople(of account: PublicKey) -> Bool {
-    records?.values.contains { $0.registrations[account]?.stored?.kinds.contains(.post) == true } ?? false
+    records?.values.contains { $0.registrations[account]?.knowsPeople == true } ?? false
   }
 
   /// The server was told that an account of this phone does not want it any more, and did not confirm it.

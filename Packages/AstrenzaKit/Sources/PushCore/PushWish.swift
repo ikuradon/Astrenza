@@ -18,6 +18,9 @@ public struct PushWish: Hashable, Sendable {
 
   public var kinds: Set<AlertKind> { Set(AlertKind.allCases.filter { categories.contains($0.pushCategory) }) }
 
+  /// Of these, those a server may only tell of once the user agreed to what it learns by that.
+  public var agreed: Set<AlertKind> { kinds.intersection([.message, .post]) }
+
   /// What the server was asked for and stored, its defaults filled in. Unknown words are left out.
   init(_ preferences: PushJSON?) {
     let all = Set(preferences?["categories"]?.texts ?? [])
@@ -163,6 +166,9 @@ public struct PushOffer: Hashable, Sendable {
     public let all: Int
   }
 
-  /// Whether `registration` was made for something else than the account is told of now: "Save" changes it.
-  public func differs(from registration: PushRegistration) -> Bool { registration.stored.map { $0 != wish } ?? false }
+  /// Whether `registration` was made for something else than the account is told of now: "Save" changes it. So it does
+  /// where the server says that it has what nobody signed for.
+  public func differs(from registration: PushRegistration) -> Bool {
+    registration.stored.map { $0 != wish || registration.agreed != wish.agreed } ?? false
+  }
 }

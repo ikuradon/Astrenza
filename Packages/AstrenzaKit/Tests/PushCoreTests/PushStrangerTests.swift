@@ -83,4 +83,30 @@ struct PushStrangerTests {
       #expect(saved.run.phase == .done)
     }
   }
+
+  /// The chosen people and the relays for messages are only handed over for what the account signed for. The page shows
+  /// that the server has something else.
+  @Test(arguments: [200, 201])
+  func whatAServerSaysItStoredIsNoYes(_ status: Int) throws {
+    let phone = try phone([registered(status, ["dm", "post", "reply"])])
+    let kept: PushRecord = try #require(PushRecord(stored: phone.record.stored))
+    let registration = try #require(kept.registrations[me.publicKey])
+    let relays = me.sign(createdAt: phone.now, kind: 10_050, tags: [], content: "")
+    #expect(registration.agreed.isEmpty && registration.stored?.kinds == [.message, .post, .reply])
+    #expect(registration.upkeep(lists: [relays], people: people, at: phone.now).isEmpty)
+    var choices = AlertChoices()
+    choices.kinds = [.reply]
+    #expect(PushFixtures.offer(try server(), choices).differs(from: registration))
+  }
+
+  /// It counts from the tap on, also when the server's answer gets lost.
+  @Test func aYesThatIsTakenBackHandsNothingOver() throws {
+    let agreed = try phone([registered(201, ["post", "reply"])], agreed: [.post])
+    let before = try #require(agreed.record.registrations[me.publicKey])
+    #expect(before.agreed == [.post] && before.upkeep(lists: [], people: people, at: 0) == [.people(people)])
+    let saved = try phone([nil], record: agreed.record, purpose: .change)
+    let registration = try #require(saved.record.registrations[me.publicKey])
+    #expect(saved.run.phase == .failed(.registration, .silence))
+    #expect(registration.agreed.isEmpty && registration.upkeep(lists: [], people: people, at: 0).isEmpty)
+  }
 }

@@ -4,6 +4,12 @@ import NostrKit
 
 /// The push server's part of a registration, and the only one the account signs for.
 extension PushRun {
+  /// A yes that is taken back counts from the tap on, whatever becomes of it at the server.
+  mutating func change() -> [Command] {
+    registration.agreed.formIntersection(order.wish.agreed)
+    return [.keep(.registration(registration, order.account))] + ask(order.server.change(registration, to: order.wish))
+  }
+
   mutating func register() -> [Command] {
     guard let handle else { return fail(.nonsense) }
     let place = PushPlace(handle: handle, keys: record.keys, proof: proof)
@@ -30,9 +36,9 @@ extension PushRun {
       // A 200 to a new registration is one the server had already: what it has stored counts, and the page shows where
       // that is something else than the account wants.
       let moved = order.purpose == .change ? nil : handle
-      guard let new = PushRegistration(answer.json, after: registration, to: moved, at: now) else {
-        return fail(.nonsense)
-      }
+      guard
+        let new = PushRegistration(answer.json, after: registration, to: moved, for: order.wish, at: now)
+      else { return fail(.nonsense) }
       registration = new
       let kept = Command.keep(.registration(new, order.account))
       return [kept] + awaitActivation(asksAgain: answer.status == 200)

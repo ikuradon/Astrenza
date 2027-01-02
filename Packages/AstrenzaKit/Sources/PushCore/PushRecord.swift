@@ -1,3 +1,4 @@
+import AlertCore
 import Crypto
 import Foundation
 import NostrKit
@@ -186,12 +187,17 @@ public struct PushRegistration: Hashable, Sendable {
   var renewedAt: Int64 = 0
   /// Counts the changes of the settings.
   var generation: Int64 = 0
-  /// What the server tells of. Nil until it answered.
+  /// What the server tells of, as it says itself. Nil until it answered.
   public internal(set) var stored: PushWish?
+  /// Of what needs a yes of its own (`PushWish.agreed`), what the account signed for and the server took. Only for these
+  /// it is handed more than its page says for everything else: its own word is no yes.
+  public internal(set) var agreed: Set<AlertKind> = []
   /// The dates of the account's lists the server has, by their kind.
   public internal(set) var lists: [Int: Int64] = [:]
   /// Whose new posts the server was told to look for: a hash of them, as it does not say whom it has.
   var people: String?
+  /// It was told of them since it stored its settings.
+  public var knowsPeople: Bool { people != nil }
 
   static let month: Int64 = 30 * 86_400
 
@@ -210,8 +216,8 @@ public struct PushRegistration: Hashable, Sendable {
   /// When the server forgets it unless it hears of this phone.
   var ends: Int64 { expiresAt ?? renewedAt + Self.month }
 
-  /// Nil when the answer is none.
-  init?(_ json: PushJSON?, after sent: PushRegistration, to handle: PushHandle?, at now: Int64) {
+  /// Nil when the answer is none. `wish`: what was signed for.
+  init?(_ json: PushJSON?, after sent: PushRegistration, to handle: PushHandle?, for wish: PushWish, at now: Int64) {
     guard let id = json?["id"]?.text, !id.isEmpty, id.utf8.count <= 200,
       id.utf8.allSatisfy({ $0 != UInt8(ascii: "/") }), Base64URL.decode(id) != nil,
       let status = json?["status"]?.text.flatMap(Status.init), let token = json?["token"]?.text ?? sent.token,
@@ -222,7 +228,8 @@ public struct PushRegistration: Hashable, Sendable {
     (self.handle, renewedAt) = (handle?.id ?? sent.handle, now)
     expiresAt = json?["expires_at"]?.counted
     generation = json?["generation"]?.counted ?? 1
-    stored = PushWish(json?["preferences"])
+    let stored = PushWish(json?["preferences"])
+    (self.stored, agreed) = (stored, wish.agreed.intersection(stored.agreed))
     for list in json?["lists"]?.list ?? [] {
       if let kind = list["kind"]?.number.flatMap({ Int(exactly: $0) }) { lists[kind] = list["created_at"]?.number }
     }
@@ -259,6 +266,7 @@ private struct StoredRegistration: Codable {
   let expiresAt: Int64?
   let renewedAt, generation: Int64
   let stored: PushJSON?
+  let agreed: [String]?
   let lists: [Int: Int64]
 }
 
@@ -290,7 +298,8 @@ extension PushRecord {
             StoredRegistration(
               createID: one.createID, id: one.id, token: one.token, handle: one.handle, people: one.people,
               status: one.status.rawValue, expiresAt: one.expiresAt, renewedAt: one.renewedAt,
-              generation: one.generation, stored: one.stored?.json, lists: one.lists)
+              generation: one.generation, stored: one.stored?.json, agreed: one.agreed.map(\.rawValue).sorted(),
+              lists: one.lists)
           )
         }), leaving: leaving.map { StoredLeaving(id: $0.id, token: $0.token, until: $0.until) })
     guard let data = try? JSONEncoder().encode(stored) else { preconditionFailure("these values always encode") }
@@ -314,6 +323,7 @@ extension PushRecord {
       registration.status = PushRegistration.Status(rawValue: one.status) ?? .gone
       (registration.expiresAt, registration.generation) = (one.expiresAt, one.generation)
       (registration.stored, registration.lists) = (one.stored.map { PushWish($0) }, one.lists)
+      registration.agreed = Set((one.agreed ?? []).compactMap(AlertKind.init))
       registrations[account] = registration
     }
   }

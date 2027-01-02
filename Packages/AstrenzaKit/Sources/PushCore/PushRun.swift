@@ -193,7 +193,7 @@ public struct PushRun: Sendable {
     (hasNewHandle, hasNewProof, hasSignedAgain) = (false, false, false)
     return switch order.purpose {
     case .register: go(.permission, [.askPermission])
-    case .change: ask(order.server.change(registration, to: order.wish))
+    case .change: change()
     case .mend: go(.device, [.askDevice])
     }
   }
