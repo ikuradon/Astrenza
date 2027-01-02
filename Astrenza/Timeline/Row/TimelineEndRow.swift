@@ -32,7 +32,7 @@ struct TimelineEndRowContent: View {
         }
       }
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.quiet(.row))
     .disabled(!end.isTappable)
     .accessibilityValue(share)
     .accessibilityIdentifier("timeline.end")

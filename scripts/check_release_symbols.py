@@ -92,8 +92,8 @@ HARNESS_TYPES = [
 ]
 # The page that shows what `AstrenzaDesign` has, in the Debug app.
 HARNESS_TYPES += [
-    "BannerSamples", "ColourSamples", "DesignSamples", "LetterSamples", "MeasureSamples", "PartSamples",
-    "SampleColumn", "SampleSize", "SampleWords",
+    "BannerSamples", "ButtonSamples", "ColourSamples", "DesignSamples", "LetterSamples", "MeasureSamples",
+    "PartSamples", "SampleColumn", "SampleSize", "SampleWords",
 ]
 HARNESS_FILES = ["DesignSampleParts", "ProbeSupport", "SpikeFaultsAndStalls", "SpikeWorkloadLog"]
 HARNESS_KEYS = [

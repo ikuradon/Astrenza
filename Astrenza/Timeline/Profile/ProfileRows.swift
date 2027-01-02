@@ -195,7 +195,7 @@ struct ProfileHeaderRowContent: View {
       }
     }
     .font(.role(.rowText))
-    .buttonStyle(.borderless)
+    .buttonStyle(.quiet(.inLine))
   }
 
   private var bioSwitch: some View {

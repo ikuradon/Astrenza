@@ -70,7 +70,7 @@ private struct HomeActionButtons: View {
       HomeMenuButton(post: post.id, writer: writer, menu: menu, anchor: anchor)
     }
     .background { PostBarAnchorArea(anchor: anchor) }
-    .buttonStyle(QuietButtonStyle())
+    .buttonStyle(.sign)
     .disabled(writer == nil)
     .font(HomeActionBar.font)
     .imageScale(.medium)
@@ -236,7 +236,7 @@ private struct HomeNotSentBar: View {
     }
     .font(.role(.detailStrong))
     .lineLimit(1)
-    .buttonStyle(.borderless)
+    .buttonStyle(.quiet(.inLine))
   }
 
   private var sign: some View {
@@ -260,11 +260,5 @@ private struct HomeNotSentBar: View {
       Text("Discard").frame(maxHeight: .infinity).contentShape(Rectangle())
     }
     .accessibilityIdentifier("row.notSent.discard")
-  }
-}
-
-private struct QuietButtonStyle: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label.opacity(configuration.isPressed ? 0.4 : 1)
   }
 }

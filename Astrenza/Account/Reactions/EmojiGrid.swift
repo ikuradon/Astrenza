@@ -117,7 +117,9 @@ private struct EmojiRow: View {
       ForEach(emoji) { emoji in
         let isGiven = given.contains(emoji)
         Button {
-          if board.takesTaps() { pick(emoji) }
+          guard board.takesTaps() else { return }
+          ButtonKind.quiet.feel()
+          pick(emoji)
         } label: {
           ReactionGlyph(emoji: emoji, picturesReady: pictures.ready, pictures: pictures, isLarge: true)
             .lineLimit(1)
@@ -153,7 +155,10 @@ private struct EmojiPersonRow: View {
   @ScaledMetric(relativeTo: .body) private var size = 40.0
 
   var body: some View {
-    Button(action: pick) {
+    Button {
+      ButtonKind.quiet.feel()
+      pick()
+    } label: {
       HStack(spacing: 12) {
         SheetAvatar(author: person.id, profile: person.profile, size: size)
         HomePersonLines(person: person.id, profile: person.profile, picturesReady: 0, verdict: nil)

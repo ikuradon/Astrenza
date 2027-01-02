@@ -216,7 +216,7 @@ struct SearchRelaySection: View {
         Text(title).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
       }
     }
-    .buttonStyle(.bordered)
+    .buttonStyle(.quiet(.capsule))
     .padding(.horizontal, 16)
     .padding(.vertical, 6)
   }
@@ -279,7 +279,7 @@ private struct SearchRelayEntry: View {
         // As the search field: it ends with a private key typed in it.
         .id(model.keysTaken)
       Button("Add", action: add)
-        .buttonStyle(.borderless)
+        .buttonStyle(.quiet)
         .disabled(model.newRelay.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         .accessibilityIdentifier("search.addRelay")
     }

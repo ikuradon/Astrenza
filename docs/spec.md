@@ -2899,6 +2899,11 @@ the one of the app's own icon, whichever icon was chosen. The app that is built 
 - **"Done" stands at the right on every sheet that only shows**, the settings and the drafts too; there "Edit" is at the
   left, and while something is edited "Done" ends that first. A sheet that does something has "Cancel" at the left and
   what it does at the right.
+- **There are four kinds of button and no more.** The main one is what the screen is there for: white words on the app's
+  deeper violet (Post, Save, Zap, Follow, the one that opens an account). A quiet one has words in the app's colour, or
+  a grey capsule where it stands beside others. One that takes something away is red. A sign stands in a bar or over a
+  picture, where it is white on a dark ground. Each looks the same everywhere, also while it is pressed and while it is
+  off. What iOS draws, as the buttons in a bar, menus, questions and the rows of a form, stays as iOS has it.
 - **The same thing looks the same everywhere**: a banner at the bottom, a few words over a list, a row that loads, a card,
   what went wrong, and a list with nothing in it. A banner says its whole sentence, however large the text is.
 

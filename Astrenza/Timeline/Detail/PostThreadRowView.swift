@@ -144,7 +144,7 @@ private struct PostThreadEndRow: View {
     Button(action: ask) {
       LoadRow(Text(title), note: reason, height: height) { Image(systemName: symbol) }
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.quiet(.row))
     .accessibilityIdentifier("post.end")
   }
 }

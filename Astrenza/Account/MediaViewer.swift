@@ -124,7 +124,7 @@ private struct MediaViewer: View {
       PictureSign()
     }
     .animation(Motion.answer.animation, value: showsButtons)
-    .buttonStyle(ViewerButtonStyle())
+    .buttonStyle(.sign(.round))
     .foregroundStyle(.white)
     // Black in the light too, and what the system draws on it goes by that.
     .environment(\.colorScheme, .dark)
@@ -159,7 +159,7 @@ private struct MediaViewer: View {
   @ViewBuilder private func buttons(altHeight: CGFloat) -> some View {
     if isWide {
       HStack(spacing: 8) {
-        (hasPages ? previousButton : nil).frame(width: ViewerButtonStyle.side)
+        (hasPages ? previousButton : nil).frame(width: ButtonSize.round)
         VStack {
           Spacer()
           bottom(altHeight: altHeight)
@@ -171,7 +171,7 @@ private struct MediaViewer: View {
             pageNumber.frame(maxHeight: .infinity, alignment: .bottom)
           }
         }
-        .frame(width: ViewerButtonStyle.side)
+        .frame(width: ButtonSize.round)
       }
       .padding(.vertical, 8)
     } else {
@@ -230,22 +230,5 @@ private struct MediaViewer: View {
       .background(.overPicture, in: Capsule())
       .allowsHitTesting(false)
       .accessibilityIdentifier("media.viewer.page")
-  }
-}
-
-/// A symbol on a dark disc: an enlarged picture of any colours can lie under it. Its size does not follow the text's,
-/// which would leave no room for what is shown.
-struct ViewerButtonStyle: ButtonStyle {
-  static let side: CGFloat = 44
-  @Environment(\.isEnabled) private var isEnabled
-
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .labelStyle(.iconOnly)
-      .font(.system(size: 18, weight: .semibold))
-      .frame(width: Self.side, height: Self.side)
-      .background(.overPicture, in: Circle())
-      .contentShape(Circle())
-      .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
   }
 }

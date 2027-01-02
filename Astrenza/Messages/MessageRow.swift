@@ -91,7 +91,7 @@ struct MessageRow: View {
         } label: {
           Text("Read more").font(.role(.rowText)).takesTapsInLine(.chip)
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.quiet(.inLine))
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("message.more")
         time.accessibilityHidden(true)
@@ -191,7 +191,7 @@ struct MessageRow: View {
           .accessibilityIdentifier("message.delete")
         }
       }
-      .buttonStyle(.borderless)
+      .buttonStyle(.quiet(.inLine))
       .font(.role(.detailStrong))
     }
     .padding(.leading, 48)

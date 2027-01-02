@@ -48,7 +48,7 @@ struct HomeGapRowContent: View {
         }
       }
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.quiet(.row))
     .disabled(!isTappable)
     .accessibilityIdentifier("timeline.gap")
   }

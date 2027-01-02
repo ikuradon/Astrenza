@@ -111,7 +111,7 @@ private struct ComposerPictureTile: View {
           .frame(minHeight: height / 2, alignment: .bottomLeading)
           .contentShape(.rect)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(.sign)
       .accessibilityLabel("Describe picture \(number)")
       .accessibilityIdentifier("composer.picture.describe")
     }
@@ -126,7 +126,7 @@ private struct ComposerPictureTile: View {
           .frame(minWidth: 44, minHeight: height / 2, alignment: .topTrailing)
           .contentShape(.rect)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(.sign)
       .accessibilityLabel("Remove picture \(number)")
       .accessibilityIdentifier("composer.picture.remove")
     }

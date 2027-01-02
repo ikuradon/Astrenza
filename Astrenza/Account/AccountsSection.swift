@@ -51,7 +51,7 @@ private struct AccountRow: View {
           } label: {
             Label("Remove \(entry.title)", systemImage: "minus.circle.fill").labelStyle(.iconOnly)
           }
-          .buttonStyle(.borderless)
+          .buttonStyle(.quiet)
           .accessibilityIdentifier("settings.removeAccount")
         }
         label

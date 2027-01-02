@@ -30,10 +30,10 @@ struct MeasuresTests {
   }
 
   @Test func whiteWordsStandOutFromWhatIsUnderThem() {
-    for meaning in Meaning.allCases {
+    for (name, shade) in Meaning.allCases.map({ ("\($0)", $0.fill) }) + [("main button", .accentFill)] {
       for (isDark, isStrong) in [(false, false), (false, true), (true, false), (true, true)] {
-        let fill = Contrast.parts(meaning.fill.value(isDark: isDark, isStrong: isStrong))
-        #expect(Contrast.between(Contrast.parts(0xFFFFFF), fill) >= 4.5, "\(meaning)")
+        let fill = Contrast.parts(shade.value(isDark: isDark, isStrong: isStrong))
+        #expect(Contrast.between(Contrast.parts(0xFFFFFF), fill) >= 4.5, "\(name)")
       }
     }
   }

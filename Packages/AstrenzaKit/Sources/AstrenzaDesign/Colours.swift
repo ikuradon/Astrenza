@@ -45,6 +45,8 @@ extension Shade {
   /// The heart of a reaction of one's own, and the number beside it.
   public static let likeSign = Shade(light: 0xE0244A, dark: 0xFF4D70, strongLight: 0xA30F34, strongDark: 0xFF9AAF)
   public static let likeText = Shade(light: 0xBA1440, dark: 0xFF8AA2, strongLight: 0x8F0F31, strongDark: 0xFFB3C2)
+  /// The app's violet under the white words of a main button: deeper on a dark screen than the one words are written in.
+  public static let accentFill = Shade(light: 0x5048D6, dark: 0x6A63EE, strongLight: 0x3B34B0, strongDark: 0x5048D6)
 }
 
 extension ShapeStyle where Self == Color {
@@ -66,6 +68,7 @@ extension ShapeStyle where Self == Color {
   public static var warningFill: Color { Colours.warning.fill }
   public static var doneFill: Color { Colours.done.fill }
   public static var errorFill: Color { Colours.error.fill }
+  public static var accentFill: Color { Colours.accentFill }
 
   // Lines and grounds, which carry no words of their own.
 
@@ -104,6 +107,7 @@ public enum Colours {
   static let textSecondary = Shade.textSecondary.color
   static let likeSign = Shade.likeSign.color
   static let likeText = Shade.likeText.color
+  static let accentFill = Shade.accentFill.color
 
   #if canImport(UIKit)
     static let control = Color(uiColor: .tertiarySystemFill)

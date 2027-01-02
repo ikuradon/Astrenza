@@ -72,7 +72,7 @@ struct PetnameView: View {
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save") { save(text) }
+          MainBarButton("Save") { save(text) }
             .disabled(!canSave)
             .accessibilityIdentifier("petname.save")
         }

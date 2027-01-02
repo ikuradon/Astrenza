@@ -70,7 +70,7 @@ struct PictureServerView: View {
       }
       if !model.isListed {
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save", action: save)
+          MainBarButton("Save", action: save)
             .disabled(!model.isEdited)
             .accessibilityIdentifier("pictureServer.save")
         }

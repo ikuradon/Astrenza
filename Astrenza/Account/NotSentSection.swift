@@ -71,7 +71,7 @@ private struct NotSentRow: View {
           Text("Discard").takesTapsInLine(.usual)
         }
       }
-      .buttonStyle(.borderless)
+      .buttonStyle(.quiet(.inLine))
       .font(.role(.control))
       // The targets reach into the row's margin, which keeps the text as close as in the rows around it.
       .padding(.bottom, -8)

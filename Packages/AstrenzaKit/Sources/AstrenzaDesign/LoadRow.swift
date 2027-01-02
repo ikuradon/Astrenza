@@ -52,7 +52,7 @@ public struct LoadSign: View {
     Button(action: action) {
       Image(systemName: "arrow.down.circle").frame(width: side, height: side).contentShape(.rect)
     }
-    .buttonStyle(.borderless)
+    .buttonStyle(.quiet(.inLine))
     .accessibilityLabel(name)
     .padding(.vertical, -side / 7)
   }

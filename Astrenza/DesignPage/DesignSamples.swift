@@ -24,6 +24,7 @@ struct DesignSamples: View {
       part("Colours") { ColourSamples() }
       part("Distances, corners, taps") { MeasureSamples() }
       part("Lines and parts") { PartSamples(says: says) }
+      part("Buttons") { ButtonSamples(says: says) }
       part("Banners") { BannerSamples(says: says) }
     }
     .listStyle(.plain)

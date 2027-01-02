@@ -315,14 +315,12 @@ private struct ComposerPage: View {
       ToolbarItem(placement: .principal) { ComposerAccountPill(model: model, title: title(naming: false)) }
     }
     ToolbarItem(placement: .confirmationAction) {
-      Button {
+      MainBarButton {
         let asks = AppPreferences.shared.remindsOfDescriptions && !model.pictures.undescribed.isEmpty
         if asks { isReminding = true } else { post() }
       } label: {
         if model.isPosting { ProgressView() } else { Text("Post") }
       }
-      .buttonStyle(.glassProminent)
-      .tint(.accentFill)
       .disabled(!model.canPost)
       .accessibilityIdentifier("composer.post")
     }

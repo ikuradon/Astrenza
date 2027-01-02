@@ -94,6 +94,6 @@ private struct ComposerAccountMenu<Label: View>: View {
 /// As large as its label. In a bar a menu of any other style takes taps on 36 points only, however high it is drawn.
 private struct ComposerAccountButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+    configuration.label.opacity(configuration.isPressed ? ButtonKind.pressed : 1)
   }
 }

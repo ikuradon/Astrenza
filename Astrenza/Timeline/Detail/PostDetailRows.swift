@@ -184,10 +184,9 @@ private struct ReadArticleButton: View {
         WebLinks.open(page)
       }
     } label: {
-      Label("Read the article", systemImage: "safari").frame(maxWidth: .infinity)
+      Label("Read the article", systemImage: "safari")
     }
-    .buttonStyle(.bordered)
-    .controlSize(.large)
+    .buttonStyle(.quiet(.wide))
     .accessibilityHint("Opens the page")
     .accessibilityIdentifier("post.article.read")
   }
@@ -279,7 +278,7 @@ struct PostEarlierRow: View {
       .frame(minHeight: 44)
       .contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.quiet(.row))
     .accessibilityIdentifier("post.earlier")
   }
 }

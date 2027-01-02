@@ -50,9 +50,9 @@ struct HomeLinkPicture: View {
         Button {
           actions.perform(.load(.image(url, .preview)))
         } label: {
-          Label("Load", systemImage: "arrow.down.circle").font(.role(.detail)).lineLimit(1)
+          Label("Load", systemImage: "arrow.down.circle").lineLimit(1)
         }
-        .buttonStyle(.borderedProminent).tint(.overPicture)
+        .buttonStyle(.sign(.capsule))
       }
     }
   }

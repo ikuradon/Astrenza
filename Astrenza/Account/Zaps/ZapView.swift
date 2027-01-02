@@ -188,11 +188,7 @@ private struct ZapAmountButton: View {
     } label: {
       Text(amount, format: .number).frame(maxWidth: .infinity)
     }
-    .buttonStyle(.bordered)
-    // In the color of words, or it looks like one that the address does not take.
-    .tint(isChosen ? .zapText : .primary)
-    .overlay { if isChosen { Capsule().stroke(.zapSign, lineWidth: 2) } }
-    .buttonBorderShape(.capsule)
+    .buttonStyle(.quiet(.capsule, isChosen: isChosen))
     .disabled(!model.takes(amount))
     .accessibilityLabel(ZapText.sats(amount))
     .accessibilityAddTraits(isChosen ? .isSelected : [])
@@ -212,10 +208,8 @@ private struct ZapButton: View {
       } label: {
         Text("Zap \(model.satoshis.map(ZapText.sats) ?? "") to \(model.name)")
           .lineLimit(2)
-          .frame(maxWidth: .infinity, minHeight: 32)
       }
-      .buttonStyle(.glassProminent)
-      .tint(.zapFill)
+      .buttonStyle(.main(.wide))
       .disabled(!model.canZap)
       .padding(.horizontal, 16)
       .padding(.bottom, 8)

@@ -108,8 +108,7 @@ struct PostReactionsRow: View {
     Button(action: open) {
       title.font(.role(.rowText)).padding(.horizontal, Space.tight).takesTaps(.chip)
     }
-    .buttonStyle(.plain)
-    .foregroundStyle(.tint)
+    .buttonStyle(.quiet(.inLine))
   }
 
   private func show(_ part: PostReactionsPart) { actions.perform(.conversation(.showPeople(part))) }
@@ -138,7 +137,7 @@ private struct ReactionChip<Label: View>: View {
         // The row's long press asks which chip is under the finger.
         .background { if let part { ReactionChipAnchor(part: part) } }
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.sign)
     .accessibilityAddTraits(isOwn ? .isSelected : [])
   }
 }

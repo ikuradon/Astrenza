@@ -46,11 +46,10 @@ private struct RelayAdviceRow: View {
           .frame(minHeight: 44)
           .accessibilityIdentifier("relays.advice.take")
         Button("Not now") { model.suggestions?.putAway(advice) }
-          .foregroundStyle(.textSecondary)
           .frame(minHeight: 44)
           .accessibilityIdentifier("relays.advice.putAway")
       }
-      .buttonStyle(.borderless)
+      .buttonStyle(.quiet)
       .font(.role(.banner))
     }
     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }

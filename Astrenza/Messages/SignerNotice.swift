@@ -76,8 +76,7 @@ struct SignerNoticeRow: View {
       .font(.role(.noticeText))
       .foregroundStyle(.textSecondary)
       Button("Read messages") { Task { await model.askSignerAgain() } }
-        .buttonStyle(.borderedProminent)
-        .tint(.accentFill)
+        .buttonStyle(.main)
         .accessibilityIdentifier("messages.askSigner")
       if case .refused = notice, let showSettings {
         Button {
@@ -85,7 +84,7 @@ struct SignerNoticeRow: View {
         } label: {
           Text("Open Settings").takesTapsInLine(.usual)
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.quiet(.inLine))
         .accessibilityIdentifier("messages.openSettings")
       }
     }

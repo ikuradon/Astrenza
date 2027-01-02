@@ -78,7 +78,7 @@ struct OriginalProblemView: View {
         left()
         openURL(url)
       }
-      .buttonStyle(.bordered)
+      .buttonStyle(.quiet(.capsule))
       .accessibilityIdentifier("picture.open")
     }
   }

@@ -24,7 +24,7 @@ struct ProfileFacts: View {
       }
       .font(.role(.rowText))
       .lineLimit(1)
-      .buttonStyle(.borderless)
+      .buttonStyle(.quiet(.inLine))
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .frame(

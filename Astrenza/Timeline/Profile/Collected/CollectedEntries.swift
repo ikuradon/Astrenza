@@ -17,8 +17,7 @@ struct CollectedEntries: View {
       entry("Bookmarks", symbol: "bookmark", to: .collected(.bookmarks), identifier: "profile.bookmarks")
       entry("Reactions", symbol: "heart", to: .collected(.reactions), identifier: "profile.reactions")
     }
-    .font(.role(.control))
-    .buttonStyle(.plain)
+    .buttonStyle(.quiet(.capsule))
   }
 
   private func entry(
@@ -30,12 +29,9 @@ struct CollectedEntries: View {
       Label(title, systemImage: symbol)
         .lineLimit(1)
         .shrinks(.control)
-        .padding(.horizontal, 8)
         .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .background(.control, in: .rect(cornerRadius: Corner.card))
-        .contentShape(.rect)
     }
+    .frame(height: height)
     .accessibilityIdentifier(identifier)
   }
 }

@@ -75,7 +75,7 @@ struct ComposerLetterStrip: View {
         .frame(height: ComposerToolBar.height - Self.note)
         .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.sign)
   }
 }
 

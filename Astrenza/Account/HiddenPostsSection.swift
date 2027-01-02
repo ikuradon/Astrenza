@@ -24,7 +24,7 @@ struct HiddenPostsSection: View {
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("mutes.hidden")
           Button("Show again") { mutes.showAgain(post) }
-            .buttonStyle(.borderless)
+            .buttonStyle(.quiet)
             .accessibilityIdentifier("mutes.showAgain")
         }
       }

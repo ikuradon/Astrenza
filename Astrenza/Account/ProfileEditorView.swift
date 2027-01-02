@@ -78,7 +78,7 @@ struct ProfileEditorView: View {
       }
     }
     ToolbarItem(placement: .confirmationAction) {
-      Button {
+      MainBarButton {
         saving = Task {
           if let field = await model.save() {
             focus = field
@@ -91,8 +91,6 @@ struct ProfileEditorView: View {
       } label: {
         if model.isSaving { ProgressView() } else { Text("Save") }
       }
-      .buttonStyle(.glassProminent)
-      .tint(.accentFill)
       .disabled(!model.canSave)
       .accessibilityIdentifier("editor.save")
     }

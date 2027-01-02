@@ -51,7 +51,7 @@ struct ProfileTabBar: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.sign)
         .accessibilityIdentifier("profile.tab.\(tab.rawValue)")
         .accessibilityAddTraits(tab == shown ? .isSelected : [])
       }

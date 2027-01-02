@@ -26,7 +26,7 @@ samples".
 | A reason or a remark, smaller still | `note`, `badge` on a picture, `smallest` |
 | To compare letter by letter | `key`, `relayAddress` |
 | What a page is about, in numbers | `total`, `amount` |
-| The app speaks | `banner`, `noticeTitle` over `noticeText`, `rowAction` on a row that loads, `control` on a small button |
+| The app speaks | `banner`, `noticeTitle` over `noticeText`, `rowAction` on a row that loads, `control` on a small button, `action` on one as wide as the page |
 
 Navigation titles, form rows and section headers keep the system's letters.
 
@@ -50,11 +50,31 @@ Navigation titles, form rows and section headers keep the system's letters.
 - Words have 4.5:1 on every ground of the app, light and dark, signs 3:1, and both more with Increase Contrast.
   `MeasuresTests` holds a changed colour to it.
 - Never colour alone: a sign or a word says the same.
-- The tint is for what can be tapped or is chosen; `.ownMark` is the same, pale, under what is one's own. Deleting is the
-  button's role and the system's red, no colour of ours.
+- The tint is for what can be tapped or is chosen, `accentFill` for what lies under the white words of a main button;
+  `.ownMark` is the same, pale, under what is one's own. Deleting is the button's role and the system's red, no colour
+  of ours.
 - Grounds and lines: `surface`, `control` (can be tapped or typed into), `standIn` (a picture not there yet), `border`,
   `overPicture` (white words on a picture).
 - In a view that has one of these colours already, write `Color.primary` and not `.primary`, which would be a shade of it.
+
+## Buttons: `ButtonKind`
+
+Four kinds, and no screen draws one of its own. A kind has its look, its look while pressed (half of it is left) and
+while off (0.4), and its tap for the finger, which it gives by itself when "Haptics" is at "All buttons".
+
+| Kind | For | Style |
+| --- | --- | --- |
+| Main | What the screen is there for, once on it | `.main` a capsule, `.main(.wide)` at the end of a page, `.main(.round)` a sign on a disc, `MainBarButton` in the bar of a sheet |
+| Quiet | Everything else | `.quiet` words alone, `.quiet(.inLine)` between other lines, `.quiet(.row)` a row that loads, `.quiet(.capsule)` and `.quiet(.wide)` beside others or a main one; `isChosen:` the one of several that counts |
+| Destroys | It takes something away | `role: .destructive` on any of them; no style is named for it |
+| Sign | A sign in a bar of ours or over a picture | `.sign` bare, in the colour of its place, `.sign(.round)` and `.sign(.capsule)` white over a picture |
+
+- `.quiet` and the capsules take taps on 44 points around their middle without taking room. Where that would cover a
+  neighbour, `.inLine` takes them on its label alone.
+- What iOS draws stays iOS's: toolbar items, menus, alerts, the rows of a form. They have no tap of ours: it would need a
+  wrapper at every place.
+- What opens something by being itself (a row, a name, a picture, a card) is no button of these kinds: `.plain`.
+- What cannot have the style, as a menu or a key that is held, calls `ButtonKind.quiet.feel()` itself.
 
 ## Distances, corners, taps, time
 

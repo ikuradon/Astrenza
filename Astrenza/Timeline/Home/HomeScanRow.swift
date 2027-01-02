@@ -30,7 +30,7 @@ struct HomeScanRowContent: View {
         }
       }
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.quiet(.row))
     .disabled(scan.load == .loading)
     .accessibilityIdentifier("timeline.scan")
   }

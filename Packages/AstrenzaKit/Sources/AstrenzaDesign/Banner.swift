@@ -59,7 +59,7 @@ public struct BannerCloseButton: View {
     Button(action: action) {
       Image(systemName: "xmark").font(.role(.detailStrong)).takesTaps(.usual)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.sign)
     .foregroundStyle(.textSecondary)
     // The banner has its own edge, and stays as high as its words.
     .padding(.vertical, -Space.roomy)
@@ -69,8 +69,9 @@ public struct BannerCloseButton: View {
   }
 }
 
-/// A banner's answers beside each other, or below each other where two words would not fit. Not `ViewThatFits`: two
-/// buttons of one width cut the longer title off where both would just fit.
+/// A banner's answers beside each other, or below each other where two words would not fit, each as wide as the others:
+/// their labels fill what they are given. Not `ViewThatFits`: two buttons of one width cut the longer title off where both
+/// would just fit.
 public struct BannerAnswers<Content: View>: View {
   let content: Content
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -81,7 +82,35 @@ public struct BannerAnswers<Content: View>: View {
     let layout =
       dynamicTypeSize.isAccessibilitySize
       ? AnyLayout(VStackLayout(spacing: Space.roomy)) : AnyLayout(HStackLayout(spacing: Space.roomy))
-    layout { content }
+    layout { content }.buttonStyle(.quiet(.capsule))
+  }
+}
+
+/// What was just done, and the way back: one button beside the words, or under them for large text.
+public struct UndoBanner: View {
+  let words: Text
+  let button: Text
+  let undo: () -> Void
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  /// `button`: the word for "Undo".
+  public init(_ words: Text, button: Text, undo: @escaping () -> Void) {
+    (self.words, self.button, self.undo) = (words, button, undo)
+  }
+
+  public var body: some View {
+    let layout =
+      dynamicTypeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.roomy))
+      : AnyLayout(HStackLayout(spacing: Space.wide))
+    layout {
+      words.frame(maxWidth: .infinity, alignment: .leading)
+      Button(action: undo) { button.lineLimit(1) }
+        .buttonStyle(.quiet(.capsule))
+        .accessibilityIdentifier("undo")
+    }
+    .font(.role(.banner))
+    .plate()
   }
 }
 

@@ -121,7 +121,7 @@ struct VideoControls: View {
       }
     }
     .padding(.horizontal, 4)
-    .background(.overPicture, in: RoundedRectangle(cornerRadius: ViewerButtonStyle.side / 2))
+    .background(.overPicture, in: RoundedRectangle(cornerRadius: ButtonSize.round / 2))
     .contentShape(Rectangle())
     // Its place is kept before there is something to control, so nothing moves when there is.
     .opacity(isOpen ? 1 : 0)
@@ -169,7 +169,7 @@ private struct VideoProblem: View {
         .accessibilityIdentifier("media.viewer.problem")
       if let url = URL(string: address), case .web? = HomeTextLink(url) {
         Button("Open in browser") { openURL(url) }
-          .buttonStyle(.bordered)
+          .buttonStyle(.quiet(.capsule))
           .accessibilityIdentifier("media.viewer.browser")
       }
     }

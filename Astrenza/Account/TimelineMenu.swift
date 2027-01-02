@@ -253,7 +253,7 @@ private struct TimelineRow: View {
     Button("Change what \(timelines.title(of: timeline)) shows", systemImage: "slider.horizontal.3", action: change)
       .labelStyle(.iconOnly)
       // Its own tap: the row's would press every button in it.
-      .buttonStyle(.borderless)
+      .buttonStyle(.quiet)
       .accessibilityIdentifier("timelines.change")
   }
 

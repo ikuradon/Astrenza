@@ -22,7 +22,7 @@ struct TimelineUnreadPill: View {
             .landingPlaceOfMoon()
             .reachesForTaps()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.sign)
         .padding(.top, Space.overlay.bottom - Tap.reach)
         .padding(.trailing, Space.overlay.trailing - Tap.reach)
         .accessibilityIdentifier("timeline.unreadPill")

@@ -36,7 +36,7 @@ Date: 2026-12-25.
 
 - `AccentColor` is the app's tint: `#5048D6` on light screens, `#A39DFF` on dark ones, after the sky of the icon. Text
   in it has a contrast of 4.5:1 or more on every background of the system, the raised ones of sheets included.
-- White words could not be read on the lighter one, so filled buttons take `AccentFill`: the same on light screens,
-  `#6A63EE` on dark ones. White and black both read well on it, which it needs: iOS writes the words of a toolbar's
-  filled button in black on dark screens. A new button with `borderedProminent` or `glassProminent` needs
-  `.tint(.accentFill)`, and so does a `PasteButton`.
+- White words could not be read on the lighter one, so filled buttons take `accentFill` of `AstrenzaDesign`: the same on
+  light screens, `#6A63EE` on dark ones. White and black both read well on it, which it needs: iOS writes the words of a
+  toolbar's filled button in black on dark screens. `.buttonStyle(.main)` and `MainBarButton` have it; a `PasteButton`
+  needs `.tint(.accentFill)`.

@@ -159,7 +159,7 @@ private struct EmojiSetField: View {
             .accessibilityLabel("Address of an emoji set")
             .accessibilityIdentifier("emoji.address")
           Button("Open", action: openTyped)
-            .buttonStyle(.borderless)
+            .buttonStyle(.quiet)
             .disabled(EmojiSetAddress(typed: text) == nil)
             .accessibilityIdentifier("emoji.open")
         }

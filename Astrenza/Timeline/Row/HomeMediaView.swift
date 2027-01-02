@@ -83,9 +83,9 @@ struct HomeMediaView: View {
           Button {
             for job in waiting { actions.perform(.load(job)) }
           } label: {
-            Label("Load", systemImage: "arrow.down.circle").font(.role(.detail)).lineLimit(1)
+            Label("Load", systemImage: "arrow.down.circle").lineLimit(1)
           }
-          .buttonStyle(.borderedProminent).tint(.overPicture)
+          .buttonStyle(.sign(.capsule))
         }
       }
     }

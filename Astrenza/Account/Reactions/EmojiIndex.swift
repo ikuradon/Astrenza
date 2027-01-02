@@ -85,7 +85,7 @@ struct EmojiIndex: View {
       .padding(2)
       .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.sign)
     .accessibilityLabel(entry.title)
     .accessibilityAddTraits(isCurrent ? .isSelected : [])
     .accessibilityShowsLargeContentViewer {

@@ -160,7 +160,7 @@ private struct NewPostRelayField: View {
         .accessibilityLabel("Another relay")
         .accessibilityIdentifier("postRelays.new")
       Button("Add") { model.add() }
-        .buttonStyle(.borderless)
+        .buttonStyle(.quiet)
         .disabled(model.typed.isEmpty)
         .accessibilityIdentifier("postRelays.add")
     }

@@ -166,7 +166,7 @@ struct EntryView: View {
         Button(model.opensWriting ? "Read and write with this account" : "Start read-only with this account") {
           Task { await model.confirm() }
         }
-        .bold()
+        .buttonStyle(.main(.wide))
         .accessibilityIdentifier("entry.confirm")
         if model.keyRefused {
           Button("Start read-only with this account") { Task { await model.confirm(readOnly: true) } }
@@ -187,7 +187,7 @@ struct EntryView: View {
         keyProblem("This could not be saved in this device's Keychain. Try again, or open the account without it.")
       }
       Button(openTitle(entry)) { Task { await model.confirm() } }
-        .bold()
+        .buttonStyle(.main(.wide))
         .accessibilityIdentifier("entry.open")
       if model.keyRefused {
         Button("Open without it") { Task { await model.confirm(readOnly: true) } }
@@ -256,7 +256,7 @@ private struct ClearKeyButton: View {
         .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
         .contentShape(.rect)
     }
-    .buttonStyle(.borderless)
+    .buttonStyle(.sign)
     .accessibilityIdentifier("entry.clearKey")
   }
 }

@@ -148,6 +148,7 @@ private struct ComposerEmojiPanel: View {
   private func key(action: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
     Button {
       UIDevice.current.playInputClick()
+      ButtonKind.quiet.feel()
       action()
     } label: {
       label().contentShape(.rect)
@@ -158,6 +159,6 @@ private struct ComposerEmojiPanel: View {
 
 private struct EmojiKeyStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label.opacity(configuration.isPressed ? 0.4 : 1)
+    configuration.label.opacity(configuration.isPressed ? ButtonKind.pressed : 1)
   }
 }

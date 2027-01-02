@@ -16,7 +16,7 @@ public enum Letters: String, CaseIterable, Sendable {
   // Numbers a page is about.
   case total, amount
   // What the app says and offers.
-  case noticeTitle, noticeText, rowAction, banner, control
+  case noticeTitle, noticeText, rowAction, banner, control, action
 
   /// No text is smaller at the default text size, and none shrinks below it there.
   public static let least: CGFloat = 11
@@ -25,7 +25,7 @@ public enum Letters: String, CaseIterable, Sendable {
     switch self {
     case .total: .title2
     case .openedText, .profileName, .amount: .title3
-    case .personName, .noticeTitle: .headline
+    case .personName, .noticeTitle, .action: .headline
     case .postText: .body
     case .relayAddress, .rowAction, .banner: .callout
     case .quotedText, .rowName, .rowText, .noticeText, .control: .subheadline

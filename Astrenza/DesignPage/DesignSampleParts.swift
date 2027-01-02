@@ -113,6 +113,53 @@ struct PartSamples: View {
   }
 }
 
+/// The four kinds, each in the forms it is used in, and off.
+struct ButtonSamples: View {
+  let says: SampleWords
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Space.wide) {
+      ForEach([false, true], id: \.self) { isOff in
+        VStack(alignment: .leading, spacing: Space.usual) {
+          HStack(spacing: Space.usual) {
+            words(.main)
+            words(.quiet(.capsule))
+          }
+          HStack(spacing: Space.usual) {
+            words(.quiet(.capsule, isChosen: true))
+            words(.quiet(.capsule), role: .destructive)
+          }
+          HStack(spacing: Space.usual) {
+            words(.quiet)
+            words(.quiet, role: .destructive)
+          }
+          words(.main(.wide))
+          words(.quiet(.wide))
+          HStack(spacing: Space.usual) {
+            sign(.main(.round))
+            sign(.quiet(.round))
+            sign(.sign(.round))
+          }
+          HStack(spacing: Space.usual) {
+            sign(.sign)
+            Button(action: {}, label: { Text(verbatim: says.answer) }).buttonStyle(.sign(.capsule))
+          }
+        }
+        .disabled(isOff)
+      }
+    }
+    .lineLimit(1)
+  }
+
+  private func words(_ style: KindButtonStyle, role: ButtonRole? = nil) -> some View {
+    Button(role: role, action: {}, label: { Text(verbatim: says.answer) }).buttonStyle(style)
+  }
+
+  private func sign(_ style: KindButtonStyle) -> some View {
+    Button(action: {}, label: { Image(systemName: "square.and.pencil") }).buttonStyle(style)
+  }
+}
+
 struct BannerSamples: View {
   let says: SampleWords
 
@@ -134,10 +181,9 @@ struct BannerSamples: View {
           } label: {
             Text(verbatim: says.answer).frame(maxWidth: .infinity)
           }
-          .buttonStyle(.bordered)
-          .buttonBorderShape(.capsule)
         }
       }
+      UndoBanner(Text(verbatim: says.text), button: Text(verbatim: says.answer)) {}
     }
   }
 }

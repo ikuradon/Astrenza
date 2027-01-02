@@ -1,4 +1,6 @@
+import AstrenzaDesign
 import Foundation
+import SwiftUI
 import Testing
 import UIKit
 
@@ -34,8 +36,9 @@ struct AppIconTests {
       for background in backgrounds {
         #expect(Self.contrast(.accent, background, traits) >= 4.5, "\(background)")
       }
-      #expect(Self.contrast(.white, .accentFill, traits) >= 4.5)
-      if style == .dark { #expect(Self.contrast(.black, .accentFill, traits) >= 4.5) }
+      let fill = UIColor(Color.accentFill)
+      #expect(Self.contrast(.white, fill, traits) >= 4.5)
+      if style == .dark { #expect(Self.contrast(.black, fill, traits) >= 4.5) }
     }
   }
 
