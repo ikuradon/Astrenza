@@ -87,10 +87,11 @@ extension EventDraft {
         continue
       }
       guard let change = new[key], placed.insert(key).inserted else { continue }
-      tags += Self.tags(of: change, instead: tag)
+      let all = (newest?.tags ?? []).filter { RelayLists.entry($0).map(OwnRelays.key) == key }
+      tags += Self.tags(of: change, instead: all)
     }
     for entry in edited where isChanged(OwnRelays.key(entry)) && placed.insert(OwnRelays.key(entry)).inserted {
-      tags += Self.tags(of: entry, instead: ["r", entry.url])
+      tags += Self.tags(of: entry, instead: [["r", entry.url]])
     }
     guard tags != newest?.tags ?? [] else { return nil }
     if let problem = OwnRelays.problem(with: tags.compactMap(RelayLists.entry)) { throw problem }
@@ -99,13 +100,17 @@ extension EventDraft {
       createdAt: time(createdAt, after: newest))
   }
 
-  /// The tag with the entry's use in place of its own. What another app wrote behind the use stays, which takes a tag for
-  /// each when both are meant.
-  private static func tags(of entry: RelayListEntry, instead tag: Tag) -> [Tag] {
-    let further = tag.fields.dropFirst(3)
-    if entry.read, entry.write, further.isEmpty { return [Tag(Array(tag.fields.prefix(2)))] }
-    return [("read", entry.read), ("write", entry.write)].filter(\.1).map {
-      Tag(tag.fields.prefix(2) + [$0.0] + further)
+  /// The relay's tags with the entry's use in place of theirs. What another app wrote behind the use stays, which takes a
+  /// tag for each when both are meant: behind a use stands what stood behind it, or behind the other one if the relay did
+  /// not have it yet.
+  private static func tags(of entry: RelayListEntry, instead tags: [Tag]) -> [Tag] {
+    if entry.read, entry.write, tags.allSatisfy({ $0.fields.count <= 3 }) {
+      return [Tag(Array(tags[0].fields.prefix(2)))]
+    }
+    return [("read", \RelayListEntry.read), ("write", \.write)].filter { entry[keyPath: $0.1] }.map { use, has in
+      let own = tags.filter { RelayLists.entry($0)?[keyPath: has] == true }
+      let tag = own.first { $0.fields.count > 3 } ?? own.first ?? tags[0]
+      return Tag(tag.fields.prefix(2) + [use] + tag.fields.dropFirst(3))
     }
   }
 }

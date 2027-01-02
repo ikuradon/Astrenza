@@ -1571,6 +1571,7 @@ The first thing after the first release. An account opened with an npub stays re
 - A relay the new list adds for writing gets the account's profile and follow list as they are, or others would find no
   name there. Both are asked for before the save, from the relays that are left; without an answer the ones on this
   device go there.
+- What another app wrote behind the use of a relay goes with that use when it is changed.
 - The suggestions come from what the app noticed while it did other things: no relay is asked for them, and none is
   connected to. "Did not answer" counts the days on which it was tried in vain while other relays opened, from seven on,
   and says so: days on which the app was not open count for nothing. "Refused" counts the newest posts of the account's
