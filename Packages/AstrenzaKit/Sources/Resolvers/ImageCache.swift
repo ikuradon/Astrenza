@@ -28,10 +28,16 @@ public final class ImageCache: Sendable {
     case landscape(PublicKey)
   }
 
+  /// A thumbnail in memory, and when its file was last marked as shown.
+  private struct Held {
+    let image: DecodedImage
+    var markedAt: Date
+  }
+
   /// Bytes of decoded pixels kept in memory.
   public let memoryCapacity: Int
   private let pixelSizes: [ImageUse: Int]
-  private let memory: Mutex<CostLRU<Key, DecodedImage>>
+  private let memory: Mutex<CostLRU<Key, Held>>
   let disk: ImageDiskCache?
   private let fetch: @Sendable (URL, _ maximumSize: Int) async -> Download
   private let ended: @Sendable (String, ImageUse, Outcome) -> Void
@@ -152,7 +158,21 @@ public final class ImageCache: Sendable {
   /// The thumbnail in memory, if it is there.
   public func image(_ url: String, _ use: ImageUse) -> DecodedImage? { image(.picture(url, use)) }
 
-  func image(_ key: Key) -> DecodedImage? { memory.withLock { $0.value(for: key) } }
+  /// Nobody reads the file of a picture that stays in memory, and it would go as one that was not shown for long: once a
+  /// day it is marked, not for every row that draws it.
+  func image(_ key: Key, now: Date = Date()) -> DecodedImage? {
+    let (image, isDue) = memory.withLock { memory -> (DecodedImage?, Bool) in
+      guard var held = memory.value(for: key) else { return (nil, false) }
+      guard now.timeIntervalSince(held.markedAt) > 86_400 else { return (held.image, false) }
+      held.markedAt = now
+      memory.replace(held, for: key)
+      return (held.image, true)
+    }
+    if isDue, let disk, case .picture(let url, _) = key {
+      Task(priority: .utility) { await disk.wasShown(url, at: now) }
+    }
+    return image
+  }
 
   /// Makes the thumbnail ready in memory: from memory, else from disk, else downloaded. False when it cannot be had
   /// (not a loadable URL, the download failed, or the bytes are not an image).
@@ -305,7 +325,7 @@ public final class ImageCache: Sendable {
 
   func keep(_ image: DecodedImage, _ key: Key) {
     let cost = max(1, image.pixelWidth * image.pixelHeight * 4)
-    memory.withLock { $0.insert(image, for: key, cost: cost) }
+    memory.withLock { $0.insert(Held(image: image, markedAt: Date()), for: key, cost: cost) }
   }
 }
 
@@ -324,7 +344,7 @@ actor FullPictureDecoder {
 struct CostLRU<Key: Hashable, Value> {
   let capacity: Int
   private struct Entry {
-    let value: Value
+    var value: Value
     let cost: Int
     var used: Int
   }
@@ -345,6 +365,9 @@ struct CostLRU<Key: Hashable, Value> {
     entries[key]?.used = clock
     return entry.value
   }
+
+  /// Another value of the same cost for a key that is there.
+  mutating func replace(_ value: Value, for key: Key) { entries[key]?.value = value }
 
   mutating func insert(_ value: Value, for key: Key, cost: Int) {
     if let old = entries.removeValue(forKey: key) { totalCost -= old.cost }

@@ -127,8 +127,18 @@ actor ImageDiskCache {
   private func read(_ name: String) -> Data? {
     let file = directory.appending(path: name)
     guard let data = try? Data(contentsOf: file) else { return nil }
-    try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+    mark(name, at: Date())
     return data
+  }
+
+  /// Shown from memory, without its file.
+  func wasShown(_ url: String, at time: Date) {
+    for name in [Self.fileName(url), Self.copyFileName(url)] { mark(name, at: time) }
+  }
+
+  private func mark(_ name: String, at time: Date) {
+    try? FileManager.default.setAttributes(
+      [.modificationDate: time], ofItemAtPath: directory.appending(path: name).path)
   }
 
   /// The original, which takes the place of a small copy.
