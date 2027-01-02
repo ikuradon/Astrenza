@@ -49,6 +49,14 @@ struct PictureKeeperTests {
     }
   }
 
+  /// An iPad ends the app when the sheet does not say where it stands.
+  @Test func theShareSheetHasAPlaceOnAnIPad() {
+    let view = UIView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+    let sheet = PictureKeeper.Parts.sheet(for: URL(filePath: "/picture.jpeg"), .share, over: view)
+    #expect(sheet.popoverPresentationController?.sourceView === view)
+    #expect(sheet.popoverPresentationController?.sourceRect.origin == CGPoint(x: 400, y: 300))
+  }
+
   /// The file of the picture's site goes wherever it is to go as it is, and nobody else is asked for anything.
   @Test func whatIsKeptIsTheSitesOwnFile() async throws {
     let photo = try #require(FixturePictures.photo(2))

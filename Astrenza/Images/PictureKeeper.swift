@@ -184,11 +184,19 @@ extension PictureKeeper.Parts {
   @MainActor private static func hand(_ file: URL, _ use: PictureKeeper.Use) -> UIViewController? {
     guard var top = WebLinks.window?.rootViewController else { return nil }
     while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
-    let sheet =
-      use == .files
-      ? UIDocumentPickerViewController(forExporting: [file], asCopy: true)
-      : UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    let sheet = sheet(for: file, use, over: top.view)
     top.present(sheet, animated: true)
+    return sheet
+  }
+
+  @MainActor static func sheet(for file: URL, _ use: PictureKeeper.Use, over view: UIView) -> UIViewController {
+    guard use == .share else { return UIDocumentPickerViewController(forExporting: [file], asCopy: true) }
+    let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    // An iPad shows it as a popover, and ends the app when it is not told where that stands.
+    sheet.popoverPresentationController?.sourceView = view
+    sheet.popoverPresentationController?.sourceRect = CGRect(
+      x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
+    sheet.popoverPresentationController?.permittedArrowDirections = []
     return sheet
   }
 }
