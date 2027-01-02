@@ -168,4 +168,22 @@ struct SyncShellCleanUpTests {
     #expect(asked.withLock { $0 } == 0)
     #expect(try posts.allSatisfy { try store.event(id: $0.id) != nil })
   }
+
+  /// The app is left while a step waits for a relay that pages. Nobody waits for the step any more, and once the relay
+  /// was given up it deletes nothing. The clean-up after it has its turn.
+  @Test func aCleanUpThatWasCancelledDeletesNothingLater() async throws {
+    let (store, posts) = try Self.covered()
+    let bed = try World.make(configure: [Fix.relayA: { $0.neverAnswer = true }], store: store)
+    await bed.discoverAndStart()
+    let step = Task { await bed.sync.cleanUp { RetentionPolicy(before: Fix.now, accounts: []) } }
+    guard await spin(until: { await !bed.sync.retention.calls.isEmpty }) else { return }
+    await bed.settle()
+    step.cancel()
+    #expect(await step.value == nil)
+    await bed.advance(by: .seconds(31))
+    #expect(await bed.sync.retention.calls.isEmpty, "the slot was open")
+    #expect(try posts.allSatisfy { try store.event(id: $0.id) != nil })
+    let reports = await Self.cleanUp(bed)
+    #expect(reports.map(\.evicted.count) == [2, 2, 2, 0])
+  }
 }

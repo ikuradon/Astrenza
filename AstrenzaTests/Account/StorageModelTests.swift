@@ -94,6 +94,33 @@ struct StorageModelTests {
     #expect(backend.storageLimits.cleanedAt != nil)
   }
 
+  /// The app is left while the clean-up waits behind a switch of accounts: nothing is deleted once that is done.
+  @Test func aCleanUpBrokenOffBehindASwitchDeletesNothing() async throws {
+    backend.storageLimits.postDays = 30
+    let old = note(1, daysAgo: 40)
+    try add([old, note(2, daysAgo: 2)], to: other)
+    let app = await launched()
+    let (gate, opens) = AsyncStream.makeStream(of: Void.self)
+    var isSwitching = false
+    let switching = Task {
+      await app.change {
+        isSwitching = true
+        for await _ in gate {}
+      }
+    }
+    await eventually { isSwitching }
+    let held = app.lastChange
+    let cleaning = Task { await app.storage.cleanUpDaily() }
+    await eventually { app.lastChange != held }
+    cleaning.cancel()
+    opens.finish()
+    await switching.value
+    await cleaning.value
+    #expect(try kept(by: other).contains(old.id))
+    await app.storage.cleanUpDaily()
+    #expect(try !kept(by: other).contains(old.id))
+  }
+
   /// Its steps take the store from Home, which needs it for its first posts.
   @Test func theDailyCleanUpWaitsForHomesFirstPosts() async throws {
     backend.storageLimits.postDays = 30

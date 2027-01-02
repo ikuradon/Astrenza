@@ -4,6 +4,7 @@ import RelayCore
 import Store
 import StoreCore
 import SyncCore
+import Synchronization
 
 /// What waits for the retention slot, and what the clean-up that runs did so far.
 struct RetentionWork {
@@ -11,6 +12,20 @@ struct RetentionWork {
   struct Call {
     let policy: @Sendable () async -> RetentionPolicy?
     let answer: AsyncStream<RetentionReport?>.Continuation
+    private let wait = Wait()
+
+    var isGivenUp: Bool { wait.isOver.withLock { $0 } }
+
+    /// Counts at once, wherever it is called: the app was left, and the slot may open before this sync has its turn.
+    func giveUp() { wait.isOver.withLock { $0 = true } }
+
+    init(policy: @escaping @Sendable () async -> RetentionPolicy?, answer: AsyncStream<RetentionReport?>.Continuation) {
+      (self.policy, self.answer) = (policy, answer)
+    }
+  }
+
+  final class Wait: Sendable {
+    let isOver = Mutex(false)
   }
 
   /// The policy of a step nobody waits for (`requestRetention`).
@@ -29,15 +44,21 @@ struct RetentionWork {
 extension Sync {
   /// One step of a clean-up (docs/spec.md, "Storage"), once no range is paging; it returns what the step did. `policy` is
   /// asked for in the slot, right before the step, so that it knows the reading place of now and not the one of when the
-  /// step was asked for. `nil`: there was none, the store failed, or the sync stopped.
+  /// step was asked for. `nil`: there was none, the store failed, the sync stopped, or the task was cancelled, and then a
+  /// step that had not begun deletes nothing later.
   public func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport? {
     guard !stopped else { return nil }
     let (answers, answer) = AsyncStream.makeStream(of: RetentionReport?.self)
-    retention.calls.append(RetentionWork.Call(policy: policy, answer: answer))
-    retention.isWanted = true
-    await enqueue(.sync(.requestRetention))
-    for await report in answers { return report }
-    return nil
+    let call = RetentionWork.Call(policy: policy, answer: answer)
+    return await withTaskCancellationHandler {
+      retention.calls.append(call)
+      retention.isWanted = true
+      await enqueue(.sync(.requestRetention))
+      for await report in answers { return report }
+      return nil
+    } onCancel: {
+      call.giveUp()
+    }
   }
 
   /// Asks for one step with this policy: it runs once no range is paging.
@@ -57,9 +78,10 @@ extension Sync {
     guard retention.isDue, !stopped, side?.machine == nil || side?.retentionReady == true else { return }
     (retention.isDue, retention.isWanted) = (false, false)
     side?.retentionReady = false
+    retention.calls.removeAll(where: \.isGivenUp)
     let call = retention.calls.isEmpty ? nil : retention.calls.removeFirst()
     let policy = if let call { await call.policy() } else { retention.policy }
-    let report = await runRetention(policy)
+    let report = await runRetention(call?.isGivenUp == true ? nil : policy)
     call?.answer.yield(report)
     call?.answer.finish()
     let through = report?.through ?? .min
