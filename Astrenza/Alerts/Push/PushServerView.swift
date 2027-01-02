@@ -1,4 +1,5 @@
 import AlertCore
+import AstrenzaDesign
 import NostrKit
 import PushCore
 import RelayCore
@@ -72,7 +73,7 @@ private struct PushPageRow: View {
         Text("Asking the server…")
         ProgressView()
       }
-      .foregroundStyle(.secondary)
+      .foregroundStyle(.textSecondary)
     case .silent, .unreadable:
       Label(page?.trouble ?? "", systemImage: "exclamationmark.triangle")
         .accessibilityElement(children: .combine)
@@ -93,8 +94,8 @@ private struct PushWatchedSection: View {
         Label(relay.shownHost, systemImage: "checkmark").accessibilityIdentifier("push.watched")
       }
       ForEach(offer.unwatched, id: \.self) { relay in
-        Label(relay.shownHost, systemImage: "minus").foregroundStyle(.secondary).accessibilityIdentifier(
-          "push.unwatched")
+        Label(relay.shownHost, systemImage: "minus").foregroundStyle(.textSecondary)
+          .accessibilityIdentifier("push.unwatched")
       }
       if offer.watched.isEmpty {
         Text("It stands beside none of the relays you read, so little or nothing may come from it.")
@@ -102,7 +103,7 @@ private struct PushWatchedSection: View {
       }
     } header: {
       Text("Relays it watches")
-    } footer: {
+    } note: {
       if !offer.unwatched.isEmpty {
         Text("Those with a line are not watched: Astrenza looks there itself when iOS wakes it.")
       }
@@ -123,7 +124,7 @@ private struct PushKindsSection: View {
         }
       } header: {
         Text("What it tells you of")
-      } footer: {
+      } note: {
         if !offer.missing.isEmpty {
           Text("Astrenza looks these up itself: \(Self.names(offer.missing)).").accessibilityIdentifier("push.missing")
         }
@@ -171,7 +172,7 @@ private struct PushLearnsSection: View {
       }
     } header: {
       Text("What whoever runs it learns")
-    } footer: {
+    } note: {
       if let build = push.build { Text(verbatim: bridge(build)).accessibilityIdentifier("push.bridge") }
     }
   }
