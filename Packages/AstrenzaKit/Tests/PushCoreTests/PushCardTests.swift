@@ -121,6 +121,15 @@ struct PushCardTests {
     #expect(later.words == .something && later.link?.account == me && later.shown == nil)
   }
 
+  /// Mentions can show only what people wrote, and then takes only that out of the notification centre.
+  @Test func itSaysWhetherSomebodyWroteIt() throws {
+    for kind in ["reply", "mention", "quote", "reaction", "repost", "zap"] {
+      let link = try #require(reader().card(for: try seal(payload(["category": .text(kind)]))).link)
+      #expect(link.isActivity == ["reaction", "repost", "zap"].contains(kind), "\(kind)")
+      #expect(AlertLink(link.info) == link)
+    }
+  }
+
   /// Words, names and dates are a stranger's.
   @Test func aServersWordsAreTakenForWords() throws {
     let text = reader().card(
