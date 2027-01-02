@@ -47,7 +47,8 @@ extension TabOrder {
 }
 
 /// Where the button floats: at an edge, for in the middle it would cover the posts, and at a share of the height between
-/// the bars, so that it is never under one of them, whatever the phone and however high they are.
+/// the unread pill, which has the top of every list, and the bar below. So it is never over the one nor under the other,
+/// whatever the phone.
 struct ComposeSpot: Equatable {
   enum Edge: String {
     case left, right
@@ -56,32 +57,34 @@ struct ComposeSpot: Equatable {
   }
 
   var edge = Edge.right
-  /// 0 is right below the top bar, 1 right above the tab bar.
+  /// 0 is right below the place of the pill, 1 right above the tab bar.
   var height = 1.0 { didSet { height = Self.share(height) } }
 
   init(edge: Edge = .right, height: Double = 1) { (self.edge, self.height) = (edge, Self.share(height)) }
 
   /// The one next to where a finger left the button with its middle at `middle`.
-  init(nearest middle: CGPoint, in page: CGSize) {
-    let way = Self.way(in: page)
-    let down = middle.y - ComposeButton.size / 2 - Self.margin.bottom
-    self.init(edge: middle.x < page.width / 2 ? .left : .right, height: way > 0 ? down / way : 1)
+  init(nearest middle: CGPoint, in page: CGSize, text: DynamicTypeSize = .large) {
+    let way = Self.way(in: page, text)
+    let down = middle.y - ComposeButton.size / 2 - way.lowerBound
+    let length = way.upperBound - way.lowerBound
+    self.init(edge: middle.x < page.width / 2 ? .left : .right, height: length > 0 ? down / length : 1)
   }
 
-  /// `page`: the room between the bars.
-  func frame(in page: CGSize) -> CGRect {
-    let side = ComposeButton.size
+  /// `page`: the room between the bars. `text`: the size of the letters, with which the pill grows.
+  func frame(in page: CGSize, text: DynamicTypeSize = .large) -> CGRect {
+    let (side, way) = (ComposeButton.size, Self.way(in: page, text))
     return CGRect(
       x: edge == .left ? Self.margin.leading : page.width - Self.margin.trailing - side,
-      y: Self.margin.bottom + Self.way(in: page) * height, width: side, height: side)
+      y: way.lowerBound + (way.upperBound - way.lowerBound) * height, width: side, height: side)
   }
 
-  /// As far from the bars as from the edges of the screen a banner is.
+  /// As far from the edges of the screen and the bar below as a banner is.
   private static let margin = Space.overlay
 
-  /// How far down it can go.
-  private static func way(in page: CGSize) -> CGFloat {
-    max(page.height - ComposeButton.size - 2 * margin.bottom, 0)
+  /// Between which heights its upper edge can be. Both edges have the same, so that it stays as high when it changes them.
+  private static func way(in page: CGSize, _ text: DynamicTypeSize) -> ClosedRange<CGFloat> {
+    let lowest = max(page.height - ComposeButton.size - margin.bottom, 0)
+    return min(TimelineUnreadPill.height(text), lowest)...lowest
   }
 
   /// A stored number may be anything.
@@ -92,6 +95,7 @@ struct ComposeSpot: Equatable {
 /// is as wide as the page, and only where the two would meet does it stay on the free side of the button.
 struct BesideButton: Layout {
   let spot: ComposeSpot
+  let text: DynamicTypeSize
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
     proposal.replacingUnspecifiedDimensions()
@@ -99,7 +103,7 @@ struct BesideButton: Layout {
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
     guard let banner = subviews.first else { return }
-    let button = subviews.count > 1 ? spot.frame(in: bounds.size) : nil
+    let button = subviews.count > 1 ? spot.frame(in: bounds.size, text: text) : nil
     let place = Self.banner(beside: button, in: bounds.size) {
       banner.sizeThatFits(ProposedViewSize(width: $0, height: bounds.height)).height
     }

@@ -2889,8 +2889,8 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
   for every list and every account on this device.
 - **Floating**, it stands at the bottom right until it is moved. "Move it" shows it over a sample list: dragged and let
   go, it goes to the nearer edge of the screen, at that height. It is never in the middle, where it would cover the posts,
-  and never under a bar. "Put it back" returns it to the bottom right. VoiceOver moves it up, down and to the other edge
-  with actions. Only there does a drag move it.
+  never under a bar, and never over the unread pill. "Put it back" returns it to the bottom right. VoiceOver moves it up,
+  down and to the other edge with actions. Only there does a drag move it.
 - **A drag from it, up or to the side, opens its fan**: round buttons in an arc on the free side of the screen, for photos,
   the camera, the drafts and the last draft. The one the finger slides onto grows, shows its word and is felt, and
   lifting the finger opens it. Lifted anywhere else, the fan closes and nothing happens. A tap stays "new post".
@@ -2905,8 +2905,8 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 
 **Chosen here:**
 
-- Kept is the edge and the share of the height between the bars, so the place holds with another text size, on another
-  phone and held sideways.
+- Kept is the edge and the share of the height between the pill's place and the bar below, so the place holds with
+  another text size, on another phone and held sideways. At the left edge it goes no higher than at the right one.
 - A banner at the bottom has the whole width, and stays on the free side of the button only where the two would meet.
 - Home cannot make room: its menu leads to the tab that did. "Tabs" goes on listing that tab, with a line that says
   where it is, and remembers its place in the order.

@@ -1,7 +1,9 @@
 import CoreGraphics
 import Foundation
 import NostrKit
+import SwiftUI
 import Testing
+import UIKit
 
 @testable import Astrenza
 
@@ -14,7 +16,7 @@ struct ComposePlaceTests {
     CGSize(width: 375, height: 60),
   ]
 
-  /// Chosen once, it is at the same share of every screen: beside neither bar's buttons nor in the middle.
+  /// Chosen once, it is at the same share of every screen: over neither bar nor in the middle.
   @Test(arguments: pages)
   func itIsNeverUnderABar(page: CGSize) {
     for edge in [ComposeSpot.Edge.left, .right] {
@@ -27,6 +29,19 @@ struct ComposePlaceTests {
         guard page.height > 100 else { continue }
         let same = ComposeSpot(nearest: CGPoint(x: frame.midX, y: frame.midY), in: page)
         #expect(same.edge == edge && abs(same.height - height) < 0.001)
+      }
+    }
+  }
+
+  /// The unread pill has the top right corner of a list, and a tap there goes to the newest post.
+  @Test func atTheTopItLeavesThePillItsPlace() {
+    let page = CGSize(width: 400, height: 700)
+    for text in DynamicTypeSize.allCases {
+      let pill = TimelineUnreadPill(unread: 1_234, hidden: false) {}.dynamicTypeSize(text)
+      let height = UIHostingController(rootView: pill).sizeThatFits(in: page).height
+      for edge in [ComposeSpot.Edge.left, .right] {
+        let top = ComposeSpot(edge: edge, height: 0).frame(in: page, text: text).minY
+        #expect(top >= height && top < height + 4, "\(text): \(top) and \(height)")
       }
     }
   }

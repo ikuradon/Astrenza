@@ -99,9 +99,10 @@ struct ListBottomBar<BannerView: View>: View {
   let button: ComposeButton?
   let writer: AccountWriter?
   @ViewBuilder let banner: BannerView
+  @Environment(\.dynamicTypeSize) private var text
 
   var body: some View {
-    BesideButton(spot: AppPreferences.shared.composePlace.spot) {
+    BesideButton(spot: AppPreferences.shared.composePlace.spot, text: text) {
       ZStack(alignment: .bottom) {
         Color.clear.frame(height: 0)
         if let writer, writer.wantsBanner { WriterBanner(writer: writer) } else { banner }

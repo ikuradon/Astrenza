@@ -86,6 +86,7 @@ private struct ComposeSpotEditor: View {
   /// How far the finger has moved it. It goes back by itself when something takes the finger away.
   @GestureState private var moved: CGSize?
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var text
 
   var body: some View {
     NavigationStack {
@@ -121,7 +122,9 @@ private struct ComposeSpotEditor: View {
         // Of the screen: its own place moves with the finger.
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
           .updating($moved) { drag, moved, _ in moved = drag.translation }
-          .onEnded { drag in spot = ComposeSpot(nearest: self.middle(in: page, moved: drag.translation), in: page) }
+          .onEnded { drag in
+            spot = ComposeSpot(nearest: self.middle(in: page, moved: drag.translation), in: page, text: text)
+          }
       )
       .accessibilityElement()
       .accessibilityLabel("Compose button")
@@ -141,7 +144,7 @@ private struct ComposeSpotEditor: View {
 
   /// Under the finger, but never beyond what lies between the bars.
   private func middle(in page: CGSize, moved: CGSize) -> CGPoint {
-    let (button, half) = (spot.frame(in: page), ComposeButton.size / 2)
+    let (button, half) = (spot.frame(in: page, text: text), ComposeButton.size / 2)
     return CGPoint(
       x: min(max(button.midX + moved.width, half), max(page.width - half, half)),
       y: min(max(button.midY + moved.height, half), max(page.height - half, half)))
