@@ -21971,6 +21971,26 @@
         }
       },
       "comment" : "Menu entry on a row that tells of several people who reacted or reposted. Below it stand their names, and a name opens that person's posts from just before and after it"
+    },
+    "Hide the tab bar while scrolling" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクロール中はタブバーを隠す"
+          }
+        }
+      }
+    },
+    "It comes back as soon as the list rests. While VoiceOver is on, it stays." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストが止まると、すぐに戻ります。VoiceOverの使用中は、いつも表示されます。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

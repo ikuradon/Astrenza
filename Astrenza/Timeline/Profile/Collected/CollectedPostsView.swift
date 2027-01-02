@@ -33,6 +33,7 @@ struct CollectedPostsView: View {
     .environment(\.firstPosts, model.pulls.first)
     .refreshesOnPull(telling: model.pulls.relays) { await model.pull() }
     .saysWhatPullsBrought(model.pulls)
+    .takesBarAway()
     .onScrollPhaseChange { _, phase in
       if phase == .interacting { model.moved() }
       model.source.moving(in: phase)

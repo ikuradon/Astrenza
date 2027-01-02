@@ -15,7 +15,7 @@ chosen: a tap opens the composer and the shown tab stays. Measured on iOS 27.3, 
 
 So `AccountTabBar` has a small piece of UIKit, and that is all it is for:
 
-- A controller without a view of its own (`GateFinder`) in the background of every tab finds the `UITabBarController`
+- A controller without a view of its own (`BarFinder`) in the background of every tab finds the `UITabBarController`
   above it. Not in Home's alone: a tab is made when it is shown first, and a tapped notification of another account opens
   that one at Mentions.
 - `BarGate` stands before the delegate SwiftUI set there. It answers for the button's place in the bar alone and hands on

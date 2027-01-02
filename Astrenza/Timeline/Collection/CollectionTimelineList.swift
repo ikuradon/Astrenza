@@ -74,6 +74,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
     controller.openHashtag = openHashtag
     controller.writer = writer
     controller.pictureRoute = context.environment.pictureRoute
+    controller.barFold = context.environment.barFold
     return controller
   }
 
@@ -85,6 +86,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
     controller.openHashtag = openHashtag
     controller.writer = writer
     controller.pictureRoute = context.environment.pictureRoute
+    controller.barFold = context.environment.barFold
   }
 
   static func dismantleUIViewController(_ controller: CollectionTimelineController, coordinator: ()) {

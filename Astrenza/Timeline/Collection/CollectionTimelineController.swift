@@ -30,6 +30,8 @@ final class CollectionTimelineController: UIViewController {
   var writer: AccountWriter?
   /// How the pictures of a card come to this phone (`+PressedPart`).
   var pictureRoute: PictureRoute?
+  /// What takes the tab bar away while this list moves; nil over no bar.
+  var barFold: BarFold?
   private(set) var swipe: TimelineSwipe?
 
   /// Row order the collection view shows; follows `source.rowIDs` batch by batch.

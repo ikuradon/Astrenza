@@ -59,6 +59,7 @@ struct MessagesView: View {
       if model.isLoaded, canWrite, !isStopped { OlderMessagesRow(model: model) }
     }
     .listStyle(.plain)
+    .takesBarAway()
     // Pulling goes on through it, but for the one with a button.
     .overlay { if isEmpty { nothing.allowsHitTesting(!canWrite) } }
     // The last conversation can be scrolled out from under the button.
@@ -151,6 +152,7 @@ struct MessageRequestsView: View {
       }
     }
     .listStyle(.plain)
+    .takesBarAway()
     .overlay { if model.requests.isEmpty { ContentUnavailableView("No requests yet", systemImage: "tray") } }
     .navigationTitle("Requests")
     .navigationBarTitleDisplayMode(.inline)

@@ -15,6 +15,7 @@ final class AppPreferences {
   /// What each value is stored under. Another name would lose what was chosen before.
   enum Name: String {
     case tabOrder
+    case foldsBar
     case composeInBar
     case composeEdge
     case composeHeight
@@ -52,6 +53,10 @@ final class AppPreferences {
   var tabs: [AccountTabsModel.Tab] {
     // Nothing is stored for the default, so a later version's default reaches who never changed it.
     didSet { keep(tabs == TabOrder.standard ? nil : tabs.map(\.rawValue), as: .tabOrder) }
+  }
+  /// The tab bar goes away while a list moves (`BarFold`).
+  var foldsBar: Bool {
+    didSet { keep(foldsBar, as: .foldsBar) }
   }
   /// Where the button for a new post stands.
   var composePlace: ComposePlace {
@@ -165,6 +170,7 @@ final class AppPreferences {
       WebPages(viewer: choice(viewer) ?? .njump, address: stored(address) ?? "")
     }
     tabs = TabOrder.complete(stored(.tabOrder) ?? [])
+    foldsBar = stored(.foldsBar) ?? false
     composePlace = ComposePlace(
       isInBar: stored(.composeInBar) ?? false,
       spot: ComposeSpot(edge: choice(.composeEdge) ?? .right, height: stored(.composeHeight) ?? 1),

@@ -315,6 +315,10 @@ The testing rule, verbatim:
   tab's screen under another. Another choice is another `TabView` (`AccountTabBar`, decision 0021).
 - **A tab of SwiftUI's that must not be chosen** is refused by a delegate before the bar's own. Refused in the binding, its
   screen flashes, and choosing a tab with `.hidden(true)` ends the app (decision 0021).
+- **Move the tab bar by its transform, and frame by frame** (`BarFold`, decision 0022). `setTabBarHidden` changes the bottom
+  inset under a list that decelerates, and a bar that `UIView.animate` or an animator moves takes its taps where it is
+  going, not where it is seen. iOS gives the bar a new frame when the phone is turned and when a screen without the bar
+  is opened: set on a view with a transform, it leaves the bar above its place for good.
 - **The notification extension has its own pair of them**, and no group of the app's own keys may ever be in it. Look at what was
   built, not at the files: `codesign -d --entitlements - <app>/PlugIns/NotificationService.appex` for a device; a simulator build
   says `[Dict]` there and keeps them in the `.appex-Simulated.xcent` of the intermediates.

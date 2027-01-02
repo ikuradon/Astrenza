@@ -23,6 +23,7 @@ private struct TabsInBar<Screen: View>: View {
   let bar: [BarPlace]
   @ViewBuilder let screen: (AccountTabsModel.Tab) -> Screen
   @State private var gate = BarGate()
+  @State private var fold = BarFold()
   @Environment(\.accent) private var accent
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.colorSchemeContrast) private var contrast
@@ -40,11 +41,7 @@ private struct TabsInBar<Screen: View>: View {
         case .tab(let tab):
           Tab(tab.title, systemImage: tab.symbol, value: place) {
             // In every tab: each is made when it is shown first, and Home need not be the first.
-            screen(tab).background {
-              if let button = bar.firstIndex(of: .compose) {
-                GateFinder(gate: gate, button: button, press: compose)
-              }
-            }
+            screen(tab).environment(\.barFold, fold).background { BarFinder(found: found) }
           }
           .badge(tabs.badge(of: tab).map { Text(verbatim: $0) })
           // The badge alone is not read out.
@@ -60,6 +57,13 @@ private struct TabsInBar<Screen: View>: View {
         }
       }
     }
+  }
+
+  private func found(_ controller: UITabBarController) {
+    fold.controller = controller
+    guard let button = bar.firstIndex(of: .compose) else { return }
+    (gate.button, gate.press) = (button, compose)
+    gate.stand(before: controller)
   }
 
   private func compose() { tabs.session.writer.compose(at: .newPost) }
@@ -125,24 +129,22 @@ private final class BarGate: NSObject, UITabBarControllerDelegate {
   override nonisolated func forwardingTarget(for selector: Selector?) -> Any? { swiftUI }
 }
 
-/// Finds the controller of the bar for the gate: it is in a tab, and so below that one.
-private struct GateFinder: UIViewControllerRepresentable {
-  let gate: BarGate
-  let button: Int
-  let press: @MainActor () -> Void
+/// Finds the controller of the bar: it is in a tab, and so below that one.
+private struct BarFinder: UIViewControllerRepresentable {
+  let found: @MainActor (UITabBarController) -> Void
 
-  func makeUIViewController(context: Context) -> Finder { Finder(gate) }
+  func makeUIViewController(context: Context) -> Finder { Finder(found) }
 
   func updateUIViewController(_ finder: Finder, context: Context) {
-    (gate.button, gate.press) = (button, press)
-    finder.install()
+    finder.found = found
+    finder.look()
   }
 
   final class Finder: UIViewController {
-    private let gate: BarGate
+    var found: @MainActor (UITabBarController) -> Void
 
-    init(_ gate: BarGate) {
-      self.gate = gate
+    init(_ found: @escaping @MainActor (UITabBarController) -> Void) {
+      self.found = found
       super.init(nibName: nil, bundle: nil)
     }
 
@@ -151,9 +153,9 @@ private struct GateFinder: UIViewControllerRepresentable {
 
     override func viewIsAppearing(_ animated: Bool) {
       super.viewIsAppearing(animated)
-      install()
+      look()
     }
 
-    func install() { if let tabBarController { gate.stand(before: tabBarController) } }
+    func look() { if let tabBarController { found(tabBarController) } }
   }
 }

@@ -15,6 +15,7 @@ struct PinnedPostsView: View {
       .listRowSeparator(.hidden)
     }
     .listStyle(.plain)
+    .takesBarAway()
     .environment(\.defaultMinListRowHeight, 0)
     .onScrollPhaseChange { _, phase in model.source.moving(in: phase) }
     .overlay(alignment: .bottom) {

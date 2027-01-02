@@ -44,6 +44,7 @@ struct FollowedPeopleView: View {
       }
     }
     .listStyle(.plain)
+    .takesBarAway()
     .overlay { if model.people == nil { LatePlanet() } }
     .task { await model.read() }
     .navigationTitle("Following")

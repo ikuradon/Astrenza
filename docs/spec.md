@@ -2931,6 +2931,10 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
   and is then in the menu of the account's picture. The order starts as Home, Mentions, Messages, Search, Profile.
 - **A tap on the tab that is shown** goes back to the tab's first screen. There it takes the list to its top, and at the
   top back to where the reader was, with what was unread there. It is the same in every tab.
+- **"Hide the tab bar while scrolling"**, on the page "Tabs" and off at first: the bar slides away while a finger, or the
+  swing it gave, moves a list, and comes back once the list rests. Nothing in the list moves for it, the button for a
+  new post stays where it floats, and a tap on the bar counts wherever it is on its way. Under Reduce Motion it fades.
+  While VoiceOver or Switch Control runs, it stays.
 - **Home's tab has a dot** while another tab is shown and posts wait above the place in Home. It has no number: Home's pill
   counts.
 
@@ -2938,6 +2942,9 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 
 - The app opens on Home wherever Home stands. A tab that comes with a later version takes its default place in an order
   made before, and one that is gone, as Settings are, leaves it.
+- The bar goes for every list that stands over it: the timelines, a post's conversation, profiles, Messages, Search and
+  the lists of people and posts. It waits a quarter of a second once the list rests, so that it does not come between
+  two swipes. A finger that holds the list keeps it away. On an iPad, where the tabs stand at the top, it stays.
 - In a timeline the way back works after the pill and the status bar as well. What came meanwhile is unread too. The place
   is forgotten once the reader scrolls on from elsewhere, and when the app ends. When its post is gone, the next older one
   takes its place.
