@@ -72,6 +72,7 @@ struct NewMessageView: View {
     .holdsWriting(!model.text.isEmpty)
     .task { await model.open() }
     .onAppear { isWriting = true }
+    .onDisappear(perform: model.close)
   }
 
   private func lookUp() {

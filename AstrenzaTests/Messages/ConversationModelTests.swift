@@ -228,6 +228,19 @@ struct ConversationModelTests {
     #expect(next.text.isEmpty)
   }
 
+  /// The sheet was closed while the address was still asked for: no conversation opens by itself a moment later.
+  @Test func whoIsFoundAfterTheSheetWasClosedOpensNothing() async throws {
+    let world = try MessagesHarness()
+    world.backend.holdLookups = true
+    let model = NewMessageModel(messages: world.model)
+    model.text = "reader@example.com"
+    let asking = Task { await model.lookUp() }
+    await eventually { world.backend.heldLookupCount == 1 }
+    model.close()
+    world.backend.releaseLookup()
+    #expect(await asking.value == nil)
+  }
+
   @Test func aNewMessageFindsAPersonByNameKeyOrAddress() async throws {
     let world = try MessagesHarness()
     try world.keep([
