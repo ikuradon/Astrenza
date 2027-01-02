@@ -2,6 +2,18 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>AstrenzaAppGroup</key>
+	<string>group.$(ASTRENZA_APP_ID)</string>
+	<key>AstrenzaPush</key>
+	<string>$(ASTRENZA_PUSH)</string>
+	<key>AstrenzaPushBridge</key>
+	<string>$(ASTRENZA_PUSH_BRIDGE)</string>
+	<key>AstrenzaPushGateway</key>
+	<string>$(ASTRENZA_PUSH_GATEWAY)</string>
+	<key>AstrenzaPushKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(ASTRENZA_APP_ID).push</string>
+	<key>AstrenzaPushOneOperator</key>
+	<string>$(ASTRENZA_PUSH_ONE_OPERATOR)</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).look</string>
@@ -35,6 +47,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
+		<string>remote-notification</string>
 	</array>
 </dict>
 </plist>

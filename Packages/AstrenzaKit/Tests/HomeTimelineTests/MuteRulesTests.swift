@@ -55,6 +55,10 @@ struct MuteRulesTests {
     let item = MuteItem(kind: .person, value: alice.publicKey.hex, until: 200)
     #expect(isMuted(note("before"), by: rules(item, at: 199)))
     #expect(!isMuted(note("after"), by: rules(item, at: 200)))
+    // Whoever keeps it while the app is closed is told when. It has no end where another mute of the person has none.
+    #expect(rules(item, at: 199).peopleEnds == [alice.publicKey: 200])
+    let list = MuteItem(kind: .person, value: alice.publicKey.hex)
+    #expect(rules(list, item, at: 199).peopleEnds == [alice.publicKey: .max])
   }
 
   @Test func aHiddenPostIsMutedAloneAndSoAreItsReposts() {

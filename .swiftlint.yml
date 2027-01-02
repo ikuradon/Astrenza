@@ -4,6 +4,7 @@ included:
   - Astrenza
   - AstrenzaTests
   - AstrenzaUITests
+  - NotificationService
   - Packages
 
 excluded:

@@ -19,6 +19,9 @@ public struct AlertNotice: Hashable, Sendable {
     alerts.compactMap(\.emoji).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
   }
 
+  /// A single thing, as a push server tells of it.
+  public init(_ alert: Alert) { self.init([alert]) }
+
   private init(_ alerts: [Alert], isRest: Bool = false) {
     self.alerts = alerts.sorted { ($0.at, $0.event) > ($1.at, $1.event) }
     self.isRest = isRest

@@ -8,3 +8,16 @@ DEVELOPMENT_TEAM = YOUR_TEAM_ID
 // name that is yours. The Debug app and the test bundles get theirs from it.
 //
 // ASTRENZA_BUNDLE_ID = com.example.astrenza
+
+// Notifications through a push server. They need a paid team, whose app id has "Push Notifications" switched on, and a
+// bridge: a server of yours with your team's key for Apple's push service, which hands on what a push server sends and
+// cannot read it. Write hosts without "https://": two slashes begin a comment in this file.
+//
+// ASTRENZA_PUSH = YES
+// ASTRENZA_PUSH_BRIDGE = bridge.example.org
+//
+// A push server the app suggests, beside those it finds at the user's relays. Nobody uses it without choosing it. The
+// second line is for one that whoever runs the bridge runs too: the app then says so.
+//
+// ASTRENZA_PUSH_GATEWAY = push.example.com
+// ASTRENZA_PUSH_ONE_OPERATOR = YES

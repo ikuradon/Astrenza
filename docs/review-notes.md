@@ -13,3 +13,15 @@ change that hides something, or moves the way to it, changes this file in the sa
 > user turns these on. The screen stays on meanwhile, except in Low Power Mode or at a low battery. Nothing on it is
 > needed to use the app, nothing is sold there, and it changes neither the content shown nor what is sent. After the first
 > visit it has a row of its own at the end of "About Astrenza".
+
+## Push servers
+
+Only for a version built with push (`ASTRENZA_PUSH`).
+
+> Notifications are off until the user turns them on: Home, the account picture at the top left, "Settings", "Notifications".
+> With "A push server" the user picks a server that watches their relays, or types the address of one. The servers speak an
+> open protocol and belong to different operators; each one's page says what it learns before the button "Turn on". The text
+> of a notification is encrypted for this iPhone. A server of ours hands it on to Apple and cannot read it, and the app's
+> notification service extension decrypts it on the phone. The extension connects to nobody, and stores which
+> notifications it showed and the code a server wants back. Announcing direct messages, and the new posts of chosen people,
+> are two switches on the server's page that are off until they are tapped, each with what the server learns by it.

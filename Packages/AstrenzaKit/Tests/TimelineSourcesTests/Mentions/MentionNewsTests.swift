@@ -2,6 +2,7 @@ import AlertCore
 import HomeTimeline
 import NostrKit
 import NostrTestSupport
+import RelayCore
 import StoreCore
 import Testing
 
@@ -144,5 +145,52 @@ struct MentionNewsTests {
     choices.isOn = false
     off.choose(choices, at: 1_000)
     #expect(try await news(events, book: off) == [])
+  }
+
+  /// What a push server's page counts: where the last ones were seen, and only those the account is told of.
+  @Test func saysWhereTheLastOnesWereSeen() async throws {
+    let (one, two) = (RelayURL("wss://one.example.com"), RelayURL("wss://two.example.com"))
+    var store = InMemoryStore()
+    func add(_ event: Event, from relays: RelayURL...) throws {
+      let event = try #require(VerifiedEvent(verifying: event))
+      for relay in relays { _ = store.insert([event], from: relay) }
+    }
+    try add(Self.mine, from: one)
+    try add(Self.reply(1_000), from: one)
+    try add(Self.reply(2_000, by: Self.bob), from: two)
+    try add(World.reaction(3_000, by: Self.alice, to: Self.mine), from: one, two)
+    let feed = MentionsFeed(store: store, account: Self.me.publicKey, mutes: .none)
+    var choices = AlertChoices()
+    choices.kinds.insert(.reaction)
+    func last(_ limit: Int) async throws -> [Set<RelayURL>] {
+      try await feed.relaysOfLast(limit, for: choices, follows: [Self.alice.publicKey], now: 5_000)
+    }
+    #expect(try await last(100) == [[one, two], [two], [one]])
+    #expect(try await last(2) == [[one, two], [two]])
+    choices.from = .follows
+    #expect(try await last(100) == [[one, two], [one]])
+    choices.kinds = [.reply]
+    #expect(try await last(100) == [[one]])
+  }
+
+  /// For the notifications of a push server, which are made without the store: the likeliest first, when not all fit.
+  @Test func theLikeliestPeopleHaveTheirNames() async throws {
+    let others = (0..<6).map { TestSigner(label: "named-\($0)") }
+    let nameless = TestSigner(label: "nameless")
+    let profiles = ([Self.alice, Self.bob] + others).enumerated().map { number, person in
+      person.sign(createdAt: 50, kind: 0, tags: [], content: #"{"name":"Person \#(number)"}"#)
+    }
+    let list = Self.me.sign(
+      createdAt: 60, kind: 3, tags: (others + [nameless, Self.me]).map { ["p", $0.publicKey.hex] }, content: "")
+    let feed = World.feed([Self.mine, Self.reply(2_000), list] + profiles)
+    var petnames = Petnames()
+    petnames.give("My friend", to: others[5].publicKey)
+    let all = try await feed.peopleToName(chosen: [Self.bob.publicKey], petnames: petnames, limit: 100)
+    #expect(
+      all.map(\.name) == [
+        "Person 1", "Person 0", "My friend", "Person 6", "Person 5", "Person 4", "Person 3", "Person 2",
+      ])
+    let few = try await feed.peopleToName(chosen: [Self.bob.publicKey], petnames: petnames, limit: 3)
+    #expect(few.map(\.person) == [Self.bob.publicKey, Self.alice.publicKey, others[5].publicKey])
   }
 }

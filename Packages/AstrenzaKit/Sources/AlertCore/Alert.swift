@@ -7,7 +7,8 @@ public struct Alert: Hashable, Sendable {
   public let account: PublicKey
   public let kind: AlertKind
   public let event: EventID
-  /// Who did it, and what they are called.
+  /// Who did it, and what they are called. Without a name nobody knows who it was: a push server tells of some things
+  /// that way.
   public let person: PublicKey
   public let name: String
   /// What a tap opens; nil: the tab, for a zap to the person.
@@ -53,7 +54,7 @@ public struct AlertReader: Sendable {
   public init(account: PublicKey, posts: [Event], names: [PublicKey: String]) {
     self.account = account
     self.posts = Dictionary(posts.map { ($0.id, $0) }) { first, _ in first }
-    self.names = names.compactMapValues { ShownText.line($0, limit: 50) }
+    self.names = names.compactMapValues(Self.shown)
   }
 
   public static func postsNamed(by events: [Event]) -> Set<EventID> {
@@ -115,7 +116,13 @@ public struct AlertReader: Sendable {
     (posts[post]?.pubkey ?? claimed) == account
   }
 
-  private func name(of person: PublicKey) -> String { names[person] ?? AlertText.short(.npub(person)) }
+  private func name(of person: PublicKey) -> String { names[person] ?? Self.shortKey(of: person) }
+
+  /// What stands for the name of somebody nobody knows the name of.
+  public static func shortKey(of person: PublicKey) -> String { AlertText.short(.npub(person)) }
+
+  /// A name as a notification shows it.
+  public static func shown(_ name: String) -> String? { ShownText.line(name, limit: 50) }
 
   /// A receipt is signed by a server; who zapped is in the request it holds.
   private static func author(of event: Event) -> PublicKey { ZapReceipt(event)?.sender ?? event.pubkey }

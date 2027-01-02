@@ -8,8 +8,11 @@ Date: 2027-01-01.
 | Release | "Astrenza for daily use" | `cat.labo.astrenza` | Astrenza |
 | Debug | "Astrenza" | `cat.labo.astrenza.dev` | Astrenza Dev, the same planet in other colours |
 
-`ASTRENZA_BUNDLE_ID` in `Config/Signing.xcconfig` is the one place that says the id. The project puts `.dev`, `.tests` and
-`.uitests` behind it, and `Info.plist` makes the name of the background task from it (decision 0017). `Local.xcconfig` can
+`ASTRENZA_BUNDLE_ID` in `Config/Signing.xcconfig` is the one place that says the id. `ASTRENZA_APP_ID` beside it is the
+id of the app as it is built, with `.dev` behind it in Debug: what belongs to the app is named after that one, so the two
+apps share nothing. These are the extensions (`<id>.notifications`), the group for files (`group.<id>`) and the Keychain
+group for push (`<id>.push`, decision 0020). The project puts `.tests` and `.uitests` behind `ASTRENZA_BUNDLE_ID`, and
+`Info.plist` makes the name of the background task from the app's id (decision 0017). `Local.xcconfig` can
 name another one, since Apple gives an id to one team only and whoever builds the app with their own needs their own.
 
 ## Why a domain
@@ -36,7 +39,7 @@ sends somebody to the Settings app says `AppMetadata.nameOnThePhone`. Only the R
 
 ## The names in the Keychain
 
-The five services in `AccountKeys` begin with the new id. They are constants, and the same in both apps: the items are
+The five services in `AccountKeys`, and the one in `PushStore`, begin with the new id. They are constants, and the same in both apps: the items are
 told apart by the app's access group, which iOS makes of the team and the id.
 
 **Nothing reads the old names.** Nobody but its developers had the app. What the old one kept is in the access group of

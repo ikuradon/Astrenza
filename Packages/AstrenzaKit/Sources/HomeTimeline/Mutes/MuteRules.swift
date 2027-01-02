@@ -55,6 +55,8 @@ public struct MuteRules: Sendable {
   public let version: Int
   /// The muted people, never the account itself.
   public let people: Set<PublicKey>
+  /// When each of them is not muted any more by itself; `Int64.max`: never.
+  public let peopleEnds: [PublicKey: Int64]
   /// The posts hidden one by one.
   public let posts: Set<PostName>
   private let account: PublicKey?
@@ -68,10 +70,14 @@ public struct MuteRules: Sendable {
     self.version = version
     self.account = account
     var values: [MuteItem.Kind: [String]] = [:]
+    var ends: [PublicKey: Int64] = [:]
     for item in items where !item.hasEnded(at: time) && !item.isPaused {
       values[item.kind, default: []].append(item.value)
+      guard item.kind == .person, let person = PublicKey(hex: item.value), person != account else { continue }
+      // Here for an hour and in the account's list for good: for good.
+      ends[person] = max(ends[person] ?? .min, item.until ?? .max)
     }
-    people = Set((values[.person] ?? []).compactMap(PublicKey.init(hex:))).filter { $0 != account }
+    (people, peopleEnds) = (Set(ends.keys), ends)
     conversations = Set((values[.conversation] ?? []).compactMap(EventID.init(hex:)))
     posts = Set((values[.post] ?? []).compactMap(PostName.init(tagValue:)))
     words = (values[.word] ?? []).compactMap(MutedWord.init)

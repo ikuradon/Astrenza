@@ -1000,6 +1000,18 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertIn("no build directory", error)
 
+    def test_the_link_inputs_of_every_target_are_inspected(self):
+        extension = Artifact(os.path.join(os.path.dirname(self.artifact.build), "extension"))
+        tools = FakeTools()
+        with mock.patch.object(check.subprocess, "run", tools.run), contextlib.redirect_stderr(io.StringIO()):
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                paths = ["check", self.artifact.bundle, self.artifact.build, extension.build]
+                self.assertEqual(check.main(paths), 0)
+                self.assertIn("2 link file list(s)", output.getvalue())
+                extension.write_link_list("/build/NostrTestSupport.build/TestSigner.o\n")
+                self.assertEqual(check.main(paths), 1)
+                self.assertEqual(check.main(paths + [extension.build + "-missing"]), 2)
+
     def test_the_usage_needs_both_paths(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(check.main(["check", self.artifact.bundle]), 2)
@@ -1153,11 +1165,12 @@ class MakeTargetTests(unittest.TestCase):
             ("generic/platform=iOS", "iphoneos"),
         ]:
             app = f"DerivedData/Build/Products/Release-{platform}/Astrenza.app"
-            build = f"DerivedData/Build/Intermediates.noindex/Astrenza.build/Release-{platform}/Astrenza.build"
+            project = f"DerivedData/Build/Intermediates.noindex/Astrenza.build/Release-{platform}"
+            builds = f"'{project}/Astrenza.build' '{project}/NotificationService.build'"
             lines = [line for line in self.dry_run(destination) if not line.startswith("make")]
-            self.assertEqual(lines[0], f"rm -rf '{app}' '{build}'", destination)
+            self.assertEqual(lines[0], f"rm -rf '{app}' {builds}", destination)
             self.assertIn("CODE_SIGNING_ALLOWED=NO -configuration Release build", lines[1], destination)
-            self.assertEqual(lines[2], f"python3 scripts/check_release_symbols.py '{app}' '{build}'", destination)
+            self.assertEqual(lines[2], f"python3 scripts/check_release_symbols.py '{app}' {builds}", destination)
 
 
 if __name__ == "__main__":

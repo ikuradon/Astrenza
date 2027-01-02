@@ -25,7 +25,8 @@ struct AlertScheduleTests {
   @Test func thePlistPermitsTheTask() throws {
     let permitted = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String]
     #expect(permitted == [AlertSchedule.identifier])
-    #expect(Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] == ["fetch"])
+    #expect(
+      Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] == ["fetch", "remote-notification"])
   }
 
   @Test func iOSIsAskedWhenTheAppIsLeftAndAtTheBeginningOfEachLook() async {

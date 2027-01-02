@@ -43,6 +43,19 @@ VECTOR_FILES = {
     BIP340_CSV: "34c9d1d9c3a88d524bc80778540dc43f8306ec249a7485293063c376db851c2d",
     "Packages/AstrenzaKit/Tests/NostrCryptoTests/Fixtures/nip44-vectors.json":
         "37e57d6ef5da6462b77ad62277b700d2230a5c942e152bff2cdc98970f20f424",
+    # Of the protocol for push servers (NIP-WP).
+    "Packages/AstrenzaKit/Tests/PushCoreTests/Fixtures/answers.json":
+        "396911396ce214e5e3344e0f55891d9b154da4d224cc1fd8cce9c549c7836b5c",
+    "Packages/AstrenzaKit/Tests/PushCoreTests/Fixtures/documents.json":
+        "f972a5e781f2d45464ed946625e0b15c999cde5d6771e3bc7755c00de2d8c5f1",
+    "Packages/AstrenzaKit/Tests/PushCoreTests/Fixtures/errors.json":
+        "c216a1eac0a86331fb9d4e5c4db5ba880c837ead05f6442ca74bcb51bfbb80d4",
+    "Packages/AstrenzaKit/Tests/PushCoreTests/Fixtures/keys.json":
+        "58a806b7a09340d5acf28fa0a63e3ba68b181e77f3c0da4116dd3c39e47eaf4b",
+    "Packages/AstrenzaKit/Tests/PushCoreTests/Fixtures/proofs.json":
+        "b91ef6e029e1110b3a975e0268552cc05e14729feec76921731c6e7846626848",
+    "Packages/AstrenzaKit/Tests/PushCoreTests/Fixtures/pushes.json":
+        "68e8b48fd8ce2b5ddd0e63b952772ae68e82beafd012fa3b4b34987033231c9f",
 }
 SPEC_HEX = {
     # NIP-19 examples (npub, nsec, nprofile).

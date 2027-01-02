@@ -85,6 +85,8 @@ final class MessagesModel {
   @ObservationIgnored private var watching = 0
   /// Hears that the messages are before the user's eyes.
   @ObservationIgnored var wasSeen: (() -> Void)?
+  /// Hears of the account's own copy of a message before a relay has it.
+  @ObservationIgnored var beforeOwnCopy: QuietCarrier.Word = { _ in }
 
   /// Events opened at once at most, each time something came: a stranger can send any number.
   static let openLimit = 1_000
@@ -224,8 +226,9 @@ final class MessagesModel {
     guard isReady, !isClosed, let box, let sync else { return }
     deliveriesStarted += 1
     let number = deliveriesStarted
+    let carrier = QuietCarrier(sync, of: session.account, beforeOwnCopy: beforeOwnCopy)
     let delivery = Task {
-      await box.deliver(by: session.writer.cipher, through: sync)
+      await box.deliver(by: session.writer.cipher, through: carrier)
       await refresh()
       deliveries[number] = nil
     }

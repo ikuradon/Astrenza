@@ -1,7 +1,9 @@
+import AlertCore
 import Foundation
 import NostrCrypto
 import NostrKit
 import NostrTestSupport
+import PushCore
 import SignerCore
 import Testing
 import TimelineSources
@@ -138,6 +140,52 @@ extension RemoteSignerAccountTests {
     // For whoever reads the file it is no text.
     let kept = try backend.records(for: Self.account).accountSettings(name: "mutes.private", account: Self.account)
     #expect(try #require(kept).range(of: Data(person.hex.utf8)) == nil)
+  }
+
+  /// Another app changed the list since, and the signer did not read that yet: a look and a push still know whom it muted
+  /// before, or they would name just them on a locked screen.
+  @Test(arguments: [false, true])
+  func whoWasMutedPrivatelyStaysSoUntilTheSignerReadTheNewerList(refuses: Bool) async throws {
+    let person = TestSigner(label: "signer-muted").publicKey
+    func list(_ items: String, at time: Int64) throws -> Event {
+      let content = try FixtureData.writerKey.encryptNIP44(items, to: Self.account)
+      return try FixtureData.writerKey.sign(EventDraft(kind: 10_000, content: content, tags: [], createdAt: time))
+    }
+    let (store, server) = (
+      FixtureEventStore([try list(#"[["p","\#(person.hex)"]]"#, at: 100)]), FixturePushServer(pause: .zero)
+    )
+    (backend.timelineStore, backend.push) = (store, server.parts())
+    backend.currentAccount = Self.account
+    try Self.connect(in: backend)
+    let session = try AccountSession(account: Self.account, backend: backend)
+    await session.start()
+    await eventually { session.mutes.isMuted(person) }
+    await session.stop()
+
+    store.add([try list(#"[["p","\#(person.hex)"],["word","new"]]"#, at: 200)])
+    signer.reads(refuses ? .refuses("no") : .nothing)
+    let alerts = Alerts(
+      backend: backend, center: FakeAlertCenter(), isInFront: { false }, now: { 1_700_000_100 })
+    let app = AppModel(alerts: alerts)
+    await app.launch()
+    let mutes = try #require(app.tabs?.session.mutes)
+    await eventually { mutes.lacksPrivatePart }
+    #expect(mutes.privateItems.isEmpty)
+    let look = AlertCheck(backend: backend, app: { app }, now: { 1_700_000_100 })
+    #expect(await look.mutes(of: Self.account).people == [person])
+
+    alerts.push.sign = { _, draft throws(WriteProblem) in
+      do { return try FixtureData.writerKey.sign(draft) } catch { throw .notSigned }
+    }
+    server.phone = { alerts.push }
+    alerts.push.choices = { _ in AlertChoices() }
+    let place = PushServers.Place(server: try #require(PushOrigin("push.example.com")), account: Self.account)
+    await alerts.push.read(place.server)
+    await alerts.push.turnOn(place)
+    await eventually { alerts.push.registration(at: place) != nil }
+    await alerts.leaveNames()
+    #expect(server.folder.names().accounts[Self.account]?.isMuted(person, at: 1_700_000_100) == true)
+    await app.tabs?.session.stop()
   }
 
   /// The signer agreed while this app was behind it for too long: the screen says what to do, and its code still works.

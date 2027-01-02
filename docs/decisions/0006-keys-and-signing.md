@@ -191,6 +191,50 @@ spend what the wallet allows. `WalletCore` decides and `Zaps` runs it, as `Signe
 Known limits: a wallet whose relay drops an answer while the app is away is asked again with `lookup_invoice`, which not
 every wallet has; then the end stays unknown until the user looks. Budgets are the wallet's.
 
+## The keys of push servers
+
+What opens the pushes of a push server (decision 0020) is no account's key: a pair of keys and a secret made for that one
+server, the handle the bridge gave out for it with its secret, and for each account there the token that renews and ends
+its registration. Whoever had them could read the notifications of that server and end them, and could sign nothing.
+
+- **One Keychain item for each server** (`PushStore`, `KeychainPushRecordStore`) holds all of it as one `PushRecord`, so
+  none of it is ever there without the rest. The app alone writes it.
+- **In a Keychain group of its own** (`<the app's id>.push`), which the app shares with its notification extension and
+  nothing else. That extension opens what comes while the app does not run, and its own entitlements name this group and the
+  one for files alone (`Config/NotificationServicePush.entitlements`). The accounts' keys, connections and vaults stay
+  in the app's own group, which the extension has no part in: a fault in the code that reads strangers' bytes reaches
+  nothing that is kept there. So that new items without a group still land in the app's own, that one is the first in the
+  entitlements. What this does not cover stands below ("What is left").
+- **Readable from the first unlock on, on this device only** (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), where the
+  accounts' keys need an unlocked phone: a push comes to a locked one.
+- **Files beside them** (`PushFolder`, decision 0020) hold no key and no token. One has the people an account muted, privately
+  too, readable from the first unlock on like these keys: the vaults that hold such things otherwise need an unlocked phone.
+- **Printed it says "hidden"**, as do the requests to both servers and their answers. Nothing of them goes into a log or a
+  message: an error names the step, and never an address, a token or a code.
+- **A launch forgets who is not on this device** (`forgetOthers`): the Keychain outlives the app. What stays of an account that
+  went, in whatever way, is what ends its registration: an id, its token and a day, without the account's key
+  (`PushLeaving`; decision 0020, "How it ends"). That and the server's keys go when the server confirmed it, or when it
+  forgot it by itself, after 30 days where it named no day and after a year at most.
+- **The tokens are used without asking anybody**: what they can do is extend, feed and end a registration, and give it
+  another address of this phone. The code for that (`PushServers+Upkeep.swift`) has no way to a signer.
+- **What the account signs is one request** (kind 27235, NIP-98), with its address, its method, the hash of its body and a
+  random mark, by a tap. It goes into the header of that request, never into the store or to a relay. A remote signer is
+  asked for that kind by name when it is connected (`SignerPermissions`).
+- **The bridge is not told whose phone it is** where the server takes the proof that hides it: it signs a hash of the
+  account's key with 32 random bytes, and only the server gets these.
+
+**What is left.** iOS gives no group to read alone, so whoever could run code of their own in the extension could also write
+into the group it shares with the app. The app names no group when it looks for its other items. One planted there under
+the name of an account's key, a connection to a signer or a wallet, or a vault would be found in the place of the real
+one: the next such secret that is saved would be written into it, where the extension can read it. No way to run code there
+is known, and what is in the app's own group already stays out of reach. The remedy is to name the app's own group in
+those queries too (`KeychainItems`, `KeychainVaultStore`). It waits until it was tried on an iPhone over an existing
+installation, in a build with push and in one without: where the group named is not exactly the one the items are in, every
+account's key would be gone for the app.
+
+**Whoever did not write this part checks it by itself before it is in a release**: the two groups in the entitlements of the
+built app and its extension, what is written where, what each of the two servers is sent, and that nothing of it is printed.
+
 ## What never happens with a key
 
 - It is never shown, copied, exported or logged. `SecretKey` has no `Codable`, no text form and no bytes outside the
@@ -227,4 +271,5 @@ with signing off. They now sign simulator builds ad hoc (`CODE_SIGN_IDENTITY=-`,
 Xcode gives the app its `application-identifier`. That needs no certificate, account or team: on a machine without any,
 CI's included, Xcode puts a placeholder where the team would be. Device builds from `make` and the Release check stay
 unsigned, and signing for a device from Xcode through `Config/Local.xcconfig` is as before. Entitlements written by hand
-or passed through the linker would have been a second place that says who the app is.
+or passed through the linker would have been a second place that says who the app is. The file for push (decision 0020)
+names its groups by the same setting as the id for that reason, and a build without push has an empty one.

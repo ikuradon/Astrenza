@@ -20,6 +20,8 @@ final class AlertsUITests: XCTestCase {
   func testANotificationOpensThePostOfItsAccount() {
     let app = launch()
     openPage(app)
+    // The app is not built for push here, and says so.
+    XCTAssertTrue(app.staticTexts["alerts.noPush"].waitForExistence(timeout: 5))
     attach("alerts-off")
     turnOn(app)
     attach("alerts-on")

@@ -26,6 +26,9 @@ enum SettingsPage: Hashable {
   case alerts
   /// What one account is told of.
   case accountAlerts(PublicKey)
+  /// The push servers of one account, and one of them.
+  case pushServers(PublicKey)
+  case pushServer(PushServers.Place)
   case appIcon
   case writing
   case storage
@@ -46,6 +49,8 @@ enum SettingsPage: Hashable {
     switch self {
     case .account: "settings.account"
     case .accountAlerts: "settings.accountAlerts"
+    case .pushServers: "settings.pushServers"
+    case .pushServer: "settings.pushServer"
     case .emojiSet: "settings.emojiSet"
     case .farSideLook(let place): "settings.farSide.\(place)"
     default: "settings.\(self)"
@@ -63,7 +68,8 @@ enum SettingsPage: Hashable {
     case .unrouted: [.advanced, .diagnostics, self]
     case .licences, .farSide: [.about, self]
     case .farSideLook, .farSideFound, .farSideStarts: [.about, .farSide, self]
-    case .accountAlerts: [.alerts, self]
+    case .accountAlerts, .pushServers: [.alerts, self]
+    case .pushServer(let place): [.alerts, .pushServers(place.account), self]
     case .unsent, .account, .display, .links, .gestures, .tabs, .alerts, .appIcon, .writing, .storage, .dataUse,
       .advanced,
       .about:
@@ -118,6 +124,8 @@ struct SettingsPageView: View {
     case .tabs: TabOrderView(preferences: app.preferences)
     case .alerts: AlertSettingsView(app: app)
     case .accountAlerts(let account): AccountAlertsView(account: account, app: app)
+    case .pushServers(let account): PushServersView(account: account, app: app)
+    case .pushServer(let place): PushServerView(place: place, app: app)
     case .appIcon: AppIconView()
     case .writing: WritingSettingsView(preferences: app.preferences)
     case .storage: StorageView(app: app, model: app.storage)

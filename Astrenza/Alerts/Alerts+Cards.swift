@@ -8,6 +8,7 @@ extension Alerts {
   /// Hands the news of an account to iOS. Only what iOS took counts as told.
   func tell(_ news: [Alert], of account: PublicKey) async {
     let owner = await owner(of: account)
+    let news = withoutPushed(news, to: account)
     for notice in AlertNotice.notices(of: news) {
       // The user came back meanwhile.
       guard !isInFront() else { return }
@@ -19,13 +20,22 @@ extension Alerts {
       guard await center.show(card) else { return }
       if card.hasSound { hasSounded = true }
       books.change(account, at: now()) { $0.announce(notice.alerts, at: now()) }
+      noteTold(notice.alerts, to: account)
     }
   }
 
   /// Its name, once more than one account is told of.
-  private func owner(of account: PublicKey) async -> String? {
+  func owner(of account: PublicKey) async -> String? {
     let told = backend.accounts.filter { books.book(of: $0, at: now())?.choices.tellsAnything == true }
     return told.count > 1 ? await backend.entry(for: account).title : nil
+  }
+
+  /// What the screens of an account let the notifications know.
+  func hear(from tabs: AccountTabsModel) {
+    let account = tabs.session.account
+    tabs.mentions.wasRead = { [weak self] in self?.read(upTo: $0, in: $1, of: account) }
+    tabs.messages.wasSeen = { [weak self] in self?.readMessages(of: account) }
+    tabs.messages.beforeOwnCopy = { [weak self] in await self?.push.keepQuiet(about: $0, of: account) }
   }
 
   /// The Mentions tab showed up to this second what it lists: `shown`.
@@ -40,7 +50,12 @@ extension Alerts {
   func readMessages(of account: PublicKey) { takeAway { $0.target.account == account && $0.target.tab == .messages } }
 
   /// The account left this device.
-  func removed(_ account: PublicKey) { takeAway { $0.target.account == account } }
+  func removed(_ account: PublicKey) {
+    takeAway { $0.target.account == account }
+    forgetPushes(to: account)
+    push.leave(account)
+    Task { await push.endLeft() }
+  }
 
   private func takeAway(where isOver: @escaping (ShownAlert) -> Bool) {
     Task {

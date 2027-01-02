@@ -15,6 +15,8 @@ struct AlertCard: Hashable, Sendable {
   let id: String
   /// Nil: a tap only opens the app.
   let target: Target?
+  /// The one thing it tells of: where a push server told of it too, one of the two is taken away.
+  let event: EventID?
   let words: AlertWords
   /// Whose it is, while several accounts are told of.
   var owner: String?
@@ -33,6 +35,7 @@ struct AlertCard: Hashable, Sendable {
     // The rest of the chosen people's posts is in Home, as far as the account follows them.
     let tab: AccountTabsModel.Tab = isMessage ? .messages : notice.isRest && mentions.isEmpty ? .home : .mentions
     target = Target(account: account, tab: tab, post: notice.isRest ? nil : newest.post)
+    event = isMessage || notice.alerts.count > 1 ? nil : newest.event
     words = AlertWords(notice)
     date = mentions.map(\.at).max()
     tellsOfActivity = mentions.contains { [.reaction, .repost, .zap].contains($0.kind) }
@@ -45,7 +48,7 @@ struct AlertCard: Hashable, Sendable {
   static var test: AlertCard { AlertCard() }
 
   private init() {
-    (id, target, words, date) = (Self.testID, nil, .test, nil)
+    (id, target, event, words, date) = (Self.testID, nil, nil, .test, nil)
     (tellsOfActivity, isPassive, hasSound) = (false, false, true)
   }
 }

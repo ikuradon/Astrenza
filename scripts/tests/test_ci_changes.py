@@ -120,7 +120,7 @@ class ClassifyTests(unittest.TestCase):
                      "Packages/AstrenzaKit/Package.swift", "Packages/AstrenzaKit/Package.resolved", ".swiftlint.yml",
                      "Packages/AstrenzaKit/Sources/SyncCore/OutboxPlanner.swift",
                      "Packages/AstrenzaKit/Tests/RelayPoolTests/Traces/README.md", "Astrenza/Notes.md",
-                     "AstrenzaTests/Notes.md", "AstrenzaUITests/Notes.md", "NOTES.MD", '"docs/\\346\\227\\245.md"'):
+                     "AstrenzaTests/Notes.md", "AstrenzaUITests/Notes.md", "NotificationService/Notes.md", "NOTES.MD", '"docs/\\346\\227\\245.md"'):
             self.assertEqual(classify(path), EVERYTHING, path)
             self.assertEqual(classify("README.md", path), EVERYTHING, path)
 
@@ -150,7 +150,8 @@ class ClassifyTests(unittest.TestCase):
 
     def test_a_light_run_checks_the_release_app_when_its_link_or_its_sources_change(self):
         paths = ["Packages/AstrenzaKit/Package.swift", "Packages/AstrenzaKit/Package.resolved", "Config/Info.plist",
-                 "Astrenza.xcodeproj/project.pbxproj", "scripts/check_release_symbols.py"]
+                 "Astrenza.xcodeproj/project.pbxproj", "scripts/check_release_symbols.py",
+                 "NotificationService/NotificationService.swift"]
         # Read from the project, so that a folder left out of the Release app later is not forgotten here.
         with open(os.path.join(ROOT, "Astrenza.xcodeproj", "project.pbxproj"), encoding="utf-8") as project:
             lists = re.findall(r"EXCLUDED_SOURCE_FILE_NAMES = \((.*?)\);", project.read(), re.DOTALL)

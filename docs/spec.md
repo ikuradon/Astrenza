@@ -1845,7 +1845,8 @@ The first thing after the first release. An account opened with an npub stays re
   under "Mutes and spam", which lists everything that is muted and removes what was muted here.
 - What is muted leaves every list. Nothing on screen moves for it (H9): a new mute dims the posts shown, and they leave at
   the next pull or launch. Posts of a mute that ended, was paused or was removed come back then. A mute ends at its second
-  while the app is open, at the next look at the app otherwise, and for the notifications at the next look for news.
+  while the app is open, at the next look at the app otherwise, and for the notifications at the next look for news, or
+  at its second for what a push server sends.
 - **"Hide post"** in a post's menu takes this one post out of every list of the account, on this device alone. Nothing is
   written, nobody is told, and what others answer to it stays. The row it was tapped on goes at once, and the next post
   takes its top. In a conversation the post is one line there, so its answers keep their place. "Mutes and spam" lists
@@ -2124,8 +2125,11 @@ The first thing after the first release. An account opened with an npub stays re
 - **iOS wakes Astrenza**, now and then, and the app asks the account's own relays itself. No server is involved. iOS
   decides when: sometimes every hour, sometimes a few times a day, not in Low Power Mode, and not after the app was closed
   in the app switcher. The page says so, and when the last look was.
-- iOS asks for its permission when this is turned on, and never elsewhere. Without it notifications stay off, and a line
-  leads to the settings of the iPhone. When the permission or Background App Refresh is taken away later, the page and the
+- **A push server** watches the account's relays and has Apple deliver what is new, within seconds and also while the app
+  is closed ("Push servers", below). iOS still wakes the app then, for all that no server watches. Only an app built for
+  it can do this; any other says so in one sentence and does not list this way.
+- iOS asks for its permission when one of them is turned on, and never elsewhere. Without it notifications stay off, and
+  a line leads to the settings of the iPhone. When the permission or Background App Refresh is taken away later, the page and the
   row that leads there say so. They also do on a new iPhone, where a backup brings the choice but not the permission: the
   page has a button that asks for it.
 - **Each account chooses for itself**, whether it is shown or not: on or off, which of replies, mentions, quotes, zaps,
@@ -2133,10 +2137,11 @@ The first thing after the first release. An account opened with an npub stays re
   Reposts, reactions and messages are off at first.
 - **New posts of chosen people**: "Notify me of new posts" in the menu of a profile, for somebody the account does not
   follow too. A filled bell stands on the profile while it is on. The account's page lists them, up to 20, and takes them
-  off. Replies and reposts are not told of. The list stays on this device: a relay sees only whose posts it is asked for.
+  off. Replies and reposts are not told of. The list stays on this device, unless the user allows a push server to have it
+  ("Push servers"): a relay sees only whose posts it is asked for.
 - **A direct message is only "New message"**: not who wrote it, or what, or to which account. Several are one. It comes
   when the account's key is on this iPhone and can be read at that moment, so not while the phone is locked: then the
-  next look tells of it. With a remote signer it never comes, and the account's page says so.
+  next look tells of it. With a remote signer only a push server can tell of one, and the account's page says so.
 - A notification says who did what, and the text of the post. A post with a content warning shows the warning alone, and
   one that is nothing but the address of an article "Quotes an article". A reaction with somebody's picture says so and
   names no key. With two accounts or more that are told of, it names the account.
@@ -2179,7 +2184,7 @@ The first thing after the first release. An account opened with an npub stays re
   message that is still to be sent: it would light up another device at night.
 - Whoever is muted is not told of. The private part of the account's mute list cannot be read while the phone is locked,
   so somebody who is only there can come through then, and the account's page says so. With a remote signer what it
-  decrypted last counts.
+  decrypted last counts, also while it did not read a newer list yet.
 - Changing what an account is told of begins anew: what came until then is not told.
 - What came while the app was in front, and was not looked at in the tab, is told at the next look.
 - What is open over the tabs makes way for what a tap opens, unless something is being written there, a payment is on its
@@ -2187,6 +2192,107 @@ The first thing after the first release. An account opened with an npub stays re
   until that is done, since its screens take the place of these.
 - There is no number on the app's icon: with looks that iOS allows a few times a day it would mostly be wrong.
 - "Send a test notification" shows one at once, also while the app is in front.
+
+### Push servers
+
+- **The user chooses, and nothing is chosen for them.** Any server that speaks the open protocol will do. An account's
+  page lists those its own read relays name, "For relay.example.com"; the one this version of the app suggests, which
+  says so; and those whose address was typed. Several can be on, each with a state of its own. An account uses its own
+  ones, whether it is shown or not.
+- **A server's page says first what it does and what it learns**, and the button stands below all that:
+  - which of the account's read relays it watches, and which not: there Astrenza still looks itself;
+  - what it tells of, and what of the account's choices it does not do: that Astrenza looks up itself too;
+  - that whoever runs it learns which account it is, the relays it reads, whom it follows and mutes publicly, who
+    answers it and when, and that this goes to one iPhone; of a second account there, that both are on the same iPhone;
+  - when it can sign in to relays as the user, and when it takes only whom its operator lets in;
+  - the bridge, which hands everything on to Apple and cannot read it. It learns which push server this iPhone uses and
+    when a push comes. When the same operator runs both, the page says so, and also when the server cannot keep from the
+    bridge whose iPhone it is.
+- **One that cannot be used says why**: it costs something, it does not send to this app's bridge, it cannot keep to the
+  people one follows though that was chosen, it has nothing of what the account is told of, the account's notifications
+  are off, it speaks a newer version, or it does not answer.
+- **"Turn on" takes one signature of the account** and a few steps, each named while it goes on. One that fails says
+  which it was and why, and "Try again" goes on from there. iOS may hold the bridge's silent push back: after 30 seconds the
+  page says so, and goes on waiting until "Stop".
+- **A change of what the account is told of reaches a server only by "Save"** on its page, since it needs a signature. Until
+  then "Not saved" stands on its row, and the account's page says so. When nothing is left that the server tells of,
+  "Save" tells it that, and it sends nothing. When it cannot do what was chosen now, its page says that it goes on with what
+  was chosen before until it is turned off. A signer is asked at such a tap and never otherwise.
+- **Messages and new posts of chosen people need a yes of their own**, on the page of a server that can do them. Each has a
+  switch that is off at first, and beside it stands what it gives away:
+  - "Announce messages": the notification only says "New message". The server gets the messages, which it cannot open, and
+    whoever runs it learns that somebody writes to the account, and when. It cannot see who wrote one, so those of strangers,
+    of muted people and the account's own from another device come too. Those the account writes on this iPhone do not ring
+    here, as the app tells the server which ones they are: so whoever runs it also learns when the account writes. This
+    works with a remote signer as well;
+  - "Announce new posts of people you chose": the server gets the list of these people, and the relays it asks learn that
+    somebody there wants to hear of them. Any other server never hears of them, and Astrenza looks for their posts itself.
+- **Only the account's own signature is a yes.** When a server says that it announces messages or new posts though that was
+  not asked for, it gets neither that list nor a word about the account's messages, and its page shows the switch off and
+  "Not saved". A yes that is taken back counts from "Save" or "Turn on again" on, whether the server answers or not.
+- **How much a server could have told of** stands on its row: "Its relays had 93 of your last 100 notifications", counted on
+  this iPhone by where each was seen, once there were 20. One that cannot be used has no such line.
+- **What is on goes on by itself, without a signature.** The app extends it in time, hands on the account's new lists and the
+  people it chose since, and tells the bridge when Apple names this iPhone otherwise. When a server gave up on this
+  iPhone, or the bridge forgot it, the app mends that the same way.
+- **Only what needs the account again waits for a tap.** A server that forgot the account is "Stopped": its page says so,
+  with "Turn on again", and so does the row of "Notifications" in the settings.
+- **What a push server sends says the same as the app's own notifications**, with the name the account knows somebody by and
+  the text the server sent along. Where it names nobody it says what came: "New reply". It is opened on this iPhone alone,
+  by a part of the app that asks no relay and no server, and can reach no account's key. What cannot be opened says "New
+  notification" and nothing else, as until the iPhone was unlocked for the first time after a start.
+- **Somebody the account muted stays quiet**, in whatever way they are muted: "Something from a person you muted", without a
+  name, a text and a sound. iOS shows something for every push, so it cannot be left out. While the private part of the
+  account's list cannot be read, as on a locked iPhone or before a signer answered, whom it named the last time still
+  counts, unless that mute is paused here.
+- **Nothing rings twice**, whoever tells of it first. When a second server sends the same, or one sends what the app told of
+  itself, the new one takes the place of the old one without a sound, and the app is silent about what a push showed. What
+  the Mentions tab showed leaves the notification centre, whoever brought it.
+- A tap opens the post as any other notification does: the app fetches and checks it itself. Nothing of a push becomes a
+  post on screen or in the store.
+- **"Turn off" has the server forget the account**, without a signature, and so does choosing another way, switching off
+  "Notify me about this account", and removing the account from this device. Nobody waits for the server: it is off here at
+  once. Turning a server on again takes a signature, which stands beside that switch. When the server does not confirm it,
+  the page says that it may go on, and the app asks again each time it is opened. With the last account there the bridge
+  forgets this iPhone too, and hands nothing on from that server any more, whether the server answers or not. A server that
+  is being turned on at that moment stops there too: nothing is signed any more, and what it took already is ended.
+- An account that only reads cannot use one, and its page says so. One with a remote signer can while it is shown.
+
+**Chosen here:**
+
+- A relay's word alone is not enough: a server counts as watching a relay when each of the two names the other, or when it
+  says that it opens any relay.
+- A private mute is never told to a server.
+- What goes on by itself happens when the app is opened, when it is left, and when iOS wakes it. The time is extended when
+  half of what the server gave is over. Once a day, with the app in front, it reads what the server says of itself and asks
+  the bridge whether it still has this iPhone. What does not go well there is tried again an hour later.
+- Before the account's own copy of a message goes to a relay, a server that announces messages is told not to announce it.
+  The copy waits three seconds for that at most, and the messages to others do not wait.
+- "Announce messages" turns messages on for the account, too. For them a server that opens any relay also watches those the
+  account takes messages on. The page says when it watches none of them.
+- The count is of what the account is told of now, by everybody it is told of, but without zaps, and a relay counts once the
+  app saw the event there itself.
+- Of an account that was removed only what is needed to end its registration stays, without its name, until the server has
+  confirmed it or has forgotten it by itself: after 30 days, or the time it gave, a year at most. Only the protocol's own
+  words confirm something, not an error page of something in between.
+- The servers an account uses share nothing: each has an address of its own for this iPhone and keys of its own, so two of
+  them cannot tell that it is the same iPhone. Accounts at the same server share them, which its page says. One that is
+  turned on there after the last of them left gets new ones, and one that was on its way then keeps theirs.
+- A server is asked at its own address alone. One whose document names an address somewhere else counts as none.
+- One server is turned on at a time. Waiting for a signer does not count, and holds up nobody.
+- A server that holds several back says how many: "8 more". One whose registration ends soon says that Astrenza has to be
+  opened. Reposts, reactions, "8 more" and whatever came before make no sound.
+- A server that gives out another key gets another address of this iPhone by itself, and then the bridge forgets the old one.
+- A server that has trouble for a moment counts as one that does not answer: what it said of itself before holds.
+- Some servers begin only once the app sent a code back. It goes back by itself, also when their page was left; while the app
+  is closed a notification asks for it to be opened.
+- The names come from a list that the app writes each time it is left: the chosen people, those of the last notifications and
+  those followed last, up to 1,000 for an account, and with more than three accounts 3,000 for all of them. Anybody else is
+  named by a piece of their key. With two accounts or more that are told of, a push names its account too, but for a message.
+- A server knows only the public mutes. Muted words, conversations and hashtags that are private or on this device alone
+  cannot hold back what it sends, and it does not fold spam as Astrenza does. It does not say with what somebody reacted.
+- What came by push while the app was in front is not shown, and the next look tells of it if the tab was not looked at.
+- Nothing of the server's own words is shown but its name and how to reach whoever runs it.
 
 ## Search and hashtags
 
@@ -2406,6 +2512,8 @@ below the one for the whole app, since one looks for all of it in one place.
   back or closing the settings keeps it, and "Not saved" stands on the row that leads there and on the account's row,
   until it is saved or taken back. Save also adds the address of a relay that was typed and not added yet. "Your lists", under "Timelines", are the exception: each change there is published at
   the tap, as everywhere else ("Lists"), and only a new name has its Save. So are those under "Custom emoji".
+  What an account is told of counts for the app at once, and for a push server with the Save on that server's page, which
+  the account signs ("Push servers").
 - **What is wrong is said where one looks first**: a signer that does not answer, a preview server that fails, no relay
   list, on the account's row and on the row of the page that mends it.
 - Where the app says that something is missing, "Open Settings" opens the page where it is entered. Back leads from
@@ -2652,8 +2760,8 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
 ## Data use
 
 - Settings have "Data use", beside "Storage": what went over the network today or this month, in both directions
-  together, as a number, a bar and a list of its parts (relays, pictures and link pages, videos, the preview server),
-  with Wi-Fi and mobile data apart.
+  together, as a number, a bar and a list of its parts (relays, pictures and link pages, videos, the preview server, push
+  servers), with Wi-Fi and mobile data apart.
 - **Every relay has a row**, the heaviest first: its address, how many events it sent and how many of them were new to
   this device ("12,300 events, 9% new"), what was received and sent, and a thin bar for its part of all relays. A relay
   that sends a lot and little of it new brings what others bring too.
@@ -2786,6 +2894,5 @@ Decided by the owner up to 2026-12-24: what stays as it is, and what may come. W
   the post, so readers ask nobody. No NIP says how to write a preview into a post. For the pictures it uploads the app
   writes their shape and blurhash (NIP-92).
 
-Not in v1: several timelines beside each other, long-form posts, communities, push notifications through a server,
-comments (kind 1111) and picture posts (kind 20) as rows of a list or among the replies to a post, generic reposts (kind
-16) as rows.
+Not in v1: several timelines beside each other, long-form posts, communities, comments (kind 1111) and picture posts
+(kind 20) as rows of a list or among the replies to a post, generic reposts (kind 16) as rows.

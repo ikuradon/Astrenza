@@ -67,7 +67,16 @@ public struct AlertBook: Hashable, Sendable {
   public func newsBegins(at now: Int64) -> Int64 { max(since, now - Self.announcedAge) }
 
   public mutating func announce(_ alerts: [Alert], at now: Int64) {
-    for alert in alerts { announced[alert.event] = alert.at }
+    announce(alerts.map { ($0.event, $0.at) }, at: now)
+  }
+
+  /// What a push server told this account of.
+  public mutating func announce(_ pushed: [AlertLog.Entry], at now: Int64) {
+    announce(pushed.map { ($0.event, $0.date) }, at: now)
+  }
+
+  private mutating func announce(_ events: [(EventID, Int64)], at now: Int64) {
+    for (event, date) in events { announced[event] = date }
     since = newsBegins(at: now)
     announced = announced.filter { $0.value > since }
     guard announced.count > Self.announcedLimit else { return }

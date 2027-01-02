@@ -24,6 +24,8 @@ final class Alerts {
   var choices: [PublicKey: AlertChoices] = [:]
   @ObservationIgnored let center: any AlertCenter
   @ObservationIgnored let schedule: AlertSchedule
+  /// The second way.
+  @ObservationIgnored let push: PushServers
   @ObservationIgnored let isInFront: () -> Bool
   @ObservationIgnored let now: () -> Int64
   @ObservationIgnored private var check: AlertCheck?
@@ -44,45 +46,65 @@ final class Alerts {
     self.schedule = schedule
     self.isInFront = isInFront
     self.now = now
-    way = storedWay ?? .off
+    push = PushServers(backend: backend, center: center, now: now)
+    way = usedWay
+    push.choices = { [weak self] in self?.choices[$0] }
+    push.sign = { [weak self] account, draft throws(WriteProblem) in
+      guard let app = self?.app else { throw .notReady }
+      return try await app.sign(draft, for: account)
+    }
   }
 
   /// Nil: never chosen, or not to be read before the iPhone was unlocked for the first time.
-  private var storedWay: AlertWay? {
+  var storedWay: AlertWay? {
     (backend.preferences.object(forKey: AppPreferences.Name.alertWay.rawValue) as? String).flatMap(AlertWay.init)
   }
+
+  /// The choice may be from a build that could receive push.
+  private var usedWay: AlertWay { storedWay.map { $0 == .push && push.build == nil ? .wake : $0 } ?? .off }
 
   // MARK: When
 
   /// The app went to the background: from now on iOS may wake it.
   func appLeft() async {
-    guard way == .wake else { return }
+    await askForLooks()
+    await leaveNames()
+    await keepUpPushesAway()
+    #if DEBUG
+      await lookInFixture()
+      await showPushesInFixture()
+    #endif
+  }
+
+  private func askForLooks() async {
+    guard way.looks else { return }
     let time = now()
     for account in backend.accounts where books.book(of: account, at: time)?.choices.people.isEmpty == false {
       books.change(account, at: time) { $0.left(at: time) }
     }
     await schedule.request()
-    #if DEBUG
-      await lookInFixture()
-    #endif
   }
 
   /// The app is in front again, perhaps from the settings of iOS.
   func appCame() async {
     endLook()
     await app?.sendWhatIsDue()
+    push.takeCodes()
     if way != .off || wasRefused { await readPermission() }
+    await keepUpPushes(mends: true)
   }
 
   /// iOS woke the app. The next time is asked for first of all: this one can be cut off at any moment.
   func wake() async {
     guard storedWay != .off else { return schedule.cancel() }
     await schedule.request()
+    async let upkeep: Void = keepUpPushes()
     await withTaskCancellationHandler {
       await look()
     } onCancel: {
       Task { @MainActor in self.endLook() }
     }
+    await upkeep
   }
 
   // MARK: The look for news
@@ -91,8 +113,8 @@ final class Alerts {
   /// new.
   func look(limits: AlertCheck.Limits = .init()) async {
     // iOS may have started the app before anything could be read (`LiveAccountBackend.canReadStores`).
-    way = storedWay ?? .off
-    guard way == .wake, !isInFront(), looking == nil else { return }
+    way = usedWay
+    guard way.looks, !isInFront(), looking == nil else { return }
     let check = AlertCheck(backend: backend, app: { [weak self] in self?.app }, limits: limits, now: now)
     let looking = Task {
       // It could show nothing.

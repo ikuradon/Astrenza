@@ -38,6 +38,8 @@ public final class MuteModel {
   public private(set) var isPrivatePartUnread = false
   /// It is being read, which takes a moment with a key and may take minutes with a remote signer.
   public private(set) var isReadingPrivatePart = false
+  /// What `privateItems` has is not what the newest list says, or nothing.
+  public var lacksPrivatePart: Bool { isPrivatePartUnread || isReadingPrivatePart }
   /// The rules as compiled last. A mute whose time runs out while the app is open is left out at that moment; one that
   /// ran out while it stood still counts until `recompile()`. Each new set has a higher version.
   public private(set) var rules = MuteRules.none

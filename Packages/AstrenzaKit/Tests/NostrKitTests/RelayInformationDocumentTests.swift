@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import NostrKit
@@ -19,6 +20,18 @@ struct RelayInformationDocumentTests {
         == RelayInformationDocument(
           maxSubscriptions: 20, maxFilters: 10, maxLimit: 500, maxMessageLength: 131_072, authRequired: false,
           paymentRequired: true, restrictedWrites: true, supportedNIPs: [1, 11, 42]))
+  }
+
+  /// Pages are kept for a day, so one from before the app read these has to come back too.
+  @Test func readsThePushServerAndNIPsWithALetter() throws {
+    let text = #"{"supported_nips":[1,"9a","x","9A","11",{}],"push_gateway":"https://push.example.com"}"#
+    let document = try Self.read(text)
+    #expect(document.letteredNIPs == ["9a"] && document.supportedNIPs == [1])
+    #expect(document.pushGateway == "https://push.example.com")
+    #expect(try Self.read(#"{"push_gateway":7}"#).pushGateway == nil)
+    let old = #"{"authRequired":false,"paymentRequired":false,"restrictedWrites":false,"supportedNIPs":[1]}"#
+    let kept = try JSONDecoder().decode(RelayInformationDocument.self, from: Data(old.utf8))
+    #expect(kept == RelayInformationDocument(supportedNIPs: [1]))
   }
 
   /// Some relays name their prices and leave the limitation out, or say no there.

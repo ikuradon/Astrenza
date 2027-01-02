@@ -33,7 +33,8 @@ import TimelineSources
   /// A remote signer (`FixtureSigner`) that holds the same key takes the app's code in every mode, as an app on this phone
   /// would. It signs a post after three seconds, and wants a page opened before it signs a reaction.
   /// In `account-two` the account that writes is on the device beside the one shown, in `account-alerts` too, where a look
-  /// for news brings something (`looksWhenLeft`).
+  /// for news brings something (`looksWhenLeft`), and in `account-pushes`, which shows what pushes say
+  /// (`showsPushesWhenLeft`).
   /// In `account-writer-reactions` people reacted to a post (`FixtureReactions`).
   /// In `account-writer-rows` another one that signs is beside it, and the newest posts are of every sort
   /// (`FixtureTimeline.rows`).
@@ -48,6 +49,8 @@ import TimelineSources
   /// in `account-quotes` quotes at every place of a text.
   /// `FixtureMediaMode` lists the ones with a preview server, or with sites that answer; in the others there is none to
   /// reach.
+  /// In `account-writer-push` a push server is beside a relay it reads, and another is suggested (`FixturePushServer`).
+  /// The other one that signs is there too.
   /// In `account-videos` they have videos (`FixtureVideos`).
   /// In `account-viewer` they are for the full-screen viewer (`FixtureTimeline.viewed`), in `account-banners` by somebody
   /// with a banner (`FixtureTimeline.bannered`), in `account-newer-profiles` by people whose newest profile only a slow
@@ -88,6 +91,7 @@ import TimelineSources
     private var media: FixtureMediaMode?
     private let noServer = FixtureMediaServer(.silent).parts
     var mediaServers: MediaServerParts { media?.server.parts ?? noServer }
+    var push = PushParts.none
     let videos = FixtureVideos.parts
     let storageFixture = FixtureStorage()
     let dataUse = FixtureDataUse.log()
@@ -151,11 +155,11 @@ import TimelineSources
         launch: FixtureLaunch(mode: mode), asksWhoReads: mode == "account-writer-question",
         messages: ["account-writer-messages", "account-signer-messages"].contains(mode) ? FixtureMessages() : nil,
         positionFile: positionFile(arguments))
-      if ["account-two", "account-alerts"].contains(mode) {
+      if ["account-two", "account-alerts", "account-pushes"].contains(mode) {
         try? backend.keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
         backend.accounts.append(FixtureData.writerKey.publicKey)
       }
-      if ["account-writer-rows", "account-writer-composer-two"].contains(mode) {
+      if ["account-writer-rows", "account-writer-composer-two", "account-writer-push"].contains(mode) {
         let second = FixtureSigner.own.publicKey
         try? backend.keys.save(FixtureSigner.own, for: second)
         backend.accounts.append(second)
@@ -177,13 +181,14 @@ import TimelineSources
       }
       backend.addsUnusualPosts(mode)
       if let media = FixtureMediaMode(mode) { backend.uses(media) }
+      if mode == "account-writer-push" { backend.push = FixturePushServer().parts() }
       backend.showsPictures(mode)
       return backend
     }
 
     private func addsUnusualPosts(_ mode: String) {
       guard let account = currentAccount else { return }
-      if mode == "account-alerts" {
+      if ["account-alerts", "account-writer-push"].contains(mode) {
         for account in accounts { store(for: account).add([FixtureTimeline.relayList(of: account)].compactMap(\.self)) }
       }
       if mode == "account-writer-people" { store(for: account).add(FixtureTimeline.people + FixtureTimeline.collected) }

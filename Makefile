@@ -37,7 +37,8 @@ TIMELINE_ENV := $(foreach var,TIMELINE_IMPL TIMELINE_SEEDS TIMELINE_SCENARIO TIM
   PROBE_REPORT_DIR,\
   $(if $($(var)),TEST_RUNNER_$(var)='$($(var))'))
 
-FORMAT_PATHS := Astrenza AstrenzaTests AstrenzaUITests $(PACKAGE_DIR)/Package.swift $(PACKAGE_DIR)/Sources $(PACKAGE_DIR)/Tests
+FORMAT_PATHS := Astrenza AstrenzaTests AstrenzaUITests NotificationService $(PACKAGE_DIR)/Package.swift \
+  $(PACKAGE_DIR)/Sources $(PACKAGE_DIR)/Tests
 
 # Simulator builds are signed ad hoc: without it the app has no identity and the Keychain answers it
 # errSecMissingEntitlement. It takes no certificate, no account and no team; the empty DEVELOPMENT_TEAM leaves out the
@@ -77,21 +78,23 @@ test: test-package test-app
 # The debug timeline harness (the world loop, the fake relays, the throwaway-key test signer; decision 0002, M2b-6b) is
 # linked by the test bundles only (AstrenzaTests, AstrenzaUITests), never the app target, and the app's spike harness,
 # probe and home replay are compiled into Debug builds only. This builds Release, then searches the Release app bundle
-# and the app's link file lists for the four module names and the harness names and fails closed when it cannot inspect
+# and its link file lists for the four module names and the harness names and fails closed when it cannot inspect
 # them in full; a pass means it finds no artifact that names them. The platform follows
-# DESTINATION (a simulator, or a device such as DESTINATION='generic/platform=iOS'). The bundle and the app target's
-# build directory are removed first, so a build that puts them elsewhere fails the check instead of passing a stale
+# DESTINATION (a simulator, or a device such as DESTINATION='generic/platform=iOS'). The bundle and the targets' build
+# directories are removed first, so a build that puts them elsewhere fails the check instead of passing a stale
 # artifact.
 RELEASE_PLATFORM = $(if $(findstring Simulator,$(DESTINATION)),iphonesimulator,iphoneos)
 RELEASE_APP = $(DERIVED_DATA)/Build/Products/Release-$(RELEASE_PLATFORM)/Astrenza.app
-RELEASE_APP_BUILD = $(DERIVED_DATA)/Build/Intermediates.noindex/Astrenza.build/Release-$(RELEASE_PLATFORM)/Astrenza.build
+RELEASE_TARGETS = $(DERIVED_DATA)/Build/Intermediates.noindex/Astrenza.build/Release-$(RELEASE_PLATFORM)
+# Of the app and of the notification extension inside it.
+RELEASE_BUILDS = '$(RELEASE_TARGETS)/Astrenza.build' '$(RELEASE_TARGETS)/NotificationService.build'
 
 # Unsigned: the check reads what the compiler and the linker put into the app.
 check-release-symbols: SIGNING = CODE_SIGNING_ALLOWED=NO
 check-release-symbols:
-	rm -rf '$(RELEASE_APP)' '$(RELEASE_APP_BUILD)'
+	rm -rf '$(RELEASE_APP)' $(RELEASE_BUILDS)
 	$(XCODEBUILD) -configuration Release build
-	python3 scripts/check_release_symbols.py '$(RELEASE_APP)' '$(RELEASE_APP_BUILD)'
+	python3 scripts/check_release_symbols.py '$(RELEASE_APP)' $(RELEASE_BUILDS)
 
 # UI tests drive one simulator and read the app's container afterwards, so tests run serially.
 # $(call APP_TESTS,<only-testing list>,<skip-testing list>)

@@ -33,6 +33,13 @@
 		A1000000000000000000B030 /* DirectMessages in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C030 /* DirectMessages */; };
 		A1000000000000000000B031 /* MediaServerCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C031 /* MediaServerCore */; };
 		A1000000000000000000B032 /* AlertCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C032 /* AlertCore */; };
+		A1000000000000000000B033 /* PushCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C033 /* PushCore */; };
+		A1000000000000000000B034 /* PushStore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C034 /* PushStore */; };
+		A1000000000000000000B041 /* AlertCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C041 /* AlertCore */; };
+		A1000000000000000000B042 /* NostrKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C042 /* NostrKit */; };
+		A1000000000000000000B043 /* PushCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C043 /* PushCore */; };
+		A1000000000000000000B044 /* PushStore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C044 /* PushStore */; };
+		A1000000000000000000B050 /* NotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000205 /* NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -50,18 +57,55 @@
 			remoteGlobalIDString = A10000000000000000000101;
 			remoteInfo = Astrenza;
 		};
+		A1000000000000000000D003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000104;
+			remoteInfo = NotificationService;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A10000000000000000000607 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A1000000000000000000B050 /* NotificationService.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		A10000000000000000000201 /* Astrenza.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Astrenza.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000202 /* AstrenzaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AstrenzaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000203 /* AstrenzaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AstrenzaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000204 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000205 /* NotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A10000000000000000000305 /* Exceptions for "Astrenza" folder in "NotificationService" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Alerts/AlertWords.swift,
+				Alerts/Push/PushCardWords.swift,
+				Localizable.xcstrings,
+			);
+			target = A10000000000000000000104 /* NotificationService */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000000000000000000301 /* Astrenza */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A10000000000000000000305 /* Exceptions for "Astrenza" folder in "NotificationService" target */,
+			);
 			path = Astrenza;
 			sourceTree = "<group>";
 		};
@@ -73,6 +117,11 @@
 		A10000000000000000000303 /* AstrenzaUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = AstrenzaUITests;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000304 /* NotificationService */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = NotificationService;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -106,6 +155,8 @@
 				A1000000000000000000B030 /* DirectMessages in Frameworks */,
 				A1000000000000000000B031 /* MediaServerCore in Frameworks */,
 				A1000000000000000000B032 /* AlertCore in Frameworks */,
+				A1000000000000000000B033 /* PushCore in Frameworks */,
+				A1000000000000000000B034 /* PushStore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -125,6 +176,17 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000404 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000B041 /* AlertCore in Frameworks */,
+				A1000000000000000000B042 /* NostrKit in Frameworks */,
+				A1000000000000000000B043 /* PushCore in Frameworks */,
+				A1000000000000000000B044 /* PushStore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -134,6 +196,7 @@
 				A10000000000000000000301 /* Astrenza */,
 				A10000000000000000000302 /* AstrenzaTests */,
 				A10000000000000000000303 /* AstrenzaUITests */,
+				A10000000000000000000304 /* NotificationService */,
 				A10000000000000000000503 /* Config */,
 				A10000000000000000000502 /* Products */,
 			);
@@ -145,6 +208,7 @@
 				A10000000000000000000201 /* Astrenza.app */,
 				A10000000000000000000202 /* AstrenzaTests.xctest */,
 				A10000000000000000000203 /* AstrenzaUITests.xctest */,
+				A10000000000000000000205 /* NotificationService.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -167,10 +231,12 @@
 				A10000000000000000000601 /* Sources */,
 				A10000000000000000000401 /* Frameworks */,
 				A10000000000000000000603 /* Resources */,
+				A10000000000000000000607 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A1000000000000000000E003 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000301 /* Astrenza */,
@@ -201,6 +267,8 @@
 				A1000000000000000000C030 /* DirectMessages */,
 				A1000000000000000000C031 /* MediaServerCore */,
 				A1000000000000000000C032 /* AlertCore */,
+				A1000000000000000000C033 /* PushCore */,
+				A1000000000000000000C034 /* PushStore */,
 			);
 			productName = Astrenza;
 			productReference = A10000000000000000000201 /* Astrenza.app */;
@@ -254,6 +322,32 @@
 			productReference = A10000000000000000000203 /* AstrenzaUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		A10000000000000000000104 /* NotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000704 /* Build configuration list for PBXNativeTarget "NotificationService" */;
+			buildPhases = (
+				A10000000000000000000608 /* Sources */,
+				A10000000000000000000404 /* Frameworks */,
+				A10000000000000000000609 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000304 /* NotificationService */,
+			);
+			name = NotificationService;
+			packageProductDependencies = (
+				A1000000000000000000C041 /* AlertCore */,
+				A1000000000000000000C042 /* NostrKit */,
+				A1000000000000000000C043 /* PushCore */,
+				A1000000000000000000C044 /* PushStore */,
+			);
+			productName = NotificationService;
+			productReference = A10000000000000000000205 /* NotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -274,6 +368,9 @@
 					A10000000000000000000103 = {
 						CreatedOnToolsVersion = 26.0;
 						TestTargetID = A10000000000000000000101;
+					};
+					A10000000000000000000104 = {
+						CreatedOnToolsVersion = 27.0;
 					};
 				};
 			};
@@ -298,6 +395,7 @@
 				A10000000000000000000101 /* Astrenza */,
 				A10000000000000000000102 /* AstrenzaTests */,
 				A10000000000000000000103 /* AstrenzaUITests */,
+				A10000000000000000000104 /* NotificationService */,
 			);
 		};
 /* End PBXProject section */
@@ -318,6 +416,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A10000000000000000000606 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000609 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -348,6 +453,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000608 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -360,6 +472,11 @@
 			isa = PBXTargetDependency;
 			target = A10000000000000000000101 /* Astrenza */;
 			targetProxy = A1000000000000000000D002 /* PBXContainerItemProxy */;
+		};
+		A1000000000000000000E003 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000104 /* NotificationService */;
+			targetProxy = A1000000000000000000D003 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -492,6 +609,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconDev;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "$(ASTRENZA_ENTITLEMENTS_$(ASTRENZA_PUSH))";
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -507,7 +625,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(ASTRENZA_BUNDLE_ID).dev";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ASTRENZA_APP_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -521,6 +639,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "$(ASTRENZA_ENTITLEMENTS_$(ASTRENZA_PUSH))";
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				EXCLUDED_SOURCE_FILE_NAMES = (
@@ -547,7 +666,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(ASTRENZA_BUNDLE_ID)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ASTRENZA_APP_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -622,6 +741,58 @@
 			};
 			name = Release;
 		};
+		A10000000000000000000841 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "$(ASTRENZA_SERVICE_ENTITLEMENTS_$(ASTRENZA_PUSH))";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/NotificationService-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Astrenza Dev";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ASTRENZA_APP_ID).notifications";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A10000000000000000000842 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "$(ASTRENZA_SERVICE_ENTITLEMENTS_$(ASTRENZA_PUSH))";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/NotificationService-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Astrenza;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ASTRENZA_APP_ID).notifications";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -657,6 +828,15 @@
 			buildConfigurations = (
 				A10000000000000000000831 /* Debug */,
 				A10000000000000000000832 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000704 /* Build configuration list for PBXNativeTarget "NotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000841 /* Debug */,
+				A10000000000000000000842 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -800,6 +980,36 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
 			productName = AlertCore;
+		};
+		A1000000000000000000C033 /* PushCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = PushCore;
+		};
+		A1000000000000000000C034 /* PushStore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = PushStore;
+		};
+		A1000000000000000000C041 /* AlertCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = AlertCore;
+		};
+		A1000000000000000000C042 /* NostrKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = NostrKit;
+		};
+		A1000000000000000000C043 /* PushCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = PushCore;
+		};
+		A1000000000000000000C044 /* PushStore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = PushStore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

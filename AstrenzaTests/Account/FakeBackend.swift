@@ -148,6 +148,8 @@ final class FakeBackend: AccountBackend {
     let time = Mutex<Int64>(1_800_000_000)
   }
 
+  var push = PushParts.none
+
   let marks = MemoryMentionMarks()
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { marks }
 
